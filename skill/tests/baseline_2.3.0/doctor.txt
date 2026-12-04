@@ -1,0 +1,28 @@
+python 3.13.18
+--- core
+  OK  numpy                                  2.5.3
+  OK  scipy                                  1.18.1
+  OK  opencv-python-headless                 5.1.0
+  OK  pillow                                 13.0.0
+  OK  pypdf                                  6.17.0
+  OK  reportlab                              5.0.1
+  OK  music21                                10.5.2
+  OK  mido                                   ok
+  OK  pdftoppm                               /usr/local/bin/pdftoppm
+  OK  pdftotext                              /usr/bin/pdftotext
+  OK  pdfimages                              /usr/bin/pdfimages
+--- optional
+  --  audiveris (OMR, full score + piano)    missing
+  --  homr (OMR, second opinion)             missing
+  --  tesseract (lyric OCR)                  missing
+  --  tesseract languages                    missing
+  --  tessdata dir                           missing
+  --  espeak-ng (IPA draft)                  missing
+  --  MuseScore (re-engraving check)         missing
+  --  fluidsynth (audio render)              missing
+  --  GM soundfont                           missing
+  OK  embeddable CJK font                    /usr/share/fonts/truetype/wqy/wqy-zenhei.ttc
+  OK  IPA font                               /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+BLOCKS: no Audiveris: piano/polyphonic MIDI only through the CV route (detect.py + rhythm.py), which needs typed rhythms - see references/omr.md for installation
+BLOCKS: no tesseract: lyrics must be typed (lyrics.py set)
+exit 0

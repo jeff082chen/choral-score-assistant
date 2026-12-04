@@ -1,6 +1,7 @@
 {
  "_comment": "Copy next to your work as job.json. Paths may be relative to this file. Unknown keys are rejected. Targets are only needed for the CV route (detect.py); the OMR route uses omr.py import --parts.",
  "pdf": "score.pdf",
+ "source": {"kind": "pdf"},
  "work": "work",
  "pages": "3-12",
  "dpi": 300,

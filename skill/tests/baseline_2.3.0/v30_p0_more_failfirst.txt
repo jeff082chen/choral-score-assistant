@@ -1,0 +1,34 @@
+# test_v30_p0_more.py against the 2.3.0 scripts 2026-12-04T12:31:53Z
+# 'must still pass' cases are expected to pass on 2.3.0 too
+/tmp/v30/ff/tests/test_v30_p0_more.py:25: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0_more.py:35: AssertionError: assert 'E_CHECK_OPEN' in 'a.mid: 2 notes, 8.00 quarters, strict readback OK, checks all ok\n  FINAL: /tmp/pytest-of-root/pytest-47/test_p0_01_
+/tmp/v30/ff/tests/test_v30_p0_more.py:41: AssertionError: assert 'E_CHECK_CORRUPT' in 'a.mid: 2 notes, 8.00 quarters, strict readback OK, checks all ok\n  FINAL: /tmp/pytest-of-root/pytest-47/test_p0_
+/tmp/v30/ff/tests/test_v30_p0_more.py:57: assert not ["op #0 set_source: unknown op 'set_source'"]
+/tmp/v30/ff/tests/test_v30_p0_more.py:71: AttributeError: module 'qa' has no attribute 'make_resolution'
+/tmp/v30/ff/tests/test_v30_p0_more.py:102: ModuleNotFoundError: No module named 'release'
+/tmp/v30/ff/tests/test_v30_p0_more.py:109: ModuleNotFoundError: No module named 'sampling'
+/tmp/v30/ff/tests/test_v30_p0_more.py:154: ModuleNotFoundError: No module named 'textqa'
+/tmp/v30/ff/tests/test_v30_p0_more.py:167: ModuleNotFoundError: No module named 'textqa'
+/tmp/v30/ff/tests/test_v30_p0_more.py:195: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0_more.py:204: AssertionError: assert 'E_SCOPE_AMBIGUOUS_PART' in 'a.mid: 4 notes, 8.00 quarters, strict readback OK, checks all ok\n  FINAL: /tmp/pytest-of-root/pytest-47/
+/tmp/v30/ff/tests/test_v30_p0_more.py:213: AssertionError: assert (2 != 0 and 'E_DERIVED' in '')
+/tmp/v30/ff/tests/test_v30_p0_more.py:218: ModuleNotFoundError: No module named 'release'
+/tmp/v30/ff/tests/test_v30_p0_more.py:240: AssertionError: assert (2 != 0 and 'E_REVIEW_PLAYBACK' in '')
+PASSED tests/test_v30_p0_more.py::test_p0_01_excerpt_with_its_own_complete_checks_passes
+PASSED tests/test_v30_p0_more.py::test_p0_04_unrelated_field_does_not_void_reviews
+PASSED tests/test_v30_p0_more.py::test_p0_05_batch_is_all_or_nothing
+FAILED tests/test_v30_p0_more.py::test_p0_01_empty_report_is_not_a_pass - Ass...
+FAILED tests/test_v30_p0_more.py::test_p0_01_duplicate_item_with_a_flag_is_not_hidden_by_a_pass
+FAILED tests/test_v30_p0_more.py::test_p0_01_corrupt_report_is_an_error_not_an_empty_pass
+FAILED tests/test_v30_p0_more.py::test_p0_01_typed_source_needs_no_page_checks
+FAILED tests/test_v30_p0_more.py::test_p0_04_rerendered_page_voids_pitch_review_and_resolutions
+FAILED tests/test_v30_p0_more.py::test_p0_05_readback_failure_keeps_a_still_current_formal_file
+FAILED tests/test_v30_p0_more.py::test_p0_05_checked_release_goes_stale_too
+FAILED tests/test_v30_p0_more.py::test_p0_06_instrument_without_lyrics_does_not_block_and_translation_only_needs_no_ipa
+FAILED tests/test_v30_p0_more.py::test_p0_06_missing_translation_phrase_and_partial_line_block
+FAILED tests/test_v30_p0_more.py::test_p0_07_missing_page_blocks_only_deliveries_that_cross_it
+FAILED tests/test_v30_p0_more.py::test_p0_07_two_parts_with_one_name_are_ambiguous
+FAILED tests/test_v30_p0_more.py::test_p0_08_audio_cli_refuses_a_draft_midi_and_writes_nothing
+FAILED tests/test_v30_p0_more.py::test_p0_08_guide_cannot_be_appended_to_a_draft_copy
+FAILED tests/test_v30_p0_more.py::test_p0_08_formal_musicxml_needs_confirmed_playback
+14 failed, 3 passed in 4.84s

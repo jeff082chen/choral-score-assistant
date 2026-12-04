@@ -70,7 +70,7 @@ def test_parse_pitch():
 
 # ----------------------------------------------------------------------------- score model / validator / MIDI
 def tiny_score(events, length='4', time='4/4', parts=None):
-    sc = dict(schema=S.SCHEMA, meta={}, parts=parts or [dict(id='P1', name='Piano', staves=1, group=None)],
+    sc = dict(schema=S.SCHEMA, meta={'source_kind': 'manual'}, parts=parts or [dict(id='P1', name='Piano', staves=1, group=None)],
               measures=[dict(i=i, number=str(i + 1), time=time, length=length, pickup=False, page=None,
                              repeat_start=False, repeat_end=0, ending=None, jumps=[]) for i in range(2)],
               attrs=[], tempos=[dict(measure=0, offset='0', bpm=60.0, beat='1')], events=[])

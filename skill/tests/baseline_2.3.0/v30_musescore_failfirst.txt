@@ -1,0 +1,18 @@
+# test_v30_musescore.py against the 2.3.0 scripts 2026-12-04T12:25:29Z
+/tmp/v30/ff/tests/test_v30_musescore.py:33: assert [0, 1] == [1, 1]
+/tmp/v30/ff/tests/test_v30_musescore.py:39: assert [1, 0] == [1, 1]
+/tmp/v30/ff/tests/test_v30_musescore.py:63: assert (0 == 1)
+/tmp/v30/ff/tests/test_v30_musescore.py:69: AttributeError: module 'music' has no attribute 'mirrored_heads'
+/tmp/v30/ff/tests/test_v30_musescore.py:87: assert False
+/tmp/v30/ff/tests/test_v30_musescore.py:101: KeyError: 'anchor'
+/tmp/v30/ff/tests/test_v30_musescore.py:111: KeyError: 'anchor'
+PASSED tests/test_v30_musescore.py::test_acc1_state_is_per_line_and_octave_and_cancelled_by_the_barline
+PASSED tests/test_v30_musescore.py::test_acc4_tied_note_keeps_its_pitch_but_a_reattack_follows_the_key
+FAILED tests/test_v30_musescore.py::test_acc2_grace_accidental_holds_for_the_main_note
+FAILED tests/test_v30_musescore.py::test_acc3_unison_accidental_is_shared_by_the_voices
+FAILED tests/test_v30_musescore.py::test_acc_respell_uses_grace_order_and_shared_unisons
+FAILED tests/test_v30_musescore.py::test_chd1_mirroring_walks_from_the_far_end_of_the_stem
+FAILED tests/test_v30_musescore.py::test_chd1_head_columns_flag_a_misread_step
+FAILED tests/test_v30_musescore.py::test_lyr1_melisma_syllable_is_left_aligned_to_its_note
+FAILED tests/test_v30_musescore.py::test_lyr1_left_anchor_cannot_excuse_an_ordinary_syllable
+7 failed, 2 passed in 0.38s

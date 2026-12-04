@@ -8,7 +8,13 @@ Accidental convention implemented (Gould, Behind Bars, ch. "Accidentals"; MuseSc
     a later re-attack of that pitch in the same bar follows key signature / printed accidentals again
   * simultaneous notes (one chord, or several voices at one onset) are read against the state BEFORE that
     onset; their printed accidentals update the state afterwards
-Unit tests: tests/test_music.py.
+  * 3.0, from MuseScore's engraving code (references/musescore-research.md, rules ACC-2 / ACC-3):
+    grace notes before a beat are read BEFORE the main notes of that beat (Chord::cmdUpdateNotes handles them
+    first), so a grace note's accidental holds for the main note on the same line; and at one onset an
+    accidental printed in ONE voice also answers for an unmarked note of another voice on the same line and
+    octave (MuseScore processes the voices of a staff in order through one AccidentalState; a shared unison
+    notehead carries a single accidental) - unless the voices print different accidentals there
+Unit tests: tests/test_music.py, tests/test_v30_musescore.py.
 """
 from fractions import Fraction
 
@@ -45,6 +51,40 @@ def diatonic(clef, pos):
 
 def staff_pos(clef, step, octave):
     return octave * 7 + LETTERS.index(step) - CLEF_BOTTOM[clef]
+
+
+def mirrored_heads(positions, stem_up):
+    """which noteheads of ONE chord sit on the 'wrong' side of the stem (MuseScore ChordLayout::layoutChords2,
+    rule CHD-1 in references/musescore-research.md): walk from the notehead farthest from the stem end (bottom
+    up for an up-stem, top down for a down-stem), starting on the normal side (left of an up-stem, right of a
+    down-stem); a head a second from the previous one switches side, any other head returns to the normal side.
+    positions: staff positions (diatonic, any origin). -> list of bool in input order (True = mirrored)."""
+    idx = sorted(range(len(positions)), key=lambda i: positions[i], reverse=not stem_up)
+    out = [False] * len(positions)
+    prev, mirrored = None, False
+    for i in idx:
+        p = positions[i]
+        conflict = prev is not None and abs(p - prev) < 2          # a second, or an altered unison
+        mirrored = (not mirrored) if conflict else False
+        out[i] = mirrored
+        prev = p
+    return out
+
+
+def head_columns_consistent(positions, xs, head_w):
+    """do the observed notehead x positions of one chord fit the mirroring rule for either stem direction?
+    -> (ok, detail). Columns: a head more than half a head width right of the leftmost head is 'right'."""
+    x0 = min(xs)
+    right = [x > x0 + 0.5 * head_w for x in xs]
+    up = mirrored_heads(positions, True)                  # up-stem: mirrored heads are right of the stem
+    down = mirrored_heads(positions, False)               # down-stem: mirrored heads are left
+    if right == up:
+        return True, 'stem up'
+    if [not r for r in right] == down and any(right):
+        return True, 'stem down'
+    if not any(right) and not any(up):
+        return True, 'one column'
+    return False, f'observed columns {["R" if r else "L" for r in right]} fit neither stem direction'
 
 
 def midi_number(step, octave, alter):
@@ -98,22 +138,37 @@ def spell(notes, key_of, scope='octave'):
     key_of(note) -> fifths of the key signature in force at that note.
     Returns a list of (alter, reason) in input order; reason: printed | bar-state | key | tie | tie-conflict.
     """
-    order = sorted(range(len(notes)), key=lambda i: (notes[i]['measure'], notes[i]['onset']))
+    # grace notes (grace = 1, 2, ... in order) come before the main notes (grace = 0) of their onset
+    gkey = lambda i: (notes[i]['measure'], notes[i]['onset'], 0 if notes[i].get('grace') else 1, notes[i].get('grace') or 0)
+    order = sorted(range(len(notes)), key=gkey)
     out = [None] * len(notes)
     state, cur_m = {}, None
     k = 0
     while k < len(order):
-        m, on = notes[order[k]]['measure'], notes[order[k]]['onset']
+        g0 = gkey(order[k])
+        m = g0[0]
         group = []
-        while k < len(order) and notes[order[k]]['measure'] == m and notes[order[k]]['onset'] == on:
+        while k < len(order) and gkey(order[k]) == g0:
             group.append(order[k])
             k += 1
         if m != cur_m:
             state, cur_m = {}, m
         updates = {}
+        sk_of = lambda n: (n['step'], n['octave']) if scope == 'octave' else n['step']
+        shared = {}
+        if not notes[group[0]].get('grace'):
+            for i in group:
+                n = notes[i]
+                if n.get('printed') is not None:
+                    shared.setdefault(sk_of(n), set()).add((n['printed'], n.get('event')))
         for i in group:
             n = notes[i]
-            sk = (n['step'], n['octave']) if scope == 'octave' else n['step']
+            sk = sk_of(n)
+            pv = {p for p, ev in shared.get(sk, ()) if ev is None or ev != n.get('event')}
+            if n.get('printed') is None and n.get('tie_from') is None and len(pv) == 1 and \
+                    len({p for p, _ in shared.get(sk, ())}) == 1:
+                out[i] = (next(iter(pv)), 'unison-shared')
+                continue
             if n.get('printed') is not None:
                 alt, why = n['printed'], 'printed'
                 if n.get('tie_from') is not None and n['tie_from'] != alt:

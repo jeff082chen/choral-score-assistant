@@ -46,3 +46,15 @@ choice in lyrics-ipa.md.
 Not done in 2.2 (asked for in the 2.1 review brief, not carried out): reading the MuseScore Studio 4 source or
 handbook for its layout/collision rules, SMuFL glyph metrics, Verovio. No 2.2 measurement depends on them;
 the placement changes were tuned on the real score and are reported with numbers in tests/REPORT.md.
+
+## v3.0 additions (accessed 2026-12-04)
+
+MuseScore Studio 4 handbook pages and engraving source: see `references/musescore-research.md` for the file list,
+hashes and the access status of each (read / source-inspected / run / tested / not accessible). In short: three
+handbook pages read; eleven source files and one test file inspected; MuseScore 4 not yet run (needs the user's
+computer); github.com web pages not reachable from this environment. Statistics for the CHECKED level:
+
+| source | status | used for |
+|---|---|---|
+| hypergeometric distribution, scipy.stats.hypergeom (SciPy, installed) | run | exact one-sided upper bound K_U by test inversion; coverage verified by full enumeration for N < 25 (tests/test_v30_p0.py) |
+| Wright (1990)-style finite-population inversion / Buonaccorsi (1987) "A note on confidence intervals for proportions in finite populations", The American Statistician 41(3) | knowledge, not re-read | justification that the test-inversion interval has at least nominal coverage; the enumeration test checks it directly instead of relying on the citation |

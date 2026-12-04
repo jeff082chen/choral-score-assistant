@@ -125,42 +125,34 @@ every judgement call (divisi line, editorial accidentals, cue notes, ambiguous r
 - Flags that turned out to be detector limits were fixed in the detector (CHANGELOG 2.2.0); a flag you judge
   false is closed with `check.py resolve ... --as false-positive --reason`, never by ignoring it.
 
-## 6 Release levels (2.3): final and checked
+## 6 Release levels: final and checked
 
-The release level is a choice for the user in Stage 0; both levels need the same complete scope, a clean
+The release level is one of the goal questions of Stage 1 (frozen in the plan); both levels need the same complete scope, a clean
 validator and the required page checks at the current content revision. They differ only in which bars a person
 compared with the print:
 
 | level | bars reviewed with evidence | file | when |
 |---|---|---|---|
 | final (default) | every delivered bar | `NAME.pdf` / `NAME.mid` | concert preparation, anything shared as "checked" |
-| checked | every risk bar + a random sample of the others, until the 95 % upper bound on their error rate is at or below the target (default 15 %) | `NAME.CHECKED.pdf` (stamped on every page with the numbers) / `NAME.CHECKED.mid` | a quick practice copy of one part, first rehearsals, long scores |
+| checked | every risk bar + a FIXED random sample of the others whose exact bound on the remaining error rate is at or below the target (default 15 %) | `NAME.CHECKED.pdf` (stamped on every page with the numbers) / `NAME.CHECKED.mid` | a quick practice copy of one part, first rehearsals, long scores |
 
-Risk bars = bars with a validator error, warning or risk code (R_CHORD3, R_ACC2, R_SECOND, R_TUPLET, R_TIE_BAR,
-R_MULTIVOICE, R_LOW_GRADE, R_OTTAVA, W_*) or a must-resolve page-check flag (open or resolved). In an
-accompaniment part (`role`, or a piano/organ/instrument name) chords and several voices are the texture: there
-only chords of 5+ heads count from R_CHORD3, and R_MULTIVOICE does not count (otherwise every piano bar would be a
-risk bar and the checked level would equal final). Displaced seconds, accidental columns, tuplets, ties and
-ottava lines still count. This is a judgement, not yet measured on a real piano part: run `mutation_test.py`
-on the piano and say so when delivering. The sample is per part,
-drawn by `check.py sample` with a seed fixed by the content revision (redrawing gives the same bars), from bars that
-are neither risk bars nor sampled before.
+Risk bars = bars with a validator error, warning or risk code (R_CHORD3, R_ACC2, R_SECOND, R_HEAD_COLUMNS,
+R_TUPLET, R_TIE_BAR, R_MULTIVOICE, R_LOW_GRADE, R_OTTAVA, W_*) or a must-resolve page-check item (open or
+resolved, or one the check could not look at). 3.0: one rule for every part - the 2.3 exemption of accompaniment
+chords and voices had no error data behind it and is withdrawn. The statistics, the plan and what the bound does
+and does not say: `references/sampling.md`.
 
 ```bash
 python3 scripts/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds --parts S   # work the flags first
 python3 scripts/check.py sweep job.json --parts S
-python3 scripts/check.py sample job.json --parts S          # lists the drawn bars with their sweep images
-#   compare the risk bars and the drawn bars with the print, correct, mark them (evidence: sweep image)
-python3 scripts/check.py sample job.json --parts S          # again: shows errors found and the bound; draws more if needed
+#   review every risk bar (mark with evidence)
+python3 scripts/check.py sample job.json --parts S --plan       # freezes the population, draws the sample ONCE
+#   compare each drawn bar with the print and record it, then correct errors and mark the bars
+python3 scripts/check.py sample-result job.json "P1|12" correct --evidence work/sweep/004_p3_s1_b12-13.png --reviewer NAME
 python3 scripts/check.py status job.json --for names --parts S --release checked
-python3 scripts/overlay.py job.json names_S.pdf --score work/score.json --parts S --release checked
+python3 scripts/overlay.py job.json out/names_S.pdf --score work/score.json --parts S --release checked
 ```
 
-How the bound works: a drawn bar that changes after it was drawn counted as an error in the sample (it needed a
-correction). With k errors in n sampled bars the gate uses the one-sided 95 % Clopper-Pearson upper bound (0
-errors: 1 - 0.05^(1/n); n = 19 gives 14.6 %). Each error raises the bound, so `check.py sample` asks for more bars
-(1 error: 30 bars for 15 %). A part with fewer bars than the sample needs is reviewed completely. Draw the sample
-AFTER working the check flags: corrections made because of a flag would otherwise count as sample errors (safe,
-but costly). Assumptions to state when delivering: the bound covers the non-risk bars only and treats them as
-exchangeable; errors cluster in risk bars, which are all reviewed. Savings grow with length: on a 25-bar part
-the sample is 19 bars, on a 120-bar part still about 19 + the risk bars.
+Draw the plan AFTER working the check flags and reviewing the risk bars: a later change to an unsampled bar voids
+the plan. Plan sizes (alpha 0.05, target 15 %, no error found): N = 40 → 25 bars, 120 → 20, 300 → 19; small parts
+are reviewed completely. An error found in the sample usually rejects the plan; there is no top-up.

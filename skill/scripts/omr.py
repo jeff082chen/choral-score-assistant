@@ -463,6 +463,19 @@ def cmd_import(a):
     sc['meta']['omr_missing_pages'] = missing
     sc['meta']['omr_rejected_pages'] = rejected
     sc['scope'] = scope
+    # 3.0: what the notes can be compared with (qa.source_kind) and the page images they were linked on
+    # (qa.page_signature: a re-rendered page makes the pitch reviews on it stale)
+    import qa
+    from common import page_image_path
+    pinfo = json.load(open(wpath(job, 'page_info.json')))
+    sc['meta']['source_kind'] = (job.get('source') or {}).get('kind', 'pdf')
+    sc['meta']['source_sha'] = scope['pdf_sha']
+    pim = {}
+    for p in pages:
+        ip = page_image_path(job, p, 'rect') if os.path.exists(page_image_path(job, p, 'rect')) else page_image_path(job, p, 'orig')
+        if os.path.exists(ip):
+            pim[str(p)] = qa.sha(dict(image=qa.file_sha(ip), info=pinfo.get(str(p))))
+    sc['meta']['page_images'] = pim
     out = a.out or wpath(job, 'score.json')
     S.save(sc, out)
     tot = sum(r['notes'] for r in reports)

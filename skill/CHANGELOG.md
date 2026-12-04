@@ -1,5 +1,68 @@
 # Changelog
 
+## 3.0.0-rc1 (2026-12-04) - release candidate
+
+Not the final 3.0.0: MuseScore Studio 4 has not been run on the fixtures and no 3.0 end-to-end run on real scores
+has been made (tests/ACCEPTANCE.md, "Decision"). Everything below is implemented and tested.
+
+### Two-phase workflow (new)
+- Stage 1 reads the whole score into a source inventory (`inventory.py`, `work/score_inventory.json`,
+  schema csa-inventory/1), then asks ONE round of goal questions derived from it (`plan.py questions`) and
+  freezes the answers (`plan.py confirm`, `work/deliverables.json`, schema csa-plan/1, hash-checked). States
+  READING / GOAL_PENDING / GOAL_CONFIRMED / GENERATING_AND_REVIEWING / DELIVERED / BLOCKED; amendments need a reason.
+- Formal outputs must be in the confirmed plan (E_PLAN_*); drafts need none. SKILL.md and USAGE.zh-TW.md rewritten
+  around the two stages.
+
+### P0 fixes (each with fail-first tests: tests/test_v30_p0.py, test_v30_p0_more.py)
+- P0-01 one gate for every exporter and `check.py status` (`release.Release.preflight` -> `qa.release_gate`):
+  page checks follow the SOURCE KIND (`score.meta.source_kind`, set by the importers or op `set_source`), not
+  bboxes; job.required_checks can only add; coverage is measured against the expected item set derived from the
+  score (E_CHECK_COVERAGE / MISATTRIBUTED / UNCHECKED / NA_INVALID / CORRUPT replace E_CHECK_SCOPE / SKIPPED).
+- P0-02 resolutions are records bound to a fingerprint (check, rule version, item, observed / expected, box,
+  related content, page image) in `resolutions.json` schema csa-resolutions/3; 2.x key-based records are kept
+  aside and ignored. New kind `checked-by-hand` (with evidence) for items a check could not look at.
+- P0-03 CHECKED level rebuilt (`sampling.py`, `references/sampling.md`): frozen finite population, fixed-size
+  SRSWOR plan, exact hypergeometric upper bound on the remaining unreviewed bars, no top-up, per part, plan voided
+  by changes to unsampled bars / population / scope. `check.py sample --plan`, `check.py sample-result`. The 2.3
+  binomial rule-of-three bound and sequential top-up are withdrawn (they did not hold: N = 40, n = 19 -> 19 %).
+  The 2.3 accompaniment exemption from risk bars is withdrawn (no data behind it).
+- P0-04 review hashes include unpitched / drum key / ottava / page image signature; part-level playback review
+  (`confirm_playback`, E_REVIEW_PLAYBACK) for transposition and drum keys; evidence files hashed (state
+  `evidence-changed`); user evidence needs `user_ref`; each marked (part, staff, bar) must be shown by ONE image.
+- P0-05 release controller (`release.py`): lock, recovery of interrupted runs, outdated outputs renamed STALE
+  before anything can fail, staging + readback, all-or-nothing batches, one index record in
+  `out/releases/index.json` as the commit point (schema csa-releases/1), `release.py status / sweep`.
+- P0-06 text copies (`textqa.py`): expected lyric lines from the source inventory; line reviews bound to text,
+  hyphens, note links and evidence (`lyrics.py mark`); alignment, IPA status and translation phrases checked
+  against the current text.
+- P0-07 scope from the source inventory: printed bar counts per page, parts per system, missing / unreadable
+  pages, ambiguous part names (E_SCOPE_*, E_INVENTORY_*).
+- P0-08 lineage for every output (score content of its parts and bars, inputs, options, policy); audio and
+  appended guides are derived releases, never better than their source; `score.py export --formal` releases
+  MusicXML with re-import readback, a plain export is an internal file under work/ only.
+
+### MuseScore research (references/musescore-research.md)
+- Rules from MuseScore's engraving source, implemented and tested (`tests/test_v30_musescore.py`): grace notes
+  are read before their beat (ACC-2); an accidental printed in one voice serves an unmarked unison in another
+  voice at the same onset (ACC-3); notehead mirroring in chords with seconds (CHD-1) -> validator risk
+  `R_HEAD_COLUMNS` when the observed heads contradict the pitches read; melisma syllables are left-aligned (LYR-1)
+  -> `lyrics.align` scores a left anchor when the next note has no syllable. ACC-1 / ACC-4 confirmed unchanged.
+- Fixtures in `assets/fixtures/musescore/` for a later MuseScore 4 run.
+
+### Changed behaviour / compatibility
+- `midi.py build`, `midi.py audio`, `guide.py`, `score.py export --formal` need `--job`; outputs are best
+  placed under `out/`. `check.py status --for` now also accepts musicxml.
+- Pre-3.0 reviews whose evidence was a file without recorded hashes are "evidence-changed" until marked again.
+- Tests changed on purpose (old versions kept in tests/baseline_2.3.0/ and /wip): test_v23_release (sampling
+  semantics, coverage instead of report scope), test_v23_accompaniment (risk bars, playback confirmation),
+  test_p0 helpers (source kind, user_ref).
+
+### Not done in this release
+- MuseScore Studio 4 not run; developer documentation not read; accidental column stacking not analysed.
+- No 3.0 end-to-end run on real scores (Birthday Madrigals, a piano score, a scan); no agent-run evaluation.
+- P1: logical voice identity model, mutation-test redesign (clean vs mutated baseline), OMR symbol graph.
+- CV route (single line without score.json) is not checked against the source inventory.
+
 ## 2.3.0 (2026-12)
 
 ### Fixed: documentation and code disagreed (an agent following the docs was refused or took old routes)

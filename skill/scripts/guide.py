@@ -42,6 +42,10 @@ def main():
     ap.add_argument('job'); ap.add_argument('translation'); ap.add_argument('out')
     ap.add_argument('--append-to', default='')
     ap.add_argument('--page-size', default='score', choices=['score', 'A4'])
+    ap.add_argument('--lyrics', default='lyrics_final.json')
+    ap.add_argument('--parts', default='')
+    ap.add_argument('--release', default='final', choices=['final', 'checked'])
+    ap.add_argument('--draft', action='store_true', help='write NAME.DRAFT.pdf when the release gate fails')
     a = ap.parse_args()
     job = load_job(a.job)
     tp = a.translation if os.path.isabs(a.translation) else wpath(job, a.translation)
@@ -113,19 +117,60 @@ def main():
         for n in sec.get('notes', []):
             where = f'{lead(n.get("where", ""))}  ' if n.get('where') else ''
             story.append(Paragraph(where + esc(n.get('text', '')), NOTE))
-    tmp = a.out if not a.append_to else wpath(job, '_guide.pdf')
-    SimpleDocTemplate(tmp, pagesize=size, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
-                      bottomMargin=16 * mm, title=tr.get('title', '')).build(story)
-    if a.append_to:
-        w = PdfWriter()
-        for p in PdfReader(a.append_to).pages:
-            w.add_page(p)
-        for p in PdfReader(tmp).pages:
-            w.add_page(p)
-        with open(a.out, 'wb') as f:
-            w.write(f)
-        os.remove(tmp)
-    print('written', a.out, '(font:', fpath, ')')
+    # ---- release (3.0, P0-06 / P0-08): the translation must cover the current, reviewed lyrics of the planned
+    # parts; a guide appended to an annotated copy is derived from that copy's release and never better than it
+    import release as REL, textqa, inventory as INV
+    from score import load as load_score
+    root = os.path.dirname(job['_path'])
+    sc = load_score(wpath(job, 'score.json'))
+    from midi import resolve_parts
+    sel = resolve_parts(sc, [x for x in a.parts.split(',') if x.strip()]) if a.parts else [p['id'] for p in sc['parts']]
+    lp = a.lyrics if os.path.isabs(a.lyrics) else wpath(job, a.lyrics)
+    lyr = json.load(open(lp)) if os.path.exists(lp) else {}
+    inv = INV.load(job) if os.path.exists(INV.path_of(job)) else None
+    three = any(len(ln) == 3 for sec in tr.get('sections', []) for ln in sec.get('lines', []))
+    bl = textqa.text_blockers(sc, sel, None, lyr, tr, dict(ipa=three, translation=True), inv, root)
+    try:
+        R = REL.Release(root, job, 'guide', [os.path.abspath(a.out)], parts=sel, level=a.release, allow_draft=a.draft,
+                        derived_from=os.path.abspath(a.append_to) if a.append_to else None,
+                        extra=dict(translation=tp, lyrics=lp) if a.append_to else
+                        dict(translation=qa_sha(tp), lyrics=qa_sha(lp), page_size=a.page_size), kind='guide')
+    except REL.ReleaseError as e:
+        sys.exit(str(e))
+    with R:
+        gate = R.preflight(None, extra_blockers=bl)
+        for b in gate['blockers'][:12]:
+            print(f'  blocker {b["code"]}: {b["message"]}')
+        if not gate['ok'] and not a.draft:
+            R.commit(dict(kind='guide'))
+            sys.exit('BLOCKED: the guide is not formal (fix the blockers, or --draft)')
+        cand = R.candidate(a.out)
+        tmp = cand if not a.append_to else cand + '.guide.pdf'
+        SimpleDocTemplate(tmp, pagesize=size, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
+                          bottomMargin=16 * mm, title=tr.get('title', '')).build(story)
+        n_app = 0
+        if a.append_to:
+            w = PdfWriter()
+            for p in PdfReader(a.append_to).pages:
+                w.add_page(p)
+                n_app += 1
+            for p in PdfReader(tmp).pages:
+                w.add_page(p)
+            with open(cand, 'wb') as f:
+                w.write(f)
+            os.remove(tmp)
+        n_guide = len(PdfReader(cand).pages) - n_app
+        R.verified(a.out, n_guide > 0, dict(pages=n_guide + n_app, appended_to=n_app))
+        res = R.commit(dict(kind='guide', translation=os.path.relpath(tp, root), font=fpath, parts=sel))
+    for m in res['outputs']:
+        print(f'  {res["status"]}: {m["path"]}  (font: {fpath})')
+    if res['status'] not in ('FINAL', 'CHECKED'):
+        sys.exit(3)
+
+
+def qa_sha(p):
+    import qa
+    return qa.file_sha(p) if p and os.path.exists(p) else None
 
 
 if __name__ == '__main__':

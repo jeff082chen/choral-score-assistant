@@ -1,0 +1,72 @@
+# 3.0 P0 tests run against the 2.3.0 scripts (fail-first). 2026-12-04T12:19:45Z
+# expected: every test fails except the positive control test_p0_01_clean_pdf_job_releases_final
+/tmp/v30/ff/tests/test_v30_p0.py:122: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0.py:131: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0.py:140: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0.py:148: AssertionError: assert 'E_CHECK_MISATTRIBUTED' in 'a.mid: 2 notes, 8.00 quarters, strict readback OK, checks all ok\n  FINAL: /tmp/pytest-of-root/pytest-42/test_p0_01_r...about_other
+/tmp/v30/ff/tests/test_v30_p0.py:155: assert False
+/tmp/v30/ff/tests/test_v30_p0.py:163: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0.py:180: AssertionError: assert 'E_CHECK_OPEN' in 'a.mid: 2 notes, 8.00 quarters, strict readback OK, checks all ok\n  FINAL: /tmp/pytest-of-root/pytest-42/test_p0_02_r...ion_answers_0/out/a.
+/tmp/v30/ff/tests/test_v30_p0.py:198: AssertionError: assert 'E_CHECK_OPEN' in 'a.mid: 2 notes, 8.00 quarters, strict readback OK, checks all ok\n  FINAL: /tmp/pytest-of-root/pytest-42/test_p0_02_l...key_resoluti0/out/a.
+/tmp/v30/ff/tests/test_v30_p0.py:208: AssertionError: assert 0 != 0
+/tmp/v30/ff/tests/test_v30_p0.py:222: ModuleNotFoundError: No module named 'sampling'
+/tmp/v30/ff/tests/test_v30_p0.py:235: ModuleNotFoundError: No module named 'sampling'
+/tmp/v30/ff/tests/test_v30_p0.py:249: ModuleNotFoundError: No module named 'sampling'
+/tmp/v30/ff/tests/test_v30_p0.py:258: ModuleNotFoundError: No module named 'sampling'
+/tmp/v30/ff/tests/test_v30_p0.py:276: AssertionError: assert 'reviewed' == 'stale'
+/tmp/v30/ff/tests/test_v30_p0.py:293: TypeError: review_state() takes 3 positional arguments but 4 were given
+/tmp/v30/ff/tests/test_v30_p0.py:305: assert (not True)
+/tmp/v30/ff/tests/test_v30_p0.py:310: assert not True
+/tmp/v30/ff/tests/test_v30_p0.py:323: AssertionError: assert (not True)
+/usr/local/lib/python3.13/json/decoder.py:363: json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+/tmp/v30/ff/tests/test_v30_p0.py:340: ModuleNotFoundError: No module named 'release'
+/tmp/v30/ff/tests/test_v30_p0.py:378: AssertionError: assert (not True)
+/tmp/v30/ff/tests/test_v30_p0.py:404: ModuleNotFoundError: No module named 'textqa'
+/tmp/v30/ff/tests/test_v30_p0.py:411: ModuleNotFoundError: No module named 'textqa'
+/tmp/v30/ff/tests/test_v30_p0.py:422: ModuleNotFoundError: No module named 'textqa'
+/tmp/v30/ff/tests/test_v30_p0.py:444: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0.py:453: AssertionError: assert (1 != 0 and 'E_SCOPE_PART_MISSING' in '  blocker E_MEASURE_UNDER: staff has no events at all in this measure\n  blocker E_MEASURE_UNDER: staff has no events...
+/tmp/v30/ff/tests/test_v30_p0.py:461: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0.py:466: ModuleNotFoundError: No module named 'release'
+/tmp/v30/ff/tests/test_v30_p0.py:478: ModuleNotFoundError: No module named 'release'
+/tmp/v30/ff/tests/test_v30_p0.py:504: AssertionError: usage: score.py [-h] {import,apply,export,show} ...
+/tmp/v30/ff/tests/test_v30_p0.py:517: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0.py:527: AssertionError: assert (0 != 0)
+/tmp/v30/ff/tests/test_v30_p0.py:533: FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-root/pytest-42/test_workflow_edited_plan_file0/work/deliverables.json'
+/tmp/v30/ff/tests/test_v30_p0.py:546: assert (2 != 0 and 'not viewed' in ('' + "/usr/local/bin/python3: can't open file '/tmp/v30/ff/tests/../scripts/plan.py': [Errno 2] No such file or directory\n"))
+PASSED tests/test_v30_p0.py::test_p0_01_clean_pdf_job_releases_final
+FAILED tests/test_v30_p0.py::test_p0_01_pdf_source_without_boxes_still_needs_page_checks
+FAILED tests/test_v30_p0.py::test_p0_01_job_cannot_remove_a_policy_check - As...
+FAILED tests/test_v30_p0.py::test_p0_01_partial_report_is_not_coverage - Asse...
+FAILED tests/test_v30_p0.py::test_p0_01_report_about_other_notes_is_misattributed
+FAILED tests/test_v30_p0.py::test_p0_01_unknown_source_kind_blocks - assert F...
+FAILED tests/test_v30_p0.py::test_p0_01_status_and_exporter_give_the_same_answer
+FAILED tests/test_v30_p0.py::test_p0_02_resolution_answers_only_the_flag_it_was_made_for
+FAILED tests/test_v30_p0.py::test_p0_02_legacy_key_resolutions_are_not_honoured
+FAILED tests/test_v30_p0.py::test_p0_02_unchecked_item_needs_equivalent_evidence
+FAILED tests/test_v30_p0.py::test_p0_03_bound_has_its_stated_coverage_by_enumeration
+FAILED tests/test_v30_p0.py::test_p0_03_unsampled_change_voids_the_plan - Mod...
+FAILED tests/test_v30_p0.py::test_p0_03_bound_is_per_part - ModuleNotFoundErr...
+FAILED tests/test_v30_p0.py::test_p0_03_correct_outcome_on_a_bar_changed_later_is_inconsistent
+FAILED tests/test_v30_p0.py::test_p0_04_drum_key_ottava_and_unpitched_change_void_pitch_review
+FAILED tests/test_v30_p0.py::test_p0_04_replaced_evidence_voids_the_review - ...
+FAILED tests/test_v30_p0.py::test_p0_04_two_sweep_images_do_not_cover_a_combination_neither_shows
+FAILED tests/test_v30_p0.py::test_p0_04_user_evidence_must_name_the_user_statement
+FAILED tests/test_v30_p0.py::test_p0_05_early_failure_leaves_no_outdated_formal_file
+FAILED tests/test_v30_p0.py::test_p0_05_status_reports_stale_before_any_reexport
+FAILED tests/test_v30_p0.py::test_p0_05_crash_between_move_and_index_is_never_formal
+FAILED tests/test_v30_p0.py::test_p0_05_exception_inside_exporter_releases_the_lock
+FAILED tests/test_v30_p0.py::test_p0_06_lines_the_source_shows_must_be_present
+FAILED tests/test_v30_p0.py::test_p0_06_changed_line_after_review_is_unreviewed
+FAILED tests/test_v30_p0.py::test_p0_06_ipa_and_translation_follow_the_current_text
+FAILED tests/test_v30_p0.py::test_p0_07_bars_the_print_has_but_the_reading_lost_block
+FAILED tests/test_v30_p0.py::test_p0_07_part_the_print_shows_without_notes_blocks
+FAILED tests/test_v30_p0.py::test_p0_07_no_inventory_no_formal_output_for_a_page_source
+FAILED tests/test_v30_p0.py::test_p0_08_audio_is_never_better_than_its_midi
+FAILED tests/test_v30_p0.py::test_p0_08_derived_output_goes_stale_with_its_source
+FAILED tests/test_v30_p0.py::test_p0_08_musicxml_internal_export_is_not_a_deliverable
+FAILED tests/test_v30_p0.py::test_workflow_formal_output_needs_a_confirmed_plan
+FAILED tests/test_v30_p0.py::test_workflow_output_outside_the_plan_is_refused
+FAILED tests/test_v30_p0.py::test_workflow_edited_plan_file_is_tampered - Fil...
+FAILED tests/test_v30_p0.py::test_workflow_states_and_one_round_of_questions
+34 failed, 1 passed in 9.76s

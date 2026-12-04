@@ -7,7 +7,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from test_p0 import ev, score, reviewed, save, build, SCRIPTS   # noqa: E402
+from test_p0 import ev, score, reviewed, save, build, SCRIPTS, EVID   # noqa: E402
 import music, qa, score as S, midi as M, validate as V   # noqa: E402
 
 
@@ -88,7 +88,22 @@ def acc_score():
         if e['part'] == 'P3':
             for n in e['notes']:
                 n['unpitched'] = True; n['perc_key'] = 54
-    return reviewed(score(evs, n=2, parts=parts))
+    sc = reviewed(score(evs, n=2, parts=parts))
+    # 3.0: transposition and drum keys are playback semantics confirmed from the print (E_REVIEW_PLAYBACK)
+    errs, _ = S.apply_ops(sc, {'ops': [dict(op='confirm_playback', part='P2', evidence=EVID),
+                                       dict(op='confirm_playback', part='P3', evidence=EVID)]})
+    assert not errs, errs
+    return sc
+
+
+def test_unconfirmed_transposition_blocks_midi_and_a_later_change_voids_it():
+    sc = acc_score()
+    assert qa.release_gate(sc, 'midi')['ok']
+    errs, _ = S.apply_ops(sc, {'ops': [dict(op='set_transpose', part='P2', chromatic=-3, diatonic=-2)]})
+    assert not errs
+    g = qa.release_gate(sc, 'midi')
+    assert [b['part'] for b in g['blockers'] if b['code'] == 'E_REVIEW_PLAYBACK'] == ['P2']
+    assert not any(b['code'] == 'E_REVIEW_PLAYBACK' for b in qa.release_gate(sc, 'names')['blockers'])
 
 
 def test_midi_plays_sounding_pitch_and_drums(tmp_path):
@@ -125,13 +140,17 @@ def test_each_minus_mutes_one_sung_part(tmp_path):
     assert 0 in info['volume'].values()
 
 
-def test_accompaniment_texture_is_not_a_risk_bar(tmp_path):
+def test_accompaniment_chords_are_risk_bars_too(tmp_path):
+    # 3.0 (changed on purpose): 2.3 exempted ordinary accompaniment triads from the risk bars. A three-note piano
+    # chord holds the same reading hazards (seconds, stacked accidentals) as a divisi chord and the exemption had
+    # no error data behind it; the risk definition is now one rule for every part (references/sampling.md).
+    import sampling
     parts = [dict(id='P1', name='Soprano', staves=1, group=None), dict(id='P2', name='Piano', staves=1, group=None)]
     evs = [ev('P1', 0, '1', 0, 4, ['C4', 'E4', 'G4']), ev('P1', 1, '1', 0, 4, ['C4']),
            ev('P2', 0, '1', 0, 4, ['C4', 'E4', 'G4']), ev('P2', 1, '1', 0, 4, ['C3', 'E3', 'G3', 'C4', 'E4'])]
     sc = score(evs, n=2, parts=parts)
-    r = qa.risk_units(sc, ['P1', 'P2'], None)
-    assert ('P1', 0) in r and ('P2', 0) not in r and ('P2', 1) in r
+    r = sampling.risk_units(sc, ['P1', 'P2'], None)
+    assert ('P1', 0) in r and ('P2', 0) in r and ('P2', 1) in r and ('P1', 1) not in r
 
 
 def test_default_programs_for_accompaniment():

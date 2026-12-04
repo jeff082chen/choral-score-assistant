@@ -8,6 +8,7 @@ usage:
        typed/verified text replaces OCR, syllable by syllable (hyphens = word continues); counts must match
   lyrics.py sheets job.json [--lyrics lyrics_template.json]      review crops: band box, text, roman, IPA, note link
   lyrics.py text job.json [--lyrics lyrics_final.json] [--target zh-TW]   phrases with anchors -> translation.json
+  lyrics.py mark job.json SID[,SID] --evidence IMG [--reviewer X]    line compared with the print (3.0, hash-bound)
 Coordinates are pixels of work/pages/p-NNN.png (original page). Alignment: syllables -> notes by an
 order-preserving dynamic programme (cost = x distance; notes may stay without syllable = melisma, a syllable
 without a note is flagged "align": "none"). A missing verse is an ERROR (v1 silently used the last line).
@@ -151,33 +152,75 @@ def pdf_words(job, page, info):
     return words
 
 
+HEAD_HALF = 0.59       # half a black notehead in staff spaces (SMuFL noteheadBlack advance 1.18 sp)
+
+
 def align(syls, notes, s):
-    """order-preserving syllable -> note assignment (DP). notes without syllable = melisma continuation."""
+    """order-preserving syllable -> note assignment (DP); notes without a syllable = melisma continuation.
+
+    3.0 (references/musescore-research.md, rule LYR-1): MuseScore centres a syllable under its notehead, but a
+    syllable that starts a melisma (an extender, or a hyphenated syllable whose next note has no syllable) is
+    LEFT-aligned with the notehead (style lyricsMelismaAlign = left, lyricsCenterDashedSyllables = false). A
+    long melisma syllable's centre can therefore sit over the NEXT note. Each match is scored with the anchor
+    the rule allows: centre-to-centre, or left-edge-to-head-left - the latter only if the next note gets no
+    syllable (the DP enforces that), so a left anchor cannot excuse a misplaced ordinary syllable."""
     n, m = len(syls), len(notes)
+    if not n:
+        return
     INF = 1e18
-    D = np.full((n + 1, m + 1), INF); D[0, :] = 0
-    B = np.zeros((n + 1, m + 1), int)
     skip_syl = 6.0 * s
-    for i in range(1, n + 1):
-        D[i, 0] = D[i - 1, 0] + skip_syl; B[i, 0] = 2
-        for j in range(1, m + 1):
-            c_match = D[i - 1, j - 1] + abs(syls[i - 1]['x'] - notes[j - 1]['x'])
-            c_skipn = D[i, j - 1]                      # note j has no syllable (melisma / tie)
-            c_skips = D[i - 1, j] + skip_syl           # syllable without note
-            best = min(c_match, c_skipn, c_skips)
-            D[i, j] = best
-            B[i, j] = 0 if best == c_match else (1 if best == c_skipn else 2)
-    i, j = n, m
-    while i > 0:
-        if j == 0 or B[i, j] == 2:
-            syls[i - 1]['note'], syls[i - 1]['align'] = None, 'none'; i -= 1
-        elif B[i, j] == 0:
-            d = abs(syls[i - 1]['x'] - notes[j - 1]['x'])
-            syls[i - 1]['note'] = notes[j - 1]['id']
-            syls[i - 1]['align'] = 'ok' if d < 2.5 * s else 'far'
-            i -= 1; j -= 1
-        else:
-            j -= 1
+    nl = [nt.get('xl', nt['x'] - HEAD_HALF * s) for nt in notes]
+
+    def cost(i, j, f):
+        sy = syls[i]
+        if f == 0:
+            return abs(sy['x'] - notes[j]['x'])
+        if sy.get('x0') is None or j == m - 1:
+            return INF
+        return abs(sy['x0'] - nl[j])
+    # E[i][j][f]: syllables 0..i placed, syllable i on note j with anchor f (1 = left: note j+1 must stay empty)
+    E = np.full((n, m, 2), INF)
+    P = {}                                       # back pointers: (i, j, f) -> (i0, j0, f0) or None
+    # U[i]: best cost with syllables 0..i where syllable i is NOT placed, ending after note `last`
+    for i in range(n):
+        for j in range(m):
+            for f in (0, 1):
+                c = cost(i, j, f)
+                if c >= INF:
+                    continue
+                best, arg = (i * skip_syl, None)            # every earlier syllable unplaced
+                if i > 0:
+                    for i0 in range(i - 1, -1, -1):          # previous PLACED syllable i0, those between unplaced
+                        pen = (i - 1 - i0) * skip_syl
+                        for j0 in range(j):
+                            for f0 in (0, 1):
+                                if E[i0, j0, f0] >= INF or (f0 == 1 and j0 >= j - 1):
+                                    continue
+                                v = E[i0, j0, f0] + pen
+                                if v < best:
+                                    best, arg = v, (i0, j0, f0)
+                        if pen > best:
+                            break
+                E[i, j, f] = best + c
+                P[(i, j, f)] = arg
+    # end: last placed syllable k, the rest unplaced
+    best, end = n * skip_syl, None
+    for k in range(n):
+        for j in range(m):
+            for f in (0, 1):
+                v = E[k, j, f] + (n - 1 - k) * skip_syl
+                if v < best:
+                    best, end = v, (k, j, f)
+    for sy in syls:
+        sy['note'], sy['align'] = None, 'none'
+        sy.pop('anchor', None)
+    while end is not None:
+        i, j, f = end
+        d = cost(i, j, f)
+        syls[i]['note'] = notes[j]['id']
+        syls[i]['align'] = 'ok' if d < 2.5 * s else 'far'
+        syls[i]['anchor'] = 'left' if f else 'center'
+        end = P[(i, j, f)]
 
 
 def cmd_detect(a):
@@ -379,6 +422,34 @@ def cmd_text(a):
     print(f'{len(phrases)} phrases -> {wpath(job, a.out)}')
 
 
+def cmd_mark(a):
+    """3.0 (P0-06): a lyric line compared with the print - its syllable texts, hyphens, note links and the evidence
+    image are hashed; any later change to the line makes the review stale (textqa.line_hash)"""
+    import qa, textqa
+    job = load_job(a.job)
+    root = os.path.dirname(job['_path'])
+    lp = wpath(job, a.lyrics)
+    lyr = json.load(open(lp))
+    ev = json.loads(a.evidence) if a.evidence.strip().startswith('{') else dict(kind='image', ref=a.evidence)
+    ok, why = qa.evidence_ok(root, ev)
+    if not ok:
+        die(why)
+    sids = [x for x in a.sids.split(',') if x.strip()]
+    for sid in sids:
+        rec = lyr.get(sid)
+        if not rec or not rec.get('syllables'):
+            die(f'{sid}: no such line with syllables in {a.lyrics}')
+        if any(t.get('status') != 'checked' for t in rec['syllables']) and not a.check_all:
+            die(f'{sid}: some syllables are still OCR drafts - type / verify them (lyrics.py set), or --check-all if '
+                'every syllable was compared with the print now')
+        if a.check_all:
+            for t in rec['syllables']:
+                t['status'] = 'checked'
+        rec['review'] = dict(hash=textqa.line_hash(rec), evidence=ev, reviewer=a.reviewer, at=qa.now())
+    write_json_atomic(lp, lyr, indent=1)
+    print(f'{len(sids)} lines marked reviewed in {a.lyrics}')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest='cmd', required=True)
@@ -400,8 +471,12 @@ def main():
     p = sp.add_parser('text'); p.add_argument('job'); p.add_argument('--lyrics', default='lyrics_final.json')
     p.add_argument('--target', default='zh-TW'); p.add_argument('--max-words', type=int, default=14)
     p.add_argument('--out', default='translation.json')
+    p = sp.add_parser('mark'); p.add_argument('job'); p.add_argument('sids', help='SID[,SID...]')
+    p.add_argument('--evidence', required=True, help='the review sheet / page image compared (or evidence JSON)')
+    p.add_argument('--lyrics', default='lyrics_final.json'); p.add_argument('--reviewer', default='unknown')
+    p.add_argument('--check-all', action='store_true', help='every syllable of these lines was compared now')
     a = ap.parse_args()
-    {'detect': cmd_detect, 'set': cmd_set, 'sheets': cmd_sheets, 'text': cmd_text}[a.cmd](a)
+    {'detect': cmd_detect, 'set': cmd_set, 'sheets': cmd_sheets, 'text': cmd_text, 'mark': cmd_mark}[a.cmd](a)
 
 
 if __name__ == '__main__':

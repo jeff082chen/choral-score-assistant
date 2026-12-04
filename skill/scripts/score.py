@@ -504,7 +504,8 @@ def respell(sc, scope='octave', only_measures=None, report=None):
                 if n.get('tie') in ('stop', 'continue'):
                     tf = tie_open.get((n['step'], n['octave']))
                 items.append(dict(measure=e['measure'], onset=F(e['onset']), step=n['step'], octave=n['octave'],
-                                  printed=n.get('printed'), tie_from=tf))
+                                  printed=n.get('printed'), tie_from=tf, event=e['id'],
+                                  grace=(int((re.search(r'\.g(\d+)$', e['id']) or [0, 0])[1]) + 1 if e.get('grace') else 0)))
                 refs.append((e, n))
                 if n.get('tie') in ('start', 'continue'):
                     tie_open[(n['step'], n['octave'])] = n['alter'] if n.get('locked') else None
@@ -562,7 +563,7 @@ def apply_ops(sc, ops, scope='octave', job_root=None, reviewer=None):
 def _apply_ops_inplace(sc, ops, scope='octave', job_root=None, reviewer=None):
     """see apply_ops"""
     errors, touched = [], set()
-    pend_marks = []
+    pend_marks, pend_playback = [], []
     base_content_rev = content_revision(sc)       # what the cited evidence images must show
     if isinstance(ops, dict):
         if ops.get('base_revision') and ops['base_revision'] != sc.get('meta', {}).get('revision'):
@@ -870,6 +871,28 @@ def _apply_ops_inplace(sc, ops, scope='octave', job_root=None, reviewer=None):
                             n_ += 1; touched.add(e['measure'])
                 if not n_:
                     raise ValueError('set_unpitched matched no note')
+            elif kind == 'confirm_playback':
+                # 3.0: transposition / drum keys of a part confirmed from the print (instrument name, "in Bb",
+                # percussion legend) - hashed at the END of the batch, so a set_transpose in the same batch counts
+                import qa
+                pid = next((p['id'] for p in sc['parts'] if op['part'] in (p['id'], p['name'])), None)
+                if pid is None:
+                    raise KeyError(f'part {op["part"]} not found')
+                ok, why = qa.evidence_ok(job_root, op.get('evidence'))
+                if not ok:
+                    raise ValueError(f'confirm_playback: {why}')
+                pend_playback.append((pid, op['evidence'], op.get('reviewer') or reviewer or 'unknown'))
+            elif kind == 'set_source':
+                # 3.0: the kind of source the notes came from (pdf | photo | musicxml | manual) - decides which page
+                # checks the release gate requires
+                import qa
+                if op.get('kind') not in qa.SOURCE_KINDS:
+                    raise ValueError(f'set_source kind: one of {sorted(qa.SOURCE_KINDS)}')
+                if not op.get('reason'):
+                    raise ValueError('set_source needs a reason')
+                sc.setdefault('meta', {})['source_kind'] = op['kind']
+                sc['meta'].setdefault('source_history', []).append(dict(kind=op['kind'], reason=op['reason'],
+                                                                        reviewer=op.get('reviewer') or reviewer))
             else:
                 raise ValueError(f'unknown op {kind!r}')
         except (KeyError, ValueError, StopIteration) as ex:
@@ -882,6 +905,10 @@ def _apply_ops_inplace(sc, ops, scope='octave', job_root=None, reviewer=None):
             if any(e is x for x in sc['events']):
                 record_e = e
                 qa.record_review(sc, record_e, aspects, evd, who)
+        for pid, evd, who in pend_playback:
+            p = next(p for p in sc['parts'] if p['id'] == pid)
+            p['playback_review'] = dict(hash=qa.playback_hash(sc, pid), evidence=evd,
+                                        reviewer=who, at=qa.now())
     return errors, touched
 
 
@@ -957,10 +984,69 @@ def to_music21(sc, parts=None):
     return s
 
 
-def export_musicxml(sc, out, parts=None):
+def export_musicxml(sc, out, parts=None, internal=False):
     s = to_music21(sc, parts)
+    if internal:
+        s.metadata.movementName = (s.metadata.movementName or '') + ' [csa internal working file - not a release]'
     s.write('musicxml', fp=out)
     return out
+
+
+def _sig(sc, parts=None, mrange=None):
+    """what a MusicXML round trip must keep: per part, (measure, onset, sounding-relevant pitch, duration, tie)"""
+    from collections import Counter
+    sel = set(parts or [p['id'] for p in sc['parts']])
+    c = Counter()
+    for e in sc['events']:
+        if e['part'] not in sel or (mrange and not mrange[0] <= e['measure'] <= mrange[1]) or e.get('grace'):
+            continue
+        if e['rest']:
+            c[(e['part'], e['measure'], str(F(e['onset'])), 'rest', str(F(e['dur'])))] += 1
+        for n in e['notes']:
+            c[(e['part'], e['measure'], str(F(e['onset'])),
+               'x' + str(n.get('perc_key')) if n.get('unpitched') else music.midi_number(n['step'], n['octave'], n['alter']),
+               str(F(e['dur'])))] += 1
+    return c
+
+
+def cmd_export_formal(a, sc, parts):
+    import release as REL, tempfile
+    from common import load_job
+    from midi import resolve_parts
+    if not a.job:
+        die('--formal needs --job job.json')
+    job = load_job(a.job)
+    root = os.path.dirname(job['_path'])
+    sel = resolve_parts(sc, parts) if parts else [p['id'] for p in sc['parts']]
+    try:
+        R = REL.Release(root, job, 'musicxml', [os.path.abspath(a.out)], parts=sel, level=a.release, allow_draft=a.draft)
+    except REL.ReleaseError as ex:
+        die(str(ex))
+    with R:
+        gate = R.preflight(sc)
+        for b in gate['blockers'][:12]:
+            print(f'  blocker {b["code"]}: {b["message"]}')
+        if not gate['ok'] and not a.draft:
+            R.commit(dict(kind='musicxml'))
+            die('BLOCKED: MusicXML release gate failed (or --draft)', EXIT_BLOCKED)
+        cand = R.candidate(a.out)
+        export_musicxml(sc, cand, sel)
+        # readback: re-import the candidate and compare every note (part order kept by the export)
+        back = import_musicxml(cand, [(p['name'], p['staves']) for p in sc['parts'] if p['id'] in sel])
+        idmap = {f'P{k + 1}': pid for k, pid in enumerate(sel)}
+        for e in back['events']:
+            e['part'] = idmap.get(e['part'], e['part'])
+        want, got = _sig(sc, sel), _sig(back, sel)
+        diff = (want - got) + (got - want)
+        R.verified(a.out, not diff, dict(differences=len(diff)))
+        res = R.commit(dict(kind='musicxml', parts=sel, readback_differences=sum(diff.values()),
+                            note='written pitch for transposing parts (MusicXML <transpose> kept); ottava as sounding '
+                                 'notes with the octave-shift'),
+                       [f'readback differs at {sum(diff.values())} notes: {list(diff)[:3]}'] if diff else [])
+    for m in res['outputs']:
+        print(f'  {res["status"]}: {m["path"]}')
+    if res['status'] not in ('FINAL', 'CHECKED'):
+        sys.exit(EXIT_BLOCKED)
 
 
 # ----------------------------------------------------------------------------- CLI
@@ -990,6 +1076,11 @@ def main():
     p.add_argument('--root', default='', help='job folder (evidence paths are relative to it; default: parent of work/)')
     p.add_argument('--reviewer', default='')
     p = sp.add_parser('export'); p.add_argument('score'); p.add_argument('out'); p.add_argument('--parts', default='')
+    p.add_argument('--formal', action='store_true', help='3.0: a deliverable MusicXML - released through release.py '
+                   '(plan, gate incl. playback review, readback by re-import, lineage). Without it the export is an '
+                   'internal working file: written only under work/, stamped "internal" in its identification')
+    p.add_argument('--job', default=''); p.add_argument('--release', default='final', choices=['final', 'checked'])
+    p.add_argument('--draft', action='store_true')
     p = sp.add_parser('show'); p.add_argument('score'); p.add_argument('--part', default=''); p.add_argument('--measures', default='')
     a = ap.parse_args()
     if a.cmd == 'import':
@@ -1019,8 +1110,15 @@ def main():
         print(f'applied; measures touched {sorted(touched)[:20]} -> {a.out or a.score}')
     elif a.cmd == 'export':
         sc = load(a.score)
-        export_musicxml(sc, a.out, [x for x in a.parts.split(',') if x] or None)
-        print('written', a.out)
+        parts = [x for x in a.parts.split(',') if x] or None
+        if a.formal:
+            cmd_export_formal(a, sc, parts)
+        else:
+            work = os.path.dirname(os.path.abspath(a.score))
+            if not os.path.abspath(a.out).startswith(work + os.sep):
+                die(f'an internal export is written under {work}/ only (a deliverable needs --formal --job job.json)')
+            export_musicxml(sc, a.out, parts, internal=True)
+            print('written (internal working file, not a deliverable)', a.out)
     elif a.cmd == 'show':
         sc = load(a.score)
         mr = None

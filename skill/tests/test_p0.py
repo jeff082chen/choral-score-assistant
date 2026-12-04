@@ -13,7 +13,7 @@ SCRIPTS = os.environ.get('CSA_SCRIPTS') or os.path.join(HERE, '..', 'scripts')
 sys.path.insert(0, SCRIPTS)
 import music, score as S, validate as V, midi as M
 
-EVID = {'kind': 'user', 'ref': 'test fixture: hand-entered from the print'}
+EVID = {'kind': 'user', 'ref': 'test fixture: hand-entered from the print', 'user_ref': 'fixture author'}  # 3.0: user evidence names who confirmed
 
 
 def ev(part, m, v, on, dur, pitches, ties=None, staff=1):
@@ -28,7 +28,7 @@ def ev(part, m, v, on, dur, pitches, ties=None, staff=1):
 
 
 def score(events, n=2, parts=None, time='4/4', length='4'):
-    return dict(schema=S.SCHEMA, meta={}, parts=parts or [dict(id='P1', name='Bass', staves=1, group=None)],
+    return dict(schema=S.SCHEMA, meta={'source_kind': 'manual'}, parts=parts or [dict(id='P1', name='Bass', staves=1, group=None)],
                 measures=[dict(i=i, number=str(i + 1), time=time, length=length, pickup=False, page=3 + i // 2,
                                repeat_start=False, repeat_end=0, ending=None, jumps=[]) for i in range(n)],
                 attrs=[], tempos=[dict(measure=0, offset='0', bpm=60.0, beat='1')], events=events)
@@ -63,7 +63,18 @@ def save(sc, tmp_path, name='score.json'):
 
 
 def build(scp, out, *extra):
-    return subprocess.run([sys.executable, os.path.join(SCRIPTS, 'midi.py'), 'build', scp, out] + list(extra),
+    # 3.0: every build is released against a job (plan, checks, lineage); a test without its own job gets one
+    # next to work/ with a confirmed plan covering every deliverable
+    extra = list(extra)
+    if '--job' not in extra:
+        from helpers30 import ensure_job
+        extra += ['--job', ensure_job(os.path.dirname(os.path.dirname(scp)))]
+    else:
+        from helpers30 import write_plan
+        root = os.path.dirname(extra[extra.index('--job') + 1])
+        if not os.path.exists(os.path.join(root, 'work', 'deliverables.json')):
+            write_plan(root)
+    return subprocess.run([sys.executable, os.path.join(SCRIPTS, 'midi.py'), 'build', scp, out] + extra,
                           capture_output=True, text=True)
 
 
@@ -147,12 +158,15 @@ def test_p0_2_mark_needs_evidence_and_2_1_status_is_not_a_review():
 def test_p0_2_zero_flags_unrun_check_is_not_pass(tmp_path):
     import qa
     sc = reviewed(score(full_bars()))
+    sc['meta']['source_kind'] = 'pdf'        # 3.0: page checks apply to page sources (P0-01 source-kind policy)
     g = qa.release_gate(sc, 'names', required_checks=['verify'], check_dir=str(tmp_path))
     assert any(b['code'] == 'E_CHECK_NOT_RUN' for b in g['blockers'])
-    rep = qa.report('verify', '1', sc, [qa.item('verify', 'SKIPPED', part='P1', measure=0, reason='no staff')])
+    rep = qa.report('verify', qa.rule_versions()['verify'], sc, [qa.item('verify', 'SKIPPED', part='P1', measure=0, reason='no staff',
+                                               note=n['id']) for e in sc['events'] for n in e['notes']])
     qa.write_report(str(tmp_path / 'verify.json'), rep)
     g = qa.release_gate(sc, 'names', required_checks=['verify'], check_dir=str(tmp_path))
-    assert any(b['code'] == 'E_CHECK_SKIPPED' for b in g['blockers'])
+    # 3.0: SKIPPED items are "not checked" (E_CHECK_UNCHECKED) unless resolved with equivalent evidence
+    assert any(b['code'] == 'E_CHECK_UNCHECKED' for b in g['blockers'])
 
 
 # ----------------------------------------------------------------------------- P0-3 unknown gaps
@@ -288,7 +302,8 @@ def test_p0_6_readback_mismatch_leaves_no_formal_file(tmp_path, monkeypatch):
         r = orig(path)
         return ([],) + tuple(r[1:])
     monkeypatch.setattr(M, 'read_midi', lossy)
-    code = _run_main(monkeypatch, ['build', scp, out])
+    from helpers30 import ensure_job
+    code = _run_main(monkeypatch, ['build', scp, out, '--job', ensure_job(tmp_path)])
     assert code != 0
     assert not os.path.exists(out)                                   # neither the new nor the old one
     assert os.path.exists(str(tmp_path / 'r.STALE.mid'))

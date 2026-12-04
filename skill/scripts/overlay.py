@@ -803,91 +803,100 @@ def main():
         w.add_page(page)
     w.compress_identical_objects()
     os.remove(tmp)
-    # ---- release decision (v2.2): gate on the data + layout completeness; user-accepted conflicts only
-    import qa
+    # ---- release (3.0): release.Release - plan, gate, staging, readback, index commit, lineage
+    import qa, release as REL
     accepted = json.load(open(a.accept)) if a.accept else []
     def _acc(cf):
         return any(x.get('page') == cf['page'] and x.get('where') == cf['where'] and x.get('accepted_by') for x in accepted)
     open_conf = [cf for cf in conflicts if not _acc(cf)]
     if a.allow_conflicts and conflicts and not accepted:
         print('note: --allow-conflicts no longer makes a formal copy; list the conflicts the user accepted in --accept')
-    reasons = []
-    if a.score:
-        deliv = 'text' if a.no_labels else 'names'
-        req, req_note = qa.required_checks_for(job, deliv, sc)
-        gate = qa.release_gate(sc, deliv, parts or None, mr, lyrics=lyr if (a.lyrics and deliv == 'text') else None,
-                               required_checks=req, check_dir=wpath(job, 'checks'), release=a.release,
-                               job_root=os.path.dirname(job['_path']))
-        gate['required_checks_note'] = req_note
-        reasons += [f"{b['code']}: {b['message']}" for b in gate['blockers']]
-    else:
-        gate = dict(ok=True, blockers=[], deliverable='names-cv')
-        if chords or missing:
-            recs = json.load(open(a.notes if os.path.isabs(a.notes) else wpath(job, a.notes))) if a.notes else []
-            for r in recs:
-                if parts and r['part'] not in parts:
-                    continue
-                st_ = cv_review_state(r)
-                if st_ != 'reviewed':
-                    reasons.append(f'E_REVIEW_{st_.upper()}: CV staff {r["sid"]} ({st_})')
-    if open_conf:
-        reasons.append(f'E_LAYOUT_CONFLICT: {len(open_conf)} labels/texts not drawn (no free space) and not accepted by the user')
-    if missing:
-        reasons.append(f'E_NO_POSITION: {len(missing)} notes have no notehead box - not labelled')
-    if LBL_STATS.get('unreviewed'):
-        reasons.append(f'E_UNREVIEWED_OMITTED: {len(LBL_STATS["unreviewed"])} unreviewed events left unlabelled')
-    final_ok = not reasons
-    level = a.release if (a.score and final_ok) else 'final'
-    if not final_ok:
-        stamp_pdf(w, 'DRAFT - not a checked copy: ' + '; '.join(r.split(':')[0] for r in reasons)[:150])
-    elif level == 'checked':
-        stamp_pdf(w, qa.checked_stamp(gate)[:170], color=(0.55, 0.35, 0.0))
-    pub = qa.Publisher(wpath(job, 'staging'))
-    cand = pub.candidate(a.out)
-    with open(cand, 'wb') as f:
-        w.write(f)
-    # readback: page count, boxes and rotation of every page unchanged (the engraving is never altered)
-    chk = PdfReader(cand)
-    src = PdfReader(a.input or job['pdf'])
-    src_pages = [pg_ for i_, pg_ in enumerate(src.pages) if keep is None or (i_ + 1) in keep]
-    geo_ok = len(chk.pages) == len(src_pages) and all(
-        [float(x) for x in p1.cropbox] == [float(x) for x in p2.cropbox] and int(p1.get('/Rotate', 0) or 0) == int(p2.get('/Rotate', 0) or 0)
-        for p1, p2 in zip(chk.pages, src_pages))
-    if not geo_ok:
-        reasons.append('E_PDF_READBACK: page count / boxes / rotation changed')
-        final_ok = False
-    written, status, stale = pub.publish(cand, a.out, final_ok, allow_draft=a.draft or a.allow_conflicts, level=level)
-    pub.cleanup()
-    rep = dict(output=written, status=status, stale_renamed=stale, reasons=reasons,
-               labels_expected=LBL_STATS.get('expected', 0), labels_placed=placed_n,
-               tie_continuations_not_labelled=LBL_STATS.get('tie_omitted', 0),
-               unpitched_not_labelled=LBL_STATS.get('unpitched_not_labelled', 0), chords_shrunk=shrunk,
-               moved_with_leader=moved, conflicts=conflicts, conflicts_accepted=[cf for cf in conflicts if _acc(cf)],
-               gloss_mode=a.glosses, glosses_in_appendix_only=deferred,
-               notes_without_position=missing[:200], n_without_position=len(missing),
-               unreviewed_events=LBL_STATS.get('unreviewed', [])[:200], release_gate=gate)
+    deliv = 'text' if a.no_labels else 'names'
+    root = os.path.dirname(job['_path'])
+    extra = dict(naming=job['naming'], ties=job['ties'], chord=job.get('chord'), style=job.get('style'),
+                 layers=dict(labels=not a.no_labels, ipa=bool(a.lyrics), translation=bool(a.translation)),
+                 glosses=a.glosses, all_pages=bool(a.all_pages),
+                 accept=qa.file_sha(a.accept) if a.accept else None,
+                 cv_notes=(qa.file_sha(a.notes if os.path.isabs(a.notes) else wpath(job, a.notes)) if a.notes else None))
+    try:
+        R = REL.Release(root, job, deliv if a.score else 'names-cv', [os.path.abspath(a.out)], parts=parts or None,
+                        mrange=mr, level=a.release, allow_draft=a.draft or a.allow_conflicts, extra=extra, kind=deliv)
+    except REL.ReleaseError as e:
+        die(str(e))
+    with R:
+        reasons = []
+        if a.score:
+            tr_ = json.load(open(wpath(job, a.translation))) if a.translation else None
+            gate = R.preflight(sc, lyrics=lyr if (a.lyrics and deliv == 'text') else None,
+                               translation=tr_ if deliv == 'text' else None,
+                               text_spec=dict(ipa=bool(a.lyrics), translation=bool(a.translation)) if deliv == 'text' else None,
+                               layers=extra['layers'])
+        else:
+            gate = R.preflight(None, layers=extra['layers'])
+            if chords or missing:
+                recs = json.load(open(a.notes if os.path.isabs(a.notes) else wpath(job, a.notes))) if a.notes else []
+                for r in recs:
+                    if parts and r['part'] not in parts:
+                        continue
+                    st_ = cv_review_state(r)
+                    if st_ != 'reviewed':
+                        reasons.append(f'E_REVIEW_{st_.upper()}: CV staff {r["sid"]} ({st_})')
+        if open_conf:
+            reasons.append(f'E_LAYOUT_CONFLICT: {len(open_conf)} labels/texts not drawn (no free space) and not accepted by the user')
+        if missing:
+            reasons.append(f'E_NO_POSITION: {len(missing)} notes have no notehead box - not labelled')
+        if LBL_STATS.get('unreviewed'):
+            reasons.append(f'E_UNREVIEWED_OMITTED: {len(LBL_STATS["unreviewed"])} unreviewed events left unlabelled')
+        all_reasons = [f"{b['code']}: {b['message']}" for b in gate['blockers']] + reasons
+        final_ok = not all_reasons
+        if not final_ok:
+            stamp_pdf(w, 'DRAFT - not a checked copy: ' + '; '.join(r.split(':')[0] for r in all_reasons)[:150])
+        elif a.release == 'checked':
+            stamp_pdf(w, qa.checked_stamp(gate)[:170], color=(0.55, 0.35, 0.0))
+        cand = R.candidate(a.out)
+        with open(cand, 'wb') as f:
+            w.write(f)
+        # readback: page count, boxes and rotation of every page unchanged (the engraving is never altered)
+        chk = PdfReader(cand)
+        src = PdfReader(a.input or job['pdf'])
+        src_pages = [pg_ for i_, pg_ in enumerate(src.pages) if keep is None or (i_ + 1) in keep]
+        geo_ok = len(chk.pages) == len(src_pages) and all(
+            [float(x) for x in p1.cropbox] == [float(x) for x in p2.cropbox] and int(p1.get('/Rotate', 0) or 0) == int(p2.get('/Rotate', 0) or 0)
+            for p1, p2 in zip(chk.pages, src_pages))
+        if not geo_ok:
+            reasons.append('E_PDF_READBACK: page count / boxes / rotation changed')
+        R.verified(a.out, geo_ok, dict(pages=len(chk.pages)))
+        rep = dict(labels_expected=LBL_STATS.get('expected', 0), labels_placed=placed_n,
+                   tie_continuations_not_labelled=LBL_STATS.get('tie_omitted', 0),
+                   unpitched_not_labelled=LBL_STATS.get('unpitched_not_labelled', 0), chords_shrunk=shrunk,
+                   moved_with_leader=moved, conflicts=conflicts, conflicts_accepted=[cf for cf in conflicts if _acc(cf)],
+                   gloss_mode=a.glosses, glosses_in_appendix_only=deferred,
+                   notes_without_position=missing[:200], n_without_position=len(missing),
+                   unreviewed_events=LBL_STATS.get('unreviewed', [])[:200])
+        man = dict(kind='pdf-' + deliv, source_pdf=os.path.relpath(job['pdf'], root),
+                   source_sha=json.load(open(wpath(job, 'page_info.json')))['_pdf']['sha'],
+                   score=os.path.abspath(a.score) if a.score else None,
+                   score_revision=(sc['meta'].get('revision') if a.score else None),
+                   parts=parts, measures=a.measures or 'all', naming=job['naming'], ties=job['ties'],
+                   source_pages=sorted(keep) if keep is not None else 'all', layers=extra['layers'],
+                   layout=dict((k, rep[k]) for k in ('labels_expected', 'labels_placed', 'tie_continuations_not_labelled',
+                                                     'n_without_position')) | dict(conflicts=len(conflicts), moved=len(moved),
+                                                     gloss_mode=a.glosses, glosses_in_appendix_only=len(deferred)))
+        res = R.commit(man, reasons)
+    status = res['status']
+    written = os.path.join(root, res['outputs'][0]['path']) if res['outputs'] else None
     if a.report:
-        write_json_atomic(a.report, rep, indent=1)
-    man = dict(kind='pdf-' + ('text' if a.no_labels else 'names'), status=status, file=written,
-               source_pdf=job['pdf'], source_sha=json.load(open(wpath(job, 'page_info.json')))['_pdf']['sha'],
-               score=os.path.abspath(a.score) if a.score else None,
-               score_revision=(sc['meta'].get('revision') if a.score else None),
-               parts=parts, measures=a.measures or 'all', naming=job['naming'], ties=job['ties'],
-               source_pages=sorted(keep) if keep is not None else 'all',
-               layers=dict(labels=not a.no_labels, ipa=bool(a.lyrics), translation=bool(a.translation)),
-               layout=dict((k, rep[k]) for k in ('labels_expected', 'labels_placed', 'tie_continuations_not_labelled',
-                                                 'n_without_position')) | dict(conflicts=len(conflicts), moved=len(moved),
-                                                 gloss_mode=a.glosses, glosses_in_appendix_only=len(deferred)),
-               reasons=reasons, tools=qa.tool_versions())
-    if written:
-        qa.write_manifest(a.manifest or os.path.splitext(written)[0] + '.manifest.json', man)
+        write_json_atomic(a.report, dict(rep, output=written, status=status, reasons=all_reasons + [r for r in reasons if r not in all_reasons],
+                                         release_gate=gate, release_id=(res['record'] or {}).get('id')), indent=1)
     print(f'{status}: {written or a.out + " (not written)"}: {placed_n} labels, {len(conflicts)} layout conflicts, '
-          f'{len(missing)} notes without a notehead position' + (f' (old file -> {os.path.basename(stale)})' if stale else ''))
+          f'{len(missing)} notes without a notehead position')
+    for x in res['invalidated']:
+        print(f'  outdated earlier release {x[0]} -> {x[3]}')
     for cf in conflicts[:12]:
         print('  conflict', cf['page'], cf['where'], cf['labels'])
-    for r in reasons[:10]:
+    for r in (all_reasons + [r for r in reasons if r not in all_reasons])[:10]:
         print('  reason:', r)
-    if not final_ok:
+    if status not in ('FINAL', 'CHECKED'):
         print('NOT FINAL: ' + ('a stamped DRAFT was written' if written else 'nothing written (use --draft for a stamped draft)'))
         sys.exit(EXIT_BLOCKED)
 

@@ -1,0 +1,174 @@
+"""Text deliverables (3.0, P0-06): the lyric lines a copy must carry are derived from the SOURCE (inventory systems
+marked with lyrics, or the score's own lyrics for MusicXML / manual sources) and the confirmed plan - never from
+whatever lyrics_final.json happens to contain. Transcription, alignment, IPA and translation are separate layers,
+each with provenance and review state.
+
+text_spec (from the generation plan, deliverable kind "text"): {"parts": [...], "verses": [1], "ipa": true,
+"translation": true, "language": "en-GB"}; parts without lyrics are not sung parts and never block.
+
+Line keys: verse 1 = the staff id "PART|PAGE|sSYSTEM" (lyrics.py), verse k > 1 = "PART|PAGE|sSYSTEM|vK".
+A line is reviewed with `lyrics.py mark` (evidence: the image compared); its record binds the syllable texts, the
+hyphenation, the notes they sit on and the evidence hash - any later change makes it stale.
+"""
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+import qa
+
+
+def line_hash(rec):
+    return qa.sha(dict(syl=[(t.get('text'), bool(t.get('hy')), t.get('note')) for t in rec.get('syllables', [])],
+                       notes=[n.get('id') for n in rec.get('notes', [])], partial=bool(rec.get('partial'))))
+
+
+def ipa_hash(rec):
+    return qa.sha([(t.get('text'), t.get('ipa'), t.get('ipa_status')) for t in rec.get('syllables', [])])
+
+
+def sung_parts(sc, sel, lyrics, text_spec, inventory=None):
+    """the parts of a text copy: the plan's sung parts, else parts the SOURCE shows with lyrics (inventory
+    systems), the score's own lyrics, or lyrics_final.json - the source first, so a part whose lyrics were never
+    transcribed is still expected (P0-06)"""
+    if text_spec and text_spec.get('parts'):
+        from midi import resolve_parts
+        return [p for p in resolve_parts(sc, text_spec['parts']) if p in sel]
+    have = set()
+    if inventory is not None:
+        names = {pr['name'] for rec in (inventory.get('pages') or {}).values() if rec.get('class') == 'music'
+                 for s in rec.get('systems') or [] for pr in s.get('parts', []) if pr.get('lyrics')}
+        have |= {p['id'] for p in sc['parts'] if p['name'] in names}
+    have |= {k.split('|')[0] for k in (lyrics or {}) if not k.startswith('_')}
+    have |= {e['part'] for e in sc['events'] if e.get('lyrics')}
+    return [p for p in sel if p in have]
+
+
+def expected_lines(sc, sel, mrange, inventory, text_spec, lyrics):
+    """{line key: (part, page, system, verse)} the delivery must carry"""
+    pname = {p['id']: p['name'] for p in sc['parts']}
+    parts = sung_parts(sc, sel, lyrics, text_spec, inventory)
+    verses = (text_spec or {}).get('verses') or [1]
+    out = {}
+    if inventory is not None and inventory.get('pages'):
+        lay = {}
+        for st in (sc.get('layout') or {}).get('staves', []):
+            lay.setdefault((str(st['page']), st['part']), set()).add(st['system'])
+        for pg, rec in inventory['pages'].items():
+            if rec.get('class') != 'music':
+                continue
+            for si, s in enumerate(rec.get('systems') or []):
+                for pr in s.get('parts', []):
+                    if not pr.get('lyrics'):
+                        continue
+                    for pid in [p for p in parts if pname[p] == pr['name']]:
+                        # layout system index of this part on this page: the si-th system the layout knows
+                        systems = sorted(lay.get((pg, pid), set()))
+                        sy = systems[si] if si < len(systems) else si
+                        for v in verses:
+                            if v <= int(pr.get('verses', 1)):
+                                key = f'{pid}|{pg}|s{sy}' + (f'|v{v}' if v > 1 else '')
+                                out[key] = (pid, int(pg), sy, v)
+        if mrange:
+            pages = {int(sc['measures'][i].get('page') or 0) for i in range(mrange[0], mrange[1] + 1)}
+            out = {k: v for k, v in out.items() if v[1] in pages}
+        return out
+    # MusicXML / manual source: the score's own lyrics say where text is
+    for k in (lyrics or {}):
+        if not k.startswith('_') and k.split('|')[0] in parts:
+            out[k] = (k.split('|')[0], None, None, 1)
+    return out
+
+
+def text_blockers(sc, sel, mrange, lyrics, translation, text_spec, inventory, job_root=None):
+    bl = []
+    spec = dict(ipa=True, translation=True)
+    spec.update(text_spec or {})
+    parts = sung_parts(sc, sel, lyrics, spec, inventory)
+    if not parts:
+        if spec.get('parts'):
+            bl.append(dict(code='E_TEXT_NO_LYRICS', message=f'the plan asks for text of {spec["parts"]} but no lyric '
+                           'line exists for them'))
+        else:
+            bl.append(dict(code='E_TEXT_NOTHING', message='no sung part in this delivery: a text copy has nothing to show'))
+        return bl
+    lyrics = lyrics or {}
+    exp = expected_lines(sc, sel, mrange, inventory, spec, lyrics)
+    if not exp:
+        bl.append(dict(code='E_TEXT_SCOPE', message='no expected lyric line could be derived (inventory systems mark '
+                       'no lyrics for these parts?) - a text copy needs the source to say where the text is'))
+    ev_ids = {e['id']: e for e in sc['events']}
+    tied_in = {e['id'] for e in sc['events'] if e['notes'] and all(n.get('tie') in ('stop', 'continue') for n in e['notes'])}
+    missing, unchecked, stale_rev, align_bad, ipa_bad = [], [], [], [], []
+    for key in sorted(exp):
+        rec = lyrics.get(key)
+        if not rec or not rec.get('syllables'):
+            missing.append(key)
+            continue
+        if any(t.get('status') != 'checked' for t in rec['syllables']):
+            unchecked.append(key)
+        rv = rec.get('review') or {}
+        if rv.get('hash') != line_hash(rec) or qa.evidence_state(job_root, rv.get('evidence')) != 'ok':
+            stale_rev.append(key)
+        # alignment against the CURRENT score: notes still exist, none tied-into, every syllable on a listed note
+        nids = [n.get('id') for n in rec.get('notes', [])]
+        if any(i not in ev_ids or i in tied_in for i in nids) or \
+                any(t.get('note') not in nids for t in rec['syllables']) or rec.get('partial'):
+            align_bad.append(key)
+        if spec.get('ipa'):
+            for t in rec['syllables']:
+                if t.get('text') in (None, '', '_'):
+                    continue
+                if not t.get('ipa') or t.get('ipa_status') not in ('locked', 'sourced'):
+                    ipa_bad.append(key)
+                    break
+    for code, lst, what in (('E_LYRICS_MISSING', missing, 'expected lyric lines absent or empty'),
+                            ('E_LYRICS_OCR', unchecked, 'lines with unchecked (OCR / draft) syllables'),
+                            ('E_LYRICS_UNREVIEWED', stale_rev, 'lines not reviewed against the print at their current '
+                             'text and alignment (lyrics.py mark)'),
+                            ('E_LYRICS_ALIGNMENT', align_bad, 'lines whose syllables no longer sit on the current notes '
+                             '(notes changed, tied-into, or a --partial line)'),
+                            ('E_IPA_PENDING', ipa_bad, 'lines with a syllable without sourced / locked IPA')):
+        if lst:
+            bl.append(dict(code=code, message=f'{len(lst)} {what}: {lst[:4]}'))
+    if spec.get('translation'):
+        bl += translation_blockers(lyrics, translation, exp)
+    return bl
+
+
+def phrase_source_text(lyrics, anchor, nxt=None):
+    sid, _, i = anchor.partition('#')
+    syl = (lyrics.get(sid) or {}).get('syllables') or []
+    i = int(i or 0)
+    j = len(syl)
+    if nxt and nxt.partition('#')[0] == sid:
+        j = int(nxt.partition('#')[2] or j)
+    return ''.join(t.get('text', '') + ('' if t.get('hy') else ' ') for t in syl[i:j]).strip()
+
+
+def translation_blockers(lyrics, translation, exp):
+    """every syllable of every expected line lies in a translated phrase whose source text is the current text"""
+    bl = []
+    if not translation or not translation.get('phrases'):
+        return [dict(code='E_TRANSLATION_MISSING', message='no translation phrases (lyrics.py text, then translate)')]
+    by_sid = {}
+    for p in translation['phrases']:
+        by_sid.setdefault(p['anchor'].partition('#')[0], []).append(p)
+    untranslated, stale, uncovered = [], [], []
+    for sid in sorted(exp):
+        ps = sorted(by_sid.get(sid, []), key=lambda p: int(p['anchor'].partition('#')[2] or 0))
+        n = len((lyrics.get(sid) or {}).get('syllables') or [])
+        if n and (not ps or int(ps[0]['anchor'].partition('#')[2] or 0) != 0) and not (lyrics.get(sid) or {}).get('continues'):
+            uncovered.append(sid)
+        for k, p in enumerate(ps):
+            if not (p.get('translation') or p.get('same_as')):
+                untranslated.append(p['anchor'])
+            src = phrase_source_text(lyrics, p['anchor'], ps[k + 1]['anchor'] if k + 1 < len(ps) else None)
+            if p.get('source_text') is not None and p['source_text'] != src:
+                stale.append(p['anchor'])
+            elif p.get('source_text') is None and p.get('text') is not None and \
+                    ' '.join(p['text'].split()) != ' '.join(src.split()):
+                stale.append(p['anchor'])
+    for code, lst, what in (('E_TRANSLATION_MISSING', untranslated, 'phrases without a translation'),
+                            ('E_TRANSLATION_STALE', stale, 'phrases translated from a text that is no longer the lyric'),
+                            ('E_TRANSLATION_COVERAGE', uncovered, 'lyric lines whose start is in no phrase')):
+        if lst:
+            bl.append(dict(code=code, message=f'{len(lst)} {what}: {lst[:4]}'))
+    return bl

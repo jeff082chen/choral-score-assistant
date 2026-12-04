@@ -671,86 +671,141 @@ def build_one(sc, o, focus, others_volume=None):
 
 
 def cmd_build(a):
-    import qa
+    """3.0: every output goes through release.Release (plan, gate, staging, readback, index commit, lineage)"""
+    import qa, release as REL
+    from common import load_job
     sc = load(a.score)
-    job = json.load(open(a.job)) if a.job else None
-    root = os.path.dirname(os.path.abspath(a.job)) if a.job else os.path.dirname(os.path.dirname(os.path.abspath(a.score)))
+    if not a.job:
+        die('--job job.json is required (3.0: outputs are released against the job\'s plan, inventory and checks)')
+    job = load_job(a.job)
+    root = os.path.dirname(job['_path'])
     o = _opts(a, sc, job)
-    req, req_note = qa.required_checks_for(job, 'midi', sc)
-    gate = qa.release_gate(sc, 'midi', o['parts'], o['mrange'], order=o['order'], job_root=root, required_checks=req,
-                           check_dir=os.path.join(root, (job or {}).get('work') or 'work', 'checks'), release=a.release)
-    gate['required_checks_note'] = req_note
-    for b in gate['blockers'][:12]:
-        print(f'  blocker {b["code"]}: {b["message"]}')
-    if not gate['ok'] and not a.draft:
-        print(f'BLOCKED: {len(gate["blockers"])} release blockers for MIDI - fix/review them, or --draft for a '
-              'clearly marked NAME.DRAFT.mid')
-        sys.exit(EXIT_BLOCKED)
-    jobs = [(a.out, o['focus'], None)]
+    jobs = [(os.path.abspath(a.out), o['focus'], None)]
     def safe_(pid):
         nm = next(p['name'] for p in sc['parts'] if p['id'] == pid)
         return ''.join(ch if ch.isalnum() or ch in ' -_' else '_' for ch in nm).strip()
     if a.each:
-        os.makedirs(a.each, exist_ok=True)
         for pid in o['parts']:
-            jobs.append((os.path.join(a.each, f'{safe_(pid)} focus.mid'), [pid], None))
+            jobs.append((os.path.abspath(os.path.join(a.each, f'{safe_(pid)} focus.mid')), [pid], None))
     if a.each_minus:
         # 2.3: "minus one" - every selected part except this one, which is silent (volume 0, notes kept so the
         # file still documents the whole score); singers practise their line against the rest, accompaniment included
-        os.makedirs(a.each_minus, exist_ok=True)
         for pid in o['parts']:
             if music.part_role(next(p for p in sc['parts'] if p['id'] == pid)) == 'accompaniment':
                 continue
-            jobs.append((os.path.join(a.each_minus, f'{safe_(pid)} minus.mid'), [q for q in o['parts'] if q != pid], 0))
-    pub = qa.Publisher(os.path.join(root, 'work', 'staging'))
-    results, cands = [], []
-    for path, fc, ov in jobs:
-        pl = build_one(sc, o, fc, ov)
-        cand = pub.candidate(path)
-        if os.path.exists(cand):                                 # two outputs with one name in one batch
-            die(f'duplicate output name {os.path.basename(path)} in this batch')
-        write_midi(pl, cand)
-        v = verify(pl, cand, sc)
-        hard = [p for p in pl['problems'] if 'rounded' not in p]
-        lossy = pl['unison']['lossy_overlaps']
-        ok = v['ok'] and not hard and gate['ok'] and not (lossy and a.unison != 'reattack')
-        results.append(dict(path=path, plan=pl, verify=v, ok=ok, hard=hard))
-        cands.append(cand)
-        print(f'{os.path.basename(path)}: {len(pl["expected"])} notes, {float(pl["total_quarters"]):.2f} quarters, '
-              f'strict readback {"OK" if v["notes"]["ok"] else "MISMATCH"}, checks '
-              f'{",".join(k for k, x in v["checks"].items() if not x) or "all ok"}')
-        for w in pl['warnings'] + pl['problems'] + v['problems'] + pl['info']['straight_beats'][:5]:
-            print('  note:', w)
-    # all-or-nothing: a batch is formal only if every file passed (v2.1 could leave half a batch "final")
-    all_ok = all(r['ok'] for r in results)
-    man_outputs = []
-    for r, cand in zip(results, cands):
-        written, status, stale = pub.publish(cand, r['path'], all_ok, allow_draft=a.draft, level=a.release)
-        r.update(written=written, status=status, stale=stale)
-        man_outputs.append(dict(file=written, status=status, stale_renamed=stale, notes=len(r['plan']['expected']),
-                                parts=r['plan']['parts'], lanes=r['plan']['lanes'], verify=r['verify'],
-                                problems=r['hard'] + r['plan']['problems'], info=r['plan']['info'],
-                                unison=r['plan']['unison'], end_tick=r['plan']['end_tick'],
-                                sha=file_hash(written) if written else None))
-    pub.cleanup()
-    man = dict(kind='midi', status=('CHECKED' if a.release == 'checked' else 'FINAL') if all_ok else ('DRAFT' if a.draft else 'FAILED'),
-               checked_note=qa.checked_stamp(gate) if (all_ok and a.release == 'checked') else None,
-               score=os.path.abspath(a.score), score_revision=sc['meta'].get('revision') or '',
-               content_revision=content_revision(sc), source=sc.get('scope', {}).get('pdf_sha'),
-               options={k: (v if not isinstance(v, tuple) else list(v)) for k, v in o.items()},
-               order=results[0]['plan']['order'] if results else None,
-               rhythm_interpretation=(f'swing rule {o["swing"]}: dotted 8th + 16th played as triplet quarter + eighth '
-                                      f'({results[0]["plan"]["info"]["swung_boundaries"]} boundaries moved)'
-                                      if o['swing'] else 'as written (metronomic; no rit./fermata/rubato)'),
-               release_gate=gate, outputs=man_outputs, tools=qa.tool_versions())
-    mp = (a.manifest or os.path.splitext(a.out)[0] + (('.CHECKED' if a.release == 'checked' else '') + '.manifest.json'
-                                                      if all_ok else '.DRAFT.manifest.json'))
-    qa.write_manifest(mp, man)
-    for r in results:
-        print(f'  {r["status"]}: {r["written"] or os.path.basename(r["path"]) + " (not written)"}'
-              + (f'  (old file moved to {os.path.basename(r["stale"])})' if r['stale'] else ''))
-    print('manifest:', mp)
-    if not all_ok:
+            jobs.append((os.path.abspath(os.path.join(a.each_minus, f'{safe_(pid)} minus.mid')),
+                         [q for q in o['parts'] if q != pid], 0))
+    opts_rec = {k: (v if not isinstance(v, tuple) else list(v)) for k, v in o.items()}
+    try:
+        R = REL.Release(root, job, 'midi', [p for p, _, _ in jobs], parts=o['parts'], mrange=o['mrange'],
+                        level=a.release, allow_draft=a.draft, extra=dict(options=opts_rec))
+    except REL.ReleaseError as e:
+        die(str(e))
+    with R:
+        gate = R.preflight(sc, order=o['order'])
+        for b in gate['blockers'][:12]:
+            print(f'  blocker {b["code"]}: {b["message"]}')
+        if not gate['ok'] and not a.draft:
+            R.commit(dict(kind='midi'))
+            print(f'BLOCKED: {len(gate["blockers"])} release blockers for MIDI - fix/review them, or --draft for a '
+                  'clearly marked NAME.DRAFT.mid')
+            sys.exit(EXIT_BLOCKED)
+        results, problems = [], []
+        for path, fc, ov in jobs:
+            pl = build_one(sc, o, fc, ov)
+            cand = R.candidate(path)
+            write_midi(pl, cand)
+            v = verify(pl, cand, sc)
+            hard = [p for p in pl['problems'] if 'rounded' not in p]
+            lossy = pl['unison']['lossy_overlaps']
+            ok = v['ok'] and not hard and not (lossy and a.unison != 'reattack')
+            R.verified(path, ok, dict(verify=v, hard=hard))
+            if not ok:
+                problems.append(f'{os.path.basename(path)}: ' + '; '.join((hard + v['problems'])[:3] or ['lossy unison']))
+            results.append(dict(path=path, plan=pl, verify=v, hard=hard))
+            print(f'{os.path.basename(path)}: {len(pl["expected"])} notes, {float(pl["total_quarters"]):.2f} quarters, '
+                  f'strict readback {"OK" if v["notes"]["ok"] else "MISMATCH"}, checks '
+                  f'{",".join(k for k, x in v["checks"].items() if not x) or "all ok"}')
+            for w in pl['warnings'] + pl['problems'] + v['problems'] + pl['info']['straight_beats'][:5]:
+                print('  note:', w)
+        man = dict(kind='midi', checked_note=qa.checked_stamp(gate) if (gate['ok'] and a.release == 'checked') else None,
+                   score=os.path.abspath(a.score), content_revision=content_revision(sc),
+                   options=opts_rec, order=results[0]['plan']['order'] if results else None,
+                   rhythm_interpretation=(f'swing rule {o["swing"]}: dotted 8th + 16th played as triplet quarter + eighth '
+                                          f'({results[0]["plan"]["info"]["swung_boundaries"]} boundaries moved)'
+                                          if o['swing'] else 'as written (metronomic; no rit./fermata/rubato)'),
+                   outputs=[dict(file=os.path.basename(r['path']), notes=len(r['plan']['expected']), parts=r['plan']['parts'],
+                                 lanes=r['plan']['lanes'], verify=r['verify'], problems=r['hard'] + r['plan']['problems'],
+                                 info=r['plan']['info'], unison=r['plan']['unison'], end_tick=r['plan']['end_tick'])
+                            for r in results])
+        res = R.commit(man, problems)
+    for x in res['invalidated']:
+        print(f'  outdated earlier release {x[0]} -> {x[3]}')
+    for m in res['outputs']:
+        print(f'  {res["status"]}: {m["path"]}')
+    for p in res['problems']:
+        print('  problem:', p)
+    if res['record'] and res['record'].get('manifest'):
+        print('manifest:', res['record']['manifest'])
+    if res['status'] not in ('FINAL', 'CHECKED'):
+        sys.exit(EXIT_BLOCKED)
+
+
+def audio_duration(path):
+    ff = shutil.which('ffprobe')
+    if path.lower().endswith('.wav'):
+        import wave
+        with wave.open(path) as w:
+            return w.getnframes() / float(w.getframerate())
+    if not ff:
+        return None
+    r = subprocess.run([ff, '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path],
+                       capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return None
+
+
+def cmd_audio(a):
+    """3.0 (P0-08): audio is derived from a committed MIDI release; its level is never above the MIDI's, and it
+    goes STALE with it. Readback: decodable, duration = MIDI length (+ reverb tail <= 4 s)."""
+    import release as REL, mido
+    from common import load_job
+    if not a.job:
+        die('--job job.json is required (audio is released from a committed MIDI release)')
+    job = load_job(a.job)
+    root = os.path.dirname(job['_path'])
+    ix = REL.load_index(root)
+    src = REL.source_record(root, ix, a.mid)
+    lvl = a.release if a.release != 'auto' else ((src or {}).get('level', 'FINAL').lower()
+                                                  if (src or {}).get('level') in ('FINAL', 'CHECKED') else 'final')
+    sf = find_soundfont(a.soundfont or None)
+    try:
+        R = REL.Release(root, job, 'audio', [os.path.abspath(a.out)], level=lvl, allow_draft=a.draft,
+                        derived_from=os.path.abspath(a.mid), extra=dict(soundfont=sf) if sf else None, kind='audio')
+    except REL.ReleaseError as e:
+        die(str(e))
+    with R:
+        gate = R.preflight(None)
+        for b in gate['blockers']:
+            print(f'  blocker {b["code"]}: {b["message"]}')
+        if not gate['ok'] and not a.draft:
+            R.commit(dict(kind='audio'))
+            print('BLOCKED: audio is made only from a current committed MIDI release of at least the same level')
+            sys.exit(EXIT_BLOCKED)
+        cand = R.candidate(a.out)
+        info = render_audio(a.mid, cand, sf)
+        want = mido.MidiFile(a.mid).length
+        got = audio_duration(cand)
+        ok = got is not None and want - 0.25 <= got <= want + 4.0
+        R.verified(a.out, ok, dict(midi_seconds=want, audio_seconds=got))
+        res = R.commit(dict(kind='audio', source_midi=os.path.relpath(os.path.abspath(a.mid), root), render=info,
+                            midi_seconds=want, audio_seconds=got),
+                       [] if ok else [f'duration {got} s vs MIDI {want:.2f} s'])
+    for m in res['outputs']:
+        print(f'  {res["status"]}: {m["path"]}')
+    if res['status'] not in ('FINAL', 'CHECKED'):
         sys.exit(EXIT_BLOCKED)
 
 
@@ -789,10 +844,12 @@ def main():
         p.add_argument('--allow-invalid', dest='draft', action='store_true', help=argparse.SUPPRESS)
         p.add_argument('--manifest', default='')
     p = sp.add_parser('audio'); p.add_argument('mid'); p.add_argument('out'); p.add_argument('--soundfont', default='')
+    p.add_argument('--job', default=''); p.add_argument('--draft', action='store_true')
+    p.add_argument('--release', default='auto', choices=['auto', 'final', 'checked'],
+                   help='auto: the level of the MIDI release it is rendered from (never higher)')
     a = ap.parse_args()
     if a.cmd == 'audio':
-        r = render_audio(a.mid, a.out, a.soundfont or None)
-        print('written', a.out, r)
+        cmd_audio(a)
         return
     if a.cmd == 'parts':
         sc = load(a.score)

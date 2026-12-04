@@ -3,136 +3,131 @@ name: choral-score-annotator
 description: Prepares rehearsal material from PDF / scanned / photographed sheet music for choirs - note names (letter, fixed/movable do, jianpu) printed on the original pages for chosen voice parts, piano or other accompaniment instruments, IPA under the lyrics (incl. printed romanisations such as Taiwanese Tâi-lô), lyric translation and expression notes, and per-part practice MIDI and audio (focus and minus-one mixes, accompaniment included) with exact chords and rhythm. Use for 標音名/唱名, 在譜上標音標, 翻譯歌詞, 做分聲部練習 MIDI/音檔, "label the notes of the bass part", "make practice tracks from this score".
 compatibility: Python 3.10+ with numpy scipy opencv-python-headless pillow pypdf reportlab music21 mido; poppler. Optional - Audiveris (OMR), tesseract, espeak-ng, MuseScore, fluidsynth + ffmpeg (audio). Run scripts/doctor.py first.
 metadata:
-  version: "2.3.0"
+  version: "3.0.0-rc1"
 ---
 
-# Choral score annotator 2.3
+# Choral score annotator 3.0 (release candidate)
 
 Rehearsal copies of a score: labels drawn as a vector text layer on the ORIGINAL pages (the engraving is never
-changed), IPA / translation, a text appendix, practice MIDI and audio. One `job.json` + one `work/` folder;
-every step writes a file the next step reads; scripts are in `scripts/` (each has `--help`). Chinese
-walkthrough: `USAGE.zh-TW.md`. What changed and why: `CHANGELOG.md`.
+changed), IPA / translation, a text appendix, practice MIDI and audio, MusicXML. One `job.json` + one `work/`
+folder + `out/`; every step writes a file the next step reads; scripts are in `scripts/` (each has `--help`).
+Chinese walkthrough: `USAGE.zh-TW.md`. What changed and why: `CHANGELOG.md`. Release rules in full:
+`references/qa-and-release.md`; the CHECKED statistics: `references/sampling.md`.
+
+**Two stages, one question round.** Stage 1 reads the WHOLE score and writes the source inventory, then asks the
+user ONE round of goal questions and freezes the answers as the generation plan. Stage 2 generates, reviews and
+delivers exactly that plan. Do not ask goal questions before the score has been read, and do not ask again
+during Stage 2 unless the plan cannot be carried out (then `plan.py block` with the reason, ask, `plan.py amend`).
+States: READING → GOAL_PENDING → GOAL_CONFIRMED → GENERATING_AND_REVIEWING → DELIVERED (or BLOCKED).
 
 **Single source of truth.** Pitches, rhythm and lyrics live in `work/score.json` + `work/lyrics_final.json`;
 every output is generated from them - never edit an output.
-**Release gates.** Every formal output needs its bars and parts in scope (no missing page/staff), validated,
-and the required page checks run at the current content revision (unrun = not passed; they apply when notes are
-linked to page notehead boxes; overlay.py, midi.py and `check.py status` use one rule). Two levels (2.3), chosen
-in Stage 0: **final** (default) - every delivered bar reviewed with evidence → `NAME.ext`; **checked** - every
-risk bar plus a random sample of the others (`check.py sample`), until the 95 % upper bound on the error rate of
-the unreviewed bars is ≤ 15 % → `NAME.CHECKED.ext`, stamped with those numbers (references/review.md §6).
-Otherwise nothing formal is written (`--draft` → `*.DRAFT.*`, stamped); an older formal file of the same name is
-renamed `*.STALE.*`. Every output has a manifest. `python3 scripts/check.py status job.json --for names|text|midi
---parts ... [--release checked]` says what blocks.
 
-## Stage 0 - environment and the request
+**One release path.** Every formal output (names / text PDFs, guide, MIDI, audio, MusicXML) is made through the
+release controller (`scripts/release.py`, used by every exporter): the plan must contain it; the gate checks the
+source scope (inventory), the validator, reviews bound to content and evidence, the page checks the SOURCE KIND
+requires (pdf / photo: all; MusicXML / manual: none) with coverage of every expected item, fingerprinted
+resolutions, lyrics / IPA / translation completeness, and for derived outputs the quality of what they come from.
+Candidates are written to staging, read back, moved, and committed by one record in `out/releases/index.json` -
+a file without a current record is not formal. Levels: **final** (every delivered bar reviewed) → `NAME.ext`;
+**checked** (risk bars + a fixed random sample with an exact bound, `references/sampling.md`) →
+`NAME.CHECKED.ext`; otherwise nothing formal (`--draft` → stamped `NAME.DRAFT.ext`). An output whose inputs
+changed becomes `NAME.STALE.ext` at the next run of anything, or now with `release.py sweep`.
+`python3 scripts/check.py status job.json --for names|text|midi|musicxml [--release checked]` = the exporters' gate.
 
-`python3 scripts/doctor.py`. Settle in ONE question round only what the request leaves open:
-parts (per movement, divisi; piano = both staves) · naming (letter / fixed-do / movable-do needs a CONFIRMED
-tonic map / jianpu degrees) · ties (first note only = default) · IPA norm · translation language · MIDI mix and
-tempo · copies (default: one note-name copy per part + one IPA-and-translation copy per sung part) · release
-level (final for concerts and anything shared as checked; checked for quick practice copies and long scores -
-say what it does not guarantee) · accompaniment: which instruments are delivered, transposing instruments
-labelled as written (default) or sounding (`naming.transposing`). A key signature is not a key. A job over part of a book (`"pages": "3-12"`) outputs only those pages.
+## Stage 1 - read the whole score, then ask once
 
-## Stage 1 - pages and staves
 ```bash
+python3 scripts/doctor.py
 python3 scripts/render.py job.json --dpi auto && python3 scripts/staves.py job.json
+python3 scripts/inventory.py init job.json
 ```
-Look at every `work/overview/ov-*.png` (staff count, clefs, key signatures). Record the printed layout in
-`job.json → source_layout` (systems per page, bars per system): the import checks the engine against it.
+Look at EVERY page (`work/overview/ov-*.png`, four pages per sheet, then `work/pages/p-NNN.png` where detail
+is needed) and fill the inventory (`inventory.py set job.json facts.json`,
+`inventory.py viewed job.json 1-24`): each page's class (music / cover / front / text / blank / missing /
+unreadable); for music pages each system's printed bar range and the parts it shows (staves, lyrics, verses);
+the parts list (voice / accompaniment, transposing, percussion, divisi, lyric language); movements; risks
+(divisi, unreadable bars, cross-staff writing, ottava lines); feasibility per deliverable. Unknown work data
+stays null - never guessed. `inventory.py check job.json` must be clean; `inventory.py show` is the report.
+Then `python3 scripts/plan.py questions job.json` prints the questions this score raises (parts, outputs,
+naming, release level, IPA / translation, transposing parts, movements, each risk). Ask them in ONE message with
+the inventory summary; a key signature is not a key - a movable-do tonic map is confirmed by the user.
+Write the answers to `answers.json` and `plan.py confirm job.json answers.json --by "<user>"`. A later change is
+`plan.py amend ... --reason`. Formal outputs outside the plan are refused (E_PLAN_SCOPE); drafts need no plan.
 
-## Stage 2 - recognition into score.json (OMR route; CV route for one single-line part: references/omr.md)
+## Stage 2a - recognition into score.json (OMR route; CV route for one single-line part: references/omr.md)
 ```bash
+python3 scripts/plan.py start job.json
 python3 scripts/omr.py run job.json --pages 3-12 --retries 2 [--source rect]
 python3 scripts/omr.py import job.json --parts "S,A,T,Bar,B,Pno:2,Db" [--page-parts 10=S,A,T,Bar,B,Pno:2]
 python3 scripts/omr.py fill-layout job.json        # staves the engine missed: layout from staves.py
 python3 scripts/validate.py work/score.json --parts S,A,T,Bar,B
 ```
-Parts are linked by logical id, not staff order; empty cautionary stacks are dropped; a staff the engine did
-not see becomes a scope `part_gap` (the engine's whole-rest filler is never trusted) - enter those bars by hand
-and close the gap with `resolve_scope_gap`. `references/omr.md`.
-**Accompaniment (2.3).** Each part records `role`, GM program, `transpose` and `percussion` (from the MusicXML
-instrument; `set_part`). Transposing instruments are stored AS WRITTEN and played sounding; a transposition comes
-only from the file's `<transpose>` or `set_transpose` - a name that suggests one (clarinet, horn, double bass,
-guitar) is `E_TRANSPOSE_UNSET` until confirmed. 8va/8vb lines: pitches are stored SOUNDING with `ottava` on the
-event; the OMR often misses the line → `set_ottava`. Unpitched percussion: `set_unpitched` + GM drum key; no names.
-`references/reading-notation.md` §6.
+The import records the source kind and the page-image hashes. Part names must be the inventory's names. A staff
+the engine did not see becomes a scope `part_gap`; the inventory makes every bar and part the print shows
+expected, so lost bars or staves block (E_SCOPE_MEASURES / E_SCOPE_PART_MISSING). Accompaniment: `role`, GM
+program, `transpose` (WRITTEN pitch stored; transposition only from `<transpose>` or `set_transpose`), ottava
+(SOUNDING pitch stored + `ottava`), unpitched percussion (`set_unpitched` + drum key). Transposition and drum
+keys are confirmed from the print with `confirm_playback` before MIDI / MusicXML (E_REVIEW_PLAYBACK).
+`references/reading-notation.md` (incl. the MuseScore engraving rules used as reading priors,
+`references/musescore-research.md`).
 
-## Stage 3 - correct and review (not optional)
+## Stage 2b - correct and review (not optional)
 ```bash
 python3 scripts/score.py show work/score.json --part B --measures 3-5
 python3 scripts/score.py apply work/score.json corrections.json --reviewer NAME     # transactional ops
-python3 scripts/check.py boxes job.json --parts ... --apply                          # boxes for added notes, graces
+python3 scripts/check.py boxes job.json --parts ... --apply
 python3 scripts/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds,align,extraheads --parts ...
-python3 scripts/check.py tiles job.json verify out.png                               # contact sheet of flags
+python3 scripts/check.py tiles job.json verify out.png
 python3 scripts/check.py resolve job.json seconds --items KEY --as false-positive --reason "..." --reviewer NAME
-python3 scripts/check.py sweep job.json --parts ...         # bar-by-bar review images at this content revision
+python3 scripts/check.py sweep job.json --parts ...
 ```
-Ops (`references/review.md`): set_pitch / set_dur (drops a stale printed value) / set_type / set_onset /
-add_event (grace, tuplet, printed value) / tie / untie / set_clef / set_time / set_voice / accept_gap /
-resolve_scope_gap / mark / unmark - all or nothing per file. Work every flag (a flag is a lead, not a
-verdict), then look at EVERY sweep image, not only flagged bars, and mark what you compared:
+Ops (`references/review.md`): set_pitch / set_dur / set_type / set_onset / add_event / tie / untie / set_clef /
+set_time / set_voice / accept_gap / resolve_scope_gap / set_transpose / set_ottava / set_unpitched /
+confirm_playback / set_source / mark / unmark - all or nothing per file. Work every flag, then look at EVERY
+sweep image and mark what you compared, citing ONE image that shows each marked part and bar:
 `{"op":"mark","part":"P4","measures":[0,1],"aspects":["pitch","rhythm"],"evidence":{"kind":"sweep","ref":"work/sweep/000_p3_s0_b1-2.png"}}`.
-A mark is bound to the content it was compared against; any later change makes it stale.
-**Checked level:** after the flags are worked, `python3 scripts/check.py sample job.json --parts ...` draws the
-bars to compare besides the risk bars (fixed seed per content revision); mark them, run it again - a drawn bar
-that needed a correction raises the bound and more bars are drawn.
-**Measure the checks on this score:** `python3 scripts/mutation_test.py job.json --parts ...` injects pitch,
-value, accidental and tie errors into a scratch copy and reports how many the checks catch - report the rate,
-and lean harder on the visual review where it is low.
+Evidence files are hashed; user evidence needs `ref` and `user_ref` (the user's words). A resolution answers
+one diagnostic (its fingerprint); items a check could not look at are resolved `checked-by-hand` with evidence.
+**Checked level:** after the flags are worked and the risk bars reviewed, `check.py sample job.json --parts ...
+--plan` freezes the population and draws the fixed sample once; compare each drawn bar and record it
+(`check.py sample-result job.json "P4|12" correct --evidence IMG`, or `error --errors '[...]'`, then correct it).
+No top-up: errors that push the bound over the target reject the plan - review the part fully (final).
+`mutation_test.py` measures what the checks catch on this score; report the rate.
 
-## Stage 4 - note-name copies
+## Stage 2c - outputs (each through the release controller)
 ```bash
-for P in S A T B; do python3 scripts/overlay.py job.json "names_$P.pdf" --score work/score.json --parts $P \
-   --report work/layout_$P.json --manifest out/manifest_names_$P.json [--release checked]; done
-```
-One label column per chord; two voices on a staff: upper above, lower below in a second colour; the lowest
-staff of a multi-staff part (piano left hand, organ pedal) is labelled below (`--above Pno:2` to override). Labels never
-cover ink and stay in their staff's zone; last resort a hairline leader that starts outside the staff. A label
-with no room is a conflict (exit 1). Render 3-5 dense pages (`pdftoppm -r 110`) and look at them.
-
-## Stage 5 - lyrics, IPA, translation
-```bash
+python3 scripts/overlay.py job.json out/names_B.pdf --score work/score.json --parts B --report work/layout_B.json [--release checked]
 python3 scripts/lyrics.py detect job.json --score work/score.json --parts S,A,T,B --lang eng
 python3 scripts/lyrics.py set job.json "P4|3|s0" "lov- _ ers love the Spring." --by-notes --lyrics lyrics_final.json
+python3 scripts/lyrics.py mark job.json "P4|3|s0" --evidence work/lyrics_review/P4_3_s0.png --reviewer NAME
 python3 scripts/phonetics.py job.json --lyrics lyrics_final.json --out lyrics_final.json --dict words.json --lang en-GB
-python3 scripts/lyrics.py text job.json --lyrics lyrics_final.json --target zh-TW       # -> translation.json
-for P in S A T B; do python3 scripts/overlay.py job.json "text_$P.pdf" --score work/score.json --parts $P --no-labels \
-   --lyrics lyrics_final.json --translation translation.json --glosses fit --report work/text_$P.json
-   python3 scripts/guide.py job.json translation.json "IPA_translation_$P.pdf" --append-to "text_$P.pdf"; done
+python3 scripts/lyrics.py text job.json --lyrics lyrics_final.json --target zh-TW
+python3 scripts/overlay.py job.json out/text_S.pdf --score work/score.json --parts S --no-labels --lyrics lyrics_final.json --translation translation.json --glosses fit
+python3 scripts/guide.py job.json translation.json out/IPA_translation_S.pdf --append-to out/text_S.pdf --parts S
+python3 scripts/midi.py build work/score.json out/midi/all.mid --job job.json --keep "S,A,T,B" --tempo 112 --count-in 4 --each out/midi
+python3 scripts/midi.py audio out/midi/"S focus.mid" out/audio/"S focus.mp3" --job job.json
+python3 scripts/score.py export work/score.json out/score.musicxml --formal --job job.json
+python3 scripts/release.py status job.json          # every output: CURRENT / STALE (why) / UNCOMMITTED
 ```
-OCR text is a draft: type every line from the print with `--by-notes` (one token per sung note, `_` = melisma;
-tied-into notes are skipped automatically; a line that does not cover the staff's notes is refused). IPA comes
-from a researched word list with provenance (`references/lyrics-ipa.md`), never from G2P without review.
-IPA that finds no room near its syllable goes into a page footnote ("m.8 S and [ænd]"); `--glosses fit` leaves
-glosses without room to the appendix (listed in the report); the appendix carries original / IPA /
-translation for every line plus glossary and expression notes. `references/translation.md`.
-
-## Stage 6 - MIDI and audio
-```bash
-python3 scripts/midi.py build work/score.json all.mid --job job.json --keep "S,A,T,B" --tempo 112 --count-in 4 \
-   --each out/midi --others-volume 40 --manifest out/midi/manifest.json [--release checked]
-python3 scripts/midi.py audio out/midi/"S focus.mid" out/audio/"S focus.mp3"
-```
-`--each-minus out/minus`: one minus-one mix per sung part (that part silent, accompaniment at full volume).
-Accompaniment programs come from the part (organ, harp, guitar, strings, winds ...); percussion plays on the
-GM drum channel and is compared like any note. Gate as above; ties merged, chords simultaneous, repeats expanded, D.C./D.S. need an explicit order
-(`job.playback.order`), printed swing (`job.playback.swing: dotted8`), grace notes sound on the beat. Every file
-is read back and compared with an independent expectation. Audio is loudness-normalised (−18 LUFS).
-`references/midi.md`.
+Layout: one label column per chord; two voices on a staff: upper above, lower below; labels never cover ink; a
+label with no room is a conflict (exit 1). Render 3-5 dense pages and look at them. Text copies: the lyric lines
+the SOURCE shows (inventory) must all be present, typed from the print, reviewed (`lyrics.py mark`), aligned to
+current notes; IPA sourced or locked; translation phrases built from the current text. MIDI: ties merged, repeats
+expanded, D.C./D.S. need `job.playback.order`; every file read back against an independent expectation. Audio is
+made from a committed MIDI release and is never better than it; MusicXML is read back by re-import. A MusicXML
+export without `--formal` is an internal working file under `work/` only.
+`plan.py status job.json` shows every planned deliverable; when all are CURRENT the plan is DELIVERED.
 
 ## Deliver
-Per part: names PDF, IPA + translation PDF (with appendix), focus MIDI + MP3; a full mix; on request
-minus-one mixes. Accompaniment parts (piano, organ, instruments) get names PDFs and focus mixes like voices when
-the user asks for them; their review follows the same gates (risk bars: 5+-note chords, accidentals, seconds). In the reply: parts
-and naming, the release level of every file (for CHECKED: risk bars, sample size, sample errors and the bound per
-part, and that unreviewed bars may still hold errors), what was reviewed and how, the measured check rates, every draft / footnote / deferred gloss, the
-judgement calls (pronunciation norm, unreadable bars), what was NOT delivered (e.g. unreviewed piano). Never
-claim a check that was not run.
+Per the plan. In the reply: the plan and what was delivered against it; parts and naming; the release level of
+every file (for CHECKED: risk bars, N, n, errors and the bound per part, and that unreviewed bars may still hold
+errors); what was reviewed and how; measured check rates; every draft / footnote / deferred gloss; judgement
+calls; what was NOT delivered and why. Never claim a check that was not run.
 
 ## Files
-`references/`: review.md · reading-notation.md · omr.md · midi.md · lyrics-ipa.md · translation.md ·
-sources.md (research log). `scripts/`: doctor render staves omr score validate check (+ checks/) overlay
-lyrics phonetics tailo guide midi playcheck mutation_test qa (+ detect apply review rhythm for the CV route).
-`tests/`: `python3 -m pytest -q tests/` (REPORT.md: baseline vs 2.2/2.3, real-score numbers).
+`references/`: qa-and-release.md · sampling.md · review.md · reading-notation.md · musescore-research.md · omr.md ·
+midi.md · lyrics-ipa.md · translation.md · sources.md. `scripts/`: doctor render staves inventory plan omr score
+validate check (+ checks/) overlay lyrics phonetics tailo guide midi playcheck release qa sampling textqa
+mutation_test (+ detect apply review rhythm for the CV route). `tests/`: `python3 -m pytest -q tests/`
+(REPORT.md; fail-first logs in tests/baseline_2.3.0/).

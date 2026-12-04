@@ -41,17 +41,14 @@ def item_key(it):
     return f"{it.get('note') or it.get('event') or (str(it.get('part')) + ':' + str(it.get('measure')))}|{it.get('kind', '')}"
 
 
-def load_resolutions(work):
-    p = os.path.join(work, 'checks', 'resolutions.json')
-    return json.load(open(p)) if os.path.exists(p) else {}
-
-
-def annotate(rep, work):
-    res = load_resolutions(work).get(rep['check_id'], {})
+def annotate(rep, work, sc=None, job_root=None):
+    res = qa.load_resolutions(os.path.join(work, 'checks'))
     for it in rep['items']:
         it['key'] = item_key(it)
-        if it['key'] in res:
-            it['resolution'] = res[it['key']]
+        if sc is not None:
+            r = qa.valid_resolution(rep['check_id'], rep.get('rule_version'), it, sc, res, job_root)
+            if r:
+                it['resolution'] = r['resolution']
     return rep
 
 
@@ -137,42 +134,82 @@ def cmd_tiles(a):
     print(len(its), 'tiles ->', a.out)
 
 
+def _parse_ev(a):
+    if not getattr(a, 'evidence', ''):
+        return None
+    ev = json.loads(a.evidence) if a.evidence.strip().startswith('{') else dict(kind='image', ref=a.evidence)
+    return ev
+
+
 def cmd_resolve(a):
-    from common import load_job, write_json_atomic
-    job = load_job(a.job)
-    p = os.path.join(job['work'], 'checks', 'resolutions.json')
-    res = json.load(open(p)) if os.path.exists(p) else {}
-    if not a.reason.strip():
-        die('--reason is required: what was seen on the page')
-    for k in [x for x in a.items.split(',') if x.strip()]:
-        res.setdefault(a.check, {})[k] = dict(resolution=a.as_, reason=a.reason, reviewer=a.reviewer, at=qa.now())
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    write_json_atomic(p, res, indent=1)
-    print(f'{len(a.items.split(","))} items of {a.check} resolved as {a.as_}')
-
-
-def cmd_status(a):
+    """3.0 (P0-02): every resolution is bound to the item's fingerprint - check, rule version, item, observed /
+    expected, box, the notation content around it and the page image. A change to any of them voids it."""
     from common import load_job
     from score import load
-    from midi import resolve_parts, resolve_order
     job = load_job(a.job)
+    root = os.path.dirname(job['_path'])
     sc = load(a.score or os.path.join(job['work'], 'score.json'))
+    cdir = os.path.join(job['work'], 'checks')
+    rep = json.load(open(os.path.join(cdir, f'{a.check}.json')))
+    keys = [x for x in a.items.split(',') if x.strip()]
+    by_key = {}
+    for it in rep['items']:
+        by_key.setdefault(item_key(it), []).append(it)
+    recs, errs = [], []
+    for k in keys:
+        if k not in by_key:
+            errs.append(f'{k}: not an item of the current {a.check} report')
+            continue
+        for it in by_key[k]:
+            if it['state'] == 'PASS':
+                continue
+            try:
+                recs.append(qa.make_resolution(a.check, rep.get('rule_version'), it, sc, a.as_, a.reason, a.reviewer,
+                                               _parse_ev(a), root))
+            except ValueError as ex:
+                errs.append(f'{k}: {ex}')
+    for e in errs:
+        print('ERROR', e)
+    if errs:
+        sys.exit(EXIT_BLOCKED)
+    qa.save_resolutions(cdir, a.check, recs)
+    print(f'{len(recs)} items of {a.check} resolved as {a.as_} (bound to their current fingerprint)')
+
+
+def _scope(a, sc):
+    from midi import resolve_parts
     parts = resolve_parts(sc, [x for x in a.parts.split(',') if x.strip()]) if a.parts else None
     mr = None
     if a.measures:
         lo, _, hi = a.measures.partition('-')
         mr = (int(lo), int(hi or lo))
-    req, req_note = qa.required_checks_for(job, a.for_, sc)
-    order = resolve_order(None, json.load(open(a.job))) if a.for_ == 'midi' else None
-    lyr = None
+    return parts, mr
+
+
+def cmd_status(a):
+    """the gate exactly as the exporters apply it (release.Release.preflight: policy, plan, inventory, sample)"""
+    import release as REL
+    from common import load_job
+    from score import load
+    from midi import resolve_order
+    job = load_job(a.job)
+    root = os.path.dirname(job['_path'])
+    sc = load(a.score or os.path.join(job['work'], 'score.json'))
+    parts, mr = _scope(a, sc)
+    kw = {}
+    if a.for_ == 'midi':
+        kw['order'] = resolve_order(None, json.load(open(a.job)))
     if a.for_ == 'text':
         lp = os.path.join(job['work'], a.lyrics)
-        lyr = json.load(open(lp)) if os.path.exists(lp) else {}
-    g = qa.release_gate(sc, a.for_, parts, mr, order=order, job_root=os.path.dirname(job['_path']),
-                        required_checks=req, check_dir=os.path.join(job['work'], 'checks'), lyrics=lyr,
-                        release=a.release)
-    print(json.dumps(dict(ok=g['ok'], release=a.release, review=g['review'], required_checks=req or req_note,
-                          sample=g.get('sample')), ensure_ascii=False, default=str))
+        kw['lyrics'] = json.load(open(lp)) if os.path.exists(lp) else {}
+        tp = os.path.join(job['work'], 'translation.json')
+        kw['translation'] = json.load(open(tp)) if os.path.exists(tp) else None
+    R = REL.Release(root, job, a.for_, [os.path.join(root, 'out', '_status_probe')], parts=parts or [p['id'] for p in sc['parts']],
+                    mrange=mr, level=a.release)
+    g = R.preflight(sc, **kw)          # preflight only: no lock, no file written
+    print(json.dumps(dict(ok=g['ok'], release=a.release, review=g.get('review'), required_checks=g.get('required_checks'),
+                          source_kind=g.get('source_kind'), sample=g.get('sample'), notes=g.get('notes')),
+                     ensure_ascii=False, default=str))
     for b in g['blockers'][:40]:
         print(f"  {b['code']:24s} {b['message']}")
     if len(g['blockers']) > 40:
@@ -182,34 +219,57 @@ def cmd_status(a):
 
 
 def cmd_sample(a):
+    """3.0 (P0-03): --plan freezes the population and draws the fixed sample ONCE; the result of each drawn bar is
+    recorded with check.py sample-result; there is no second draw (no top-up)."""
+    import sampling
     from common import load_job
     from score import load
-    from midi import resolve_parts, resolve_order
+    from midi import resolve_order
     job = load_job(a.job)
     sc = load(a.score or os.path.join(job['work'], 'score.json'))
-    parts = resolve_parts(sc, [x for x in a.parts.split(',') if x.strip()]) if a.parts else [p['id'] for p in sc['parts']]
-    mr = None
-    if a.measures:
-        lo, _, hi = a.measures.partition('-')
-        mr = (int(lo), int(hi or lo))
+    parts, mr = _scope(a, sc)
+    parts = parts or [p['id'] for p in sc['parts']]
     order = resolve_order(None, json.load(open(a.job)))
     cdir = os.path.join(job['work'], 'checks')
-    new, st = qa.draw_sample(sc, parts, mr, cdir, order=order, target=a.max_error)
+    if a.plan:
+        try:
+            plan = sampling.create_plan(sc, parts, mr, cdir, target=a.max_error or sampling.DEFAULT_TARGET,
+                                        order=order, reason=a.reason or None)
+        except ValueError as ex:
+            die(str(ex))
+    else:
+        plan, _ = sampling.load(cdir)
+        if plan is None:
+            die('no sample plan: check.py sample --plan (after the check flags are worked and the risk bars reviewed)')
     idx_p = os.path.join(cdir, 'sweep_index.json')
     idx = json.load(open(idx_p)) if os.path.exists(idx_p) else {}
-    def img(u):
-        return [f for f, im in idx.items() if u[1] in im.get('measures', []) and u[0] in im.get('parts', [])][:1]
-    print(f"target: unreviewed bars <= {st['target']:.0%} error rate (95 % upper bound); round {st['rounds']}")
-    for pid, v in sorted(st['parts'].items()):
-        print(f"  {pid}: {v['bars']} bars = {v['risk']} risk + {v['population']} others; sampled {v['sampled']}, "
-              f"errors {v['errors']}, bound {v['bound']:.0%}" + ('' if v['complete'] else f", needs {v['need_more']} more"))
-    if new:
-        print(f'{len(new)} bars drawn - compare each with the print and mark it (evidence: its sweep image):')
-        names = {p['id']: p['name'] for p in sc['parts']}
-        for u in new:
-            print(f"  {names.get(u[0], u[0])} ({u[0]}) printed bar {sc['measures'][u[1]].get('number', '?')} "
-                  f"(measure index {u[1]})  " + ' '.join(img(u)))
-    print(f"risk bars to review as well: {len(st['risk'])} (check.py status --release checked lists what is open)")
+    names = {p['id']: p['name'] for p in sc['parts']}
+    def img(pid, m):
+        return [f for f, im in idx.items() if m in im.get('measures', []) and pid in im.get('parts', [])][:1]
+    print(f"plan {plan['created']}: target {plan['target']:.0%}, alpha {plan['alpha']}, {plan['method']}")
+    for pid, pp in sorted(plan['parts'].items()):
+        print(f"  {names.get(pid, pid)} ({pid}): {len(pp['risk'])} risk bars (all reviewed) + population N={pp['N']}, "
+              f"sample n={pp['n']}")
+        for k in pp['drawn']:
+            u = sampling.unkey(k)
+            print(f"    {k}  printed bar {sc['measures'][u[1]].get('number', '?')}  " + ' '.join(img(*u)))
+    st = sampling.state(sc, parts, mr, cdir, order=order, job_root=os.path.dirname(job['_path']))
+    for b in st['blockers'][:20]:
+        print(f"  {b['code']:22s} {b['message']}")
+
+
+def cmd_sample_result(a):
+    import sampling
+    from common import load_job
+    job = load_job(a.job)
+    ev = _parse_ev(a)
+    errors = json.loads(a.errors) if a.errors else None
+    try:
+        r = sampling.record_result(os.path.join(job['work'], 'checks'), a.unit, a.outcome, ev, a.reviewer, errors,
+                                   a.corrected or None, os.path.dirname(job['_path']))
+    except ValueError as ex:
+        die(str(ex))
+    print(a.unit, r['outcome'])
 
 
 def main():
@@ -231,20 +291,30 @@ def main():
             p.add_argument('--lyrics', default='lyrics_final.json')
     p = sp.add_parser('sample'); p.add_argument('job'); p.add_argument('--parts', default='')
     p.add_argument('--measures', default=''); p.add_argument('--score', default='')
-    p.add_argument('--max-error', type=float, default=None, help=f'target bound (default {qa.DEFAULT_MAX_ERROR})')
+    p.add_argument('--plan', action='store_true', help='freeze the population and draw the fixed sample')
+    p.add_argument('--reason', default='', help='required to replace an existing plan (recorded in its history)')
+    p.add_argument('--max-error', type=float, default=None, help='target bound on the unreviewed bars (default 0.15)')
+    p = sp.add_parser('sample-result'); p.add_argument('job'); p.add_argument('unit', help='PART|MEASURE as printed')
+    p.add_argument('outcome', choices=['correct', 'error']); p.add_argument('--evidence', required=True)
+    p.add_argument('--errors', default='', help='JSON list [{"aspect": "pitch", "what": "..."}] for an error')
+    p.add_argument('--corrected', default='', help='how it was corrected (score.py apply batch)')
+    p.add_argument('--reviewer', default='unknown')
     p = sp.add_parser('tiles'); p.add_argument('job'); p.add_argument('check'); p.add_argument('out')
     p.add_argument('--state', default='FLAGGED'); p.add_argument('--kind', default='')
     p.add_argument('--first', type=int, default=0); p.add_argument('--count', type=int, default=36)
     p = sp.add_parser('resolve'); p.add_argument('job'); p.add_argument('check'); p.add_argument('--items', required=True)
-    p.add_argument('--as', dest='as_', required=True, choices=['false-positive', 'accepted', 'fixed'])
+    p.add_argument('--as', dest='as_', required=True, choices=list(qa.RESOLUTION_KINDS))
     p.add_argument('--reason', required=True); p.add_argument('--reviewer', default='unknown')
+    p.add_argument('--evidence', default='', help='image path (or evidence JSON) - required for items the check '
+                   'could not look at (SKIPPED / UNAVAILABLE / ERROR)')
+    p.add_argument('--score', default='')
     a = ap.parse_args()
     if a.cmd == 'boxes':
         a.checks = 'boxes'
         cmd_run(a)
         return
     {'run': cmd_run, 'sweep': cmd_sweep, 'tiles': cmd_tiles, 'resolve': cmd_resolve, 'status': cmd_status,
-     'sample': cmd_sample}[a.cmd](a)
+     'sample': cmd_sample, 'sample-result': cmd_sample_result}[a.cmd](a)
 
 
 if __name__ == '__main__':

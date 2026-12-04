@@ -1,173 +1,140 @@
-# 使用指南（2.3：兩種發布層級、逐小節校閱證據、歌詞音標翻譯與練習音檔）
+# 使用指南（3.0：先讀完整份譜、一次問清目標、凍結計畫後產出）
 
-先在工作資料夾放好 `job.json`（以 `assets/job_template.json` 為底，填 `pdf`、`pages`），並執行
-`python3 scripts/doctor.py` 確認環境。以下指令都在 skill 目錄外的工作資料夾執行，`S=` 指向 skill 的 `scripts/`。
+先在工作資料夾放好 `job.json`（以 `assets/job_template.json` 為底，填 `pdf`、`pages`；照片來源加
+`"source": {"kind": "photo"}`），並執行 `python3 scripts/doctor.py` 確認環境。以下指令都在工作資料夾執行，`S=` 指向
+skill 的 `scripts/`。正式輸出請一律放在 `out/` 底下。
 
-## 0. 先決定發布層級（2.3）
+## 0. 兩階段流程
 
-兩種層級都要求：範圍完整（沒有漏頁、漏譜表）、`validate.py` 沒有 error、必要的頁面檢查已在目前的內容版本上跑過且
-沒有未處理的旗標（音符連到譜面符頭框時才適用）。差別只在「哪些小節有人拿原譜逐一比對過」：
+3.0 把工作分成兩段，中間只問使用者一次：
 
-| 層級 | 需要附證據校閱的小節 | 檔名 | 適合 |
-|---|---|---|---|
-| final（預設） | 每一個交付的小節 | `NAME.pdf`、`NAME.mid` | 正式演出準備、要以「已校對」名義分享的檔案 |
-| checked | 所有風險小節＋其餘小節的隨機抽樣，直到未校閱小節錯誤率的 95% 上界不超過目標（預設 15%） | `NAME.CHECKED.pdf`（每頁頂端印出抽樣數據）、`NAME.CHECKED.mid` | 單一聲部的快速練習譜、初期排練、很長的譜 |
+| 狀態 | 做什麼 | 指令 |
+|---|---|---|
+| READING | 讀完整份譜，寫來源清冊（每頁類別、每行小節範圍與聲部、歌詞、風險、可行性） | `inventory.py init / set / viewed / check / show` |
+| GOAL_PENDING | 依清冊產生這份譜才有的問題，一次問完 | `plan.py questions` |
+| GOAL_CONFIRMED | 使用者的回答凍結成產出計畫（含 hash） | `plan.py confirm job.json answers.json --by 使用者` |
+| GENERATING_AND_REVIEWING | 辨識、修正、校閱、產出，只做計畫裡的東西 | `plan.py start`，各 exporter |
+| DELIVERED | 計畫裡每一項都有「目前有效」的發布紀錄 | `plan.py status` |
+| BLOCKED | 無法照計畫完成（例如某頁無法辨識）時停下來問 | `plan.py block --reason`、`plan.py resume`、`plan.py amend --reason` |
 
-風險小節＝validator 有 error／warning／risk（多音和弦、多個臨時記號、二度、連音、跨小節線 tie、多聲部、辨識低分）
-或頁面檢查有 must-resolve 旗標（不論是否已處理）的小節。抽樣由 `check.py sample` 依內容版本決定種子，重抽會得到
-相同的小節；抽到的小節在抽樣後被修改，就算抽樣發現一個錯誤，上界會升高並要求加抽（0 錯：19 小節；1 錯：30 小節）。
-細節與假設見 `references/review.md` §6。都達不到時只能用 `--draft` 產生蓋章的 `*.DRAFT.*`。
+不在計畫內的正式輸出會被拒絕（E_PLAN_SCOPE）；`--draft` 草稿不需要計畫。確認後若來源清冊又被改動，正式輸出會停住
+（E_PLAN_INVENTORY_CHANGED），要把變動告訴使用者並重新確認。
 
-## 1. 只標單一聲部音名（輕量 CV 路徑，不需 OMR）
+## 1. 第一階段：讀完整份譜
 
 ```bash
-python3 $S/render.py job.json --dpi auto && python3 $S/staves.py job.json   # 看 work/overview/ 決定 staff 編號
-# job.json → parts: {"Bass": {"targets": [{"page": 3, "staff": 3, "clef": "bass", "key": 0}, ...]}}
-python3 $S/detect.py job.json && python3 $S/review.py notes job.json          # 校閱圖：每個符頭有 id
-python3 $S/apply.py job.json                                                  # work/corrections_cv.json（以 id 修正）
-python3 $S/overlay.py job.json "譜 Bass (音名).pdf" --notes notes_final.json
+python3 $S/render.py job.json --dpi auto && python3 $S/staves.py job.json
+python3 $S/inventory.py init job.json
+#   逐頁看 work/overview/ov-*.png，把讀到的事實寫進 facts.json：
+#   {"pages": {"3": {"class": "music", "systems": [{"bars": [1, 4], "parts": [{"name": "Soprano", "staves": 1, "lyrics": true}]}]}},
+#    "parts": [{"name": "Soprano", "role": "voice", "staves": 1, "lyrics": true, "language": "en"}], "risks": [...]}
+python3 $S/inventory.py set job.json facts.json
+python3 $S/inventory.py viewed job.json 1-24     # 記錄看過哪些頁（綁定圖片 hash，圖片重生就要重看）
+python3 $S/inventory.py check job.json           # 必須乾淨：每頁分類、看過、樂譜頁有每行小節範圍與聲部
+python3 $S/plan.py questions job.json            # 印出要問使用者的問題
 ```
-CV 路徑以「一行譜表」為校閱單位：在 `corrections_cv.json` 對該行寫
-`"reviewed": {"evidence": {"kind": "image", "ref": "work/review_cv/r000.png"}, "reviewer": "..."}`，沒有證據的行不算校閱，
-輸出只會是 DRAFT。CV 路徑沒有 checked 層級。
+作品資料（曲名、作曲者、版本）不知道就留 null，不要猜。清冊同時是「應有範圍」：之後漏掉的小節、某行沒讀到的聲部、
+缺頁都會擋住正式輸出（E_SCOPE_MEASURES、E_SCOPE_PART_MISSING、E_SCOPE_SOURCE_MISSING）。
 
-## 2. 複音、鋼琴、多聲部（OMR 路徑）
+把問題與清冊摘要一次問完，回答寫成 `answers.json`，例如
+`{"deliverables": ["names", "text", "midi", "audio"], "parts": "all", "naming": "movable-do", "release": "final",
+"text": {"ipa": true, "translation": "zh-TW"}}`，再 `plan.py confirm`。首調唱名的調性對照必須由使用者確認；
+調號不等於調性。
 
-```bash
-python3 $S/omr.py run job.json --retries 2 && python3 $S/omr.py import job.json --parts "S,A,T,B,Pno:2"
-python3 $S/omr.py fill-layout job.json                                        # 引擎漏掉的譜表
-python3 $S/validate.py work/score.json --report work/validation.json          # 先看錯誤：漏附點、漏休止、treble8
-python3 $S/review.py score job.json --parts Pno --risk-only                   # 依 review/queue.md 由高風險開始
-python3 $S/score.py apply work/score.json work/corrections.json --reviewer 你的名字   # 以事件／音符 id 修正
-```
-修正與檢查的循環見第 6 節；音名輸出見第 5 節。和弦標籤以一欄由高到低排列；放不下的標籤不會蓋住譜面，而是列在
-`--report` 的 conflicts 中。
+## 2. 發布規則（每個輸出都一樣）
 
-## 3. IPA 與歌詞翻譯
+正式輸出只經過 `release.py` 這一條路：計畫要包含它；閘門檢查來源範圍、validator、綁定內容與證據的校閱、依「來源種類」
+（pdf／photo 全部頁面檢查都要跑；MusicXML／手動輸入不需要）要求的頁面檢查且涵蓋每一個應檢查項目、綁定 fingerprint 的
+resolution、歌詞／IPA／翻譯完整性，以及衍生輸出的來源品質。候選檔先寫進 staging、回讀驗證，再搬到正式檔名，最後在
+`out/releases/index.json` 寫一筆紀錄；這筆紀錄才是「正式」的依據，沒有紀錄的檔案一律不算。
 
-```bash
-python3 $S/lyrics.py detect job.json --score work/score.json --parts B --voice 1 --lang chi_tra
-python3 $S/lyrics.py set job.json "P4|3|s0" "天 佮 地 中 間 到 底 是 離 佫 遠 _" --by-notes   # _ = 同一音節延續
-python3 $S/lyrics.py set job.json "P4|3|s0" "thinn kah tē tiong-kan tàu-té sī lî luā hn̄g" --field roman
-python3 $S/phonetics.py job.json --romanization tailo        # 英德法義拉丁等：--dict words.json（研究後的發音）
-python3 $S/lyrics.py sheets job.json --lyrics lyrics_final.json
-python3 $S/lyrics.py text job.json --lyrics lyrics_final.json --target zh-TW  # → translation.json，再填譯文與表情提示
-python3 $S/overlay.py job.json "譜_音標翻譯_B.pdf" --score work/score.json --parts B --no-labels \
-        --lyrics lyrics_final.json --translation translation.json --glosses fit --report work/text_B.json
-python3 $S/guide.py job.json translation.json "IPA_translation_B.pdf" --append-to "譜_音標翻譯_B.pdf"
-```
-音標翻譯譜不檢查音高校閱（只要求範圍完整、IPA 沒有 pending、歌詞不是未確認的 OCR），因此沒有 checked 層級的差別。
+| 層級 | 需要附證據校閱的小節 | 檔名 |
+|---|---|---|
+| final（預設） | 每一個交付的小節 | `NAME.pdf`、`NAME.mid` |
+| checked | 所有風險小節＋固定抽樣（有限母體、超幾何精確上界，見 `references/sampling.md`） | `NAME.CHECKED.pdf`、`NAME.CHECKED.mid` |
 
-## 4. 分聲部練習 MIDI
+輸入改變後，舊輸出在下一次執行任何 exporter 時、或 `release.py sweep` 時改名為 `NAME.STALE.ext`；
+`release.py status job.json` 隨時列出每個輸出是 CURRENT、STALE（附原因）或 UNCOMMITTED。
+
+## 3. 辨識、修正、校閱
 
 ```bash
-python3 $S/midi.py build work/score.json "all.mid" --job job.json --keep S,A,T,B,Pno --tempo 112 --count-in 4 \
-        --each out/midi --others-volume 40 [--measures 10-24] [--release checked]
-python3 $S/midi.py audio "out/midi/B focus.mid" "out/audio/B focus.mp3"
-```
-閘門沒過時不輸出；`--draft` 只產生 `*.DRAFT.mid`（舊參數 `--allow-invalid` 仍可用）。每個輸出都會重新讀回，並和獨立
-計算的期望值逐音比對。請一律帶 `--job`：必要的頁面檢查、`playback.order` 與 swing 都從 job 讀取。
-
-## 4b. 鋼琴與其他伴奏樂器（2.3）
-
-伴奏部分和人聲走同一條路（OMR → 修正 → 檢查 → 校閱 → 發布），差別在幾個譜面規則：
-- **多譜表**：鋼琴 `Pno:2`、管風琴 `Org:3`（第 3 行是踏板）、豎琴 `Hp:2`。最下面一行的音名預設標在譜表下方
-  （不必再給 `--below Pno:2`；要放上方用 `--above Pno:2`）。
-- **8va／8vb**：score.json 存「實際音高」並在事件上記 `ottava`；OMR 常漏掉這條線或它的結束點，在 sweep 圖上會看到
-  整段差八度 → `{"op":"set_ottava","part":"P6","staff":1,"measure":12,"onset":"2","to_measure":14,"shift":1}`。
-- **移調樂器**（降 B 調單簧管、F 調法國號、低音提琴、吉他…）：存「譜面記譜音高」，MIDI 依 `transpose` 轉成實際音高。
-  移調只從 MusicXML 的 `<transpose>` 或 `set_transpose` 來；名稱看起來是移調樂器但沒有設定時會出現
-  `E_TRANSPOSE_UNSET`，擋住 MIDI。音名預設標記譜音（照譜上的符頭），`job.json → naming.transposing: "sounding"`
-  改標實際音高。
-- **打擊樂**：無音高的音符不標音名，MIDI 在鼓組頻道依 GM 鼓號播放（`set_unpitched`、`set_part perc_key`）。
-- **checked 層級**：伴奏部分的三音和弦與多聲部不算風險小節（那是織體本身），五音以上和弦、二度、臨時記號仍算。
-  這是判斷，尚未在真實鋼琴譜上量過，請跑 `mutation_test.py --parts Pno` 並在交付時說明。
-
-```bash
-python3 $S/overlay.py job.json "譜_音名_Pno.pdf" --score work/score.json --parts Pno --report work/layout_Pno.json
-python3 $S/midi.py build work/score.json all.mid --job job.json --keep "S,A,T,B,Pno" --each out/midi --each-minus out/minus
-```
-`--each-minus` 為每個人聲各產生一個「去掉自己」的混音（自己的聲部音量 0，其他聲部與伴奏全開），適合跟伴奏練唱。
-
-## 5. 預設輸出：每個聲部各自一份
-
-除非使用者另外指定，音名與音標／翻譯不放在同一份譜上，而且每個聲部各一份：
-
-```bash
-for P in S A T B Pno; do python3 $S/overlay.py job.json "譜_音名_$P.pdf" --score work/score.json --parts $P \
-     [--below Pno:2] [--release checked] --report work/layout_$P.json; done
-```
-放不下時先縮小、稍微左右移，最後才移到附近空白處並以細引線連回原音符；引線與文字都不可壓到譜面墨跡。
-仍放不下的項目列在報告的 conflicts；使用者同意略過的才可列入 `--accept`，否則不會產生正式檔。
-
-## 6. 逐音比對與校閱（每輪修正後都跑）
-
-```bash
-python3 $S/check.py boxes job.json --parts "S,A,T,B" --apply     # 補上新增音符、倚音的符頭框
-python3 $S/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds,align,extraheads --parts "S,A,T,B"
-python3 $S/check.py tiles job.json accrules /tmp/a.png           # 任一檢查的旗標拼圖，逐張看
+python3 $S/plan.py start job.json
+python3 $S/omr.py run job.json --retries 2 && python3 $S/omr.py import job.json --parts "Soprano,Alto,Tenor,Bass,Pno:2"
+python3 $S/omr.py fill-layout job.json
+python3 $S/validate.py work/score.json --report work/validation.json
+python3 $S/score.py apply work/score.json work/corrections.json --reviewer 你的名字
+python3 $S/check.py boxes job.json --apply
+python3 $S/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds,align,extraheads
+python3 $S/check.py tiles job.json accrules /tmp/a.png
 python3 $S/check.py resolve job.json seconds --items KEY --as false-positive --reason "..." --reviewer 你的名字
-python3 $S/check.py sweep job.json --parts "S,A,T,B"             # 每兩小節一張比對圖（綁定目前內容版本）
-python3 $S/score.py apply work/score.json marks.json             # mark 必須引用目前版本的 sweep 圖
-python3 $S/mutation_test.py job.json --parts "S,A,T,B"           # 量這份譜上檢查抓錯的比例
-python3 $S/check.py status job.json --for names --parts "S,A,T,B" [--release checked]   # RELEASABLE 才能出正式檔
+python3 $S/check.py sweep job.json
+python3 $S/score.py apply work/score.json marks.json
+python3 $S/check.py status job.json --for names [--release checked]
 ```
-各檢查：verify（音高位置、空心／實心、附點、臨時記號墨跡）、accrules（臨時記號依垂直高度配對與種類）、
-seconds（二度擠到符桿另一側）、hollowcheck（二分／全音符環形模板）、tiecheck（連結線弧線 vs. 資料中的 tie）、
-align（同拍垂直對齊）、extraheads（未被認領的符頭狀墨跡）。這些是線索不是判決；`sweep` 圖的目視比對才是正式校閱
-紀錄。mark 的格式：
-`{"op":"mark","part":"P4","measures":[0,1],"aspects":["pitch","rhythm"],"evidence":{"kind":"sweep","ref":"work/sweep/000_p3_s0_b1-2.png"}}`。
-checked 層級：先處理完旗標，再 `check.py sample`，只需比對風險小節與抽到的小節（見第 0 節）。
-拍照的譜：OMR 請在拉直後的頁面（work/rect）上跑，系統被切開時切成上下兩半再合併（references/omr.md §5）。
+聲部名稱要和清冊一致。mark 引用的 sweep 圖必須「一張圖」就涵蓋所標的聲部與小節；證據檔會被 hash，之後被換掉校閱就失效。
+使用者口頭確認當證據時要寫 `{"kind": "user", "ref": "確認了什麼", "user_ref": "使用者原話或訊息編號"}`。
+resolution 綁定該旗標的 fingerprint（觀察值、期望值、框、相關音符內容、頁面圖），任何一項改變就失效；檢查沒能看到的項目
+（SKIPPED 等）要以 `--as checked-by-hand --evidence 圖檔` 處理。移調與打擊樂的發聲方式要以 `confirm_playback` 從譜面確認，
+否則 MIDI／MusicXML 會被擋（E_REVIEW_PLAYBACK）。
 
-## 狀態與回報
-
-交付時依各檔 manifest 說明層級（FINAL／CHECKED／DRAFT）；CHECKED 檔要說明每個聲部的風險小節數、抽樣數、抽樣錯誤數
-與錯誤率上界，以及「未校閱小節仍可能有錯」。也要說明哪些標籤因版面衝突未畫、哪些頁面 OMR 失敗、哪些是判斷（divisi、
-編者臨時記號、譜面無法辨識處）。
-
-## 完整流程（2.2 以 Rutter〈It was a lover and his lass〉實際跑過的步驟為例，final 層級）
-
-**0. job.json**：`"pages": "3-12"`（輸出只含這幾頁）、`source_layout`（每頁幾行、每行幾小節，用來擋掉漏小節的辨識結果）、
-`playback`（`swing: "dotted8"` 與出處、反覆記號時的 `order`）。
-
-**1. 辨識與補洞**
+checked 層級：處理完旗標、校閱完風險小節後才抽樣，而且只抽一次：
 ```bash
-python3 $S/omr.py run job.json --pages 3-12 --retries 2
-python3 $S/omr.py import job.json --parts "S,A,T,Bar,B,Pno:2,Db" --page-parts 10=S,A,T,Bar,B,Pno:2
-python3 $S/omr.py fill-layout job.json          # 引擎漏掉的譜表：用 staves.py 補版面
+python3 $S/check.py sample job.json --parts Soprano --plan
+python3 $S/check.py sample-result job.json "P1|12" correct --evidence work/sweep/004_p3_s1_b12-13.png --reviewer 你的名字
 ```
-引擎漏掉整行譜表時會自己塞全休止符；2.2 會把它記成 part_gap，擋住所有輸出，直到你照譜補上並以
-`resolve_scope_gap` 附證據關閉。
+抽到錯誤通常會讓計畫被拒（沒有加抽），這時改為整個聲部逐小節校閱（final）。
 
-**2. 修正、檢查、逐小節校閱**
+## 4. 產出
+
 ```bash
-python3 $S/score.py apply work/score.json corr.json --reviewer 你的名字     # 一個檔案全成功或全不套用
-python3 $S/check.py boxes job.json --parts "S,A,T,Bar,B" --apply
-python3 $S/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds,align,extraheads --parts "S,A,T,Bar,B"
-python3 $S/check.py tiles job.json accrules /tmp/a.png                     # 看每一個旗標，改資料或改偵測器
-python3 $S/check.py sweep job.json --parts "S,A,T,Bar,B"                   # 每兩小節一張比對圖
-python3 $S/score.py apply work/score.json marks.json                       # mark 必須引用目前版本的 sweep 圖
-python3 $S/mutation_test.py job.json --parts "S,A,T,Bar,B"                 # 量這份譜上檢查抓錯的比例
-python3 $S/check.py status job.json --for names --parts "S,A,T,Bar,B"      # RELEASABLE 才能出正式檔
+python3 $S/overlay.py job.json out/names_Soprano.pdf --score work/score.json --parts Soprano --report work/layout_S.json
+python3 $S/lyrics.py detect job.json --score work/score.json --parts Soprano --lang eng
+python3 $S/lyrics.py set job.json "P1|3|s0" "Hap- py birth- day _" --by-notes --lyrics lyrics_final.json
+python3 $S/lyrics.py mark job.json "P1|3|s0" --evidence work/lyrics_review/P1_3_s0.png --reviewer 你的名字
+python3 $S/phonetics.py job.json --lyrics lyrics_final.json --out lyrics_final.json --dict words.json --lang en-GB
+python3 $S/lyrics.py text job.json --lyrics lyrics_final.json --target zh-TW
+python3 $S/overlay.py job.json out/text_Soprano.pdf --score work/score.json --parts Soprano --no-labels \
+        --lyrics lyrics_final.json --translation translation.json --glosses fit
+python3 $S/guide.py job.json translation.json out/IPA_translation_Soprano.pdf --append-to out/text_Soprano.pdf --parts Soprano
+python3 $S/midi.py build work/score.json out/midi/all.mid --job job.json --keep "Soprano,Alto,Tenor,Bass,Pno" \
+        --tempo 112 --count-in 4 --each out/midi --each-minus out/minus
+python3 $S/midi.py audio "out/midi/Soprano focus.mid" "out/audio/Soprano focus.mp3" --job job.json
+python3 $S/score.py export work/score.json out/score.musicxml --formal --job job.json
+python3 $S/release.py status job.json && python3 $S/plan.py status job.json
 ```
+歌詞：來源清冊標示有歌詞的每一行都必須存在、照譜打字、`lyrics.py mark` 校閱、對齊目前的音符；IPA 必須有出處或鎖定；
+翻譯片語必須涵蓋每一行且來自目前的歌詞。歌詞對齊採用 MuseScore 的版面規則：一般音節置中於符頭，跨多個音的 melisma
+音節靠左對齊符頭（`references/musescore-research.md`）。音檔只能由已發布且有效的 MIDI 產生，層級不會高於該 MIDI；
+不加 `--formal` 的 MusicXML 只是 `work/` 底下的內部工作檔。
 
-**3. 音名譜**：每個聲部一份 `overlay.py ... --parts 聲部`；有空間衝突就不會產生正式檔。
+鋼琴與其他伴奏：多譜表 `Pno:2`、`Org:3`；8va 存實際音高並記 `ottava`；移調樂器存記譜音高、MIDI 轉實際音高，移調只從
+`<transpose>` 或 `set_transpose` 來；打擊樂不標音名、在鼓組頻道播放。3.0 起伴奏的和弦與多聲部也算風險小節（2.3 的豁免
+沒有資料支持，已撤回）。
 
-**4. 歌詞、音標、翻譯**
-- `lyrics.py detect` 的 OCR 只是草稿。每一行用 `lyrics.py set SID "文字" --by-notes` 照譜打：一個音一個 token，
-  `_` 是同一音節延長（melisma）；被連結線連過來的音會自動跳過；打的字蓋不滿該行的音會直接報錯。
-- 音標：先研究演唱規範（英式合唱：不捲舌、GOAT 唱 [oʊ]、the 在母音前 [ðɪ]），寫成單字表（每個單字用 `.` 切成譜上
-  的音節）並附出處，再跑 `phonetics.py --dict 單字表 --lang en-GB`。
-- `lyrics.py text` 產生 translation.json，填入短譯文、段落對照、詞彙說明與表情提示（標小節）。
-- `overlay.py --no-labels --lyrics ... --translation ... --glosses fit`，再用 `guide.py ... --append-to` 接上附錄。
-  譜面放不下的音標會進該頁頁尾（例：m.8 S and [ænd]），放不下的譯文留在附錄，兩者都列在報告裡。
+## 5. 交付時要說明
 
-**5. MIDI 與音檔**
-```bash
-python3 $S/midi.py build work/score.json all.mid --job job.json --keep "S,A,T,Bar,B" --tempo 112 --count-in 4 --each out/midi
-python3 $S/midi.py audio "out/midi/Bass focus.mid" "out/audio/Bass focus.mp3"
-```
-倚音會發聲（落在拍上，每個 1/8 拍），印出的搖擺規則會套用；每個檔案都回讀並和獨立計算的期望值逐音比對；
-音檔統一響度（−18 LUFS）。譜上的速度記號不會被辨識，請用 `--tempo` 照譜輸入。
+計畫內容與實際交付的對照；每個檔案的層級（CHECKED 要列每個聲部的風險小節數、N、n、抽樣錯誤數與上界，並說明未校閱
+小節仍可能有錯）；校閱方式；`mutation_test.py` 量到的檢查抓錯率；草稿、頁尾音標、留在附錄的譯文；判斷（divisi、
+編者臨時記號、無法辨識處）；沒有交付的項目與原因。沒跑過的檢查不可宣稱跑過。
 
+## 6. 三種使用情境（第一階段都相同：讀完整份譜 → 一次提問 → 凍結計畫）
+
+**A. 只要男低音的音名譜（單聲部）。** 清冊讀完後只問這份譜真正不確定的事：唱名系統、發布層級（若使用者已說「每小節
+都要對過」就不再問）。計畫：`{"deliverables": [{"kind": "names", "parts": ["Bass"]}], "naming": "letter"}`。第二階段
+OMR（或單一聲部的 CV 路徑）→ 修正 → 頁面檢查 → 每張 sweep 圖校閱 → `overlay.py ... --parts Bass`。只會產出一份
+`out/names_Bass.pdf`；計畫外的其他聲部或 MIDI 都不會產生。
+
+**B. 女高音的 IPA 與中文翻譯。** 清冊記下哪些行有歌詞、幾段歌詞、語言；問題包括發音規範（例如英式合唱 vs. 美式）、
+翻譯語言。計畫：`{"deliverables": [{"kind": "text", "parts": ["Soprano"], "options": {"ipa": true, "translation": true}},
+{"kind": "guide", "parts": ["Soprano"]}]}`。第二階段：照譜打每一行歌詞並 `lyrics.py mark`、研究後的單字表產生 IPA、
+`lyrics.py text` 後填譯文、`overlay.py --no-labels --lyrics --translation`、`guide.py --append-to`。清冊上有歌詞但沒打字
+的行、未鎖定的 IPA、根據舊歌詞寫的譯文都會擋住正式檔。
+
+**C. 含鋼琴伴奏的分聲部練習檔。** 清冊記下鋼琴兩行、移調或打擊樂器、反覆記號；問題包括要哪些聲部的 focus／minus-one、
+速度、是否要音檔、D.C./D.S. 的演奏順序。計畫：`{"deliverables": ["midi", "audio"], "parts": "all"}`。第二階段：
+鋼琴同樣要校閱（3.0 起和弦也是風險小節），移調樂器以 `confirm_playback` 確認，`midi.py build --each --each-minus`，
+再以 `midi.py audio --job` 從已發布的 MIDI 產生音檔。MIDI 過期時音檔一起變成 STALE。
+
+這三個情境的工具鏈與擋關行為有自動化測試（tests/test_v30_p0*.py 的 workflow 與 P0-08 測試）；在真實樂譜上的端到端
+執行尚未在 3.0 做過（見 tests/ACCEPTANCE.md）。

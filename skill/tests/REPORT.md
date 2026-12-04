@@ -1,3 +1,13 @@
+# Test report
+
+## 3.0.0-rc1 (2026-12-04)
+
+161 passed, 1 skipped (MuseScore not installed) - `tests/test_log_3.0.0-rc1.txt`. New: test_v30_p0.py (35),
+test_v30_p0_more.py (17), test_v30_musescore.py (9); migrated: test_v23_release.py, test_v23_accompaniment.py,
+test_p0.py helpers. Against the 2.3.0 scripts: 34 of 35, 14 of 17 and 7 of 9 fail (the passing ones are positive
+controls or behaviour 2.3 already had) - `tests/baseline_2.3.0/v30_*.txt`. P0 matrix and the release decision:
+`tests/ACCEPTANCE.md`. No 3.0 measurement on a real score yet: the 2.2 / 2.3 numbers below are from those versions.
+
 # Test report - v2.3.0 (2026-12-04)
 
 Environment: Linux container, Python 3.13 (numpy, scipy, opencv-python-headless, music21, mido installed;

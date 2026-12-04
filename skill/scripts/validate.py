@@ -24,6 +24,7 @@ Checks (code - severity):
   W_PERC_KEY        W   unpitched notes without a GM drum key
 Every error carries "blocks": the deliverables it makes unreleasable (names | midi | musicxml).
 Risk flags (info, for the review queue): R_CHORD3 (>=3 heads), R_ACC2 (>=2 printed accidentals in a chord),
+R_HEAD_COLUMNS (3.0: notehead x positions contradict the second/mirroring rule - a pitch is probably misread),
   R_SECOND (adjacent seconds in a chord), R_TUPLET, R_TIE_BAR (tie across a barline), R_MULTIVOICE, R_LOW_GRADE,
   R_OTTAVA (note under an 8va/8vb line).
 Equal durations are only a NECESSARY condition - they do not prove the rhythm is the printed one.
@@ -115,6 +116,11 @@ def _covered(intervals, a, b):
     if t < b:
         gaps.append((t, b))
     return [(x, y) for x, y in gaps if y > x]
+
+
+def ds_of(e):
+    """diatonic step numbers of the event's notes, input order"""
+    return [music.LETTERS.index(n['step']) + 7 * n['octave'] for n in e['notes']]
 
 
 def validate(sc, parts=None, mrange=None, ranges=None, scope='octave', order=None):
@@ -292,6 +298,16 @@ def validate(sc, parts=None, mrange=None, ranges=None, scope='octave', order=Non
         ds = sorted(music.LETTERS.index(n['step']) + 7 * n['octave'] for n in e['notes'])
         if any(b - a == 1 for a, b in zip(ds, ds[1:])):
             diag(out, 'R_SECOND', 'risk', 'adjacent seconds (displaced noteheads)', **w)
+        # 3.0 (rule CHD-1, MuseScore layoutChords2): where the heads were found must fit the pitches read -
+        # heads in one column with a second between them, or displaced heads without one, mean a misread pitch
+        bx = [(n.get('src') or {}).get('bbox') for n in e['notes']]
+        pages = {(n.get('src') or {}).get('page') for n in e['notes']}
+        if len(e['notes']) >= 2 and all(bx) and len(pages) == 1 and not any(n.get('unpitched') for n in e['notes']):
+            ok_, why_ = music.head_columns_consistent(ds_of(e), [b[0] + b[2] / 2 for b in bx],
+                                                      sorted(b[2] for b in bx)[len(bx) // 2])
+            if not ok_:
+                diag(out, 'R_HEAD_COLUMNS', 'risk', f'notehead columns do not fit the pitches read ({why_}): a head '
+                     'is probably read a step off', **w)
         if e.get('tuplet'):
             diag(out, 'R_TUPLET', 'risk', f'tuplet {e["tuplet"]}', **w)
         if music.written_type(F(e['dur']), e.get('tuplet'), e.get('type'), e.get('dots'))[0] is None and not e['grace']:
