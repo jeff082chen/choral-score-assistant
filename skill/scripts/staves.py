@@ -1,0 +1,292 @@
+"""Find five-line staves (robust to photos: tilt, curvature, grey lines), straighten the page, draw overview sheets.
+
+usage: staves.py job.json [--pages 3-12] [--no-rectify] [--no-overview]
+writes: work/staves.json   {page: [{lines:[y0..y4], x0, x1, spacing}]}   (coordinates of the RECTIFIED image)
+        work/rect/p-NNN.png  straightened page (only when the staff lines are measurably bent/tilted)
+        work/rect/p-NNN.npz  mesh: grid xs, target ys T, source ys Y  -> exact, invertible y-mapping per column
+        work/overview/ov-NNN.png (4 pages per sheet, staff indices left and right)
+Method: adaptive binarization -> horizontal-line mask -> 5-line groups in vertical strips -> strips linked into
+staves (tolerates tilt/curvature and missing strips) -> per-column monotone y-mapping that makes every
+detected staff line straight. x is never changed, so stems stay vertical within the tilt angle (< 2 deg).
+Every coordinate later drawn on the PDF goes rect -> original via the mesh (common.rect_to_orig).
+"""
+import argparse, json, os, sys
+import numpy as np
+import cv2
+from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, os.path.dirname(__file__))
+from common import load_job, wpath, binarize, find_font, parse_pages, write_json_atomic
+
+
+def run_lengths(b, axis_cols=60):
+    """typical line thickness and staff spacing from vertical run lengths of sampled columns"""
+    H, W = b.shape
+    blk, wht = np.zeros(64, int), np.zeros(256, int)
+    for x in np.linspace(W * 0.1, W * 0.9, axis_cols).astype(int):
+        col = b[:, x].astype(np.int8)
+        d = np.diff(np.concatenate([[0], col, [0]]))
+        st, en = np.where(d == 1)[0], np.where(d == -1)[0]
+        for s0, e0 in zip(st, en):
+            if e0 - s0 < 64:
+                blk[e0 - s0] += 1
+        for s0, e0 in zip(en[:-1], st[1:]):
+            if e0 - s0 < 256:
+                wht[e0 - s0] += 1
+    lt = int(np.argmax(blk[1:]) + 1)
+    sp = int(np.argmax(wht[3:]) + 3)
+    return lt, sp + lt
+
+
+def line_mask(b, d):
+    k = cv2.getStructuringElement(cv2.MORPH_RECT, (max(15, int(2.2 * d)), 1))
+    return cv2.morphologyEx(b.astype(np.uint8), cv2.MORPH_OPEN, k) > 0
+
+
+def strip_groups(hm, d, sw):
+    """5-line groups per vertical strip: list of (x_center, [y0..y4])"""
+    H, W = hm.shape
+    out = []
+    for x0 in range(0, W - sw // 2, sw // 2):           # half-overlapping strips
+        prof = hm[:, x0:x0 + sw].mean(axis=1)
+        rows = np.where(prof > 0.45)[0]
+        if len(rows) < 5:
+            continue
+        cents, cur, runs = [], [rows[0]], []
+        for r in rows[1:]:
+            if r - cur[-1] <= 1:
+                cur.append(r)
+            else:
+                runs.append(cur); cur = [r]
+        runs.append(cur)
+        for cur in runs:
+            if len(cur) <= max(3, 0.32 * d):      # staff lines are thin; beams (~0.5 space) are not
+                cents.append(float(np.average(cur, weights=prof[cur])))
+        i = 0
+        while i <= len(cents) - 5:
+            g = cents[i:i + 5]
+            gaps = np.diff(g)
+            if gaps.min() > 0.7 * d and gaps.max() < 1.35 * d and gaps.max() - gaps.min() < 0.3 * d:
+                out.append((x0 + sw / 2, g))
+                i += 5
+            else:
+                i += 1
+    return out
+
+
+def link(groups, d, sw):
+    """chain strip groups into staves by nearest predicted continuation"""
+    by_x = {}
+    for x, g in groups:
+        by_x.setdefault(x, []).append(g)
+    xs = sorted(by_x)
+    chains = []
+    for x in xs:
+        for g in by_x[x]:
+            best = None
+            for c in chains:
+                lx, lg = c[-1]
+                if x - lx > 4 * sw or x <= lx:
+                    continue
+                slope = 0.0
+                if len(c) >= 2:
+                    px, pg = c[-2]
+                    slope = (lg[0] - pg[0]) / (lx - px)
+                    slope = max(-0.06, min(0.06, slope))
+                pred = lg[0] + slope * (x - lx)
+                err = abs(g[0] - pred)
+                if err < 0.8 * d and (best is None or err < best[0]):
+                    best = (err, c)
+            if best:
+                best[1].append((x, g))
+            else:
+                chains.append([(x, g)])
+    return [c for c in chains if len(c) >= 3]
+
+
+def staff_extent(b, c, d):
+    """left/right ends of a staff: walk along the predicted lines while >= 4 of 5 lines have ink"""
+    xs = np.array([x for x, _ in c]); Y = np.array([g for _, g in c])
+    H, W = b.shape
+
+    def ys_at(x):
+        return [float(np.interp(x, xs, Y[:, k])) for k in range(5)]
+
+    def ink(x):
+        n = 0
+        for y in ys_at(x):
+            y = int(round(y))
+            if 1 < y < H - 2 and b[y - 2:y + 3, int(x)].any():
+                n += 1
+        return n >= 4
+    left, gap = xs.min(), 0
+    x = xs.min()
+    while x > 1:
+        x -= 1
+        if ink(x):
+            left, gap = x, 0
+        else:
+            gap += 1
+            if gap > 2.0 * d:
+                break
+    right, gap = xs.max(), 0
+    x = xs.max()
+    while x < W - 2:
+        x += 1
+        if ink(x):
+            right, gap = x, 0
+        else:
+            gap += 1
+            if gap > 2.0 * d:
+                break
+    return int(left), int(right)
+
+
+def detect(gray):
+    b = binarize(gray)
+    lt, d = run_lengths(b)
+    hm = line_mask(b, d)
+    sw = int(max(60, 7 * d))
+    groups = strip_groups(hm, d, sw)
+    chains = link(groups, d, sw)
+    staves = []
+    for c in chains:
+        x0, x1 = staff_extent(b, c, d)
+        if x1 - x0 < 12 * d:
+            continue
+        staves.append(dict(xs=[x for x, _ in c], Y=[g for _, g in c], x0=x0, x1=x1))
+    staves.sort(key=lambda s: np.mean([g[0] for g in s['Y']]))
+    # drop duplicates (two chains for one staff)
+    # two staves cannot overlap vertically: keep the longer chain (a false group is usually beams/text)
+    out = []
+    for s in staves:
+        clash = [o for o in out if abs(np.mean([g[0] for g in s['Y']]) - np.mean([g[0] for g in o['Y']])) < 4.6 * d]
+        if clash:
+            o = clash[0]
+            if (s['x1'] - s['x0'], len(s['xs'])) > (o['x1'] - o['x0'], len(o['xs'])):
+                out[out.index(o)] = s
+            continue
+        out.append(s)
+    return out, lt, d, b
+
+
+def mesh(staves, W, H, step=8):
+    """grid xs, target ys T (one per staff line), source ys Y[line, grid] - monotone in every column"""
+    gx = np.arange(0, W + step, step, dtype=float)
+    cx = W / 2
+    lines_T, lines_Y = [], []
+    for s in staves:
+        xs = np.array(s['xs']); Y = np.array(s['Y'])
+        for k in range(5):
+            yk = np.interp(gx, xs, Y[:, k])
+            lines_T.append(float(np.interp(cx, xs, Y[:, k])))
+            lines_Y.append(yk)
+    T = np.array(lines_T); Yg = np.array(lines_Y)
+    o = np.argsort(T)
+    T, Yg = T[o], Yg[o]
+    keep = [0]
+    for i in range(1, len(T)):                      # monotone in every column, else drop that line
+        if np.all(Yg[i] > Yg[keep[-1]] + 0.5) and T[i] > T[keep[-1]] + 0.5:
+            keep.append(i)
+    return gx, T[keep], Yg[keep]
+
+
+def rect_maps(gx, T, Yg, W, H):
+    """map_y[y', x] = source y for every output pixel (x unchanged)"""
+    yy = np.arange(H, dtype=np.float32)
+    cols = np.empty((len(gx), H), np.float32)
+    for j in range(len(gx)):
+        Ys = Yg[:, j]
+        src = np.interp(yy, T, Ys)
+        lo, hi = yy < T[0], yy > T[-1]
+        src[lo] = yy[lo] - T[0] + Ys[0]
+        src[hi] = yy[hi] - T[-1] + Ys[-1]
+        cols[j] = src
+    xs = np.arange(W, dtype=np.float32)
+    # linear interpolation between grid columns
+    j = np.clip((xs / (gx[1] - gx[0])).astype(int), 0, len(gx) - 2)
+    t = (xs - gx[j]) / (gx[1] - gx[0])
+    map_y = (cols[j] * (1 - t)[:, None] + cols[j + 1] * t[:, None]).T.astype(np.float32)
+    map_x = np.tile(xs, (H, 1)).astype(np.float32)
+    return map_x, map_y
+
+
+def straight_staves(gray, d_hint=None):
+    """staff detection on an already straight image: lines constant in y"""
+    st, lt, d, b = detect(gray)
+    out = []
+    for s in st:
+        Y = np.array(s['Y'])
+        lines = [float(np.median(Y[:, k])) for k in range(5)]
+        out.append(dict(lines=lines, x0=s['x0'], x1=s['x1'], spacing=float(np.mean(np.diff(lines)))))
+    return out, lt, d
+
+
+def overview(job, pages, st):
+    font = ImageFont.truetype(find_font(['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf']), 40)
+    os.makedirs(wpath(job, 'overview'), exist_ok=True)
+    thumbs = []
+    from common import page_image_path
+    for p in pages:
+        im = Image.open(page_image_path(job, p)).convert('RGB')
+        dr = ImageDraw.Draw(im)
+        for i, s in enumerate(st[str(p)]):
+            y0, y4 = s['lines'][0], s['lines'][4]
+            dr.rectangle([s['x0'], y0, s['x1'], y4], outline=(255, 0, 0), width=4)
+            dr.text((5, y0 - 10), str(i), fill=(255, 0, 0), font=font)
+            dr.text((s['x1'] + 10, y0 - 10), str(i), fill=(255, 0, 0), font=font)
+        dr.text((im.width // 2 - 80, 40), f'PDF p{p}', fill=(0, 0, 255), font=font)
+        w = 827
+        thumbs.append(im.resize((w, int(im.height * w / im.width))))
+    for k in range(0, len(thumbs), 4):
+        group = thumbs[k:k + 4]
+        H = max(t.height for t in group)
+        sheet = Image.new('RGB', (827 * 2, H * 2), 'white')
+        for j, t in enumerate(group):
+            sheet.paste(t, ((j % 2) * 827, (j // 2) * H))
+        sheet.save(wpath(job, f'overview/ov-{k // 4:03d}.png'))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('job'); ap.add_argument('--pages', default='')
+    ap.add_argument('--no-rectify', action='store_true'); ap.add_argument('--no-overview', action='store_true')
+    a = ap.parse_args()
+    job = load_job(a.job)
+    info = json.load(open(wpath(job, 'page_info.json')))
+    pages = parse_pages(a.pages or job.get('pages', ''), info['_pdf']['pages'])
+    path = wpath(job, 'staves.json')
+    st = json.load(open(path)) if os.path.exists(path) else {}
+    os.makedirs(wpath(job, 'rect'), exist_ok=True)
+    for p in pages:
+        src = os.path.join(wpath(job, 'pages'), f'p-{p:03d}.png')
+        gray = np.array(Image.open(src).convert('L'))
+        H, W = gray.shape
+        staves, lt, d, b = detect(gray)
+        rp, mp = wpath(job, 'rect', f'p-{p:03d}.png'), wpath(job, 'rect', f'p-{p:03d}.npz')
+        bend = 0.0
+        for s in staves:
+            Y = np.array(s['Y'])[:, 0]
+            bend = max(bend, float(Y.max() - Y.min()))
+        if staves and bend > 0.25 * d and not a.no_rectify:
+            gx, T, Yg = mesh(staves, W, H)
+            mx, my = rect_maps(gx, T, Yg, W, H)
+            rect = cv2.remap(gray, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            Image.fromarray(rect).save(rp)
+            np.savez_compressed(mp, gx=gx, T=T, Y=Yg)
+            final, lt2, d2 = straight_staves(rect)
+        else:
+            for f in (rp, mp):
+                if os.path.exists(f):
+                    os.remove(f)
+            final, lt2, d2 = straight_staves(gray)
+        st[str(p)] = final
+        print(f'page {p}: {len(final)} staves (spacing {d:.1f}px, line {lt}px, max bend {bend:.0f}px'
+              f'{", rectified" if os.path.exists(mp) else ""}) tops {[round(s["lines"][0]) for s in final]}')
+    write_json_atomic(path, st, indent=1)
+    if not a.no_overview:
+        overview(job, pages, st)
+        print('overview sheets in', wpath(job, 'overview'))
+
+
+if __name__ == '__main__':
+    main()

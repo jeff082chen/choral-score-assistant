@@ -1,0 +1,24 @@
+{
+ "_comment": "Copy next to your work as job.json. Paths may be relative to this file. Unknown keys are rejected. Targets are only needed for the CV route (detect.py); the OMR route uses omr.py import --parts.",
+ "pdf": "score.pdf",
+ "work": "work",
+ "pages": "3-12",
+ "dpi": 300,
+ "naming": {"system": "letter", "accidentals": "unicode", "octave": false, "ti": "Si", "minor": "la-based",
+            "tonic_map": []},
+ "ties": "first",
+ "chord": "all",
+ "accidental_scope": "octave",
+ "pitch_range": [-8, 16],
+ "style": {"color": [0.0, 0.33, 0.85], "color2": [0.78, 0.30, 0.0], "size": 6.6, "acc_size": 8.2, "min_size": 5.0,
+           "ipa_color": [0.55, 0.0, 0.45], "ipa_size": 6.0,
+           "translation_color": [0.0, 0.45, 0.25], "translation_size": 6.4, "translation_font": null},
+ "parts": {
+  "Bass": {"targets": [
+    {"page": 3, "staff": 3, "clef": "bass", "key": 0, "voices": 2},
+    {"page": 3, "staff": 9, "clef": "bass", "key": 0, "voices": 2, "chord": "lowest", "voice": {"stem": "down"}},
+    {"page": 16, "staff": 7, "clef": "bass", "key": -3, "key_changes": [[1767, 0]], "xmin": 640},
+    {"page": 22, "lines": [1132.5, 1145.0, 1160.8, 1175.3, 1191.0], "clef": "treble8", "key": 2}
+  ]}
+ }
+}

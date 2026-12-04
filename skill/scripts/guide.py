@@ -1,0 +1,132 @@
+"""Render a "text, translation & expression" guide as PDF pages (stand-alone or appended to the score).
+
+usage: python3 guide.py job.json translation.json OUT.pdf [--append-to annotated.pdf] [--page-size score|A4]
+translation.json (see references/translation.md):
+{
+  "language": "zh-TW",
+  "title": "Birthday Madrigals - 歌詞翻譯與表情提示",
+  "general_notes": ["..."],
+  "sections": [
+    {"title": "1. It was a lover and his lass",
+     "source": "Shakespeare, As You Like It (1599), V.iii",
+     "lines": [["It was a lover and his lass,", "那是一個情郎和他的姑娘，"], ...],   # original / translation
+     "glossary": [["ring time", "婚禮的季節（戒指的時節）"], ...],
+     "notes": [{"where": "m. 1-16 (p. 1-2)", "text": "..."}]}
+  ],
+  "phrases": [...]          # in-score glosses, used by overlay.py, ignored here
+}
+Fonts: an embeddable TrueType font covering the translation is searched automatically
+(style.translation_font in job.json overrides it).
+"""
+import argparse, json, os, sys
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib import colors
+from reportlab.lib.units import mm
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
+from pypdf import PdfReader, PdfWriter
+sys.path.insert(0, os.path.dirname(__file__))
+from common import load_job, wpath, register_text_font, find_font
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+
+LANG_FC = {'zh-tw': 'zh-tw', 'zh-hant': 'zh-tw', 'zh': 'zh-tw', 'zh-cn': 'zh-cn', 'zh-hans': 'zh-cn', 'ja': 'ja', 'ko': 'ko'}
+
+
+def esc(t):
+    return (t or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('job'); ap.add_argument('translation'); ap.add_argument('out')
+    ap.add_argument('--append-to', default='')
+    ap.add_argument('--page-size', default='score', choices=['score', 'A4'])
+    a = ap.parse_args()
+    job = load_job(a.job)
+    tp = a.translation if os.path.isabs(a.translation) else wpath(job, a.translation)
+    tr = json.load(open(tp))
+    # the translation font must cover the translation-side text only: the IPA column is set in the Latin/IPA font
+    # (v2.2: IPA + CJK in one coverage set matched no installed font)
+    tr_cov = dict(tr)
+    tr_cov['sections'] = [dict(sec, lines=[ln[-1:] for ln in sec.get('lines', [])]) for sec in tr.get('sections', [])]
+    tr_cov.pop('phrases', None)
+    every = json.dumps(tr_cov, ensure_ascii=False)
+    lang = LANG_FC.get(tr.get('language', '').lower())
+    fname, fpath = register_text_font('GTR', ''.join(ch for ch in every if ord(ch) > 0x2000 or ch.isalpha()),
+                                      job['style'].get('translation_font'), lang)
+    if not fname:
+        sys.exit('No embeddable TrueType font covers this text. Install one (e.g. fonts-wqy-zenhei, Arial Unicode, '
+                 'Microsoft JhengHei) or set style.translation_font in job.json - or write the guide as a document instead.')
+    lat = find_font(['/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'])
+    pdfmetrics.registerFont(TTFont('GOR', lat))
+    pdfmetrics.registerFont(TTFont('GORB', find_font(['/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf',
+                                                      '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'])))
+    if a.page_size == 'score':
+        mb = PdfReader(job['pdf']).pages[0].mediabox
+        size = (float(mb.width), float(mb.height))
+    else:
+        size = A4
+    H1 = ParagraphStyle('h1', fontName=fname, fontSize=15, leading=20, spaceAfter=8)
+    H2 = ParagraphStyle('h2', fontName=fname, fontSize=12, leading=16, spaceBefore=10, spaceAfter=2,
+                        textColor=colors.HexColor('#1f3a68'))
+    SRC = ParagraphStyle('src', fontName=fname, fontSize=8.5, leading=11, textColor=colors.HexColor('#666666'), spaceAfter=4)
+    ORI = ParagraphStyle('ori', fontName='GOR', fontSize=9.5, leading=13)
+    TRN = ParagraphStyle('trn', fontName=fname, fontSize=9.5, leading=13)
+    NOTE = ParagraphStyle('note', fontName=fname, fontSize=9, leading=13, leftIndent=8, spaceAfter=2)
+    def lead(t):
+        # Latin lead-ins in the bold Latin font; anything else in the translation font (DejaVu has no CJK:
+        # v2.1 printed 'm. 6-23 女高音' as empty boxes)
+        if all(ord(ch) < 0x2000 for ch in t):
+            return f'<font name="GORB">{esc(t)}</font>'
+        return f'<font name="{fname}" color="#1f3a68">{esc(t)}</font>'
+    story = [Paragraph(esc(tr.get('title', 'Text & translation')), H1)]
+    for g in tr.get('general_notes', []):
+        story.append(Paragraph(esc(g), NOTE))
+    W = size[0] - 36 * mm
+    for sec in tr.get('sections', []):
+        block = [Paragraph(esc(sec.get('title', '')), H2)]
+        if sec.get('source'):
+            block.append(Paragraph(esc(sec['source']), SRC))
+        lines = sec.get('lines', [])
+        three = any(len(ln) == 3 for ln in lines)
+        IPA = ParagraphStyle('ipa', parent=ORI, textColor=colors.HexColor('#7a1f66'))
+        # v2.2: [original, IPA, translation] when the lines carry the sung IPA (the reference for every syllable
+        # whose IPA had no room in the score and went to a page footnote)
+        lat = lambda t: all(ord(ch) < 0x2000 for ch in t)
+        SUB = ParagraphStyle('sub', parent=TRN, textColor=colors.HexColor('#1f3a68'))
+        # a sub-heading row in the source column may be in the translation language (CJK has no glyphs in DejaVu)
+        c0 = lambda t: Paragraph(esc(t), ORI if lat(t) else SUB)
+        rows = [([c0(ln[0]), Paragraph(esc(ln[1]), IPA), Paragraph(esc(ln[2]), TRN)] if three else
+                 [c0(ln[0]), Paragraph(esc(ln[-1]), TRN)]) for ln in lines]
+        if rows:
+            tb = Table(rows, colWidths=[W * 0.34, W * 0.33, W * 0.33] if three else [W * 0.5, W * 0.5])
+            tb.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
+                                    ('TOPPADDING', (0, 0), (-1, -1), 1.5)]))
+            block.append(tb)
+        story.append(KeepTogether(block[:3]))
+        story += block[3:]
+        if sec.get('glossary'):
+            story.append(Spacer(1, 4))
+            for w, m in sec['glossary']:
+                story.append(Paragraph(f'{lead(w)}  {esc(m)}', NOTE))
+        for n in sec.get('notes', []):
+            where = f'{lead(n.get("where", ""))}  ' if n.get('where') else ''
+            story.append(Paragraph(where + esc(n.get('text', '')), NOTE))
+    tmp = a.out if not a.append_to else wpath(job, '_guide.pdf')
+    SimpleDocTemplate(tmp, pagesize=size, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
+                      bottomMargin=16 * mm, title=tr.get('title', '')).build(story)
+    if a.append_to:
+        w = PdfWriter()
+        for p in PdfReader(a.append_to).pages:
+            w.add_page(p)
+        for p in PdfReader(tmp).pages:
+            w.add_page(p)
+        with open(a.out, 'wb') as f:
+            w.write(f)
+        os.remove(tmp)
+    print('written', a.out, '(font:', fpath, ')')
+
+
+if __name__ == '__main__':
+    main()

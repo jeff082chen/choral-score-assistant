@@ -1,0 +1,36 @@
+        """2.2: midi.py never passed required_checks - FINAL although check.py status said BLOCKED"""
+FAILED tests/test_v23_release.py::test_error_bound_rule_of_three - AttributeE...
+FAILED tests/test_v23_release.py::test_required_checks_only_for_page_linked_scores
+FAILED tests/test_v23_release.py::test_midi_build_enforces_required_checks_like_status
+FAILED tests/test_v23_release.py::test_checked_level_needs_a_sample_then_only_risk_and_sample_bars
+FAILED tests/test_v23_release.py::test_sample_error_raises_the_bound_and_asks_for_more
+FAILED tests/test_v23_release.py::test_sample_is_deterministic_per_revision
+FAILED tests/test_v23_release.py::test_risk_bars_are_always_required - Attrib...
+FAILED tests/test_v23_release.py::test_midi_checked_file_name_and_stale_formal
+FAILED tests/test_v23_release.py::test_check_report_must_cover_the_delivered_parts
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Piano-accompaniment-tr0-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Pno.-accompaniment-tr1-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Bass-voice-tr2-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[B-voice-tr3-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Double Bass-accompaniment-tr4-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Clarinet in Bb-accompaniment-tr5-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Clarinet in A-accompaniment-tr6-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Horn in F-accompaniment-tr7-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Organ-accompaniment-tr8-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Tenor-voice-tr9-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Tenor Sax-accompaniment-tr10-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Djembe-accompaniment-tr11-True]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[\u7ba1\u98a8\u7434-accompaniment-tr12-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[\u5973\u9ad8\u97f3-voice-tr13-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Guitar-accompaniment-tr14-False]
+FAILED tests/test_v23_accompaniment.py::test_instrument_table[Score-unknown-tr15-False]
+FAILED tests/test_v23_accompaniment.py::test_transpose_pitch_spells_by_interval
+FAILED tests/test_v23_accompaniment.py::test_import_instrument_ottava_percussion
+FAILED tests/test_v23_accompaniment.py::test_transposition_never_from_a_name
+FAILED tests/test_v23_accompaniment.py::test_midi_plays_sounding_pitch_and_drums
+FAILED tests/test_v23_accompaniment.py::test_set_ottava_moves_pitches_and_marks_events
+FAILED tests/test_v23_accompaniment.py::test_each_minus_mutes_one_sung_part
+FAILED tests/test_v23_accompaniment.py::test_accompaniment_texture_is_not_a_risk_bar
+FAILED tests/test_v23_accompaniment.py::test_default_programs_for_accompaniment
+FAILED tests/test_v23_accompaniment.py::test_transposing_labels_written_by_default_sounding_on_request
+34 failed in 1.72s

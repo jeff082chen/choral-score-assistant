@@ -1,0 +1,95 @@
+"""Rasterize PDF pages and record the exact page geometry used for every later coordinate mapping.
+
+usage: render.py job.json [--pages 3-12,15] [--dpi 300|auto]
+writes: work/pages/p-NNN.png (grey, the page as displayed: CropBox, /Rotate applied), work/page_info.json
+  page_info[page] = {img_w, img_h, dpi, rotate, crop:[l,b,r,t], media:[...], user_unit, pdf_sha, kind}
+  kind = "scan" (one full-page image, e.g. a phone photo / scanner) | "vector" (engraved, text/vector content)
+--dpi auto: scans are rendered at the embedded image resolution (no resampling loss), vector pages at 300.
+pdftoppm is called with -cropbox so the raster and the recorded box are the SAME box (v1 rendered the
+MediaBox but mapped with the CropBox - labels shifted on PDFs whose boxes differ).
+Re-rendering is skipped when the stored pdf hash + dpi + box match (stale images from another PDF are never reused).
+"""
+import argparse, json, os, re, subprocess, sys
+from PIL import Image
+from pypdf import PdfReader
+sys.path.insert(0, os.path.dirname(__file__))
+from common import load_job, wpath, parse_pages, file_hash, write_json_atomic, die
+
+
+def image_ppi(pdf, page):
+    """effective ppi of the largest image on the page (pdfimages -list), or None"""
+    try:
+        out = subprocess.run(['pdfimages', '-f', str(page), '-l', str(page), '-list', pdf],
+                             capture_output=True, text=True).stdout.splitlines()[2:]
+    except FileNotFoundError:
+        return None
+    # v2.2: 1-bit scans are often drawn as a "stencil" (image mask), not an "image"; tiny 1x1 helper images have
+    # fractional ppi ("0.120") - v2.1 crashed on int("0.120") and ignored stencils (scan read as vector page)
+    best = None
+    for line in out:
+        f = line.split()
+        if len(f) > 13 and f[2] in ('image', 'stencil'):
+            try:
+                w, h = int(f[3]), int(f[4])
+                xp = max(float(f[12]), float(f[13]))
+            except ValueError:
+                continue
+            if w * h < 10000:
+                continue
+            if best is None or w * h > best[0]:
+                best = (w * h, int(round(xp)))
+    return best[1] if best else None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('job'); ap.add_argument('--pages', default=''); ap.add_argument('--dpi', default='')
+    a = ap.parse_args()
+    job = load_job(a.job)
+    if not os.path.exists(job['pdf']):
+        die(f'PDF not found: {job["pdf"]}')
+    reader = PdfReader(job['pdf'])
+    n = len(reader.pages)
+    pages = parse_pages(a.pages or job.get('pages', ''), n)
+    os.makedirs(wpath(job, 'pages'), exist_ok=True)
+    info_path = wpath(job, 'page_info.json')
+    info = json.load(open(info_path)) if os.path.exists(info_path) else {}
+    sha = file_hash(job['pdf'])
+    for p in pages:
+        pg = reader.pages[p - 1]
+        cb, mb = pg.cropbox, pg.mediabox
+        uu = float(pg.get('/UserUnit', 1) or 1)
+        rot = int(pg.get('/Rotate', 0) or 0) % 360
+        ppi = image_ppi(job['pdf'], p)
+        txt = subprocess.run(['pdftotext', '-f', str(p), '-l', str(p), job['pdf'], '-'], capture_output=True,
+                             text=True).stdout
+        kind = 'scan' if ppi and len(re.sub(r'\s', '', txt)) < 200 else 'vector'
+        dpi_req = a.dpi or str(job.get('dpi', 300))
+        dpi = int(min(600, ppi)) if dpi_req == 'auto' and kind == 'scan' and ppi else (300 if dpi_req == 'auto' else int(dpi_req))
+        crop = [float(cb.left), float(cb.bottom), float(cb.right), float(cb.top)]
+        out = os.path.join(wpath(job, 'pages'), f'p-{p:03d}.png')
+        old = info.get(str(p))
+        if old and old.get('pdf_sha') == sha and old.get('dpi') == dpi and old.get('crop') == crop and os.path.exists(out):
+            print('page', p, 'up to date')
+            continue
+        # -r is per inch of PDF user space; UserUnit scales user space -> physical size
+        r = dpi * uu
+        subprocess.run(['pdftoppm', '-f', str(p), '-l', str(p), '-singlefile', '-cropbox', '-r', f'{r:.4f}', '-gray',
+                        '-png', job['pdf'], out[:-4]], check=True)
+        w, h = Image.open(out).size
+        info[str(p)] = dict(img_w=w, img_h=h, dpi=dpi, rotate=rot, crop=crop,
+                            media=[float(mb.left), float(mb.bottom), float(mb.right), float(mb.top)],
+                            user_unit=uu, pdf_sha=sha, kind=kind, image_ppi=ppi)
+        # the box we rendered must give this pixel size (catches box/rotation mismatches early)
+        Wu, Hu = (crop[2] - crop[0]) * uu, (crop[3] - crop[1]) * uu
+        ew, eh = (Hu, Wu) if rot in (90, 270) else (Wu, Hu)
+        if abs(ew * r / uu / 72 - w) > 2 or abs(eh * r / uu / 72 - h) > 2:
+            print(f'WARNING page {p}: raster {w}x{h} differs from the expected CropBox size '
+                  f'{ew * r / uu / 72:.0f}x{eh * r / uu / 72:.0f}')
+        print(f'rendered page {p}: {w}x{h} at {dpi} dpi ({kind}{", image " + str(ppi) + " ppi" if ppi else ""})')
+    info['_pdf'] = dict(path=job['pdf'], sha=sha, pages=n)
+    write_json_atomic(info_path, info, indent=1)
+
+
+if __name__ == '__main__':
+    main()

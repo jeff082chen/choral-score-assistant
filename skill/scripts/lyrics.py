@@ -1,0 +1,408 @@
+"""Lyric syllables under a staff: OCR / PDF text layer / typed text, aligned to the notes, ready for IPA.
+
+usage:
+  lyrics.py detect job.json (--score work/score.json --parts P4 | --notes notes_final.json) [--verse 0]
+                   [--lang chi_tra] [--roman-band 1 --roman-lang vie] [--source auto|pdftext|ocr]
+       -> work/lyrics_template.json {sid: {page, s, band, bands, syllables:[{x, text, roman, hy, note, align}]}}
+  lyrics.py set job.json SID "thinn kah tē tiong-kan ..." [--field roman|text]
+       typed/verified text replaces OCR, syllable by syllable (hyphens = word continues); counts must match
+  lyrics.py sheets job.json [--lyrics lyrics_template.json]      review crops: band box, text, roman, IPA, note link
+  lyrics.py text job.json [--lyrics lyrics_final.json] [--target zh-TW]   phrases with anchors -> translation.json
+Coordinates are pixels of work/pages/p-NNN.png (original page). Alignment: syllables -> notes by an
+order-preserving dynamic programme (cost = x distance; notes may stay without syllable = melisma, a syllable
+without a note is flagged "align": "none"). A missing verse is an ERROR (v1 silently used the last line).
+OCR text is a draft: status "ocr" until checked/typed ("checked").
+"""
+import argparse, html, json, os, re, shutil, subprocess, sys, tempfile
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage as ndi
+sys.path.insert(0, os.path.dirname(__file__))
+from common import (load_job, wpath, binarize, line_at, find_font, rect_to_orig, die, write_json_atomic,
+                    register_text_font, EXIT_BLOCKED)
+
+
+def staves_from_score(job, sc, parts, voice=None):
+    from midi import resolve_parts
+    pids = resolve_parts(sc, parts) if parts else [p['id'] for p in sc['parts']]
+    out = []
+    for k, st in enumerate(sc.get('layout', {}).get('staves', [])):
+        if st['part'] not in pids:
+            continue
+        top = st['lines'][0]; bot = st['lines'][4]
+        xs = [p[0] for p in top]
+        s = float(np.mean([b[1] - t[1] for t, b in zip(top, bot)])) / 4
+        notes = []
+        for e in sc['events']:
+            if e['part'] != st['part'] or e['staff'] != st['staff'] or e['rest'] or (voice and e['voice'] != voice):
+                continue
+            bx = [n['src']['bbox'] for n in e['notes'] if n.get('src', {}).get('bbox') and n['src']['page'] == st['page']]
+            if not bx:
+                continue
+            x = float(np.mean([b[0] + b[2] / 2 for b in bx]))
+            y = float(np.mean([b[1] + b[3] / 2 for b in bx]))
+            ty = float(np.interp(x, [p[0] for p in top], [p[1] for p in top]))
+            by = float(np.interp(x, [p[0] for p in bot], [p[1] for p in bot]))
+            if not (ty - 7 * s <= y <= by + 7 * s):        # systems share the x range: keep this staff's notes only
+                continue
+            if st['left'] - 5 <= x <= st['right'] + 5 and not all(n.get('tie') in ('stop', 'continue') for n in e['notes']):
+                notes.append(dict(x=x, id=e['id'], measure=e['measure']))
+        out.append(dict(sid=f"{st['part']}|{st['page']}|s{st['system']}", part=st['part'], page=st['page'],
+                        x0=st['left'], x1=st['right'], top=lambda x, L=top: float(np.interp(x, [p[0] for p in L], [p[1] for p in L])),
+                        bot=lambda x, L=bot: float(np.interp(x, [p[0] for p in L], [p[1] for p in L])), s=s,
+                        notes=sorted(notes, key=lambda n: n['x'])))
+    return out
+
+
+def staves_from_notes(job, recs, parts):
+    out = []
+    for r in recs:
+        if parts and r['part'] not in parts:
+            continue
+        p = r['page']
+        segs = r['segs']
+        conv = lambda x, y, p=p: rect_to_orig(job, p, x, y)[1]
+        notes = [dict(x=n['x'], id=n['id']) for n in r['notes'] if not n.get('tie_prev')]
+        ded = {}
+        for n in notes:
+            ded.setdefault(round(n['x'] / (0.8 * r['s'])), n)
+        out.append(dict(sid=r['sid'], part=r['part'], page=p, x0=r['x0'], x1=r['x1'], s=r['s'],
+                        top=lambda x, segs=segs, conv=conv: conv(x, line_at(segs, x)[0]),
+                        bot=lambda x, segs=segs, conv=conv: conv(x, line_at(segs, x)[0] + 4 * line_at(segs, x)[1]),
+                        notes=sorted(ded.values(), key=lambda n: n['x'])))
+    return out
+
+
+def text_bands(b, st, next_top=None):
+    s = st['s']
+    xm = (st['x0'] + st['x1']) / 2
+    ya = int(st['bot'](xm) + 1.0 * s)
+    yb = int(min(st['bot'](xm) + 12 * s, (next_top - 0.6 * s) if next_top else 1e9, b.shape[0] - 1))
+    x0, x1 = int(st['x0']), int(st['x1'])
+    win = b[ya:yb, x0:x1]
+    lab, n = ndi.label(win)
+    mask = np.zeros_like(win)
+    for i, sl in enumerate(ndi.find_objects(lab)):
+        h = sl[0].stop - sl[0].start; w = sl[1].stop - sl[1].start
+        if 0.35 * s <= h <= 2.4 * s and w <= 5 * s:
+            mask[sl] |= lab[sl] == i + 1
+    prof = mask.sum(axis=1)
+    rows = np.where(prof > max(3, 0.004 * (x1 - x0)))[0]
+    bands, cur = [], []
+    for r in rows:
+        if cur and r - cur[-1] > 0.35 * s:
+            bands.append(cur); cur = []
+        cur.append(r)
+    if cur:
+        bands.append(cur)
+    # a text line is at least ~0.8 staff spaces tall; thinner bands are note heads, ledger lines or stems just
+    # under the staff (v2.2 try-and-error: such a sliver was taken as the lyric line, so the IPA 'under the lyrics'
+    # was aimed at the lyrics themselves)
+    return [(int(ya + g[0]), int(ya + g[-1])) for g in bands if g[-1] - g[0] >= 0.8 * s]
+
+
+def ocr_band(gray, x0, x1, yt, ybot, s, lang):
+    pad = int(0.45 * s)
+    crop = gray[max(0, yt - pad):ybot + pad, int(x0):int(x1)]
+    img = Image.fromarray(crop)
+    with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as f:
+        img.save(f.name)
+        out = subprocess.run(['tesseract', f.name, '-', '-l', lang, '--psm', '7', 'tsv'], capture_output=True, text=True).stdout
+    os.unlink(f.name)
+    toks = []
+    for line in out.splitlines()[1:]:
+        f = line.split('\t')
+        if len(f) < 12 or not f[11].strip():
+            continue
+        raw = f[11].strip()
+        left, w = int(f[6]), int(f[8])
+        if re.fullmatch(r'[-–]+', raw):
+            if toks:
+                toks[-1]['hy'] = True
+            continue
+        txt = raw.strip('|_—')
+        if not txt or re.fullmatch(r'[-_–—.,;:!?\'"’‘“” |]+', txt):
+            continue
+        # CJK: one syllable per character
+        pieces = list(txt) if re.fullmatch(r'[㐀-鿿豈-﫿]+', txt) else [p for p in re.split(r'(?<=\w)-(?=\w)', txt) if p]
+        tot = sum(len(p) for p in pieces) or 1
+        x = x0 + left
+        for k, p in enumerate(pieces):
+            pw = w * len(p) / tot
+            hy = (k < len(pieces) - 1 and not re.fullmatch(r'[㐀-鿿]', p)) or p.endswith('-')
+            toks.append(dict(x0=round(x), x1=round(x + pw), x=round(x + pw / 2), text=p.strip('-–'),
+                             conf=float(f[10]), hy=hy, status='ocr'))
+            x += pw
+    return sorted(toks, key=lambda t: t['x'])
+
+
+def pdf_words(job, page, info):
+    """exact words of a vector text layer, in pixels of the displayed (rotated) page"""
+    out = subprocess.run(['pdftotext', '-f', str(page), '-l', str(page), '-bbox', '-cropbox', job['pdf'], '-'],
+                         capture_output=True, text=True).stdout
+    l, b_, r, t = info['crop']
+    rot = info['rotate']
+    Wd = info['img_w']
+    k = Wd / ((t - b_) if rot in (90, 270) else (r - l))
+    words = []
+    for m in re.finditer(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>', out):
+        x0, y0, x1, y1 = (float(m.group(i)) for i in range(1, 5))     # pdftotext: already the displayed orientation
+        words.append(dict(x0=x0 * k, x1=x1 * k, y0=y0 * k, y1=y1 * k, text=html.unescape(m.group(5))))
+    return words
+
+
+def align(syls, notes, s):
+    """order-preserving syllable -> note assignment (DP). notes without syllable = melisma continuation."""
+    n, m = len(syls), len(notes)
+    INF = 1e18
+    D = np.full((n + 1, m + 1), INF); D[0, :] = 0
+    B = np.zeros((n + 1, m + 1), int)
+    skip_syl = 6.0 * s
+    for i in range(1, n + 1):
+        D[i, 0] = D[i - 1, 0] + skip_syl; B[i, 0] = 2
+        for j in range(1, m + 1):
+            c_match = D[i - 1, j - 1] + abs(syls[i - 1]['x'] - notes[j - 1]['x'])
+            c_skipn = D[i, j - 1]                      # note j has no syllable (melisma / tie)
+            c_skips = D[i - 1, j] + skip_syl           # syllable without note
+            best = min(c_match, c_skipn, c_skips)
+            D[i, j] = best
+            B[i, j] = 0 if best == c_match else (1 if best == c_skipn else 2)
+    i, j = n, m
+    while i > 0:
+        if j == 0 or B[i, j] == 2:
+            syls[i - 1]['note'], syls[i - 1]['align'] = None, 'none'; i -= 1
+        elif B[i, j] == 0:
+            d = abs(syls[i - 1]['x'] - notes[j - 1]['x'])
+            syls[i - 1]['note'] = notes[j - 1]['id']
+            syls[i - 1]['align'] = 'ok' if d < 2.5 * s else 'far'
+            i -= 1; j -= 1
+        else:
+            j -= 1
+
+
+def cmd_detect(a):
+    job = load_job(a.job)
+    info = json.load(open(wpath(job, 'page_info.json')))
+    parts = [p.strip() for p in a.parts.split(',') if p.strip()]
+    if a.score:
+        from score import load
+        sts = staves_from_score(job, load(a.score), parts, a.voice)
+    else:
+        sts = staves_from_notes(job, json.load(open(a.notes if os.path.isabs(a.notes) else wpath(job, a.notes))), parts)
+    if a.pages:
+        from common import parse_pages
+        keep = set(parse_pages(a.pages, info['_pdf']['pages']))
+        sts = [st for st in sts if st['page'] in keep]
+    have_ocr = shutil.which('tesseract') is not None
+    res, pdfw, problems = {}, {}, []
+    allst = {}
+    for st in sts:
+        allst.setdefault(st['page'], []).append(st)
+    for st in sts:
+        p = st['page']
+        gray = np.array(Image.open(os.path.join(wpath(job, 'pages'), f'p-{p:03d}.png')).convert('L'))
+        b = binarize(gray)
+        xm = (st['x0'] + st['x1']) / 2
+        below = [o['top'](xm) for o in allst[p] if o['top'](xm) > st['bot'](xm) + 2 * st['s']]
+        bands = text_bands(b, st, min(below) if below else None)
+        if a.verse >= len(bands):
+            problems.append(f'{st["sid"]}: verse {a.verse} requested, only {len(bands)} text line(s) found')
+            continue
+        band = bands[a.verse]
+        syl = []
+        if a.source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector':
+            if p not in pdfw:
+                pdfw[p] = pdf_words(job, p, info[str(p)])
+            for w in pdfw[p]:
+                cy = (w['y0'] + w['y1']) / 2
+                if st['x0'] <= (w['x0'] + w['x1']) / 2 <= st['x1'] and band[0] - 0.5 * st['s'] <= cy <= band[1] + 0.5 * st['s']:
+                    syl.append(dict(x0=round(w['x0']), x1=round(w['x1']), x=round((w['x0'] + w['x1']) / 2),
+                                    text=w['text'].strip('-–'), hy=w['text'].endswith('-'), status='pdftext'))
+        if not syl and a.source in ('auto', 'ocr'):
+            if not have_ocr:
+                die('tesseract not installed: type the text with "lyrics.py set" instead')
+            syl = ocr_band(gray, st['x0'], st['x1'], band[0], band[1], st['s'], a.lang)
+        if a.roman_band is not None:
+            rb = a.verse + a.roman_band
+            if rb < len(bands):
+                rom = ocr_band(gray, st['x0'], st['x1'], bands[rb][0], bands[rb][1], st['s'], a.roman_lang)
+                # pair romanization tokens with the syllables in order (by x)
+                for t in syl:
+                    near = min(rom, key=lambda r: abs(r['x'] - t['x']), default=None)
+                    if near and abs(near['x'] - t['x']) < 2.5 * st['s']:
+                        t['roman'] = near['text']
+        if not st['notes']:
+            # nothing is sung on this staff here (rests): text under it belongs to another staff or is noise
+            # (v2.2 try-and-error: OCR noise under a resting soprano became a 'word' with no pronunciation)
+            syl = []
+        align(syl, st['notes'], st['s'])
+        res[st['sid']] = dict(page=p, s=st['s'], band=list(band), bands=[list(x) for x in bands], x0=st['x0'],
+                              x1=st['x1'], syllables=syl, notes=[dict(x=n['x'], id=n['id']) for n in st['notes']])
+        print(st['sid'], f'{len(bands)} text lines ->', ' '.join(t['text'] + ('-' if t.get('hy') else '') for t in syl))
+    write_json_atomic(wpath(job, a.out), res, indent=1)
+    for p_ in problems:
+        print('ERROR', p_)
+    unaligned = sum(1 for r in res.values() for t in r['syllables'] if t.get('align') != 'ok')
+    print(f'-> {wpath(job, a.out)}; {unaligned} syllables not cleanly aligned; text status "ocr" = unchecked draft')
+    if problems:
+        sys.exit(EXIT_BLOCKED)
+
+
+def cmd_set(a):
+    job = load_job(a.job)
+    path = wpath(job, a.lyrics)
+    lyr = json.load(open(path))
+    if a.sid not in lyr:
+        die(f'{a.sid} not in {path}; have {[k for k in lyr if not k.startswith("_")][:10]}')
+    toks = []
+    for w in a.text.split():
+        parts = [p for p in re.split(r'-+', w) if p]
+        for k, p in enumerate(parts):
+            # "lov- _ ers": a trailing hyphen still joins the next syllable (v2.2: it was dropped, so the word
+            # split in two and got no pronunciation)
+            toks.append((p, k < len(parts) - 1 or (w.endswith('-') and p != '_')))
+    if a.band is not None:
+        bands = lyr[a.sid]['bands']
+        if not 0 <= a.band < len(bands):
+            die(f'{a.sid}: band {a.band} not in 0..{len(bands) - 1} (see the green boxes on the lyric sheet)')
+        lyr[a.sid]['band'] = bands[a.band]
+    syl = lyr[a.sid]['syllables']
+    if a.by_notes or len(toks) != len(syl):
+        if a.field != 'text' and not a.by_notes:
+            die(f'{a.sid}: {len(toks)} syllables typed, {len(syl)} on the page: type the text line first (--by-notes)')
+        if a.field == 'text':
+            # rebuild from the notes: one token per sung note in order, "_" = this note continues the
+            # previous syllable (melisma), so positions come from the music, not from OCR boxes
+            notes = lyr[a.sid].get('notes') or []
+            # a note tied from the previous one never starts a syllable: skip it without a "_" (v2.2 try-and-
+            # error: every tie needed a hand-typed "_" and one missing marker shifted the rest of the line)
+            try:
+                from score import load as _load
+                _sc = _load(wpath(job, 'score.json'))
+                tied_in = {n['id'] for e in _sc['events'] for n in e['notes'] if n.get('tie') in ('stop', 'continue')}
+            except Exception:
+                tied_in = set()
+            if not a.keep_ties:
+                notes = [x for x in notes if x['id'] not in tied_in]
+            new, j = [], 0
+            for p, hy in toks:
+                while j < len(notes) and p == '_':
+                    j += 1; p = None
+                if p is None:
+                    continue
+                if j >= len(notes):
+                    die(f'{a.sid}: more syllables than notes ({len(notes)}) - check "_" melisma markers')
+                new.append(dict(x=round(notes[j]['x']), text=p, hy=hy, note=notes[j]['id'], align='ok', status='checked'))
+                j += 1
+            if j != len(notes) and not a.partial:
+                die(f'{a.sid}: the typed line covers {j} of {len(notes)} notes (tied-into notes excluded) - a missing '
+                    f'"_" or syllable shifts every later syllable; type the whole line or pass --partial')
+            lyr[a.sid]['syllables'] = syl = new
+            toks = [(t['text'], t['hy']) for t in new]
+        elif len(toks) != len(syl):
+            die(f'{a.sid}: {len(toks)} romanized syllables for {len(syl)} text syllables')
+    for t, (p, hy) in zip(syl, toks):
+        t[a.field] = p
+        if a.field == 'text':
+            t['hy'] = hy
+        t['status'] = 'checked'
+    write_json_atomic(path, lyr, indent=1)
+    print(f'{a.sid}: {len(toks)} syllables set ({a.field})')
+
+
+def cmd_sheets(a):
+    job = load_job(a.job)
+    lyr = json.load(open(wpath(job, a.lyrics)))
+    outdir = wpath(job, a.out); os.makedirs(outdir, exist_ok=True)
+    fpath = find_font(['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'])           # Latin, IPA
+    cjk = find_font(['/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+                     '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc', '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf'])
+    rows = []
+    for sid_, r in lyr.items():
+        if sid_.startswith('_'):
+            continue
+        im = Image.open(os.path.join(wpath(job, 'pages'), f'p-{r["page"]:03d}.png')).convert('RGB')
+        d = ImageDraw.Draw(im)
+        s = r['s']
+        f = ImageFont.truetype(fpath, max(12, int(1.1 * s)))
+        fc = ImageFont.truetype(cjk, max(12, int(1.1 * s))) if cjk else f
+        yt, yb = r['band']
+        d.rectangle([r['x0'], yt, r['x1'], yb], outline=(0, 170, 0), width=2)
+        for i, t in enumerate(r['syllables']):
+            col = (0, 60, 220) if t.get('align') == 'ok' else (220, 0, 0)
+            d.text((t['x'], yb + 1.6 * s), t['text'], fill=col, font=fc, anchor='ms')
+            if t.get('roman'):
+                d.text((t['x'], yb + 2.9 * s), t['roman'], fill=(0, 120, 0), font=f, anchor='ms')
+            if t.get('ipa'):
+                d.text((t['x'], yb + 4.2 * s), t['ipa'], fill=(150, 0, 120), font=f, anchor='ms')
+            d.text((t['x'], yb + 5.4 * s), str(i), fill=(200, 0, 0), font=f, anchor='ms')
+        rows.append(im.crop((max(0, int(r['x0']) - 20), int(yt - 7 * s), int(r['x1']) + 20, int(yb + 6 * s))))
+    for i in range(0, len(rows), 4):
+        grp = rows[i:i + 4]
+        sheet = Image.new('RGB', (max(g.width for g in grp), sum(g.height for g in grp)), 'white')
+        y = 0
+        for g in grp:
+            sheet.paste(g, (0, y)); y += g.height
+        sheet.save(os.path.join(outdir, f'l{i // 4:03d}.png'))
+    print('sheets in', outdir)
+
+
+def cmd_text(a):
+    """phrases (split at punctuation / word count) with anchors SID#k, for translation and expression notes"""
+    job = load_job(a.job)
+    lyr = json.load(open(wpath(job, a.lyrics)))
+    phrases, cur, words = [], None, []
+
+    def flush():
+        nonlocal cur, words
+        if cur and words:
+            cur['text'] = ' '.join(words)
+            phrases.append(cur)
+        cur, words = None, []
+    word, start = '', None
+    for sid_, rec in lyr.items():
+        if sid_.startswith('_'):
+            continue
+        for i, t in enumerate(rec['syllables']):
+            if not word:
+                start = dict(anchor=f'{sid_}#{i}', page=rec['page'], x=t['x'])
+            word += t['text']
+            if not t.get('hy'):
+                if cur is None:
+                    cur = dict(start)
+                words.append(word); word = ''
+                if re.search(r'[.,;:!?。，；：！？]$', words[-1]) or len(words) >= a.max_words:
+                    flush()
+        flush()
+    out = dict(language=a.target, phrases=[dict(p, translation='', note='') for p in phrases])
+    write_json_atomic(wpath(job, a.out), out, indent=1)
+    print(f'{len(phrases)} phrases -> {wpath(job, a.out)}')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest='cmd', required=True)
+    p = sp.add_parser('detect'); p.add_argument('job'); p.add_argument('--score', default=''); p.add_argument('--notes', default='')
+    p.add_argument('--parts', default=''); p.add_argument('--lang', default='eng'); p.add_argument('--verse', type=int, default=0)
+    p.add_argument('--roman-band', type=int, default=None); p.add_argument('--roman-lang', default='vie')
+    p.add_argument('--voice', default=None, help='score route: the voice that carries this lyric line')
+    p.add_argument('--pages', default='')
+    p.add_argument('--source', default='auto', choices=['auto', 'pdftext', 'ocr']); p.add_argument('--out', default='lyrics_template.json')
+    p = sp.add_parser('set'); p.add_argument('job'); p.add_argument('sid'); p.add_argument('text')
+    p.add_argument('--field', default='text', choices=['text', 'roman']); p.add_argument('--lyrics', default='lyrics_template.json')
+    p.add_argument('--by-notes', action='store_true', help='place typed syllables on the notes in order ("_" = melisma;'
+                   ' notes tied from the previous note are skipped automatically)')
+    p.add_argument('--keep-ties', action='store_true', help='with --by-notes: tied-into notes need their own "_"')
+    p.add_argument('--partial', action='store_true', help='with --by-notes: allow a line that covers only the first notes')
+    p.add_argument('--band', type=int, default=None, help='which detected text line is this verse (0 = top)')
+    p = sp.add_parser('sheets'); p.add_argument('job'); p.add_argument('--lyrics', default='lyrics_template.json')
+    p.add_argument('--out', default='lyrics_review')
+    p = sp.add_parser('text'); p.add_argument('job'); p.add_argument('--lyrics', default='lyrics_final.json')
+    p.add_argument('--target', default='zh-TW'); p.add_argument('--max-words', type=int, default=14)
+    p.add_argument('--out', default='translation.json')
+    a = ap.parse_args()
+    {'detect': cmd_detect, 'set': cmd_set, 'sheets': cmd_sheets, 'text': cmd_text}[a.cmd](a)
+
+
+if __name__ == '__main__':
+    main()
