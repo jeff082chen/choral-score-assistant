@@ -31,7 +31,8 @@ names) are cited so the behaviour can be checked against the source.
 | `src/engraving/dom/lyrics.cpp` (Lyrics::isMelisma) | source-inspected | 7e973684c9da0f55 |
 | `src/engraving/style/styledef.cpp` (lyrics style defaults) | source-inspected | 570ac9256d501aea |
 | `src/engraving/tests/note_tests.cpp` (alteredUnison, grace) | source-inspected | e843c1dae139d7c0 |
-| `src/engraving/rendering/score/accidentalslayout.cpp` | fetched, not analysed (accidental column stacking - future work) | 361f54863397e70a |
+| `src/engraving/rendering/score/accidentalslayout.cpp` (main; the v4.7.8 tag file has the same algorithm) | source-inspected (3.0 rc3, ACC-5) | 361f54863397e70a (main), 107e449191078ba8 (v4.7.8) |
+| `src/engraving/rendering/score/accidentalslayout.h` (group size limits) | source-inspected | 16620843951f6cee |
 | MuseScore Studio 4 executable on fixtures | **run** (4.4.4 and 4.7.8 AppImages, §3; log `tests/musescore_real_log.txt`) | – |
 | github.com web pages, repository contents API | not accessible (blocked from this environment); raw files and code search worked | – |
 | Developer wiki, Architecture overview https://github.com/musescore/MuseScore/wiki/Architecture-overview | read (2026-12-04; an index page: modules talk through interfaces / DI / actions / notifications; Engraving section = style settings and per-version style changes) | – |
@@ -84,6 +85,62 @@ makes the bar a risk bar, so it is always reviewed, also in a CHECKED copy). Tes
 Limit: voices with opposite stems that collide are offset by `calculateChordOffsets`, not by mirroring - the rule
 is applied per event (one voice), never across voices.
 
+**ACC-5 dense-chord accidentals: where the signs stand, and how to read them back (3.0 rc3, P1-01).**
+Source (our summary of `accidentalslayout.cpp/.h`): the signs of a chord are first split into sub-chords where two
+consecutive signs are a seventh or more apart; octave pairs of one sign type are kept together. A small group
+(up to 3 signs) is stacked in a zigzag - top sign nearest the notes, then the bottom one, then inwards; a large
+group (more than 6) is packed compactly; in between the order with fewer columns wins. Each sign then goes as
+close to the notes as the signs already placed beside it allow (vertical overlap with a small clearance;
+naturals a sixth apart interlock). Style defaults involved are all off (no forced alignment of octaves or
+seconds), distance between columns 0.25 sp. Our re-implementation: `music.acc_columns` (+ `_acc_zigzag`,
+`_acc_compact`, `ACC_EXTENT` measured on Leland, below), `music.attribute_accidentals` (one-to-one sign -> note by
+vertical anchor, Hungarian assignment), `music.acc_order_consistent`.
+
+Ground truth: `tests/musescore_accidental_gt.py` generates random chords (2-6 notes E4-A5, every note with an
+explicit sharp/flat/natural), has MuseScore 4.7.8 engrave them (SVG for positions, 300-dpi PNG for pixels) and
+reads every sign's real position from the SVG (glyph type from a calibrated outline signature). 5 files x 80
+chords, seed 0 (`/tmp` run, result kept in the 3.0.0 test log):
+
+| measured | result | what it decides |
+|---|---|---|
+| column model, exact per chord | 324/397 (81.6 %); 2 signs 100/100, 3: 93/113, 4: 61/83, 5: 45/63, 6: 25/38 | not exact enough to refuse a reading |
+| pairwise order (predicted nearer => printed further right) | 1646/1704 (96.6 %) | - |
+| `acc_order_consistent` on CORRECT readings | 28/397 false alarms (7 %) | **not a gate** (would block 1 in 14 correct dense chords); not used by any check |
+| attribution from each sign's outline (+-0.2 sp noise) | 1414/1414; nearest-first also 100 % on this material | accrules' vertical-anchor attribution confirmed; no change needed |
+| depth of the leftmost sign left of the leftmost head | median 2.6 sp, max 5.77 sp; 14 chords beyond the rc2 window of 4.6 sp | **accrules window -> `ACC_WINDOW_SP` = 6.0 sp** |
+| glyph classifier on the raster (Leland, lines removed as accrules does) | rc2 rule: sharps 531/531, **naturals 0/523 (all read as sharps)**, flats 526/556 (30 '?'); 3.0 rule: sharps 531/531, naturals 523/523, flats 526/556 (30 '?', none read as another sign) | **classifier rewritten** (below) |
+
+Held-out run (seed 100, 3 x 80 chords, not used while tuning): columns 189/236 exact, order check 22/236 false
+alarms, attribution 824/824, depth max 5.22 sp; classifier 3.0 sharps 324/324, naturals 314/314, flats 283/295
+(12 '?'), rc2 naturals 0/314.
+
+A first version of the tool grouped notes into chords by a y-band and split chords that straddled a band edge;
+it reported 76.6 % / 69 false alarms / 5.26 sp. Those numbers were wrong and are replaced by the table above.
+
+Classifier (`pagechecks._classify`): sharp vs natural by three cues that hold across engravers, majority vote -
+the natural's left stroke stands higher at both ends (stroke offset), a sharp's beams overhang both strokes (ink
+outside), a sharp's strokes run nearly the whole height (stroke length). Strokes are the longest UNBROKEN vertical
+run of a column (gaps up to 0.08 sp bridged), so a flat's bowl plus a neighbouring sign's stroke cannot pass as
+a second stroke. Cross-check on 165 Birthday Madrigals glyph crops (another engraver, scanned at 400 dpi, labels
+from the reviewed data): rc2 naturals 69/70 (1 '?'), sharps 42/43, flats 49/52 (3 '?'); 3.0 naturals 70/70,
+sharps 42/43 (the same sharp read as a natural by both), flats 48/52 (4 '?'). '?' is not a misreading: the
+score's own templates and the probe for the expected sign take over. On the full accrules run the 11
+natural-read-as-sharp flags of rc2 are gone; most of that came from the wider line removal (crops cut with rc2's
+narrower removal kept line remnants), the classifier rule from the MuseScore glyphs.
+
+Effect on the real run (the reason this matters): with naturals read correctly, accrules found three DATA
+errors that rc2 had passed - piano bar 12 B4 printed with a flat (Bb4, and the following B4 in the bar),
+piano bars 40-41 F5 printed with a natural but recorded F#5 (rc2 read the natural as a sharp and matched it), and
+a tenor courtesy natural (bar 62) not recorded as printed. All three were confirmed on the page, corrected,
+re-reviewed with new sweep images, and every output was released again.
+
+Other accrules changes from this work: template fallback only with a clear winner (best >= 0.6 and 0.1 ahead
+of the runner-up: a flat merged with a tuplet bracket scored natural 0.61 / flat 0.59); stem, flag and slash of
+a grace note are not accidental candidates (an acciaccatura's slashed flag read as a sharp); staff-line
+removal tolerance +-0.15 sp (a line left in a glyph made naturals look like sharps).
+Tests: `tests/test_v30_rc3_acc.py` (7 of 9 fail on rc2; the 2 that pass are negative controls - a sharp stays a
+sharp, a flat is not a natural) and the MuseScore-gated small ground-truth run in the same file.
+
 ### Domain B - polyphony and ties (from the handbook and the code above)
 
 Voices 1/3 have stems up, 2/4 down (handbook); rests of voice 1/2 are moved up/down at least one space; voices
@@ -127,8 +184,8 @@ Measured on the way: MuseScore 4's default font (Leland) draws a black notehead 
 1.18 sp. `lyrics.HEAD_HALF` (0.59 sp) is a fallback used only when the reading gives no notehead edge; printed
 scores from other engravers range between the two, so it was left as is and the value is recorded here.
 
-Not run: the dense-chord accidental stacking order (ACC columns) and the voice-collision offsets; both are
-source-inspected only and are not used as reading priors.
+Dense-chord accidentals (ACC-5) were run in 3.0 rc3 with `tests/musescore_accidental_gt.py` (§2). Still not
+run: the voice-collision offsets (source-inspected only, not used as a reading prior).
 
 
 ## 4 Developer documentation and 4.4 engraving changes (read 2026-12-04) - what they change for reading

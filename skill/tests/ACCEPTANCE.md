@@ -1,4 +1,33 @@
-# 3.0 acceptance matrix and release decision (3.0.0-rc2, 2026-12-04)
+# 3.0 acceptance (3.0.0-rc3, 2026-12-04) - against the rc3 brief
+
+Logs: `tests/test_log_3.0.0-rc3.txt` (253 passed with MuseScore 4.7.8; fail-first of the 77 new tests against
+the rc2 scripts: 73 fail, 4 controls pass). Real-data evidence: `tests/REPORT.md` (3.0.0-rc3).
+
+| id | requirement | fix | tests (fail on rc2) | real-data evidence | status |
+|---|---|---|---|---|---|
+| P0-01 | CHECKED sampling plan management | `sampling.py` plan id + hash, `check.py sample / sample-result` | test_v30_rc3 sample tests (7) | Birthday Bass (scratch copy): plan id 0a96ee0dacb2e8ff, N 53 / n 23, bound 13.3 % accepted; hand-edited plan -> E_SAMPLE_PLAN_ID; one error -> full review; redraw needs a reason and keeps the fallback | met |
+| P0-02 | source inventory completeness | `inventory.py` page ids from rendered images, page checks | inventory tests (4) | Birthday (48 pp.) and the second score (12 pp.) inventories complete | met |
+| P0-03 | lyrics depend on the note version | `lyrics.py`, `textqa.py` timing signature | lyric tests (3) | Birthday text gate after re-timed notes | met |
+| P0-04 | one QA for the CV route | `cvqa.py`, overlay CV gate, CV expected labels in pdfreview | CV tests (8) | second score p.12 Soprano (scan, CV route): unreviewed / edited / re-detected / missing staff all blocked, reviewed copy FINAL; found 2 defects (fixed, tests 2) | met |
+| P0-05 | MusicXML grace notes | `score.py export` | 2 | Birthday: 14 grace notes (voices + piano) in the MusicXML, read back by mxlcheck | met |
+| P0-06 | independent MusicXML read-back | `mxlcheck.py` (xml.etree, no music21) | 3 | Birthday: 0 differences, 12/12 planted classes caught | met |
+| P0-07 | final PDF review | `pdfreview.py` check / tiles / visual / status; guide text read-back | test_v30_pdfreview (17), guide test | all 11 Birthday PDFs status OK; guide read-back OK | met |
+| P0-08 | complex piano end to end | 10 defects fixed (CHANGELOG) | tie / box / shared-head / accidental / audio-sync / lineage tests | Birthday piano 71 bars, all outputs CURRENT FINAL | met |
+| P1-01 | MuseScore dense accidentals as algorithms with ground truth | ACC-1..5, `musescore_accidental_gt.py`, accrules window 6 sp, stroke classifier | test_v30_rc3_acc (9) | GT + held-out seed + Birthday crops (REPORT) | met |
+| P1-02 | a second independent score through both stages | - | - | stage 1 complete; stage 2 waits for the user's goals | NOT met yet |
+| P1-03 | mutation testing with baseline, location / kind matching, more kinds, detection and FP rates | `mutation_test.py` rewrite, `lyricpos` | test_v30_rc3_mutation (6) | 3 seeds x 11 kinds on Birthday, FP 0 | met |
+
+## Decision (rc3)
+
+**3.0.0-rc3, not 3.0.0.** All P0 items are fixed with fail-first tests and real-data evidence, and P1-01 / P1-03
+are met. Per the rc3 brief the final 3.0.0 also needs P1-02: the second score has completed stage 1 and stage 2
+starts once its goals are confirmed. Known limits: voice reassignments (12/30) and rhythm changes (20/30) are the
+weakest mutation classes; rests and most missing notes are caught only by an advisory check; the P0-01 and P0-04
+real-data runs are small (one part, one page) and were made on scratch copies, not as user deliverables.
+
+---
+
+# 3.0 acceptance matrix and release decision (3.0.0-rc2, 2026-12-04) - previous round
 
 Logs: `tests/test_log_3.0.0-rc2.txt` (176 passed incl. the MuseScore 4.7.8 runs; rc1: `test_log_3.0.0-rc1.txt`);
 real-run defects: `tests/test_v30_realrun.py`, fail-first against rc1 in `tests/baseline_2.3.0/v30_realrun_failfirst.txt`;

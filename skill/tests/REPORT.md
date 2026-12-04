@@ -1,5 +1,59 @@
 # Test report
 
+## 3.0.0-rc3 (2026-12-04)
+
+253 passed with MuseScore 4.7.8 (`tests/test_log_3.0.0-rc3.txt`). New tests: test_v30_rc3.py (45),
+test_v30_pdfreview.py (17), test_v30_rc3_acc.py (9), test_v30_rc3_mutation.py (6). Against the rc2 scripts 73 of
+these 77 fail; the 4 that pass are controls (an untied last event is not reported, a later onset of a held pitch
+still re-attacks, a sharp stays a sharp, a flat beside a neighbour's stroke is not a natural - the last one fails
+on the count-based rc3-first classifier instead). The fail-first log was re-made after `helpers30.py` was found to
+put the current scripts on sys.path ahead of `CSA_SCRIPTS`.
+
+### P0-01 and P0-04 on real data (scratch copies, logs in test_log_3.0.0-rc3.txt)
+P0-01, Birthday Bass at CHECKED: the plan (id 0a96ee0dacb2e8ff; 71 bars, 18 risk bars reviewed, population 53,
+sample 23) was drawn once; all drawn bars compared with their sweep images and recorded correct -> bound 13.3 %
+< 15 %, releasable. Controls: a hand-edited plan file -> E_SAMPLE_PLAN_ID; one drawn bar recorded as an error ->
+target not met, full review required; a second draw is refused without a reason and, with one, keeps the full-review
+requirement of the failed plan.
+P0-04, second score p.12 Soprano through the CV route: detection read 1 of 2 heads (the whole note under the staff
+was missed), corrected by id and tied, reviewed on its sheet. Unreviewed -> E_CV_UNREVIEWED; edited after review ->
+E_CV_UNREVIEWED + E_CV_STALE; re-detected -> E_CV_STALE; a page the print shows but CV did not read ->
+E_CV_SCOPE_MISSING; the reviewed copy is FINAL with the final-PDF review passing. This run found the two CV-route
+defects in CHANGELOG (crash before the gate; no expected labels in the PDF review).
+
+### P0-08: the piano of Birthday Madrigals 1 end to end
+Piano (2 staves, 71 bars) after correction and bar-by-bar review against sweep images: 974 events, 1253 notes,
+120 rests, 90 printed accidentals. Outputs: names_Pno.pdf, piano in voices_pno.musicxml, piano in the full and
+minus-one MIDI and audio - all CURRENT FINAL; every names / text PDF passes `pdfreview.py status` (programmatic +
+recorded visual pass), the guide passes its text read-back, `accrules` has 0 flags on the final score.
+The run found the defects listed under P0-08 in CHANGELOG (ties into another voice, re-box, shared heads,
+missing printed accidentals, natural read as sharp, grace stems read as accidentals, accidental window, audio
+sync, staling on identical re-checks), each with a fail-first test. `mxlcheck.py` on the delivered MusicXML: 0 differences, and each of 12 mutation
+classes planted into it (pitch, onset, duration, chord, rest, grace, grace slash, tie, staff, voice, lyric,
+accidental) is caught. After a round trip through MuseScore 4.7.8 it reports 10 differences, all lyrics of the
+tenor's grace notes in bars 22/23 and 66/67, which MuseScore re-attaches to the main note: a MuseScore import
+behaviour, not an export defect (`mxlcheck` reads the file MuseScore wrote).
+Not measured: piano OMR precision / recall against the reviewed piano (the Audiveris pages need per-page part
+layouts to re-import; the rc2 count was 59 structural errors in the raw reading).
+
+### P1-01: MuseScore dense accidentals
+`references/musescore-research.md` §ACC-5. Ground truth from MuseScore's own engraving of random chords
+(`tests/musescore_accidental_gt.py`): column assignment exact 324/397 chords, pairwise order 1646/1704;
+attribution 1414/1414; window depth median 2.6 sp, max 5.77 sp (rc2 window 4.6 sp was too short). Classifier on
+the MuseScore raster: naturals rc2 0/523 -> rc3 523/523, sharps 531/531, flats 526/556 (30 unread, none wrong).
+Held-out seed: naturals 314/314, columns 189/236. Birthday crops: naturals 70/70, sharps 42/43, flats 48/52.
+
+### P1-03: mutation testing on the corrected Birthday score
+3 seeds x 10 mutations per kind, one per staff-bar, baseline run first, caught = a new must-resolve flag at the
+mutated place: pitch 28/30, alter 30/30, duration 30/30, rhythm 20/30, rest 30/30 (all only by the advisory
+extraheads), missing_note 29/30 (26 only by extraheads), extra_note 29/30, voice 12/30, tie_removed 26/30,
+tie_added 22/30, lyric 30/30 (upper bound: the lyric check sees the same data it was mutated in).
+False positives in unmutated bars: 0 of 293 baseline flags moved. Method and standing flags: `references/review.md`.
+
+### P1-02: second score (stage 1 only)
+A 12-page phone scan (SATB + piano, 79 bars, Taiwanese with printed Tâi-lô, repeat 44-61, pencil marks) read
+into the inventory (complete, every page viewed); goals asked once and awaiting the user's answer. Not packaged.
+
 ## 3.0.0-rc2 (2026-12-04)
 
 176 passed (MuseScore 4.7.8 found via `MSCORE`) - `tests/test_log_3.0.0-rc2.txt`. New: test_v30_realrun.py (12):

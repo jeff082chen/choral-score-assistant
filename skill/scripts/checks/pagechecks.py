@@ -18,7 +18,8 @@ import headlib as HL
 from headlib import head_score, best_x, center_dark, ell
 
 RULES = {'verify': '2.2.0', 'accrules': '2.2.0', 'seconds': '2.2.0', 'hollowcheck': '2.2.0', 'tiecheck': '2.2.0',
-         'align': '2.2.0', 'extraheads': '2.2.0', 'boxes': '2.2.0', 'sweep': '2.2.0'}
+         'align': '2.2.0', 'extraheads': '2.2.0', 'boxes': '2.2.0', 'sweep': '2.2.0',
+         'lyricpos': '3.0.0'}
 
 
 def in_sel(e, sel):
@@ -335,21 +336,54 @@ def run_tiecheck(ctx, sel):
     for e in ctx.sc['events']:
         if not e.get('grace') and not e['rest']:
             seq[(e['part'], e['staff'], e.get('lv') or e['voice'])].append(e)
+    # v3.0 (rc3): a tie may continue in ANOTHER voice of the same staff (piano voices split and merge at a
+    # barline) and the last event of a voice can be tied too. rc2 paired only consecutive events of one voice,
+    # so such ties were never measured (a coverage gap at the MIDI gate) or were flagged as having no target.
+    from score import measure_starts
+    starts, _ = measure_starts(ctx.sc)
+    by_on = defaultdict(list)          # (part, staff, absolute onset) -> events
+    for evs in seq.values():
+        for e in evs:
+            by_on[(e['part'], e['staff'], starts[e['measure']] + F(e['onset']))].append(e)
+
+    def pitch(n):
+        return (n['step'], n['alter'], n['octave'])
+
+    def target(a, na, b):
+        """the note na is tied to: the next event of its own voice, else (tie only) an event of another voice
+        of the same staff starting exactly where na ends, with that pitch and a tie stop/continue."""
+        if b is not None:
+            nb = [n for n in b['notes'] if pitch(n) == pitch(na)]
+            if nb:
+                return b, nb[0]
+        if na.get('tie') not in ('start', 'continue'):
+            return None, None
+        end = starts[a['measure']] + F(a['onset']) + F(a['dur'])
+        for c in sorted(by_on.get((a['part'], a['staff'], end), []), key=lambda e: e['id']):
+            if c is a or c is b:
+                continue
+            nc = [n for n in c['notes'] if pitch(n) == pitch(na) and n.get('tie') in ('stop', 'continue')]
+            if nc:
+                return c, nc[0]
+        return None, None
+
     for k, evs in seq.items():
         evs.sort(key=lambda e: (e['measure'], F(e['onset'])))
-        for a, b in zip(evs, evs[1:]):
-            if not (in_sel(a, sel) or in_sel(b, sel)):
+        for a, b0 in zip(evs, evs[1:] + [None]):
+            if not (in_sel(a, sel) or (b0 is not None and in_sel(b0, sel))):
                 continue
             for na in a['notes']:
-                nb = [n for n in b['notes'] if (n['step'], n['alter'], n['octave']) == (na['step'], na['alter'], na['octave'])]
                 tied = na.get('tie') in ('start', 'continue')
-                if not nb:
+                if b0 is None and not tied:
+                    continue
+                b, nb = target(a, na, b0)
+                if nb is None:
                     if tied:
                         items.append(qa.item('tiecheck', 'FLAGGED', kind='TIE-without-same-pitch-next', must_resolve=True,
-                                             reason='tie start but the next event of this voice has no note of that pitch',
+                                             reason='tie start but neither the next event of this voice nor any event of the same staff starting '
+                                                    'where the note ends has a note of that pitch',
                                              **where(ctx, a, na)))
                     continue
-                nb = nb[0]
                 w = where(ctx, a, na)
                 w['to'] = nb['id']
                 ba, bb = (na.get('src') or {}).get('bbox'), (nb.get('src') or {}).get('bbox')
@@ -536,11 +570,64 @@ def run_extraheads(ctx, sel, thr=0.82):
 def _classify(g, sp):
     h, w = g.shape
     _classify.anchor = h / 2
-
+    gap_ok = max(2, int(0.08 * sp))
     def vr(col):
+        # the longest UNBROKEN vertical run of the column (3.0 rc3: counting all ink let a flat's bowl plus a
+        # neighbour's stroke above it pass as a second full-height stroke - 27 of 556 MuseScore flats read as
+        # naturals); a stroke of a sharp / natural / flat is one run, line removal keeps it whole
         r = np.where(col)[0]
-        return (len(r), int(r[0]), int(r[-1])) if len(r) else (0, 0, 0)
+        if not len(r):
+            return (0, 0, 0)
+        br = np.where(np.diff(r) > 1 + gap_ok)[0]          # a scan's pinhole gap (<= 0.08 sp) does not break a stroke
+        starts = np.r_[0, br + 1]; ends = np.r_[br, len(r) - 1]
+        k = int(np.argmax(ends - starts))
+        return (int(ends[k] - starts[k] + 1), int(r[starts[k]]), int(r[ends[k]]))
     cols = [vr(g[:, j]) for j in range(w)]
+    grp = []
+    for j, (L_, t, b_) in enumerate(cols):
+        if L_ >= 0.5 * h:
+            if grp and j - grp[-1]['j1'] <= 1:
+                grp[-1].update(j1=j, L=max(grp[-1]['L'], L_), t=min(grp[-1]['t'], t), b=max(grp[-1]['b'], b_))
+            else:
+                grp.append(dict(j0=j, j1=j, L=L_, t=t, b=b_))
+    grp = [q for q in grp if q['j1'] - q['j0'] <= 0.3 * sp]
+    if len(grp) >= 2:
+        l, r = grp[0], grp[-1]
+        # 3.0 rc3 (P1-01): sharp vs natural by three cues that hold across engravers, majority vote -
+        #  * stroke offset: a natural's left stroke stands HIGHER at both ends (top and bottom), a sharp's strokes
+        #    are level (or the right one slightly higher);
+        #  * ink outside the two strokes: a sharp's slanted beams overhang both strokes, a natural's do not;
+        #  * stroke length: a sharp's strokes run almost the whole height, a natural's about three quarters.
+        # rc2 decided on the stroke tops alone; it read 521 of 523 MuseScore (Leland) naturals and 11 of the
+        # Birthday Madrigals naturals as sharps (tests/musescore_accidental_gt.py, references/musescore-research.md)
+        off = ((r['t'] - l['t']) + (r['b'] - l['b'])) / (2 * h)
+        ink = g.sum()
+        outside = (g[:, :l['j0']].sum() + g[:, r['j1'] + 1:].sum()) / max(1, ink)
+        long_ = min(l['L'], r['L']) / h
+        votes = int(off < 0.07) + int(outside >= 0.18) + int(long_ >= 0.83)
+        # both strokes must reach the upper part: a flat's bowl side is a long column only in the lower part
+        if l['L'] >= 0.5 * h and r['L'] >= 0.5 * h and r['t'] <= 0.33 * h and l['t'] <= 0.33 * h:
+            return 'sharp' if votes >= 2 else 'natural'
+    # flat: a full-height stem on the left, everything right of it in the lower part (the bowl). The bowl's
+    # side can itself count as a long column, so the stem need not be the only one (v2.1 required exactly one
+    # and missed most flats of a 400-dpi scan)
+    if grp and grp[0]['L'] >= 0.8 * h and grp[0]['j0'] < 0.4 * w:
+        right = g[:, grp[0]['j1'] + 2:]
+        if right.size and right.sum() > 0:
+            rows = np.where(right.any(1))[0]
+            if rows.min() >= 0.35 * h and (len(grp) == 1 or all(q['t'] >= 0.35 * h for q in grp[1:])):
+                _classify.anchor = (rows.min() + rows.max()) / 2       # bowl centre (font independent)
+                return 'flat'
+    return '?'
+
+
+def _classify_rc2(g, sp):
+    """rc2 rule, kept only so tests/musescore_accidental_gt.py can report old vs new on the same glyphs"""
+    h, w = g.shape
+    cols = []
+    for j in range(w):
+        r = np.where(g[:, j])[0]
+        cols.append((len(r), int(r[0]), int(r[-1])) if len(r) else (0, 0, 0))
     grp = []
     for j, (L_, t, b_) in enumerate(cols):
         if L_ >= 0.5 * h:
@@ -555,15 +642,11 @@ def _classify(g, sp):
             return 'sharp'
         if l['t'] < r['t'] - 0.12 * h and l['b'] < r['b'] - 0.12 * h:
             return 'natural'
-    # flat: a full-height stem on the left, everything right of it in the lower part (the bowl). The bowl's
-    # side can itself count as a long column, so the stem need not be the only one (v2.1 required exactly one
-    # and missed most flats of a 400-dpi scan)
     if grp and grp[0]['L'] >= 0.8 * h and grp[0]['j0'] < 0.4 * w:
         right = g[:, grp[0]['j1'] + 2:]
         if right.size and right.sum() > 0:
             rows = np.where(right.any(1))[0]
             if rows.min() >= 0.35 * h and (len(grp) == 1 or all(q['t'] >= 0.35 * h for q in grp[1:])):
-                _classify.anchor = (rows.min() + rows.max()) / 2       # bowl centre (font independent)
                 return 'flat'
     return '?'
 
@@ -579,16 +662,50 @@ def keysig_positions(clef, fifths):
     return [p + off for p in base[:abs(fifths)]]
 
 
+def _grace_stem_part(cx, top, bot, grace_boxes, sp):
+    """a component standing right above / below a grace head (its stem, flag, slash) - not an accidental: a grace
+    note's own accidental is LEFT of its head (3.0 rc3: an acciaccatura's slashed flag read as a sharp)"""
+    return any(gb[0] - 0.2 * sp <= cx <= gb[0] + gb[2] + 0.8 * sp and not top <= gb[1] + gb[3] / 2 <= bot
+               for gb in grace_boxes)
+
+
+TEMPLATE_MARGIN = 0.1
+
+
+def _template_pick(scores, h_sp):
+    """type read from this score's own glyph templates when the rule classifier gave '?': the best correlation
+    must be >= 0.6, ahead of the runner-up by TEMPLATE_MARGIN, and the glyph tall enough. 3.0 rc3: a flat merged
+    with a tuplet bracket scored natural 0.61 vs flat 0.59 and was read as a natural - a coin toss is no reading;
+    left '?', the expected glyph is probed for instead"""
+    if not scores:
+        return None
+    k = max(scores, key=scores.get)
+    runner = max([v for kk, v in scores.items() if kk != k], default=-1.0)
+    if scores[k] >= 0.6 and scores[k] - runner >= TEMPLATE_MARGIN and h_sp >= (1.9 if k == 'flat' else 2.3):
+        return k
+    return None
+
+
+# how far left of a chord its accidentals can reach, in spaces. 3.0 rc3 (P1-01): MuseScore 4.7.8 (Leland) put the
+# leftmost sign of 397 random 2-6 sign chords a median 2.6 sp and at most 5.77 sp left of the leftmost head;
+# 14 of them were out of the rc2 window of 4.6 sp (tests/musescore_accidental_gt.py). Earlier notes still
+# bound the window.
+ACC_WINDOW_SP = 6.0
+
+
 def run_accrules(ctx, sel):
     """accidental glyphs left of each chord, matched to notes by vertical anchor (sharp/natural: centre, flat:
     bowl). One item per note needing an accidental and per glyph found. Unmatched/ambiguous are kept."""
     import cv2
-    items = []
+    items, proposal = [], []
     allb = defaultdict(list)
+    graceb = defaultdict(list)
     for e in ctx.sc['events']:
         for n in e['notes']:
             if (n.get('src') or {}).get('bbox'):
                 allb[n['src']['page']].append(n['src']['bbox'])
+                if e.get('grace'):
+                    graceb[n['src']['page']].append(n['src']['bbox'])
     groups = defaultdict(list)
     REC = []
     for e in events(ctx, sel):
@@ -609,7 +726,19 @@ def run_accrules(ctx, sel):
         by_on = defaultdict(list)
         for e in evs:
             by_on[F(e['onset'])].append(e)
+        # v3.0 (rc3): a grace note's accidental holds for the rest of the bar like any other (tenor m67: D#3
+        # grace, then D3 with a printed natural - rc2 left graces out of the bar state, so the natural was 'not
+        # needed', never looked for, and never recorded)
+        gr_on = defaultdict(list)
+        for e2 in ctx.sc['events']:
+            if e2.get('grace') and e2['part'] == part and e2['staff'] == staff and e2['measure'] == m and not e2['rest']:
+                gr_on[F(e2['onset'])].append(e2)
         for on in sorted(by_on):
+            for e2 in sorted(gr_on.pop(on, []) + [x for o_, xs in list(gr_on.items()) if o_ < on for x in gr_on.pop(o_)],
+                             key=lambda x: x['id']):
+                for n2 in e2['notes']:
+                    if n2.get('tie') not in ('stop', 'continue'):
+                        state[ctx.written_pos(e2, n2)] = n2['alter']
             es = by_on[on]
             notes = [(n, e) for e in es for n in e['notes'] if (n.get('src') or {}).get('bbox')]
             for e in es:
@@ -622,7 +751,7 @@ def run_accrules(ctx, sel):
             xc = float(np.median([n['src']['bbox'][0] + n['src']['bbox'][2] / 2 for n, _ in notes]))
             L = ctx.local_lines(pg, st, xc); sp = (L[4] - L[0]) / 4
             prev = [b[0] + b[2] for b, e2 in heads if F(e2['onset']) < on]
-            xa = int(max([xl - 4.6 * sp] + [p - 0.3 * sp for p in prev] + [ml + 0.3 * sp])); xb = int(xl - 0.05 * sp)
+            xa = int(max([xl - ACC_WINDOW_SP * sp] + [p - 0.3 * sp for p in prev] + [ml + 0.3 * sp])); xb = int(xl - 0.05 * sp)
             info = []
             for n, e in notes:
                 pos = ctx.written_pos(e, n)
@@ -649,7 +778,10 @@ def run_accrules(ctx, sel):
                     run = up + dn - 1
                     near = np.zeros(A.shape[0], bool)
                     for ky in [L[0] - k * sp for k in (5, 4, 3, 2, 1)] + list(L) + [L[4] + k * sp for k in (1, 2, 3, 4, 5)]:
-                        r0 = int(round(ky - ya)); near[max(0, r0 - 3):max(0, r0 + 4)] = True
+                        # +-0.15 sp, at least 3 px: the local line estimate can be a few px off on a scan, and a
+                        # line left in a glyph made naturals read as sharps (3.0 rc3, P1-01)
+                        tl = max(3, int(round(0.15 * sp)))
+                        r0 = int(round(ky - ya)); near[max(0, r0 - tl):max(0, r0 + tl + 1)] = True
                     nlm = ((A > 0) & ~((run <= max(4, ctx.line_thickness(pg) + 1, int(0.22 * sp))) & near[:, None])).astype(np.uint8)
                     for bb in allb.get(pg, []):
                         x0, y0 = int(bb[0] - xa) + 1, int(bb[1] - ya)
@@ -683,6 +815,11 @@ def run_accrules(ctx, sel):
                         gx0, gx1 = max(0, xa) + x, max(0, xa) + x + w_
                         if any(b[0] + b[2] - 0.3 * sp <= gx0 <= b[0] + b[2] + 1.2 * sp and
                                (ya + y + h < b[1] + b[3] or ya + y > b[1]) for b, e2 in heads if F(e2['onset']) < on):
+                            continue
+                        # a grace note's stem, flag and slash stand right above/below its small head and are
+                        # accidental-sized; its own accidental is LEFT of the head (3.0 rc3: an acciaccatura's
+                        # slashed flag read as a sharp once line removal got wider)
+                        if _grace_stem_part((gx0 + gx1) / 2, ya + y, ya + y + h, graceb.get(pg, []), sp):
                             continue
                         typ = _classify(gm, sp)
                         yc = ya + y + _classify.anchor          # sharp/natural: centre; flat: bowl centre
@@ -725,8 +862,8 @@ def run_accrules(ctx, sel):
             if gph['type'] in ('sharp', 'flat', 'natural') and sc_.get(gph['type'], 1) < 0.42:
                 gph['type'] = '?'
             if gph['type'] == '?' and sc_:
-                k_ = max(sc_, key=sc_.get)
-                if sc_[k_] >= 0.6 and gph['h'] >= (1.9 if k_ == 'flat' else 2.3):
+                k_ = _template_pick(sc_, gph['h'])
+                if k_:
                     gph['type'] = k_
                     yc = (gph['top'] + gph['bot']) / 2 if k_ != 'flat' else gph['bot'] - 0.75 * gph['sp']
                     gph['pos'] = round((gph['L4'] - yc) / (gph['sp'] / 2), 2)
@@ -795,6 +932,8 @@ def run_accrules(ctx, sel):
                                          reason=f'glyph reads {gph["type"]}, the note is {exp}', **dict(w, **where(ctx, i['e'], i['n']))))
                 else:
                     items.append(qa.item('accrules', 'PASS', kind='glyph-matched', **dict(w, **where(ctx, i['e'], i['n']))))
+                    if gph['type'] == exp:
+                        _printed_gap(ctx, items, proposal, i)
             for i in info:
                 if i['need'] and id(i['n']) not in used:
                     exp = {1: 'sharp', -1: 'flat', 0: 'natural', 2: 'double-sharp', -2: 'double-flat'}[i['alter']]
@@ -802,16 +941,50 @@ def run_accrules(ctx, sel):
                     if v >= 0.6:
                         items.append(qa.item('accrules', 'PASS', kind='glyph-by-template', observed=dict(corr=v, box=box),
                                              reason=f'{exp} found by template (corr {v})', **where(ctx, i['e'], i['n'])))
+                        _printed_gap(ctx, items, proposal, i)
                         continue
                     items.append(qa.item('accrules', 'FLAGGED', kind='NEED-no-glyph', must_resolve=True,
                                          reason=f'alter {i["alter"]:+d} needs an accidental, no glyph at its height'
                                                 f' (best template match {v})', **where(ctx, i['e'], i['n'])))
                 elif not i['need'] and id(i['n']) not in used:
                     items.append(qa.item('accrules', 'PASS', kind='no-accidental-needed', **where(ctx, i['e'], i['n'])))
-    return qa.report('accrules', RULES['accrules'], ctx.sc, items, scope=_scope(sel))
+    rep = qa.report('accrules', RULES['accrules'], ctx.sc, items, scope=_scope(sel))
+    rep['proposal'] = dict(base_revision=ctx.revision, patch=proposal)
+    return rep
+
+
+def _printed_gap(ctx, items, proposal, i):
+    """v3.0 (rc3): the page shows the accidental (glyph of the note's own alteration) but the data does not
+    record it as printed. rc2 compared glyphs with pitches only, so 23 printed accidentals of the real run were
+    never recorded and the MusicXML showed e.g. C#3 without its sharp until MuseScore re-derived it. Proposed
+    as a patch (check.py run --checks accrules --apply), must be resolved before release."""
+    if i['printed'] == i['alter']:
+        return
+    proposal.append(dict(note=i['n']['id'], old=i['printed'], printed=i['alter']))
+    items.append(qa.item('accrules', 'FLAGGED', kind='PRINTED-not-recorded', must_resolve=True,
+                         reason=f'the page prints the accidental of this note ({i["alter"]:+d}); the data records '
+                                f'printed={i["printed"]} - apply the proposal', **where(ctx, i['e'], i['n'])))
+
+
+def apply_printed(ctx, rep):
+    """apply the accrules printed-accidental proposal through the score data (base revision must match)"""
+    prop = rep.get('proposal') or {}
+    if not prop.get('patch'):
+        return 0
+    if prop['base_revision'] != ctx.revision:
+        raise ValueError(f'proposal made for revision {prop["base_revision"]}, score is {ctx.revision}: re-run accrules')
+    notes = {n['id']: n for e in ctx.sc['events'] for n in e['notes']}
+    for p in prop['patch']:
+        notes[p['note']]['printed'] = p['printed']
+    ctx.save_score()
+    return len(prop['patch'])
 
 
 # ----------------------------------------------------------------------------- boxes (proposal, not a write)
+def rebox_sig(e, n):
+    return f"{e['onset']}|{e['voice']}|{e['staff']}|{n['step']}{n['alter']}{n['octave']}"
+
+
 def run_boxes(ctx, sel):
     """proposal: (1) hand-measured boxes from overrides, (2) re-pair OMR boxes of one staff position within a bar
     in onset order (after onset corrections), (3) ESTIMATE boxes for notes without one (onset alignment + pitch
@@ -819,6 +992,36 @@ def run_boxes(ctx, sel):
     auto=True and verify reports it as such. One candidate head is never given to two notes."""
     from score import attr_at
     sc, W = ctx.sc, ctx.W
+    # v3.0: overrides.rebox (documented since 2.2, never read): note ids, or event ids / id prefixes, whose box
+    # is known to be wrong (typically an event moved to another onset after a correction keeps the box of the
+    # head it was read from). They are treated as box-less for this proposal, so they are estimated again and
+    # never serve as a column or a claimed head for their neighbours.
+    # v3.0 (rc3): an estimated box, once made, is KEPT on later runs. Re-estimating every auto box on every run made
+    # the proposal non-idempotent: boxes drifted by a pixel (or jumped to another head when a neighbouring staff
+    # changed), which voided the pitch reviews bound to them. Only notes without a box and notes listed in
+    # overrides.rebox are estimated (again).
+    rb = [str(r) for r in W.get('rebox', [])]
+    marked, redo = [], set()
+    for e in sc['events']:
+        for n in e['notes']:
+            s_ = n.get('src') or {}
+            # a rebox entry is done once: the new box is bound to the event it was estimated for (onset, voice,
+            # pitch); it is estimated again only when that changes
+            if rb and s_.get('bbox') and any(n['id'] == r or n['id'].startswith(r + '.') for r in rb) \
+                    and s_.get('rebox_sig') != rebox_sig(e, n):
+                redo.add(n['id'])
+                if not s_.get('auto'):
+                    s_['auto'] = True
+                    marked.append(s_)
+    try:
+        return _run_boxes(ctx, sel, sc, W, redo)
+    finally:
+        for s_ in marked:
+            s_.pop('auto', None)
+
+
+def _run_boxes(ctx, sel, sc, W, redo=frozenset()):
+    from score import attr_at
     patch, items = [], []
     for e in sc['events']:
         for n in e['notes']:
@@ -918,7 +1121,7 @@ def run_boxes(ctx, sel):
         return x, y, found, (round(best[2], 2) if best else 0.0), sp, pg, pos
 
     todo = [(e, n) for e in sorted(events(ctx, sel), key=lambda e: (e['part'], e['staff'], e['measure'], F(e['onset'])))
-            for n in e['notes'] if not ((n.get('src') or {}).get('bbox') and not n['src'].get('auto'))
+            for n in e['notes'] if (not (n.get('src') or {}).get('bbox') or n['id'] in redo)
             and n['id'] not in W.get('bbox_fix', {})]
     # samples tagged with their staff so a note never votes for its own column
     samp2 = defaultdict(list)
@@ -956,7 +1159,7 @@ def run_boxes(ctx, sel):
     # (v2.2 try-and-error: graces had no boxes, so they got no names on the page and no accidental check)
     for e in sorted((e for e in sc['events'] if e.get('grace') and in_sel(e, sel) and not e['rest']),
                     key=lambda e: (e['part'], e['measure'], F(e['onset']), e['id']), reverse=True):
-        if all((n.get('src') or {}).get('bbox') and not n['src'].get('auto') for n in e['notes']):
+        if all((n.get('src') or {}).get('bbox') and n['id'] not in redo for n in e['notes']):
             continue
         main = [e2 for e2 in sc['events'] if not e2.get('grace') and e2['part'] == e['part'] and e2['staff'] == e['staff']
                 and e2['measure'] == e['measure'] and e2['onset'] == e['onset'] and not e2['rest']]
@@ -1004,6 +1207,7 @@ def run_boxes(ctx, sel):
         x, y, found, support, sp, pg, pos = r
         wbox, hbox = int(1.3 * sp), int(sp)
         patch.append(dict(note=n['id'], old=(n.get('src') or {}).get('bbox'),
+                          rebox_sig=rebox_sig(e, n) if n['id'] in redo else None,
                           new=[round(x - wbox / 2, 1), round(y - hbox / 2, 1), wbox, hbox], method='estimated',
                           page=pg, image_support=support,
                           reason='head found near the estimated place' if found else
@@ -1030,6 +1234,8 @@ def apply_boxes(ctx, rep):
         src.setdefault('bbox_history', []).append(dict(old=src.get('bbox'), method=p['method'], at=qa.now()))
         src['bbox'] = p['new']
         src['page'] = p.get('page') or src.get('page') or ctx.page_of(e)
+        if p.get('rebox_sig'):
+            src['rebox_sig'] = p['rebox_sig']
         if p['method'] == 'estimated':
             src['auto'] = True
             src['image_support'] = p.get('image_support')
@@ -1039,5 +1245,63 @@ def apply_boxes(ctx, rep):
     return len(prop['patch'])
 
 
+# ----------------------------------------------------------------------------- lyric syllables on their notes
+def run_lyricpos(ctx, sel):
+    """3.0 rc3 (P1-03): each syllable of the reviewed lyric lines (lyrics_final.json) against the note it is bound
+    to. The syllables' page positions are fixed by the page; the order-preserving assignment of lyrics.align
+    (LYR-1 anchors) is re-run against the CURRENT note positions, and a syllable bound to another note than the
+    assignment gives is flagged. Catches a syllable moved to a neighbouring note (a melisma shifted by one), which
+    no notehead check sees. Advisory: not a release requirement in 3.0 (references/review.md)."""
+    import json as _json, copy as _copy
+    import lyrics as LY
+    items = []
+    p = os.path.join(ctx.work, 'lyrics_final.json')
+    if not os.path.exists(p):
+        return qa.report('lyricpos', RULES['lyricpos'], ctx.sc, [], scope=_scope(sel), params={})
+    lyr = _json.load(open(p, encoding='utf-8'))
+    ev = {e['id']: e for e in ctx.sc['events']}
+    for sid, rec in lyr.items():
+        if not isinstance(rec, dict) or not rec.get('syllables') or not rec.get('notes'):
+            continue
+        notes = []
+        for nt in rec['notes']:
+            e = ev.get(nt['id'])
+            if e is None or e['rest'] or not e['notes']:
+                continue
+            bbs = [(n.get('src') or {}).get('bbox') for n in e['notes']]
+            bbs = [b for b in bbs if b]
+            x = float(np.mean([b[0] + b[2] / 2 for b in bbs])) if bbs else nt['x']
+            xl = min(b[0] for b in bbs) if bbs else None
+            d = dict(id=e['id'], x=x)
+            if xl is not None:
+                d['xl'] = xl
+            notes.append(d)
+        e0 = ev.get(rec['notes'][0]['id'])
+        if e0 is None or not in_sel(e0, sel):
+            continue
+        g = geometry(ctx, e0, e0['notes'][0]) if e0['notes'] else ('SKIPPED', 'rest')
+        if len(g) == 2:
+            continue
+        sp = g[4]
+        syls = _copy.deepcopy(rec['syllables'])
+        LY.align(syls, sorted(notes, key=lambda d: d['x']), sp)
+        for got, was in zip(syls, rec['syllables']):
+            if not was.get('note'):
+                continue
+            e = ev.get(was['note'])
+            if e is None:
+                continue
+            w = where(ctx, e)
+            if got.get('note') == was['note']:
+                items.append(qa.item('lyricpos', 'PASS', line=sid, syllable=was.get('text'), **w))
+            else:
+                items.append(qa.item('lyricpos', 'FLAGGED', kind='SYLLABLE-NOTE', must_resolve=True, line=sid,
+                                     syllable=was.get('text'),
+                                     reason=f'"{was.get("text")}" is bound to {was["note"]}, its place on the page fits '
+                                            f'{got.get("note")}', **w))
+    return qa.report('lyricpos', RULES['lyricpos'], ctx.sc, items, scope=_scope(sel), params={})
+
+
 CHECKS = dict(verify=run_verify, accrules=run_accrules, seconds=run_seconds, hollowcheck=run_hollowcheck,
-              tiecheck=run_tiecheck, align=run_align, extraheads=run_extraheads, boxes=run_boxes)
+              tiecheck=run_tiecheck, align=run_align, extraheads=run_extraheads, boxes=run_boxes,
+              lyricpos=run_lyricpos)

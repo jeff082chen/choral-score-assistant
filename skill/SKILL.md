@@ -3,7 +3,7 @@ name: choral-score-annotator
 description: Prepares rehearsal material from PDF / scanned / photographed sheet music for choirs - note names (letter, fixed/movable do, jianpu) printed on the original pages for chosen voice parts, piano or other accompaniment instruments, IPA under the lyrics (incl. printed romanisations such as Taiwanese Tâi-lô), lyric translation and expression notes, and per-part practice MIDI and audio (focus and minus-one mixes, accompaniment included) with exact chords and rhythm. Use for 標音名/唱名, 在譜上標音標, 翻譯歌詞, 做分聲部練習 MIDI/音檔, "label the notes of the bass part", "make practice tracks from this score".
 compatibility: Python 3.10+ with numpy scipy opencv-python-headless pillow pypdf reportlab music21 mido; poppler. Optional - Audiveris (OMR), tesseract, espeak-ng, MuseScore, fluidsynth + ffmpeg (audio). Run scripts/doctor.py first.
 metadata:
-  version: "3.0.0-rc2"
+  version: "3.0.0-rc3"
 ---
 
 # Choral score annotator 3.0 (release candidate)
@@ -77,7 +77,7 @@ keys are confirmed from the print with `confirm_playback` before MIDI / MusicXML
 python3 scripts/score.py show work/score.json --part B --measures 3-5
 python3 scripts/score.py apply work/score.json corrections.json --reviewer NAME     # transactional ops
 python3 scripts/check.py boxes job.json --parts ... --apply
-python3 scripts/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds,align,extraheads --parts ...
+python3 scripts/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds,align,extraheads,lyricpos --parts ...
 python3 scripts/check.py tiles job.json verify out.png
 python3 scripts/check.py resolve job.json seconds --items KEY --as false-positive --reason "..." --reviewer NAME
 python3 scripts/check.py sweep job.json --parts ...
@@ -93,7 +93,11 @@ one diagnostic (its fingerprint); items a check could not look at are resolved `
 --plan` freezes the population and draws the fixed sample once; compare each drawn bar and record it
 (`check.py sample-result job.json "P4|12" correct --evidence IMG`, or `error --errors '[...]'`, then correct it).
 No top-up: errors that push the bound over the target reject the plan - review the part fully (final).
-`mutation_test.py` measures what the checks catch on this score; report the rate.
+`mutation_test.py job.json --parts ... --n 10 --seed S` measures what the checks catch on this score: it checks
+an untouched copy first (baseline), plants one mutation per staff-bar (pitch, alter, duration, rhythm, rest,
+missing_note, extra_note, voice, tie_removed, tie_added, lyric) and counts a catch only by a new must-resolve flag
+at the mutated place; report detection per kind and the false positives (`references/review.md`). `lyricpos`
+(advisory) re-binds syllables to the current note positions and flags a syllable whose binding moved.
 
 ## Stage 2c - outputs (each through the release controller)
 ```bash
@@ -109,13 +113,21 @@ python3 scripts/midi.py build work/score.json out/midi/all.mid --job job.json --
 python3 scripts/midi.py audio out/midi/"S focus.mid" out/audio/"S focus.mp3" --job job.json
 python3 scripts/score.py export work/score.json out/score.musicxml --formal --job job.json
 python3 scripts/release.py status job.json          # every output: CURRENT / STALE (why) / UNCOMMITTED
+python3 scripts/pdfreview.py check job.json out/names_B.pdf   # read the delivered PDF back (labels, IPA, glosses, layout)
+python3 scripts/pdfreview.py tiles job.json out/names_B.pdf --images work/pdfreview/B   # then LOOK at every tile
+python3 scripts/pdfreview.py visual job.json out/names_B.pdf --pages 3-12 --images work/pdfreview/B --reviewer NAME
+python3 scripts/pdfreview.py status job.json out/names_B.pdf  # exit 1 unless programmatic + visual both pass
+python3 scripts/mxlcheck.py check work/score.json out/score.musicxml   # independent MusicXML read-back (no music21)
 ```
 Layout: one label column per chord; two voices on a staff: upper above, lower below; labels never cover ink; a
 label with no room is a conflict (exit 1). Render 3-5 dense pages and look at them. Text copies: the lyric lines
 the SOURCE shows (inventory) must all be present, typed from the print, reviewed (`lyrics.py mark`), aligned to
 current notes; IPA sourced or locked; translation phrases built from the current text. MIDI: ties merged, repeats
 expanded, D.C./D.S. need `job.playback.order`; every file read back against an independent expectation. Audio is
-made from a committed MIDI release and is never better than it; MusicXML is read back by re-import. A MusicXML
+made from a committed MIDI release and is never better than it; its sync to the MIDI (audible onsets only,
+start lag + per-segment lags, drift) must stay within 30 ms; MusicXML is read back by re-import and by `mxlcheck.py` (grace notes, voices, staves, ties, accidentals,
+lyrics); the guide PDF is read back for every title, lyric line and translation. Every names / text PDF needs
+`pdfreview.py status` OK (programmatic + a recorded visual pass) before it is delivered. A MusicXML
 export without `--formal` is an internal working file under `work/` only.
 `plan.py status job.json` shows every planned deliverable; when all are CURRENT the plan is DELIVERED.
 
@@ -128,6 +140,6 @@ calls; what was NOT delivered and why. Never claim a check that was not run.
 ## Files
 `references/`: qa-and-release.md · sampling.md · review.md · reading-notation.md · musescore-research.md · omr.md ·
 midi.md · lyrics-ipa.md · translation.md · sources.md. `scripts/`: doctor render staves inventory plan omr score
-validate check (+ checks/) overlay lyrics phonetics tailo guide midi playcheck release qa sampling textqa
-mutation_test (+ detect apply review rhythm for the CV route). `tests/`: `python3 -m pytest -q tests/`
-(REPORT.md; fail-first logs in tests/baseline_2.3.0/).
+validate check (+ checks/) overlay pdfreview mxlcheck lyrics phonetics tailo guide midi playcheck release qa sampling textqa
+mutation_test cvqa (+ detect apply review rhythm for the CV route). `tests/`: `python3 -m pytest -q tests/`
+(REPORT.md, ACCEPTANCE.md; test_log_3.0.0-rc3.txt; fail-first logs in tests/baseline_2.3.0/).

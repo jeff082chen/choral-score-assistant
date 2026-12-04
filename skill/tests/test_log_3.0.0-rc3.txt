@@ -1,0 +1,214 @@
+# choral-score-annotator 3.0.0-rc3 test log (2026-12-04)
+
+## full suite (python3 -m pytest -q -rs tests, MSCORE=mscore 4.7.8)
+........................................................................ [ 28%]
+........................................................................ [ 56%]
+........................................................................ [ 85%]
+.....................................                                    [100%]
+=============================== warnings summary ===============================
+tests/test_v30_pdfreview.py: 16 warnings
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+253 passed, 16 warnings in 49.65s
+
+## fail-first
+# fail-first of the 3.0.0-rc3 tests against the 3.0.0-rc2 scripts (CSA_SCRIPTS=<rc2>/scripts, 2026-12-04T19:53:20Z)
+== test_v30_rc3
+test_v30_rc3.py::test_tie_into_another_voice_at_the_barline_is_measured FAILED [  2%]
+test_v30_rc3.py::test_tie_into_another_voice_when_own_voice_continues_with_another_pitch FAILED [  4%]
+test_v30_rc3.py::test_cross_voice_tie_still_needs_an_arc_on_the_page FAILED [  6%]
+test_v30_rc3.py::test_tie_with_no_target_anywhere_is_flagged FAILED      [  8%]
+test_v30_rc3.py::test_untied_last_event_of_a_voice_is_not_reported PASSED [ 11%]
+test_v30_rc3.py::test_a_second_boxes_run_keeps_estimated_boxes FAILED    [ 13%]
+test_v30_rc3.py::test_rebox_is_honoured_once_per_note_state FAILED       [ 15%]
+test_v30_rc3.py::test_apply_boxes_records_the_rebox_signature FAILED     [ 17%]
+test_v30_rc3.py::test_shared_head_of_two_voices_is_one_note_not_a_zero_length_one FAILED [ 20%]
+test_v30_rc3.py::test_later_onset_of_a_held_pitch_still_reattacks PASSED [ 22%]
+test_v30_rc3.py::test_audio_in_time_with_its_midi_passes FAILED          [ 24%]
+test_v30_rc3.py::test_audio_shifted_against_its_midi_is_caught FAILED    [ 26%]
+test_v30_rc3.py::test_audio_sync_ignores_note_ons_of_silent_parts FAILED [ 28%]
+test_v30_rc3.py::test_audio_sync_follows_legato_pitch_changes FAILED     [ 31%]
+test_v30_rc3.py::test_audio_sync_catches_tempo_drift FAILED              [ 33%]
+test_v30_rc3.py::test_grace_notes_are_exported_with_order_value_slash_and_accidental FAILED [ 35%]
+test_v30_rc3.py::test_piano_is_one_part_with_two_staves_and_voices_numbered_per_staff FAILED [ 37%]
+test_v30_rc3.py::test_independent_readback_finds_no_difference_on_a_faithful_export FAILED [ 40%]
+test_v30_rc3.py::test_independent_readback_catches_every_mutation_class FAILED [ 42%]
+test_v30_rc3.py::test_readback_signature_includes_grace_notes FAILED     [ 44%]
+test_v30_rc3.py::test_printed_accidental_seen_on_the_page_but_not_in_the_data_is_proposed_and_applied FAILED [ 46%]
+test_v30_rc3.py::test_lyric_review_goes_stale_when_the_timing_of_its_notes_changes FAILED [ 48%]
+test_v30_rc3.py::test_a_sung_note_added_to_the_bars_of_a_line_is_reported FAILED [ 51%]
+test_v30_rc3.py::test_text_gate_blocks_a_line_reviewed_before_its_notes_were_re_timed FAILED [ 53%]
+test_v30_rc3.py::test_page_ids_of_a_scan_differ_although_content_streams_are_identical FAILED [ 55%]
+test_v30_rc3.py::test_an_inventory_matching_its_pdf_passes FAILED        [ 57%]
+test_v30_rc3.py::test_missing_extra_changed_unconfirmed_and_duplicate_pages_block FAILED [ 60%]
+test_v30_rc3.py::test_a_missing_source_pdf_blocks FAILED                 [ 62%]
+test_v30_rc3.py::test_recording_page_ids_does_not_undo_the_confirmed_facts_but_a_fact_change_does FAILED [ 64%]
+test_v30_rc3.py::test_sample_plan_has_an_id_and_results_carry_it FAILED  [ 66%]
+test_v30_rc3.py::test_an_edited_plan_file_is_not_trusted FAILED          [ 68%]
+test_v30_rc3.py::test_no_redraw_while_the_current_draw_is_unfinished FAILED [ 71%]
+test_v30_rc3.py::test_a_result_of_an_older_plan_does_not_count_for_a_new_one FAILED [ 73%]
+test_v30_rc3.py::test_a_failed_sample_falls_back_to_full_review_and_no_redraw_escapes_it FAILED [ 75%]
+test_v30_rc3.py::test_a_drawn_bar_corrected_without_a_result_counts_as_an_error FAILED [ 77%]
+test_v30_rc3.py::test_changed_goals_void_the_sample FAILED               [ 80%]
+test_v30_rc3.py::test_cv_route_release_passes_only_with_inventory_scope_review_and_binding FAILED [ 82%]
+test_v30_rc3.py::test_cv_route_without_inventory_is_blocked FAILED       [ 84%]
+test_v30_rc3.py::test_cv_route_staff_the_print_shows_but_cv_did_not_read_blocks FAILED [ 86%]
+test_v30_rc3.py::test_cv_route_unreviewed_or_changed_staff_blocks FAILED [ 88%]
+test_v30_rc3.py::test_cv_route_notes_from_an_older_detection_block FAILED [ 91%]
+test_v30_rc3.py::test_overlay_cv_route_goes_through_the_cv_gate FAILED   [ 93%]
+test_v30_rc3.py::test_guide_readback_finds_a_missing_translation_and_accepts_a_wrapped_cell FAILED [ 95%]
+test_v30_rc3.py::test_overlay_cv_route_formal_release_reaches_the_gate_on_an_engraved_page FAILED [ 97%]
+test_v30_rc3.py::test_pdf_review_of_a_cv_route_copy_expects_the_cv_notes FAILED [100%]
+========================= 43 failed, 2 passed in 7.71s =========================
+== test_v30_pdfreview
+test_v30_pdfreview.py::test_correct_copy_passes FAILED                   [  5%]
+test_v30_pdfreview.py::test_removed_label_is_missing FAILED              [ 11%]
+test_v30_pdfreview.py::test_wrong_name_is_caught FAILED                  [ 17%]
+test_v30_pdfreview.py::test_extra_label_is_spurious FAILED               [ 23%]
+test_v30_pdfreview.py::test_wrong_voice_colour FAILED                    [ 29%]
+test_v30_pdfreview.py::test_chord_column_order FAILED                    [ 35%]
+test_v30_pdfreview.py::test_label_far_from_its_chord_is_ambiguous FAILED [ 41%]
+test_v30_pdfreview.py::test_label_far_away_blocks FAILED                 [ 47%]
+test_v30_pdfreview.py::test_label_on_ink FAILED                          [ 52%]
+test_v30_pdfreview.py::test_collision_between_texts FAILED               [ 58%]
+test_v30_pdfreview.py::test_small_font FAILED                            [ 64%]
+test_v30_pdfreview.py::test_missing_ipa_and_footnote FAILED              [ 70%]
+test_v30_pdfreview.py::test_wrong_ipa_text_is_caught FAILED              [ 76%]
+test_v30_pdfreview.py::test_overlay_reads_its_output_back FAILED         [ 82%]
+test_v30_pdfreview.py::test_gloss_without_room_stays_in_the_file FAILED  [ 88%]
+test_v30_pdfreview.py::test_footnote_part_names_are_unique FAILED        [ 94%]
+test_v30_pdfreview.py::test_visual_record_is_bound_to_the_pdf FAILED     [100%]
+============================== 17 failed in 1.14s ==============================
+== test_v30_rc3_acc
+test_v30_rc3_acc.py::test_natural_is_read_as_natural_not_sharp FAILED    [ 11%]
+test_v30_rc3_acc.py::test_sharp_is_still_a_sharp PASSED                  [ 22%]
+test_v30_rc3_acc.py::test_flat_with_a_neighbours_stroke_is_not_a_natural PASSED [ 33%]
+test_v30_rc3_acc.py::test_a_coin_toss_between_templates_is_no_reading FAILED [ 44%]
+test_v30_rc3_acc.py::test_grace_note_stem_flag_and_slash_are_not_accidentals FAILED [ 55%]
+test_v30_rc3_acc.py::test_accidental_window_covers_musescore_dense_chords FAILED [ 66%]
+test_v30_rc3_acc.py::test_stacking_model_and_one_to_one_attribution FAILED [ 77%]
+test_v30_rc3_acc.py::test_rerunning_a_check_with_the_same_result_keeps_outputs_current FAILED [ 88%]
+test_v30_rc3_acc.py::test_musescore_ground_truth_small_run FAILED        [100%]
+========================= 7 failed, 2 passed in 2.51s ==========================
+== test_v30_rc3_mutation
+test_v30_rc3_mutation.py::test_a_flag_already_in_the_baseline_is_not_a_detection FAILED [ 16%]
+test_v30_rc3_mutation.py::test_detection_needs_the_right_place_and_the_right_kind_of_check FAILED [ 33%]
+test_v30_rc3_mutation.py::test_a_new_flag_where_nothing_was_changed_is_a_false_positive FAILED [ 50%]
+test_v30_rc3_mutation.py::test_bar_level_and_advisory_flags FAILED       [ 66%]
+test_v30_rc3_mutation.py::test_every_mutation_kind_of_the_brief_is_generated_with_its_location FAILED [ 83%]
+test_v30_rc3_mutation.py::test_lyric_position_check_exists FAILED        [100%]
+============================== 6 failed in 0.09s ===============================
+
+== the two CV-route tests against the rc3 scripts before their fix
+=========================== short test summary info ============================
+FAILED test_v30_rc3.py::test_overlay_cv_route_formal_release_reaches_the_gate_on_an_engraved_page
+FAILED test_v30_rc3.py::test_pdf_review_of_a_cv_route_copy_expects_the_cv_notes
+2 failed, 43 deselected in 6.12s
+
+## fail-first detail: audio sync against the rc3-first audio_sync
+=========================== short test summary info ============================
+FAILED tests/test_v30_rc3.py::test_audio_sync_follows_legato_pitch_changes - ...
+FAILED tests/test_v30_rc3.py::test_audio_sync_catches_tempo_drift - Assertion...
+2 failed, 3 passed, 37 deselected in 0.15s
+
+## fail-first detail: accidental classifier against the count-based variant
+FAILED tests/test_v30_rc3_acc.py::test_natural_is_read_as_natural_not_sharp
+FAILED tests/test_v30_rc3_acc.py::test_a_coin_toss_between_templates_is_no_reading
+FAILED tests/test_v30_rc3_acc.py::test_grace_note_stem_flag_and_slash_are_not_accidentals
+FAILED tests/test_v30_rc3_acc.py::test_accidental_window_covers_musescore_dense_chords
+FAILED tests/test_v30_rc3_acc.py::test_stacking_model_and_one_to_one_attribution
+FAILED tests/test_v30_rc3_acc.py::test_rerunning_a_check_with_the_same_result_keeps_outputs_current
+FAILED tests/test_v30_rc3_acc.py::test_musescore_ground_truth_small_run - Att...
+7 failed, 2 passed in 2.65s
+...                                                                      [100%]
+3 passed, 6 deselected in 0.13s
+--- intermediate rc3 (count-based strokes):
+FAILED tests/test_v30_rc3_acc.py::test_flat_with_a_neighbours_stroke_is_not_a_natural
+1 failed, 8 deselected in 0.07s
+
+## P0-01 on real data (Birthday Madrigals 1, Bass, scratch copy of the reviewed job)
+== 1. Bass, CHECKED, after recording all drawn bars as correct
+{"ok": true, "release": "checked", "review": {"events": 172, "reviewed": 172, "unreviewed": 0, "stale": 0, "no_evidence": 0, "evidence_changed": 0, "not_required": 120}, "required_checks": ["verify", "accrules", "sweep", "extraheads"], "source_kind": "pdf", "sample": {"method": "fixed-size SRSWOR, exact hypergeometric upper bound, no top-up, no redraw (full review after a failed sample)", "alpha":
+RELEASABLE
+== 2. negative control: plan file edited by hand (n reduced by 3)
+{"ok": false, "release": "checked", "review": {"events": 292, "reviewed": 292, "unreviewed": 0, "stale": 0, "no_evidence": 0, "evidence_changed": 0}, "required_checks": ["verify", "accrules", "sweep", "extraheads"], "source_kind": "pdf", "sample": {"method": "fixed-size SRSWOR, exact hypergeometric upper bound, no top-up, no redraw (full review after a failed sample)", "alpha": 0.05, "target": 0.1
+  E_SAMPLE_PLAN_ID         the sample plan has no id or was edited after it was frozen (plan id mismatch) - its draw cannot be trusted
+BLOCKED (1 blockers)
+== 3. negative control: one drawn bar recorded as an error
+ERROR: evidence file 'work/sweep/005_p4_s0_b11-12.png' does not exist
+{"ok": true, "release": "checked", "review": {"events": 172, "reviewed": 172, "unreviewed": 0, "stale": 0, "no_evidence": 0, "evidence_changed": 0, "not_required": 120}, "required_checks": ["verify", "accrules", "sweep", "extraheads"], "source_kind": "pdf", "sample": {"method": "fixed-size SRSWOR, exact hypergeometric upper bound, no top-up, no redraw (full review after a failed sample)", "alpha":
+RELEASABLE
+== 3. negative control: one drawn bar recorded as an error
+P5|11 error
+{"ok": true, "release": "checked", "review": {"events": 292, "reviewed": 292, "unreviewed": 0, "stale": 0, "no_evidence": 0, "evidence_changed": 0}, "required_checks": ["verify", "accrules", "sweep", "extraheads"], "source_kind": "pdf", "sample": {"method": "fixed-size SRSWOR, exact hypergeometric upper bound, no top-up, no redraw (full review after a failed sample)", "alpha": 0.05, "target": 0.15
+RELEASABLE
+== 4. redraw after the failure without/with reason
+ERROR: a sample plan exists; a new one needs --reason (it is recorded, and the old plan stays in the history that every CHECKED manifest reports)
+    P5|67  printed bar 68  work/sweep/035_p12_s0_b68-69.png
+    P5|70  printed bar 71  work/sweep/036_p12_s0_b70-71.png
+{"ok": true, "release": "checked", "review": {"events": 292, "reviewed": 292, "unreviewed": 0, "stale": 0, "no_evidence": 0, "evidence_changed": 0}, "required_checks": ["verify", "accrules", "sweep", "extraheads"], "source_kind": "pdf", "sample": {"method": "fixed-size SRSWOR, exact hypergeometric upper bound, no top-up, no redraw (full review after a failed sample)", "alpha": 0.05, "target": 0.15
+RELEASABLE
+
+## P0-04 on real data (second score, p.12 Soprano, scratch copy, CV route)
+== CV route on the second score (p.12 Soprano, real scan): corrected (missed whole note added + tie) but NOT reviewed
+  pdf review: {'cls': 'spurious_label', 'page': 12, 'where': 'x=431 y=240', 'found': 'D'}
+FAILED: out/cv_S.pdf (not written): 1 labels, 0 layout conflicts, 0 notes without a notehead position
+  reason: E_CV_UNREVIEWED: 1 CV staves not reviewed at their current notes: ['Soprano|12|0 (unreviewed)']
+  reason: E_PLAN_NOT_CONFIRMED: plan state is GOAL_PENDING
+  reason: E_PDF_REVIEW: the final-PDF review found {'spurious_label': 1}
+NOT FINAL: nothing written (use --draft for a stamped draft)
+exit 1
+
+== same staff after review (evidence work/review_cv4/r000.png: D4 whole tied to D4 quarter, both read), scratch plan confirmed
+Ignoring wrong pointing object 18 0 (offset 0)
+Ignoring wrong pointing object 24 0 (offset 0)
+Ignoring wrong pointing object 35 0 (offset 0)
+Ignoring wrong pointing object 38 0 (offset 0)
+FINAL: /tmp/cuocv/out/cv_S.pdf: 1 labels, 0 layout conflicts, 0 notes without a notehead position
+exit 0
+
+== negative control A: notes_final.json edited after the review (whole note D4 -> D5)
+FAILED: out/cv_S.pdf (not written): 1 labels, 0 layout conflicts, 0 notes without a notehead position
+  reason: E_CV_UNREVIEWED: 1 CV staves not reviewed at their current notes: ['Soprano|12|0 (stale)']
+  reason: E_CV_STALE: notes_final.json was edited after apply.py wrote it
+NOT FINAL: nothing written (use --draft for a stamped draft)
+== negative control B: a new detection run after the review (notes_final.json from the old one)
+FAILED: out/cv_S.pdf (not written): 1 labels, 0 layout conflicts, 0 notes without a notehead position
+  reason: E_CV_STALE: notes_auto.json changed after apply.py made the reviewed notes (re-detected?): run apply.py again and review the changed staves
+NOT FINAL: nothing written (use --draft for a stamped draft)
+== restored: release again
+FINAL: /tmp/cuocv/out/cv_S.pdf: 1 labels, 0 layout conflicts, 0 notes without a notehead position
+== negative control C: job pages 11-12, but only the p.12 staff was read by CV
+FAILED: out/cv_S.pdf (not written): 1 labels, 0 layout conflicts, 0 notes without a notehead position
+  reason: E_CV_SCOPE_MISSING: 1 part/page pairs where the print shows more staves than the CV route read: [('Soprano', 11, 0, 2)]
+NOT FINAL: nothing written (use --draft for a stamped draft)
+
+## MuseScore dense-accidental ground truth (tests/musescore_accidental_gt.py)
+musescore_gt_full.json {"mscore": "MuseScore4 4.7.8", "files": 5, "per": 80, "seed": 0, "layout": {"chords": 397, "signs": 1414, "columns_exact": [324, 397], "columns_by_n": {"2": [100, 100], "3": [93, 113], "4": [61, 83], "5": [45, 63], "6": [25, 38]}, "pairwise_order": [1646, 1704], "attribution": {"0.0": [1414, 1414], "0.1": [1414, 1414], "0.2": [1414, 1414]}, "order_check_false_alarms": [28, 397], "window_depth_sp": {"median": 2.62, "max": 5.77}}, "classifier": {"sharp/rc3": {"correct": 531, "total": 531, "readings": {"sharp": 531}}, "sharp/rc2": {"correct": 531, "total": 531, "readings": {"sharp": 531}}, "natural/rc3": {"correct": 523, "total": 523, "readings": {"natural": 523}}, "natural/rc2": {"correct": 0, "total": 523, "readings": {"sharp": 523}}, "flat/rc3": {"correct": 526, "total": 556, "readings": {"flat": 526, "?": 30}}, "flat/rc2": {"correct": 526, "total": 556, "readings": {"flat": 526, "?": 30}}}}
+musescore_gt_heldout.json {"mscore": "MuseScore4 4.7.8", "files": 3, "per": 80, "seed": 100, "layout": {"chords": 236, "signs": 824, "columns_exact": [189, 236], "columns_by_n": {"2": [61, 62], "3": [55, 64], "4": [41, 57], "5": [23, 38], "6": [9, 15]}, "pairwise_order": [907, 960], "attribution": {"0.0": [824, 824], "0.1": [824, 824], "0.2": [824, 824]}, "order_check_false_alarms": [22, 236], "window_depth_sp": {"median": 2.53, "max": 5.22}}, "classifier": {"sharp/rc3": {"correct": 324, "total": 324, "readings": {"sharp": 324}}, "sharp/rc2": {"correct": 324, "total": 324, "readings": {"sharp": 324}}, "natural/rc3": {"correct": 314, "total": 314, "readings": {"natural": 314}}, "natural/rc2": {"correct": 0, "total": 314, "readings": {"sharp": 314}}, "flat/rc3": {"correct": 283, "total": 295, "readings": {"flat": 283, "?": 12}}, "flat/rc2": {"correct": 283, "total": 295, "readings": {"flat": 283, "?": 12}}}}
+
+## mutation test (scripts/mutation_test.py on Birthday mvt 1, seeds 7/11/23, 10 per kind)
+seed 7 baseline flags 293 FP 0 same-bar 5
+seed 11 baseline flags 293 FP 0 same-bar 7
+seed 23 baseline flags 293 FP 0 same-bar 14
+pitch         28/30  (only by the advisory extraheads: 0)
+alter         30/30  (only by the advisory extraheads: 0)
+duration      30/30  (only by the advisory extraheads: 0)
+rhythm        20/30  (only by the advisory extraheads: 0)
+rest          30/30  (only by the advisory extraheads: 30)
+missing_note  29/30  (only by the advisory extraheads: 26)
+extra_note    29/30  (only by the advisory extraheads: 0)
+voice         12/30  (only by the advisory extraheads: 0)
+tie_removed   26/30  (only by the advisory extraheads: 0)
+tie_added     22/30  (only by the advisory extraheads: 0)
+lyric         30/30  (only by the advisory extraheads: 0)
+false positives 0 {} | consequences in mutated bars 26 | items per run {'verify': 2563, 'hollowcheck': 2559, 'accrules': 2564, 'tiecheck': 951, 'align': 2559, 'extraheads': 497, 'seconds': 2559, 'lyricpos': 1025}
+standing flags on the corrected score (each resolved after looking at the page):
+  verify      items  2569  flagged   25  must-resolve   13  (0.5 %)
+  hollowcheck items  2569  flagged    1  must-resolve    1  (0.0 %)
+  accrules    items  2573  flagged    0  must-resolve    0  (0.0 %)
+  tiecheck    items   973  flagged   25  must-resolve   25  (2.6 %)
+  align       items  2569  flagged   68  must-resolve    0  (0.0 %)
+  extraheads  items   497  flagged  142  must-resolve    0  (0.0 %)
+  seconds     items  2569  flagged    0  must-resolve    0  (0.0 %)
+  lyricpos    items  1035  flagged    0  must-resolve    0  (0.0 %)

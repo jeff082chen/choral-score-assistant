@@ -127,6 +127,52 @@ def risk_units(sc, sel, mrange, check_dir=None, order=None, ranges=None):
     return out
 
 
+def population_sha(pp):
+    """the population version of one part: its unit ids and per-unit content hashes, and the risk units"""
+    return qa.sha(dict(population=sorted(pp['population'].items()), risk=sorted(pp['risk'])))
+
+
+def plan_id(plan):
+    """3.0 (rc3, P0-01): identity of a frozen plan - revision, scope, alpha/target, generation plan and, per
+    part, population version, N, n and the drawn units. Every sample result carries it."""
+    return qa.sha(dict(revision=plan['revision'], scope=plan['scope'], alpha=plan['alpha'], target=plan['target'],
+                       gen_plan=plan.get('gen_plan'), draw=len(plan.get('history') or []),
+                       parts={pid: dict(N=pp['N'], n=pp['n'], population=population_sha(pp), drawn=pp['drawn'],
+                                        fallback=pp.get('fallback')) for pid, pp in sorted(plan['parts'].items())}))
+
+
+def gen_plan_sha(check_dir):
+    """the confirmed generation plan (work/deliverables.json) the sample serves; None without one"""
+    p = os.path.join(os.path.dirname(os.path.abspath(check_dir)), 'deliverables.json')
+    try:
+        return (json.load(open(p)).get('confirmed') or {}).get('sha')
+    except (OSError, ValueError):
+        return None
+
+
+def part_outcome(plan, res, sc, pid, units=None):
+    """-> (errors, unreviewed): errors counts drawn units recorded as erroneous under THIS plan, and drawn units
+    whose content changed after the draw (a correction is an error found)"""
+    pp = plan['parts'][pid]
+    units = units if units is not None else units_of(sc, [pid], _mr(plan))
+    pid_ = plan.get('id')
+    err, unrev = 0, 0
+    for kk in pp['drawn']:
+        r = res.get(kk)
+        if r and r.get('plan_id') == pid_:
+            err += r['outcome'] == 'error'
+        elif unkey(kk) in units and unit_hash(sc, units[unkey(kk)]) != pp['population'].get(kk):
+            err += 1
+        else:
+            unrev += 1
+    return err, unrev
+
+
+def _mr(plan):
+    m = plan['scope']['measures']
+    return None if m == 'all' else tuple(m)
+
+
 def _paths(check_dir):
     return os.path.join(check_dir, 'sample_plan.json'), os.path.join(check_dir, 'sample_results.json')
 
@@ -147,10 +193,32 @@ def create_plan(sc, sel, mrange, check_dir, target=DEFAULT_TARGET, alpha=DEFAULT
     from score import content_revision
     from common import write_json_atomic
     pp, _ = _paths(check_dir)
-    old, _ = load(check_dir)
+    old, old_res = load(check_dir)
     if old and not reason:
         raise ValueError('a sample plan exists; a new one needs --reason (it is recorded, and the old plan stays in '
                          'the history that every CHECKED manifest reports)')
+    # 3.0 (rc3, P0-01): NO RESAMPLING until the current plan has passed. A part whose sample found an error (or
+    # whose drawn bars were corrected) falls back to a full review in every later plan; a plan whose drawn bars
+    # are not all reviewed cannot be replaced while its population is unchanged (a redraw after looking at the
+    # drawn bars would pick the sample).
+    fallback = dict((old or {}).get('fallback_parts') or {})
+    if old:
+        ou = units_of(sc, sorted(old['parts']), _mr(old))
+        for pid in sorted(old['parts']):
+            if pid not in sel:
+                continue
+            err, unrev = part_outcome(old, old_res, sc, pid, ou)
+            if err:
+                fallback.setdefault(pid, f'plan {old.get("id")} found {err} erroneous drawn bars')
+                continue
+            opp = old['parts'][pid]
+            now_units = {ukey(u) for u in ou if u[0] == pid}
+            pop_changed = now_units != set(opp['population']) | set(opp['risk']) or any(
+                unit_hash(sc, ou[unkey(k)]) != h for k, h in opp['population'].items() if k not in opp['drawn'] and unkey(k) in ou)
+            if unrev and not pop_changed and set(sel) == set(old['scope']['parts']) and \
+                    (list(mrange) if mrange else 'all') == old['scope']['measures']:
+                raise ValueError(f'{pid}: the current plan ({old.get("id")}) still has {unrev} drawn bars to review and '
+                                 'its population is unchanged - finish it (no redraw until a plan has passed)')
     units = units_of(sc, sel, mrange)
     risk = risk_units(sc, sel, mrange, check_dir, order, ranges)
     rev = content_revision(sc)
@@ -160,20 +228,24 @@ def create_plan(sc, sel, mrange, check_dir, target=DEFAULT_TARGET, alpha=DEFAULT
     for pid in sorted(sel):
         pop = sorted((u for u in units if u[0] == pid and u not in risk), key=lambda u: u[1])
         N = len(pop)
-        n = plan_size(N, target, alpha)
+        n = N if pid in fallback else plan_size(N, target, alpha)
         drawn = sorted(rng.sample(pop, n), key=lambda u: u[1]) if n else []
         parts[pid] = dict(N=N, n=n, population={ukey(u): unit_hash(sc, units[u]) for u in pop},
                           risk=sorted(ukey(u) for u in units if u[0] == pid and u in risk),
-                          drawn=[ukey(u) for u in drawn])
+                          drawn=[ukey(u) for u in drawn], fallback=fallback.get(pid))
+        parts[pid]['population_sha'] = population_sha(parts[pid])
     plan = dict(schema=PLAN_SCHEMA, policy=qa.POLICY_VERSION, created=qa.now(), revision=rev,
                 scope=dict(parts=sorted(sel), measures=list(mrange) if mrange else 'all'), alpha=alpha, target=target,
-                method='fixed-size SRSWOR, exact hypergeometric upper bound, no top-up', parts=parts, history=history)
+                method='fixed-size SRSWOR, exact hypergeometric upper bound, no top-up, no redraw (full review after a '
+                       'failed sample)', parts=parts, history=history, gen_plan=gen_plan_sha(check_dir),
+                fallback_parts=fallback)
+    plan['id'] = plan_id(plan)
     os.makedirs(check_dir, exist_ok=True)
     write_json_atomic(pp, plan, indent=1)
     return plan
 
 
-def record_result(check_dir, unit, outcome, evidence, reviewer, errors=None, corrected=None, job_root=None):
+def record_result(check_dir, unit, outcome, evidence, reviewer, errors=None, corrected=None, job_root=None, sc=None):
     """outcome 'correct' | 'error' for one DRAWN unit, with the evidence compared (an image or the user); errors =
     [{"aspect": "pitch|rhythm|...", "what": "..."}]; a recorded outcome is kept even after the unit is corrected"""
     from common import write_json_atomic
@@ -189,8 +261,11 @@ def record_result(check_dir, unit, outcome, evidence, reviewer, errors=None, cor
     ok, why = qa.evidence_ok(job_root, evidence)
     if not ok:
         raise ValueError(why)
+    pid = unit.rsplit('|', 1)[0]
     res[unit] = dict(outcome=outcome, errors=errors or [], corrected=corrected, evidence=evidence, reviewer=reviewer,
-                     at=qa.now(), plan_created=plan['created'])
+                     at=qa.now(), plan_created=plan['created'], plan_id=plan.get('id'),
+                     population_sha=plan['parts'][pid].get('population_sha'),
+                     unit_hash=unit_hash(sc, units_of(sc, [pid], _mr(plan)).get(unkey(unit), [])) if sc is not None else None)
     write_json_atomic(_paths(check_dir)[1], res, indent=1)
     return res[unit]
 
@@ -200,7 +275,7 @@ def state(sc, sel, mrange, check_dir, order=None, ranges=None, job_root=None):
     plan, res = load(check_dir)
     units = units_of(sc, sel, mrange)
     risk_now = risk_units(sc, sel, mrange, check_dir, order, ranges)
-    bl = []
+    bl, notes = [], []
     if plan is None:
         return dict(required=set(units), blockers=[dict(code='E_SAMPLE_MISSING', message='checked level: no 3.0 sample '
                     'plan (check.py sample --plan after the check flags are worked)')], summary=None)
@@ -209,8 +284,15 @@ def state(sc, sel, mrange, check_dir, order=None, ranges=None, job_root=None):
     pm = plan['scope']['measures']
     if (pm == 'all') != (mrange is None) or (pm != 'all' and list(mrange) != pm):
         bl.append(dict(code='E_SAMPLE_SCOPE', message=f'plan covers bars {pm}, delivery {list(mrange) if mrange else "all"}'))
+    if not plan.get('id') or plan_id(plan) != plan['id']:
+        bl.append(dict(code='E_SAMPLE_PLAN_ID', message='the sample plan has no id or was edited after it was frozen '
+                       '(plan id mismatch) - its draw cannot be trusted'))
+    gp = gen_plan_sha(check_dir)
+    if plan.get('gen_plan') and gp and plan['gen_plan'] != gp:
+        bl.append(dict(code='E_SAMPLE_INVALIDATED', message='the generation plan (goals) changed after the sample was '
+                       'drawn - the sample serves goals that are no longer confirmed'))
     required, summary = set(), dict(method=plan['method'], alpha=plan['alpha'], target=plan['target'],
-                                    plans_drawn=1 + len(plan.get('history') or []), parts={})
+                                    plans_drawn=1 + len(plan.get('history') or []), parts={}, plan_id=plan.get('id'))
     for pid in sel:
         pp = plan['parts'].get(pid)
         if pp is None:
@@ -226,12 +308,34 @@ def state(sc, sel, mrange, check_dir, order=None, ranges=None, job_root=None):
         if changed:
             bl.append(dict(code='E_SAMPLE_INVALIDATED', part=pid, message=f'{pid}: {len(changed)} UNSAMPLED bars changed '
                            f'after the plan (e.g. {changed[:3]}): the bound no longer describes them - new plan or FINAL'))
+        if pp.get('fallback'):
+            # an earlier sample of this part failed: FULL review - every bar required, no sample results needed
+            required |= {u for u in units if u[0] == pid}
+            notes.append(f'{pid}: full review ({pp["fallback"]})')
+            summary['parts'][pid] = dict(units=len(now_units), risk=len(pp['risk']), population=pp['N'], sampled=0,
+                                         errors=None, remaining=0, bound=None, accepted=False, full_review=True,
+                                         fallback=pp['fallback'])
+            continue
+        if pp.get('population_sha') and population_sha(pp) != pp['population_sha']:
+            bl.append(dict(code='E_SAMPLE_PLAN_ID', part=pid, message=f'{pid}: population version of the plan was edited'))
         k = 0
         for kk in pp['drawn']:
             r = res.get(kk)
+            if r and r.get('plan_id') != plan.get('id'):
+                bl.append(dict(code='E_SAMPLE_FOREIGN_RESULT', part=pid, message=f'{kk}: the recorded result belongs to '
+                               f'another plan ({r.get("plan_id")}) - review the bar again under this plan'))
+                r = None
+            elif r and r.get('population_sha') != pp.get('population_sha'):
+                bl.append(dict(code='E_SAMPLE_FOREIGN_RESULT', part=pid, message=f'{kk}: result recorded against another '
+                               'population version'))
+                r = None
             if not r:
                 bl.append(dict(code='E_SAMPLE_UNREVIEWED', part=pid, message=f'{kk}: drawn bar without a sample result'))
                 continue
+            if r['outcome'] == 'correct' and r.get('unit_hash') and unkey(kk) in units and \
+                    unit_hash(sc, units[unkey(kk)]) != r['unit_hash']:
+                bl.append(dict(code='E_SAMPLE_INCONSISTENT', part=pid, message=f'{kk}: recorded "correct" at another '
+                               'content than the bar has now'))
             if r['outcome'] == 'error':
                 k += 1
             elif unkey(kk) in units and unit_hash(sc, units[unkey(kk)]) != pp['population'][kk]:
@@ -242,14 +346,22 @@ def state(sc, sel, mrange, check_dir, order=None, ranges=None, job_root=None):
         N, n = pp['N'], pp['n']
         b = remaining_bound(k, N, n, plan['alpha'])
         acc = b is None or b <= plan['target']
+        full = False
         if not acc:
-            bl.append(dict(code='E_SAMPLE_REJECTED', part=pid, message=f'{pid}: {k} of {n} sampled bars had errors; '
-                           f'bound on the {N - n} unreviewed bars {b:.0%} > target {plan["target"]:.0%}. A fixed plan has '
-                           'no top-up: review the part fully (FINAL)'))
+            # 3.0 (rc3): the target is not met -> the part falls back to a FULL review (every bar of the part is
+            # required, reviewed under the normal rules); there is no redraw and no top-up
+            full = True
+            required |= {u for u in units if u[0] == pid}
+            notes.append(f'{pid}: {k} of {n} sampled bars had errors; bound on the {N - n} unreviewed bars {b:.0%} > '
+                         f'target {plan["target"]:.0%} - every bar of the part is now required (full review)')
         required |= {unkey(x) for x in pp['drawn']} | {unkey(x) for x in pp['risk']}
+        if pp.get('fallback'):
+            full = True
         summary['parts'][pid] = dict(units=len(now_units), risk=len(pp['risk']), population=N, sampled=n, errors=k,
-                                     remaining=N - n, bound=None if b is None else round(b, 4), accepted=acc)
+                                     remaining=0 if full else N - n, bound=None if (b is None or full) else round(b, 4),
+                                     accepted=acc, full_review=full, fallback=pp.get('fallback') or (None if acc else 'target not met'))
     required |= {u for u in risk_now}
+    summary['notes'] = notes
     return dict(required=required, blockers=bl, summary=summary)
 
 

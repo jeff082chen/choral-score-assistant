@@ -459,6 +459,11 @@ def cmd_mark(a):
     if not ok:
         die(why)
     sids = [x for x in a.sids.split(',') if x.strip()]
+    import score as SC
+    sp = wpath(job, 'score.json')
+    if not os.path.exists(sp):
+        die('lyrics.py mark binds the line to the timing of its notes: work/score.json is needed')
+    sc = SC.load(sp)
     for sid in sids:
         rec = lyr.get(sid)
         if not rec or not rec.get('syllables'):
@@ -469,7 +474,11 @@ def cmd_mark(a):
         if a.check_all:
             for t in rec['syllables']:
                 t['status'] = 'checked'
-        rec['review'] = dict(hash=textqa.line_hash(rec), evidence=ev, reviewer=a.reviewer, at=qa.now())
+        un = textqa.unlisted_sung_events(rec, sc, sid.split('|')[0])
+        if un:
+            die(f'{sid}: the line does not list {len(un)} sung events of its bars ({un[:3]}) - re-align it first')
+        rec['review'] = dict(hash=textqa.line_hash(rec, sc), evidence=ev, reviewer=a.reviewer, at=qa.now(),
+                             binds='text, hyphens, note links, timing of the sung events (rc3)')
     write_json_atomic(lp, lyr, indent=1)
     print(f'{len(sids)} lines marked reviewed in {a.lyrics}')
 

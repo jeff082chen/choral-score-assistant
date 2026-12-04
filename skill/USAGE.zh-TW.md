@@ -65,7 +65,7 @@ python3 $S/omr.py fill-layout job.json
 python3 $S/validate.py work/score.json --report work/validation.json
 python3 $S/score.py apply work/score.json work/corrections.json --reviewer 你的名字
 python3 $S/check.py boxes job.json --apply
-python3 $S/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds,align,extraheads
+python3 $S/check.py run job.json --checks verify,accrules,tiecheck,hollowcheck,seconds,align,extraheads,lyricpos
 python3 $S/check.py tiles job.json accrules /tmp/a.png
 python3 $S/check.py resolve job.json seconds --items KEY --as false-positive --reason "..." --reviewer 你的名字
 python3 $S/check.py sweep job.json
@@ -102,7 +102,13 @@ python3 $S/midi.py build work/score.json out/midi/all.mid --job job.json --keep 
 python3 $S/midi.py audio "out/midi/Soprano focus.mid" "out/audio/Soprano focus.mp3" --job job.json
 python3 $S/score.py export work/score.json out/score.musicxml --formal --job job.json
 python3 $S/release.py status job.json && python3 $S/plan.py status job.json
+python3 $S/pdfreview.py check job.json out/names_Soprano.pdf          # 讀回交付的 PDF：音名、IPA、譯文、版面
+python3 $S/pdfreview.py tiles job.json out/names_Soprano.pdf --images work/pdfreview/S   # 每張圖都要親眼看
+python3 $S/pdfreview.py visual job.json out/names_Soprano.pdf --pages 3-12 --images work/pdfreview/S --reviewer 你的名字
+python3 $S/pdfreview.py status job.json out/names_Soprano.pdf         # 程式檢查與目視紀錄都通過才回 0
+python3 $S/mxlcheck.py check work/score.json out/score.musicxml       # 不經 music21 的 MusicXML 獨立讀回
 ```
+交付前每份音名／歌詞 PDF 都要 `pdfreview.py status` 通過（程式讀回加上一次有紀錄的目視）；PDF 內容沒變時重新發布會保留目視紀錄。導覽 PDF 會逐一讀回標題、每行歌詞與譯文，缺一行就不能發布。音檔與 MIDI 的同步只看聽得到的音（靜音聲部與音量為 0 的不算），以起始延遲加上分段延遲計算漂移，兩者都必須在 30 ms 內。
 歌詞：來源清冊標示有歌詞的每一行都必須存在、照譜打字、`lyrics.py mark` 校閱、對齊目前的音符；IPA 必須有出處或鎖定；
 翻譯片語必須涵蓋每一行且來自目前的歌詞。歌詞對齊採用 MuseScore 的版面規則：一般音節置中於符頭，跨多個音的 melisma
 音節靠左對齊符頭（`references/musescore-research.md`）。音檔只能由已發布且有效的 MIDI 產生，層級不會高於該 MIDI；
@@ -115,7 +121,7 @@ python3 $S/release.py status job.json && python3 $S/plan.py status job.json
 ## 5. 交付時要說明
 
 計畫內容與實際交付的對照；每個檔案的層級（CHECKED 要列每個聲部的風險小節數、N、n、抽樣錯誤數與上界，並說明未校閱
-小節仍可能有錯）；校閱方式；`mutation_test.py` 量到的檢查抓錯率；草稿、頁尾音標、留在附錄的譯文；判斷（divisi、
+小節仍可能有錯）；校閱方式；`mutation_test.py job.json --parts ... --n 10 --seed S` 量到的檢查抓錯率（先檢查未改動的副本當基準，每個譜表小節最多一個突變，只有在突變位置新出現的必須處理旗標才算抓到；依突變種類列出偵測率，以及未突變小節的誤報數）；草稿、頁尾音標、留在附錄的譯文；判斷（divisi、
 編者臨時記號、無法辨識處）；沒有交付的項目與原因。沒跑過的檢查不可宣稱跑過。
 
 ## 6. 三種使用情境（第一階段都相同：讀完整份譜 → 一次提問 → 凍結計畫）
@@ -136,5 +142,5 @@ OMR（或單一聲部的 CV 路徑）→ 修正 → 頁面檢查 → 每張 swee
 鋼琴同樣要校閱（3.0 起和弦也是風險小節），移調樂器以 `confirm_playback` 確認，`midi.py build --each --each-minus`，
 再以 `midi.py audio --job` 從已發布的 MIDI 產生音檔。MIDI 過期時音檔一起變成 STALE。
 
-這三個情境的工具鏈與擋關行為有自動化測試（tests/test_v30_p0*.py 的 workflow 與 P0-08 測試）；在真實樂譜上的端到端
-執行尚未在 3.0 做過（見 tests/ACCEPTANCE.md）。
+這三個情境的工具鏈與擋關行為有自動化測試（tests/test_v30_p0*.py 的 workflow 與 P0-08 測試）；真實樂譜的端到端執行
+紀錄見 tests/REPORT.md 與 tests/ACCEPTANCE.md。

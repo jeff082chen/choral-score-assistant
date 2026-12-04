@@ -122,6 +122,21 @@ every judgement call (divisi line, editorial accidentals, cue notes, ambiguous r
   events whose printed value no longer matches the duration (69 on the test score, all from corrections).
 - Before trusting a clean check report, run `mutation_test.py`; test score: filled-head one-step errors
   36-37/37, open heads 3/3, half→quarter 9-10/10, unprinted accidentals 15/15, ties 11-15/15.
+- 3.0 (rc3) `mutation_test.py`: an untouched copy is checked first (baseline); at most one mutation per staff-bar;
+  a mutation counts as caught only by a NEW must-resolve flag on the mutated note / event (bar-level checks: the
+  bar) from a check that can see that kind of error; a new flag in an unmutated bar is a false positive (the bar
+  after a mutation is excluded: ties carry over). Kinds: pitch, alter, duration, rhythm, rest, missing_note,
+  extra_note, voice, tie_removed, tie_added, lyric. Birthday Madrigals mvt 1 (S/A/T/Bar/B + piano, 3 seeds x 10
+  per kind): pitch 28/30, alter 30/30, duration 30/30, rhythm 20/30, rest 30/30 and missing note 29/30 - but
+  only through the ADVISORY extraheads blobs (30 and 26 of them), extra note 29/30, voice 12/30, tie removed
+  26/30, tie added 22/30, lyric 30/30; false positives 0 in unmutated bars (26 consequence flags in mutated
+  bars). On the corrected score the checks stand at verify 13, tiecheck 25 and hollowcheck 1 must-resolve flags
+  (each resolved after looking at the page) - that is their false-positive load per release.
+  Reading: a missing note or a note read as a rest is NOT blocked by any required check - it is caught only by
+  extraheads, which flags 142 of 497 bars on this score and therefore cannot gate; the sweep review carries it.
+  A voice reassignment is mostly invisible on the page (12/30, via the validator's gaps). `lyricpos` re-runs the
+  syllable assignment on the current note positions; it agrees with how the bindings were made, so its 30/30 is
+  an upper bound (it cannot catch a syllable the original assignment already put on the wrong note).
 - Flags that turned out to be detector limits were fixed in the detector (CHANGELOG 2.2.0); a flag you judge
   false is closed with `check.py resolve ... --as false-positive --reason`, never by ignoring it.
 

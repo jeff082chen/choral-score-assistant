@@ -98,8 +98,23 @@ def input_files(job, deliverable, level):
     return fs
 
 
+def _report_sha(path):
+    """a check report's content without its run time: re-running a check that finds exactly the same made every
+    output STALE (3.0 rc3); rule version, scope, coverage and every item still count"""
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        d = json.load(open(path, encoding='utf-8'))
+    except (ValueError, OSError):
+        return qa.file_sha(path)
+    if isinstance(d, dict):
+        d = {k: v for k, v in d.items() if k != 'created'}
+    return 'c:' + qa.sha(d)
+
+
 def lineage(job, deliverable, level, sc=None, parts=None, mrange=None, extra=None):
-    files = {k: _sha_or_none(v) for k, v in input_files(job, deliverable, level).items()}
+    files = {k: (_report_sha(v) if k.startswith('check:') else _sha_or_none(v))
+             for k, v in input_files(job, deliverable, level).items()}
     return dict(deliverable=deliverable, parts=parts, measures=list(mrange) if mrange else None, policy=qa.POLICY_VERSION,
                 score=score_scope_hash(sc, parts, mrange) if sc is not None else None,
                 files=files, extra=extra or {})
@@ -304,7 +319,10 @@ class Release:
             try:
                 from score import load as _load
                 from common import wpath as _wp
-                sc = _load(_wp(self.job, 'score.json'))
+                sp = _wp(self.job, 'score.json')
+                # rc3: the CV route has no score.json; score.load die()s (SystemExit), which 'except Exception'
+                # did not catch, so a CV-route release stopped here before its gate ran
+                sc = _load(sp) if os.path.exists(sp) else {}
             except Exception:
                 sc = {}
         return {p['id']: p.get('name') for p in (sc or {}).get('parts', [])}
@@ -318,7 +336,7 @@ class Release:
         except PL.PlanError as e:
             pl, blockers = None, [dict(code='E_PLAN_INVALID', message=str(e))]
         inv = INV.load(self.job) if os.path.exists(INV.path_of(self.job)) else None
-        inv_sha = _sha_or_none(INV.path_of(self.job))
+        inv_sha = INV.binding_shas(self.job)
         if sc is not None and self.deliverable in qa.DELIVERABLES:
             g = qa.release_gate(sc, self.deliverable, self.parts, self.mrange, job_root=self.root, job=self.job,
                                 inventory=inv, release=self.level.lower(), **gate_kw)

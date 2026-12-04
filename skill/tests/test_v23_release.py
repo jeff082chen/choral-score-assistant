@@ -92,7 +92,14 @@ def test_sample_error_rejects_the_plan_without_top_up(tmp_path):
                                errors=[dict(aspect='pitch', what='D3 read as C3')] if k == first else None)
     reviewed(sc, measures=[sampling.unkey(k)[1] for k in pp['drawn']])
     g = qa.release_gate(sc, 'midi', check_dir=cdir, release='checked')
-    assert any(b['code'] == 'E_SAMPLE_REJECTED' for b in g['blockers']), g['blockers']
+    # 3.0 rc3: a failed sample falls back to a FULL review of the part - every other bar is now required
+    assert not g['ok'] and any(b['code'] == 'E_REVIEW_UNREVIEWED' for b in g['blockers']), g['blockers']
+    assert g['sample']['parts']['P1']['full_review'] and not g['sample']['parts']['P1']['accepted']
+    again = sampling.create_plan(sc, ['P1'], None, cdir, reason='try again')   # a redraw cannot escape it
+    assert again['parts']['P1']['n'] == again['parts']['P1']['N'] and again['parts']['P1']['fallback']
+    reviewed(sc, measures=list(range(60)))
+    g = qa.release_gate(sc, 'midi', check_dir=cdir, release='checked')
+    assert g['ok'], g['blockers']
 
 
 def test_sample_is_deterministic_per_revision(tmp_path):

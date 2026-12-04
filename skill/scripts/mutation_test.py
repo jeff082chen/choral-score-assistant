@@ -1,31 +1,58 @@
-"""Measure how many injected errors the page checks catch on THIS score (sensitivity on real engraving).
+"""Measure how many injected errors the checks catch on THIS score (sensitivity on real engraving), and how many
+flags they raise where nothing was changed (false positives).
 
-    python3 mutation_test.py JOB --parts "Soprano,Alto" [--pitch 30] [--dur 6] [--seed 7] [--checks verify,hollowcheck]
+    python3 mutation_test.py JOB --parts "S,A" [--n 10] [--kinds pitch,alter,...] [--seed 7]
+                             [--checks verify,hollowcheck,accrules,tiecheck,align,extraheads,seconds,lyricpos]
 
-Copies the job into a scratch folder (page images are linked, not copied), changes N random notes of the
-corrected score one staff step up or down and turns some half notes into quarters, runs the checks there and
-reports how many changes were flagged as must-resolve. The real job is never touched.
-
-Use it after the score has been corrected (the checks are clean or every flag is explained): a catch rate
-well below 100 % means a clean check report is weak evidence for this engraving, and the visual review has
-to carry more weight. Report the numbers; do not claim a sensitivity you did not measure.
+3.0 rc3 (P1-03) method:
+  1 baseline   the checks run on an untouched copy of the job; flags that exist there are not detections
+  2 mutations  at most ONE mutation per staff-bar (so a flag can be traced to one cause), of these kinds:
+                 pitch        a note one staff step up/down
+                 alter        an unprinted sharp/flat added to a natural note
+                 duration     a half note made a quarter (open head read as filled)
+                 rhythm       a filled note halved and the rest of its voice in the bar moved earlier
+                 rest         a single note turned into a rest
+                 missing_note one note of a chord deleted
+                 extra_note   a note added to a chord a third above/below, where nothing is printed
+                 voice        an event moved to a voice number the staff does not use
+                 tie_removed / tie_added   between two equal notes
+                 lyric        a syllable bound to the next note (a melisma shifted by one)
+  3 detection  a mutation is CAUGHT only by a NEW must-resolve flag (not in the baseline) that is
+                 - location-matched: same part / staff / bar, and on the mutated note or event when the flag names
+                   one (bar-level checks such as extraheads and the validator name only the bar), and
+                 - type-matched: from a check that can see that kind of error (EXPECT below).
+               A new flag at the right place from another check is counted separately (`other_check`), not as caught.
+  4 false positives: NEW flags in staff-bars where nothing was mutated, per check, with the number of items the
+               check reported. New flags elsewhere in a mutated staff-bar are consequences (reported, not scored).
+  extraheads is advisory (its flags do not block a release): a catch only by it is reported separately.
+The real job is never changed; scratch copies link the page images. Report the numbers as measured; a
+detection rate is for these kinds on this engraving, not a property of the skill.
 """
-import argparse
-import json
-import os
-import random
-import shutil
-import subprocess
-import sys
-import tempfile
+import argparse, copy, json, os, random, shutil, subprocess, sys, tempfile
+from collections import defaultdict
 from fractions import Fraction as F
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import music  # noqa: E402
 from common import load_job, wpath  # noqa: E402
 
 LET = 'CDEFGAB'
+KINDS = ['pitch', 'alter', 'duration', 'rhythm', 'rest', 'missing_note', 'extra_note', 'voice', 'tie_removed',
+         'tie_added', 'lyric']
+EXPECT = {
+    'pitch': {'verify', 'accrules', 'seconds'},
+    'alter': {'accrules'},
+    'duration': {'hollowcheck', 'verify', 'align', 'validate'},
+    'rhythm': {'align', 'validate', 'verify'},
+    'rest': {'extraheads', 'validate'},
+    'missing_note': {'extraheads', 'seconds'},
+    'extra_note': {'verify', 'seconds', 'accrules'},
+    'voice': {'validate', 'align'},
+    'tie_removed': {'tiecheck'},
+    'tie_added': {'tiecheck'},
+    'lyric': {'lyricpos'},
+}
+DEFAULT_CHECKS = 'verify,hollowcheck,accrules,tiecheck,align,extraheads,seconds,lyricpos'
 
 
 def shift(n, d):
@@ -34,115 +61,325 @@ def shift(n, d):
     n['step'] = LET[i % 7]
 
 
+def _unit(e):
+    return (e['part'], e['staff'], e['measure'])
+
+
+def mutate(sc, lyr, pids, kinds, n_per, rnd):
+    """apply the mutations in place; -> list of dict(kind, part, staff, measures, notes, events)"""
+    evs = [e for e in sc['events'] if e['part'] in pids and not e.get('grace')]
+    notes = [(e, n) for e in evs if not e['rest'] for n in e['notes'] if (n.get('src') or {}).get('bbox')]
+    used = set()
+    muts = []
+
+    def free(*es):
+        return all(_unit(e) not in used for e in es)
+
+    def take(kind, es, nids, extra=None):
+        for e in es:
+            used.add(_unit(e))
+        muts.append(dict(kind=kind, part=es[0]['part'], staff=es[0]['staff'], measures=sorted({e['measure'] for e in es}),
+                         events=[e['id'] for e in es], notes=list(nids), **(extra or {})))
+
+    def shuffled(cands):
+        cands = list(cands)
+        rnd.shuffle(cands)
+        return cands
+    by_voice = defaultdict(list)
+    for e in sorted(evs, key=lambda e: (e['measure'], F(e['onset']))):
+        by_voice[(e['part'], e['staff'], e['voice'])].append(e)
+    for kind in kinds:
+        k = 0
+        if kind == 'pitch':
+            for e, n in shuffled((e, n) for e, n in notes if n.get('tie') not in ('stop', 'continue')):
+                if k >= n_per or not free(e):
+                    continue
+                shift(n, rnd.choice([-1, 1])); take(kind, [e], [n['id']]); k += 1
+        elif kind == 'alter':
+            for e, n in shuffled((e, n) for e, n in notes if n.get('printed') is None and n['alter'] == 0
+                                 and n.get('tie') not in ('stop', 'continue')):
+                if k >= n_per or not free(e):
+                    continue
+                n['alter'] = rnd.choice([-1, 1]); take(kind, [e], [n['id']]); k += 1
+        elif kind == 'duration':
+            for e in shuffled(e for e in evs if not e['rest'] and F(e['dur']) == 2 and not e.get('tuplet')):
+                if k >= n_per or not free(e):
+                    continue
+                e['dur'] = '1'; e.pop('type', None); e.pop('dots', None)
+                take(kind, [e], [n['id'] for n in e['notes']]); k += 1
+        elif kind == 'rhythm':
+            cands = []
+            for seq in by_voice.values():
+                for a_, b_ in zip(seq, seq[1:]):
+                    if a_['measure'] == b_['measure'] and not a_['rest'] and not a_.get('tuplet') and \
+                            F(a_['dur']) in (F(1), F(1, 2)) and F(a_['onset']) + F(a_['dur']) == F(b_['onset']):
+                        cands.append((a_, seq))
+            for e, seq in shuffled(cands):
+                if k >= n_per or not free(e):
+                    continue
+                d = F(e['dur']) / 2
+                later = [x for x in seq if x['measure'] == e['measure'] and F(x['onset']) > F(e['onset'])]
+                e['dur'] = str(d); e.pop('type', None); e.pop('dots', None)
+                for x in later:
+                    x['onset'] = str(F(x['onset']) - d)
+                take(kind, [e] + later, [n['id'] for x in [e] + later for n in x['notes']]); k += 1
+        elif kind == 'rest':
+            for e in shuffled(e for e in evs if not e['rest'] and len(e['notes']) == 1
+                              and e['notes'][0].get('tie') is None and (e['notes'][0].get('src') or {}).get('bbox')):
+                if k >= n_per or not free(e):
+                    continue
+                ids = [n['id'] for n in e['notes']]
+                e['rest'], e['notes'] = True, []
+                take(kind, [e], ids); k += 1
+        elif kind == 'missing_note':
+            for e in shuffled(e for e in evs if not e['rest'] and len(e['notes']) >= 2):
+                if k >= n_per or not free(e):
+                    continue
+                n = rnd.choice(e['notes'])
+                if n.get('tie') in ('start', 'stop', 'continue'):
+                    continue
+                e['notes'].remove(n)
+                take(kind, [e], [n['id']]); k += 1
+        elif kind == 'extra_note':
+            for e in shuffled(e for e in evs if not e['rest'] and e['notes']
+                              and (e['notes'][0].get('src') or {}).get('bbox')):
+                if k >= n_per or not free(e):
+                    continue
+                base = rnd.choice(e['notes'])
+                if not (base.get('src') or {}).get('bbox'):
+                    continue
+                nn = {kk: copy.deepcopy(v) for kk, v in base.items() if kk not in ('tie', 'printed', 'src')}
+                nn['id'] = base['id'] + 'x'; nn['tie'] = None; nn['printed'] = None
+                d = rnd.choice([-2, 2])
+                shift(nn, d)
+                if any((m['step'], m['octave']) == (nn['step'], nn['octave']) for m in e['notes']):
+                    continue
+                b = base['src']['bbox']
+                half = b[3] / 2.0                        # a head is about one staff space high
+                nn['src'] = dict(page=base['src'].get('page'), engine='mutation', auto=True,
+                                 bbox=[b[0], b[1] - d * half, b[2], b[3]])
+                e['notes'].append(nn)
+                take(kind, [e], [nn['id']]); k += 1
+        elif kind == 'voice':
+            usedv = defaultdict(set)
+            for e in evs:
+                usedv[_unit(e)].add(e['voice'])
+            for e in shuffled(e for e in evs if not e['rest'] and len(usedv[_unit(e)]) == 1):
+                if k >= n_per or not free(e):
+                    continue
+                e['voice'] = '9'
+                take(kind, [e], [n['id'] for n in e['notes']]); k += 1
+        elif kind in ('tie_removed', 'tie_added'):
+            pairs = []
+            for seq in by_voice.values():
+                for a_, b_ in zip(seq, seq[1:]):
+                    if len(a_['notes']) != 1 or len(b_['notes']) != 1 or a_['rest'] or b_['rest']:
+                        continue
+                    na, nb = a_['notes'][0], b_['notes'][0]
+                    if (na['step'], na['alter'], na['octave']) != (nb['step'], nb['alter'], nb['octave']):
+                        continue
+                    if kind == 'tie_removed' and na.get('tie') == 'start' and nb.get('tie') == 'stop':
+                        pairs.append((a_, b_))
+                    if kind == 'tie_added' and not na.get('tie') and not nb.get('tie'):
+                        pairs.append((a_, b_))
+            for a_, b_ in shuffled(pairs):
+                if k >= n_per or not free(a_, b_):
+                    continue
+                na, nb = a_['notes'][0], b_['notes'][0]
+                if kind == 'tie_removed':
+                    na['tie'] = None; nb['tie'] = None
+                else:
+                    na['tie'] = 'start'; nb['tie'] = 'stop'
+                take(kind, [a_, b_], [na['id'], nb['id']]); k += 1
+        elif kind == 'lyric' and lyr:
+            ev = {e['id']: e for e in evs}
+            cands = []
+            for sid, rec in lyr.items():
+                if not isinstance(rec, dict) or not rec.get('syllables'):
+                    continue
+                order = [nt['id'] for nt in rec.get('notes', [])]
+                taken = {s_.get('note') for s_ in rec['syllables']}
+                for s_ in rec['syllables']:
+                    if s_.get('note') in ev and s_['note'] in order:
+                        j = order.index(s_['note'])
+                        if j + 1 < len(order) and order[j + 1] not in taken and order[j + 1] in ev:
+                            cands.append((s_, order[j + 1]))
+            for s_, nxt in shuffled(cands):
+                if k >= n_per:
+                    break
+                e0, e1 = ev[s_['note']], ev[nxt]
+                if not free(e0, e1):
+                    continue
+                s_['note'] = nxt
+                take(kind, [e0, e1], [], dict(syllable=s_.get('text'))); k += 1
+    return muts
+
+
+def _flags(work, checks, validate_report):
+    """-> [dict(check, key, part, staff, measure, note, event, kind)] of must-resolve flags"""
+    out = []
+    for c in checks:
+        p = os.path.join(work, 'checks', f'{c}.json')
+        if not os.path.exists(p):
+            continue
+        for i in json.load(open(p))['items']:
+            if i['state'] != 'FLAGGED':
+                continue
+            if c == 'extraheads':
+                # advisory, one item per bar listing the unclaimed blobs: one flag per blob, so a new blob in a bar
+                # that already had one is still seen
+                for o in i.get('observed') or []:
+                    out.append(dict(check=c, key=f'{i.get("part")}|{i.get("staff")}|{i.get("measure")}|'
+                                    f'{round(o["x"] / 10)}|{o["pos"]}', part=i.get('part'), staff=i.get('staff'),
+                                    measure=i.get('measure'), note=None, event=None, kind=i.get('kind'), advisory=True))
+            elif i.get('must_resolve'):
+                out.append(dict(check=c, key=i.get('key') or json.dumps(i, sort_keys=True), part=i.get('part'),
+                                staff=i.get('staff'), measure=i.get('measure'), note=i.get('note'),
+                                event=i.get('event'), kind=i.get('kind')))
+    if validate_report and os.path.exists(validate_report):
+        for d in json.load(open(validate_report)).get('diagnostics', []):
+            if d.get('severity') == 'error':
+                # bar-level: the validator names the event NEXT to a gap / overlap, not the one that caused it
+                out.append(dict(check='validate', key=f'{d.get("code")}|{d.get("part")}|{d.get("measure")}|{d.get("event")}',
+                                part=d.get('part'), staff=None, measure=d.get('measure'), note=None,
+                                event=None, kind=d.get('code')))
+    return out
+
+
+def _counts(work, checks):
+    n = {}
+    for c in checks:
+        p = os.path.join(work, 'checks', f'{c}.json')
+        if os.path.exists(p):
+            n[c] = json.load(open(p))['coverage'].get('reported', 0)
+    return n
+
+
+def _matches(f, m):
+    if f['part'] != m['part'] or f['measure'] not in m['measures']:
+        return False
+    if f.get('staff') not in (None, m['staff']):
+        return False
+    if f.get('note') or f.get('event'):
+        ids = set(m['notes']) | set(m['events'])
+        return f.get('note') in ids or f.get('event') in ids
+    return True                                       # a bar-level flag
+
+
+def _in_bar(f, m):
+    """the mutated staff-bars and the bar after them (a tie or a shifted note carries over the barline)"""
+    return f['part'] == m['part'] and f.get('staff') in (None, m['staff']) and \
+        f['measure'] in set(m['measures']) | {max(m['measures']) + 1}
+
+
+def evaluate(base_flags, mut_flags, muts):
+    """scoring: -> (rows, false_positives, same_bar). Baseline flags never count; location AND check type must
+    match for a catch. A new flag elsewhere in a mutated staff-bar (or the bar after it) is a consequence (a changed accidental state,
+    a shifted onset), reported as same_bar - neither a catch nor a false positive. A new flag in a staff-bar
+    without any mutation is a false positive."""
+    base = {f['key'] for f in base_flags}
+    new = [f for f in mut_flags if f['key'] not in base]
+    rows = []
+    for m in muts:
+        at = [f for f in new if _matches(f, m)]
+        good = [f for f in at if f['check'] in EXPECT[m['kind']]]
+        rows.append(dict(m, caught=bool(good), advisory_only=bool(good) and all(f.get('advisory') for f in good),
+                         by=sorted({f'{f["check"]}:{f["kind"]}' for f in good}),
+                         other_check=sorted({f'{f["check"]}:{f["kind"]}' for f in at if f not in good})))
+    fp = [f for f in new if not any(_in_bar(f, m) for m in muts)]
+    same_bar = [f for f in new if any(_in_bar(f, m) for m in muts) and not any(_matches(f, m) for m in muts)]
+    return rows, fp, same_bar
+
+
+def _scratch(job_path, src_work, sc, lyr):
+    tmp = tempfile.mkdtemp(prefix='csa-mut-')
+    jd = json.load(open(job_path))
+    jd['work'] = 'work'
+    os.makedirs(os.path.join(tmp, 'work', 'checks'))
+    json.dump(jd, open(os.path.join(tmp, 'job.json'), 'w'), indent=1)
+    for f in os.listdir(src_work):
+        if f in ('score.json', 'checks', 'sweep', 'revisions', 'lyrics_final.json'):
+            continue
+        os.symlink(os.path.join(src_work, f), os.path.join(tmp, 'work', f))
+    json.dump(sc, open(os.path.join(tmp, 'work', 'score.json'), 'w'))
+    if lyr is not None:
+        json.dump(lyr, open(os.path.join(tmp, 'work', 'lyrics_final.json'), 'w'), ensure_ascii=False)
+    return tmp
+
+
+def _run(tmp, checks, parts):
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'check.py'), 'run', os.path.join(tmp, 'job.json'),
+                        '--checks', ','.join(checks), '--parts', parts], capture_output=True, text=True)
+    if r.returncode not in (0, 1):
+        print(r.stdout, r.stderr)
+        sys.exit(2)
+    vr = os.path.join(tmp, 'work', 'checks', 'validate_report.json')
+    subprocess.run([sys.executable, os.path.join(HERE, 'validate.py'), os.path.join(tmp, 'work', 'score.json'),
+                    '--parts', parts, '--report', vr], capture_output=True, text=True)
+    return vr
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job')
     ap.add_argument('--parts', required=True)
-    ap.add_argument('--pitch', type=int, default=30)
-    ap.add_argument('--dur', type=int, default=6)
-    ap.add_argument('--alter', type=int, default=10, help='notes given a sharp/flat that is not printed')
-    ap.add_argument('--ties', type=int, default=8, help='ties removed, and ties added between repeated notes')
+    ap.add_argument('--n', type=int, default=10, help='mutations per kind')
+    ap.add_argument('--kinds', default=','.join(KINDS))
     ap.add_argument('--seed', type=int, default=7)
-    ap.add_argument('--checks', default='verify,hollowcheck,accrules,tiecheck')
-    ap.add_argument('--keep', action='store_true', help='keep the scratch folder')
+    ap.add_argument('--checks', default=DEFAULT_CHECKS)
+    ap.add_argument('--out', default='', help='report (default work/checks/mutation_test.json)')
+    ap.add_argument('--keep', action='store_true', help='keep the scratch folders')
     a = ap.parse_args()
     job = load_job(a.job)
-    sc = json.load(open(wpath(job, 'score.json')))
+    src_work = os.path.dirname(wpath(job, 'score.json'))
+    sc0 = json.load(open(wpath(job, 'score.json')))
+    lp = os.path.join(src_work, 'lyrics_final.json')
+    lyr0 = json.load(open(lp, encoding='utf-8')) if os.path.exists(lp) else None
     names = [p.strip() for p in a.parts.split(',')]
-    pids = {p['id'] for p in sc['parts'] if p['name'] in names or p['id'] in names}
-    rnd = random.Random(a.seed)
-    notes = [(e, n) for e in sc['events'] if e['part'] in pids and not e['rest'] and not e['grace']
-             for n in e['notes'] if (n.get('src') or {}).get('bbox')]
-    hol = [(e, n) for e, n in notes if music.is_hollow(F(e['dur']), e.get('tuplet'), e.get('type'), e.get('dots'))]
-    fil = [(e, n) for e, n in notes if (e, n) not in hol]
-    k_h = min(len(hol), max(1, a.pitch * len(hol) // max(1, len(notes)))) if a.pitch else 0
-    pick = rnd.sample(hol, k_h) + rnd.sample(fil, max(0, min(len(fil), a.pitch - k_h)))
-    muts = []
-    for e, n in pick:
-        d = rnd.choice([-1, 1])
-        shift(n, d)
-        muts.append(dict(kind='pitch', note=n['id'], hollow=(e, n) in hol, step=d))
-    halves = [e for e in {id(e): e for e, _ in hol}.values() if F(e['dur']) == 2 and not e.get('tuplet')]
-    for e in rnd.sample(halves, min(len(halves), a.dur)):
-        e['dur'] = '1'
-        e.pop('type', None); e.pop('dots', None)
-        muts.append(dict(kind='duration', notes=[n['id'] for n in e['notes']]))
-    used = {m.get('note') for m in muts}
-    plain = [(e, n) for e, n in notes if n['id'] not in used and n.get('printed') is None and n['alter'] == 0
-             and n.get('tie') not in ('stop', 'continue')]
-    for e, n in rnd.sample(plain, min(len(plain), a.alter)):
-        n['alter'] = rnd.choice([-1, 1])
-        muts.append(dict(kind='alter', note=n['id'], hollow=False))
-    seq = {}
-    for e in sorted([e for e in sc['events'] if e['part'] in pids and not e['rest'] and not e['grace']],
-                    key=lambda e: (e['measure'], F(e['onset']))):
-        seq.setdefault((e['part'], e['staff'], e.get('lv') or e['voice']), []).append(e)
-    tied, rep = [], []
-    for evs in seq.values():
-        for a_, b_ in zip(evs, evs[1:]):
-            if len(a_['notes']) != 1 or len(b_['notes']) != 1:
-                continue
-            na, nb = a_['notes'][0], b_['notes'][0]
-            if (na['step'], na['alter'], na['octave']) != (nb['step'], nb['alter'], nb['octave']):
-                continue
-            if na['id'] in used or nb['id'] in used:
-                continue
-            (tied if na.get('tie') == 'start' and nb.get('tie') == 'stop' else
-             rep if not na.get('tie') and not nb.get('tie') else []).append((na, nb))
-    for na, nb in rnd.sample(tied, min(len(tied), a.ties)):
-        na['tie'] = None; nb['tie'] = None
-        muts.append(dict(kind='tie_removed', note=na['id'], hollow=False))
-    for na, nb in rnd.sample(rep, min(len(rep), a.ties)):
-        na['tie'] = 'start'; nb['tie'] = 'stop'
-        muts.append(dict(kind='tie_added', note=na['id'], hollow=False))
-    tmp = tempfile.mkdtemp(prefix='csa-mut-')
+    pids = {p['id'] for p in sc0['parts'] if p['name'] in names or p['id'] in names}
+    checks = [c.strip() for c in a.checks.split(',') if c.strip()]
+    kinds = [k.strip() for k in a.kinds.split(',') if k.strip()]
+    for k in kinds:
+        if k not in EXPECT:
+            sys.exit(f'unknown kind {k}; have {KINDS}')
+    sc, lyr = copy.deepcopy(sc0), copy.deepcopy(lyr0)
+    muts = mutate(sc, lyr, pids, kinds, a.n, random.Random(a.seed))
+    tmps = []
     try:
-        src_work = os.path.dirname(wpath(job, 'score.json'))
-        jd = json.load(open(a.job))
-        jd['work'] = 'work'
-        os.makedirs(os.path.join(tmp, 'work'))
-        json.dump(jd, open(os.path.join(tmp, 'job.json'), 'w'), indent=1)
-        for f in os.listdir(src_work):
-            if f in ('score.json', 'checks', 'sweep', 'revisions'):
-                continue
-            os.symlink(os.path.join(src_work, f), os.path.join(tmp, 'work', f))
-        json.dump(sc, open(os.path.join(tmp, 'work', 'score.json'), 'w'))
-        r = subprocess.run([sys.executable, os.path.join(HERE, 'check.py'), 'run', os.path.join(tmp, 'job.json'),
-                            '--checks', a.checks, '--parts', a.parts], capture_output=True, text=True)
-        if r.returncode not in (0, 1):
-            print(r.stdout, r.stderr)
-            sys.exit(2)
-        flagged = {}
-        for c in a.checks.split(','):
-            p = os.path.join(tmp, 'work', 'checks', f'{c}.json')
-            if not os.path.exists(p):
-                continue
-            for i in json.load(open(p))['items']:
-                if i['state'] == 'FLAGGED' and i.get('must_resolve'):
-                    flagged.setdefault(i.get('note'), []).append(f'{c}:{i.get("kind")}')
-        rows = []
-        for m in muts:
-            ids = [m['note']] if m['kind'] != 'duration' else m['notes']
-            hit = [k for i in ids for k in flagged.get(i, [])]
-            rows.append(dict(m, caught=bool(hit), by=hit))
-        def rate(sel):
-            return f'{sum(r["caught"] for r in sel)}/{len(sel)}' if sel else '-'
-        ph = [r for r in rows if r['kind'] == 'pitch' and r['hollow']]
-        pf = [r for r in rows if r['kind'] == 'pitch' and not r['hollow']]
-        du = [r for r in rows if r['kind'] == 'duration']
-        al = [r for r in rows if r['kind'] == 'alter']
-        tr = [r for r in rows if r['kind'] == 'tie_removed']
-        ta = [r for r in rows if r['kind'] == 'tie_added']
-        out = dict(seed=a.seed, checks=a.checks, pitch_open_heads=rate(ph), pitch_filled_heads=rate(pf),
-                   half_to_quarter=rate(du), unprinted_accidental=rate(al),
-                   tie_removed=rate(tr), tie_added=rate(ta), missed=[r for r in rows if not r['caught']])
-        print(json.dumps({k: v for k, v in out.items() if k != 'missed'}))
-        for r in out['missed']:
-            print('  missed', r.get('note') or r.get('notes'), r['kind'])
-        json.dump(out, open(os.path.join(src_work, 'checks', 'mutation_test.json'), 'w'), indent=1)
+        tb = _scratch(a.job, src_work, sc0, lyr0); tmps.append(tb)
+        vb = _run(tb, checks, a.parts)
+        tm = _scratch(a.job, src_work, sc, lyr); tmps.append(tm)
+        vm = _run(tm, checks, a.parts)
+        base_flags = _flags(os.path.join(tb, 'work'), checks, vb)
+        mut_flags = _flags(os.path.join(tm, 'work'), checks, vm)
+        rows, fp, same_bar = evaluate(base_flags, mut_flags, muts)
+        n_items = _counts(os.path.join(tm, 'work'), checks)
+        per_kind = {}
+        for k in kinds:
+            sel = [r for r in rows if r['kind'] == k]
+            if sel:
+                c = sum(r['caught'] for r in sel)
+                per_kind[k] = dict(caught=c, injected=len(sel), rate=round(c / len(sel), 3),
+                                   by_advisory_flag_only=sum(r['advisory_only'] for r in sel),
+                                   other_check_only=sum(1 for r in sel if not r['caught'] and r['other_check']))
+        fp_by = defaultdict(int)
+        for f in fp:
+            fp_by[f['check']] += 1
+        out = dict(seed=a.seed, parts=a.parts, checks=checks, n_per_kind=a.n, baseline_flags=len(base_flags),
+                   detection=per_kind,
+                   false_positives=dict(total=len(fp), by_check=dict(fp_by), items_reported=n_items),
+                   same_bar_consequences=len(same_bar),
+                   missed=[dict(kind=r['kind'], notes=r['notes'], events=r['events'], other_check=r['other_check'])
+                           for r in rows if not r['caught']],
+                   caught=[dict(kind=r['kind'], events=r['events'], by=r['by']) for r in rows if r['caught']],
+                   false_positive_flags=fp[:50])
+        print(json.dumps(dict(detection=per_kind, false_positives=out['false_positives'],
+                              baseline_flags=len(base_flags)), indent=1))
+        json.dump(out, open(a.out or os.path.join(src_work, 'checks', 'mutation_test.json'), 'w'), indent=1)
     finally:
         if not a.keep:
-            shutil.rmtree(tmp, ignore_errors=True)
+            for t in tmps:
+                shutil.rmtree(t, ignore_errors=True)
 
 
 if __name__ == '__main__':

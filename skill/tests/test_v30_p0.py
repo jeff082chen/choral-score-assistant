@@ -32,13 +32,33 @@ def run(script, *args):
 
 
 # ----------------------------------------------------------------------------- fixtures
-def pdf_job(tmp_path, sc, plan=True, inventory=True, parts_on_page=None):
+def make_pdf(path, n=1):
+    """a real n-page PDF (one distinct image per page, like a scan) - rc3 checks the inventory against it"""
+    from PIL import Image, ImageDraw
+    ims = []
+    for k in range(n):
+        im = Image.new('RGB', (120, 170), 'white')
+        ImageDraw.Draw(im).rectangle((10, 10 + 12 * k, 60, 30 + 12 * k), fill='black')
+        ims.append(im)
+    ims[0].save(str(path), save_all=True, append_images=ims[1:])
+    return path
+
+
+def page_ids(root):
+    try:
+        import inventory as INV
+    except ImportError:
+        return None
+    return INV.page_fingerprints(str(root / 'x.pdf')) if hasattr(INV, 'page_fingerprints') else None
+
+
+def pdf_job(tmp_path, sc, plan=True, inventory=True, parts_on_page=None, pdf_pages=1):
     """a PDF-sourced job: one page, one system with every bar; complete inventory; confirmed plan"""
     from helpers30 import write_plan
     root = tmp_path
     (root / 'work' / 'overview').mkdir(parents=True, exist_ok=True)
     (root / 'work' / 'checks').mkdir(exist_ok=True)
-    (root / 'x.pdf').write_bytes(b'%PDF-1.4 placeholder')
+    make_pdf(root / 'x.pdf', pdf_pages)
     json.dump(dict(pdf='x.pdf'), open(root / 'job.json', 'w'))
     sc['meta']['source_kind'] = 'pdf'
     for m in sc['measures']:
@@ -48,7 +68,7 @@ def pdf_job(tmp_path, sc, plan=True, inventory=True, parts_on_page=None):
         img = root / 'work' / 'overview' / 'ov-001.png'
         img.write_bytes(b'overview image')
         names = parts_on_page or [p['name'] for p in sc['parts']]
-        inv = dict(schema='csa-inventory/1', source=dict(pdf='x.pdf', sha=None, kind='pdf', pages=1),
+        inv = dict(schema='csa-inventory/1', source=dict(pdf='x.pdf', sha=None, kind='pdf', pages=pdf_pages),
                    work={}, movements=[], risks=[], feasibility={}, status='complete',
                    parts=[dict(name=n, role='voice', staves=1, lyrics=False) for n in names],
                    pages={'1': dict(class_='music', viewed=dict(image='work/overview/ov-001.png',
@@ -56,6 +76,9 @@ def pdf_job(tmp_path, sc, plan=True, inventory=True, parts_on_page=None):
                                     systems=[dict(bars=[1, len(sc['measures'])],
                                                   parts=[dict(name=n, staves=1, lyrics=False) for n in names])])})
         inv['pages']['1']['class'] = inv['pages']['1'].pop('class_')
+        ids = page_ids(root)
+        if ids:
+            inv['pages']['1']['page_id'] = ids[0]
         json.dump(inv, open(root / 'work' / 'score_inventory.json', 'w'))
     if plan:
         write_plan(root)
@@ -411,7 +434,7 @@ def test_p0_06_changed_line_after_review_is_unreviewed():
     import textqa
     sc = text_score()
     lyr = {'P1|1|s0': line(sc, ['Hap', 'py'])}
-    lyr['P1|1|s0']['review'] = dict(hash=textqa.line_hash(lyr['P1|1|s0']), evidence=dict(EVID))
+    lyr['P1|1|s0']['review'] = dict(hash=textqa.line_hash(lyr['P1|1|s0'], sc), evidence=dict(EVID))
     sp = dict(translation=False)
     assert not textqa.text_blockers(sc, ['P1'], None, lyr, None, sp, text_inv())
     lyr['P1|1|s0']['syllables'][1]['text'] = 'pi'
@@ -422,13 +445,13 @@ def test_p0_06_ipa_and_translation_follow_the_current_text():
     import textqa
     sc = text_score()
     lyr = {'P1|1|s0': line(sc, ['Hap', 'py'])}
-    lyr['P1|1|s0']['review'] = dict(hash=textqa.line_hash(lyr['P1|1|s0']), evidence=dict(EVID))
+    lyr['P1|1|s0']['review'] = dict(hash=textqa.line_hash(lyr['P1|1|s0'], sc), evidence=dict(EVID))
     tr = dict(phrases=[dict(anchor='P1|1|s0#0', source_text='Hap py', translation='快樂')])
     assert not textqa.text_blockers(sc, ['P1'], None, lyr, tr, {}, text_inv())
     lyr['P1|1|s0']['syllables'][0]['ipa_status'] = 'auto'
     assert any(b['code'] == 'E_IPA_PENDING' for b in textqa.text_blockers(sc, ['P1'], None, lyr, tr, {}, text_inv()))
     lyr['P1|1|s0']['syllables'][0].update(ipa_status='locked', text='Sad')
-    lyr['P1|1|s0']['review']['hash'] = textqa.line_hash(lyr['P1|1|s0'])
+    lyr['P1|1|s0']['review']['hash'] = textqa.line_hash(lyr['P1|1|s0'], sc)
     assert any(b['code'] == 'E_TRANSLATION_STALE' for b in textqa.text_blockers(sc, ['P1'], None, lyr, tr, {}, text_inv()))
 
 

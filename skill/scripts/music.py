@@ -410,3 +410,148 @@ def sounding_key(n, part):
     if n.get('unpitched'):
         return int(n.get('perc_key') or part.get('perc_key') or 38)
     return midi_number(n['step'], n['octave'], n['alter']) + int((part.get('transpose') or {}).get('chromatic', 0))
+
+
+# ----------------------------------------------------------------------------- accidental columns (3.0 rc3, P1-01)
+# references/musescore-research.md ACC-5. Behaviour of MuseScore 4's accidental stacking re-implemented in our own
+# words (GPL source read, nothing copied). Vertical extents of the signs in staff spaces relative to their note's
+# line (y up), measured on MuseScore 4.7.8 / Leland glyph outlines (tests/musescore_accidental_gt.py).
+ACC_EXTENT = {'sharp': (-1.34, 1.34), 'natural': (-1.30, 1.30), 'flat': (-0.71, 1.81), 'double-flat': (-0.71, 1.81),
+              'double-sharp': (-0.55, 0.55)}
+ACC_TYPE = {1: 'sharp', -1: 'flat', 0: 'natural', 2: 'double-sharp', -2: 'double-flat'}
+
+
+def _acc_clear(a, b):
+    """True when two signs can stand in one column (no vertical overlap, with the engraver's small clearance)"""
+    if a['type'] == b['type'] == 'natural' and abs(a['pos'] - b['pos']) == 5:
+        return True                                    # naturals a sixth apart interlock
+    gap = 0.05 if a['type'] == b['type'] == 'sharp' else 0.15
+    lo_a, hi_a = (a['pos'] / 2 + e for e in ACC_EXTENT[a['type']])
+    lo_b, hi_b = (b['pos'] / 2 + e for e in ACC_EXTENT[b['type']])
+    return hi_a + gap <= lo_b or hi_b + gap <= lo_a
+
+
+def _acc_octave(a, b):
+    return a['type'] == b['type'] and a['pos'] != b['pos'] and (a['pos'] - b['pos']) % 7 == 0
+
+
+def _acc_zigzag(group):
+    """standard order: outermost signs first, alternating top / bottom; an octave partner follows directly"""
+    left, out, top = list(group), [], True
+    while left:
+        a = left.pop(0) if top else left.pop()
+        out.append(a)
+        octv = [b for b in left if _acc_octave(a, b)]
+        for b in octv:
+            left.remove(b); out.append(b)
+        top = True if octv else not top
+    return out
+
+
+def _acc_compact(group):
+    """large groups: fill each column with as many signs as fit, working down (or up) the chord"""
+    left, out, top, bottom = list(group), [], True, group[-1]
+    while left:
+        a = left.pop(0) if top else left.pop()
+        out.append(a)
+        fits, hit = False, a is bottom
+        octv = [b for b in left if _acc_octave(a, b) and ((b['pos'] < a['pos']) if top else (b['pos'] > a['pos']))]
+        for b in octv:
+            left.remove(b); out.append(b); fits = True; a = b; hit = hit or b is bottom
+        for b in (list(left) if top else list(reversed(left))):
+            if (top and b['pos'] > a['pos']) or (not top and b['pos'] < a['pos']):
+                continue
+            if _acc_clear(a, b) and not any(_acc_octave(b, c) for c in group if c is not b):
+                left.remove(b); out.append(b); fits = True; a = b; hit = hit or b is bottom
+        top = True if (hit or (fits and len(group) <= 6)) else not top
+    return out
+
+
+def _acc_count_columns(order):
+    col, mx = {id(order[0]): 0}, 0
+    for i in range(1, len(order)):
+        col[id(order[i])] = mx
+        for j in range(i - 1, -1, -1):
+            if col[id(order[j])] < mx:
+                continue
+            if not _acc_clear(order[i], order[j]):
+                mx += 1; col[id(order[i])] = mx
+    return mx
+
+
+def acc_columns(accs):
+    """accs: [dict(pos=staff step (0 = bottom line, + = up), type='sharp'|'flat'|...)] -> column per sign, 0 = next
+    to the noteheads, in input order. Signs are placed in stacking order and each goes as close to the chord as
+    the signs already placed beside it (vertically overlapping) allow."""
+    if not accs:
+        return []
+    items = sorted(({'pos': a['pos'], 'type': a['type'], 'i': k} for k, a in enumerate(accs)), key=lambda a: -a['pos'])
+    groups = [[items[0]]]
+    for a, b in zip(items, items[1:]):
+        if a['pos'] - b['pos'] >= 6:              # a seventh or more apart: a separate sub-chord
+            groups.append([b])
+        else:
+            groups[-1].append(b)
+    merged = True
+    while merged and len(groups) > 1:            # tiny neighbouring sub-chords are laid out together
+        merged = False
+        for i in range(len(groups) - 1):
+            if len(groups[i]) + len(groups[i + 1]) <= 3:
+                groups[i] += groups.pop(i + 1); merged = True
+                break
+    col, placed = {}, []
+    for g in groups:
+        if len(g) <= 3:
+            order = _acc_zigzag(g)
+        elif len(g) > 6:
+            order = _acc_compact(g)
+        else:
+            z, c = _acc_zigzag(g), _acc_compact(g)
+            order = c if _acc_count_columns(c) < _acc_count_columns(z) else z
+        for a in order:
+            blocking = [col[b['i']] for b in placed if not _acc_clear(a, b)]
+            col[a['i']] = max(blocking) + 1 if blocking else 0
+            placed.append(a)
+    return [col[k] for k in range(len(accs))]
+
+
+def acc_anchor(top, bottom, typ):
+    """staff-space y (up) of the note line a printed sign belongs to, from the sign's own top / bottom (y up):
+    sharps and naturals are centred on the line, flats sit with the bowl on it (the stem rises above)"""
+    lo, hi = ACC_EXTENT.get(typ, (-1.3, 1.3))
+    return ((top - hi) + (bottom - lo)) / 2
+
+
+def attribute_accidentals(signs, notes, tol=0.6):
+    """one-to-one sign -> note by vertical anchor. signs: [dict(type, top, bottom)] in staff spaces (y up,
+    bottom line = 0); notes: [staff positions]. -> list of note index or None per sign. Nearest-first matching
+    let two signs of a dense chord claim one note (a second, a sharp above a flat); an assignment cannot."""
+    import numpy as _np
+    from scipy.optimize import linear_sum_assignment
+    if not signs or not notes:
+        return [None] * len(signs)
+    M = _np.full((len(signs), len(notes)), 1e6)
+    for i, s in enumerate(signs):
+        y = acc_anchor(s['top'], s['bottom'], s['type']) * 2           # in staff steps
+        for j, p in enumerate(notes):
+            if abs(y - p) <= tol * 2:
+                M[i, j] = abs(y - p)
+    r, c = linear_sum_assignment(M)
+    out = [None] * len(signs)
+    for i, j in zip(r, c):
+        if M[i, j] < 1e6:
+            out[i] = int(j)
+    return out
+
+
+def acc_order_consistent(pos_types, xs, sp, tol=0.35):
+    """does the printed left-to-right order of a chord's signs fit the stacking rule? pos_types: [(pos, type)],
+    xs: right edge of each sign (page px). False when a sign predicted further from the chord stands clearly to
+    the RIGHT of one predicted nearer (attribution or pitch probably wrong). Engravers differ in details, so this
+    is a risk signal, never a refusal."""
+    cols = acc_columns([dict(pos=p, type=t) for p, t in pos_types])
+    for i in range(len(cols)):
+        for j in range(len(cols)):
+            if cols[i] > cols[j] and xs[i] > xs[j] + tol * sp:
+                return False
+    return True

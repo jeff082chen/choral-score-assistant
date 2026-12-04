@@ -142,6 +142,11 @@ def main():
         print('nothing written')
         sys.exit(EXIT_BLOCKED)
     write_json_atomic(wpath(job, a.out), fin)
+    # 3.0 (rc3, P0-04): record which detection these notes were made from (cvqa.py binds a release to it)
+    import qa
+    write_json_atomic(wpath(job, a.out) + '.meta.json',
+                      dict(base_file=os.path.basename(bp), base_sha=qa.file_sha(bp), out_sha=qa.file_sha(wpath(job, a.out)),
+                           corrections_sha=qa.file_sha(cp) if os.path.exists(cp) else None, at=qa.now()), indent=1)
     print(f'detection {sha} + {sum(1 for k in corr if k not in ("base", "_comment"))} staves corrected -> {wpath(job, a.out)}')
     checks(job, fin)
 

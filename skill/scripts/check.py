@@ -78,6 +78,10 @@ def cmd_run(a):
         if cid == 'boxes' and a.apply:
             n = PC.apply_boxes(ctx, rep)
             print(f'   applied {n} box changes (score saved; re-run the checks: the content revision changed)')
+        if cid == 'accrules' and a.apply:
+            n = PC.apply_printed(ctx, rep)
+            if n:
+                print(f'   applied {n} printed-accidental records (score saved; re-run the checks and re-review those bars)')
 
 
 def cmd_sweep(a):
@@ -265,8 +269,10 @@ def cmd_sample_result(a):
     ev = _parse_ev(a)
     errors = json.loads(a.errors) if a.errors else None
     try:
+        from score import load as load_score
         r = sampling.record_result(os.path.join(job['work'], 'checks'), a.unit, a.outcome, ev, a.reviewer, errors,
-                                   a.corrected or None, os.path.dirname(job['_path']))
+                                   a.corrected or None, os.path.dirname(job['_path']),
+                                   sc=load_score(os.path.join(job['work'], 'score.json')))
     except ValueError as ex:
         die(str(ex))
     print(a.unit, r['outcome'])

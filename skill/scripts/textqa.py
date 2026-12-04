@@ -15,9 +15,63 @@ sys.path.insert(0, os.path.dirname(__file__))
 import qa
 
 
-def line_hash(rec):
-    return qa.sha(dict(syl=[(t.get('text'), bool(t.get('hy')), t.get('note')) for t in rec.get('syllables', [])],
-                       notes=[n.get('id') for n in rec.get('notes', [])], partial=bool(rec.get('partial'))))
+def _index(sc):
+    ev = {e['id']: e for e in sc['events']}
+    for e in sc['events']:
+        for n in e['notes']:
+            ev.setdefault(n['id'], e)
+    return ev
+
+
+def line_events(rec, sc):
+    """the score events a lyric line lists (event or note ids), in the line's order; None for an id that is gone"""
+    ix = _index(sc)
+    out = []
+    for n in rec.get('notes', []):
+        e = ix.get(n.get('id'))
+        if e is None or e not in out:
+            out.append(e)
+    return out
+
+
+def timing_sig(rec, sc):
+    """3.0 (rc3, P0-03): what an alignment depends on besides the ids - onset, duration, voice, staff, ties and
+    grace of every listed event, and which event each syllable sits on (with the note order this fixes the
+    melismas). A change to any of them makes the alignment and its review stale."""
+    from fractions import Fraction as F
+    ix = _index(sc)
+    def sig(e):
+        if e is None:
+            return None
+        return (e['id'], e['measure'], str(F(e['onset'])), str(F(e['dur'])), str(e['voice']), e['staff'],
+                bool(e.get('grace')), bool(e['rest']), tuple(n.get('tie') for n in e['notes']))
+    return dict(events=[sig(e) for e in line_events(rec, sc)],
+                syllables=[(ix[t['note']]['id'] if t.get('note') in ix else None) for t in rec.get('syllables', [])])
+
+
+def line_hash(rec, sc=None):
+    """review binding of a lyric line: texts, hyphens, note links - and (3.0 rc3) the timing of the sung events
+    when the score is given (lyrics.py mark and the release gate always give it)"""
+    d = dict(syl=[(t.get('text'), bool(t.get('hy')), t.get('note')) for t in rec.get('syllables', [])],
+             notes=[n.get('id') for n in rec.get('notes', [])], partial=bool(rec.get('partial')))
+    if sc is not None:
+        d['timing'] = timing_sig(rec, sc)
+    return qa.sha(d)
+
+
+def unlisted_sung_events(rec, sc, part):
+    """3.0 (rc3, P0-03): the expected sung-event set of a line - every non-rest, non-grace event of the part on
+    the line's staves in the bars the line spans that is not entirely tied-into - minus the events the line lists.
+    A note added or re-timed after alignment shows up here (rc2 checked only that listed ids still existed)."""
+    evs = [e for e in line_events(rec, sc) if e is not None]
+    if not evs:
+        return []
+    lo, hi = min(e['measure'] for e in evs), max(e['measure'] for e in evs)
+    staves = {e['staff'] for e in evs}
+    have = {e['id'] for e in evs}
+    return [e['id'] for e in sc['events'] if e['part'] == part and lo <= e['measure'] <= hi and e['staff'] in staves
+            and not e['rest'] and not e.get('grace') and e['notes']
+            and not all(n.get('tie') in ('stop', 'continue') for n in e['notes']) and e['id'] not in have]
 
 
 def ipa_hash(rec):
@@ -96,7 +150,7 @@ def text_blockers(sc, sel, mrange, lyrics, translation, text_spec, inventory, jo
                        'no lyrics for these parts?) - a text copy needs the source to say where the text is'))
     ev_ids = {e['id']: e for e in sc['events']}
     tied_in = {e['id'] for e in sc['events'] if e['notes'] and all(n.get('tie') in ('stop', 'continue') for n in e['notes'])}
-    missing, unchecked, stale_rev, align_bad, ipa_bad = [], [], [], [], []
+    missing, unchecked, stale_rev, align_bad, ipa_bad, unlisted = [], [], [], [], [], []
     for key in sorted(exp):
         rec = lyrics.get(key)
         if not rec or not rec.get('syllables'):
@@ -105,8 +159,11 @@ def text_blockers(sc, sel, mrange, lyrics, translation, text_spec, inventory, jo
         if any(t.get('status') != 'checked' for t in rec['syllables']):
             unchecked.append(key)
         rv = rec.get('review') or {}
-        if rv.get('hash') != line_hash(rec) or qa.evidence_state(job_root, rv.get('evidence')) != 'ok':
+        if rv.get('hash') != line_hash(rec, sc) or qa.evidence_state(job_root, rv.get('evidence')) != 'ok':
             stale_rev.append(key)
+        un = unlisted_sung_events(rec, sc, key.split('|')[0])
+        if un:
+            unlisted.append(f'{key} ({len(un)}: {un[:2]})')
         # alignment against the CURRENT score: notes still exist, none tied-into, every syllable on a listed note
         # 3.0: a tied-into note may stay in the line's note list (detect lists every event; a tie added later
         # does not edit the line) - only a SYLLABLE on it is misaligned. Event and note ids both count.
@@ -130,6 +187,8 @@ def text_blockers(sc, sel, mrange, lyrics, translation, text_spec, inventory, jo
                              'text and alignment (lyrics.py mark)'),
                             ('E_LYRICS_ALIGNMENT', align_bad, 'lines whose syllables no longer sit on the current notes '
                              '(notes changed, tied-into, or a --partial line)'),
+                            ('E_LYRICS_EVENTS', unlisted, 'lines that do not list every sung event of their bars '
+                             '(a note added or re-timed since the alignment - re-align the line)'),
                             ('E_IPA_PENDING', ipa_bad, 'lines with a syllable without sourced / locked IPA')):
         if lst:
             bl.append(dict(code=code, message=f'{len(lst)} {what}: {lst[:4]}'))

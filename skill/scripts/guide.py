@@ -37,6 +37,36 @@ def esc(t):
     return (t or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
+def guide_text_missing(tr, pdf_text):
+    """-> (texts the guide was given, those not found in pdf_text). Compared without spaces and punctuation; a
+    table cell that wrapped is read interleaved with its neighbours, so a cell also counts as found when each of
+    its words is found"""
+    from pdfreview import _norm
+    have = _norm(pdf_text)
+    want = [tr.get('title', '')] + list(tr.get('general_notes', []))
+    for sec in tr.get('sections', []):
+        want += [sec.get('title', ''), sec.get('source', '')] + [c for ln in sec.get('lines', []) for c in ln]
+        want += [x for g in sec.get('glossary', []) for x in g] + [n.get('text', '') for n in sec.get('notes', [])]
+    want = [t for t in want if t and _norm(t)]
+
+    def interleaved(t):
+        # the cell's characters in order within a short stretch of the page text (a wrapped cell is read line by
+        # line together with the cells beside it; CJK has no spaces to split words on)
+        t = _norm(t)
+        start = have.find(t[0])
+        while start >= 0:
+            k, i = 0, start
+            while i < len(have) and i - start <= 4 * len(t) + 40 and k < len(t):
+                k += have[i] == t[k]
+                i += 1
+            if k == len(t):
+                return True
+            start = have.find(t[0], start + 1)
+        return False
+    missing = [t for t in want if _norm(t) not in have and not interleaved(t)]
+    return want, missing
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('translation'); ap.add_argument('out')
@@ -163,7 +193,15 @@ def main():
                 w.write(f)
             os.remove(tmp)
         n_guide = len(PdfReader(cand).pages) - n_app
-        R.verified(a.out, n_guide > 0, dict(pages=n_guide + n_app, appended_to=n_app))
+        # 3.0 rc3 readback: every text the guide was given must be in the written PDF's text layer (a missing
+        # glyph, a dropped row or a broken font shows here); compared without spaces and punctuation
+        import pdfplumber
+        with pdfplumber.open(cand) as pp:
+            want, missing = guide_text_missing(tr, '\n'.join((pg.extract_text() or '') for pg in pp.pages[n_app:]))
+        if missing:
+            print(f'  readback: {len(missing)} texts not found in the PDF, e.g. {missing[:3]}')
+        R.verified(a.out, n_guide > 0 and not missing, dict(pages=n_guide + n_app, appended_to=n_app,
+                                                           texts=len(want), texts_missing=missing[:20]))
         res = R.commit(dict(kind='guide', translation=os.path.relpath(tp, root), font=fpath, parts=sel))
     for m in res['outputs']:
         print(f'  {res["status"]}: {m["path"]}  (font: {fpath})')

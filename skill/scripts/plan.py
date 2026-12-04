@@ -192,7 +192,8 @@ def plan_blockers(pl, kind, parts, mrange, release, inv_sha=None, names=None):
     if not pl.get('confirmed') or pl['confirmed'].get('sha') != frozen_sha(pl):
         return [dict(code='E_PLAN_TAMPERED', message='deliverables.json changed after confirmation (plan.py amend)')]
     out = []
-    if inv_sha is not None and pl.get('inventory_sha') and pl['inventory_sha'] != inv_sha:
+    ok_shas = inv_sha if isinstance(inv_sha, (set, frozenset, list, tuple)) else ({inv_sha} if inv_sha else None)
+    if ok_shas is not None and pl.get('inventory_sha') and pl['inventory_sha'] not in ok_shas:
         out.append(dict(code='E_PLAN_INVENTORY_CHANGED', message='the source inventory changed after the goals were '
                         'confirmed - show the user the change and confirm again (plan.py amend)'))
     match = [d for d in pl['deliverables'] if d['kind'] == kind and covers(d, parts, mrange, names) and
@@ -231,7 +232,7 @@ def main():
     root = os.path.dirname(job['_path'])
     pl = load(job) or new_plan()
     inv = INV.load(job)
-    inv_sha = qa.file_sha(INV.path_of(job)) if inv else None
+    inv_sha = INV.facts_sha(inv) if inv else None
     try:
         if a.cmd == 'questions':
             probs = INV.completeness(inv, root)

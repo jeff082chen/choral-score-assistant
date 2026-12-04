@@ -1,5 +1,59 @@
 # Changelog
 
+## 3.0.0-rc3 (2026-12-04) - release candidate
+
+Not yet the final 3.0.0: every P0 of the rc3 brief is fixed with fail-first tests and evidence on the core example,
+P1-01 and P1-03 are done, and P1-02 (a second, independent score through both stages) has finished stage 1 and
+waits for the user's confirmation of its goals (tests/ACCEPTANCE.md, "Decision"). 253 tests pass with MuseScore
+4.7.8 (`tests/test_log_3.0.0-rc3.txt`); 73 of the 77 new tests fail on the rc2 scripts, the other 4 are controls.
+
+### P0 fixes (tests/test_v30_rc3.py, test_v30_pdfreview.py, test_v30_rc3_acc.py, test_v30_rc3_mutation.py)
+- P0-01 CHECKED sampling: a sample plan has an id and a hash; results carry the plan id; an edited plan file is not
+  trusted; no redraw while a draw is unfinished; results of an older plan do not count; a failed sample falls back
+  to full review with no redraw; a drawn bar corrected without a result counts as an error; changed goals void it.
+- P0-02 source inventory: pages are bound by their rendered image (a scan's content streams are identical); missing,
+  extra, changed, unconfirmed and duplicate pages and a missing source PDF block; recording ids keeps the facts.
+- P0-03 lyrics: a lyric review goes stale when the timing of its notes changes; a sung note added to the bars of a
+  line is reported; the text gate blocks a line reviewed before its notes were re-timed.
+- P0-04 CV route: `cvqa.py` gates the one-line CV route by inventory scope, staff review and note binding like the
+  OMR route (overlay goes through it). Run for real on the second score (p.12 Soprano, CV route), which found two
+  more defects, both fixed with fail-first tests: `overlay.py --notes --release` crashed before the gate
+  (measure range set only on the score route; and `release.py` looked up part names in a score.json the CV route
+  does not have, exiting through `die`), and the final-PDF review had no expected labels for CV copies, so every
+  printed name was 'spurious' (`pdfreview.expected_labels_cv`, the manifest now records the CV notes file).
+- P0-05 MusicXML: grace notes are exported with order, value, slash and accidental; a piano is one part with two
+  staves and voices numbered per staff.
+- P0-06 MusicXML read-back: `mxlcheck.py` reads the file with xml.etree only (no code shared with the exporter) and
+  compares it with score.json note by note, grace notes included; it catches every mutation class of its selftest.
+- P0-07 final PDF review: `pdfreview.py` extracts the text the overlay added and checks labels (missing, wrong,
+  spurious, colour, chord order, ambiguous), IPA / translations (on the page, in footnotes or the appendix) and
+  layout (collisions, ink, font size); `tiles` / `visual` record a hash-bound visual pass; `status` needs both. The
+  guide PDF is now read back for every title, lyric line and translation (a CJK cell wrapped over lines counts).
+  A re-release with an identical PDF keeps its visual record.
+- P0-08 piano end to end (Birthday Madrigals 1, P6, 71 bars) - defects found and fixed:
+  ties into another voice at the barline are measured; a second `boxes` run keeps estimated boxes and honours a
+  rebox once per note state; a head shared by two voices is one note, not a zero-length one; printed accidentals
+  seen on the page but missing in the data are proposed and applied; `accrules` reads naturals as naturals
+  (longest-run stroke rule), refuses a coin toss between templates, ignores grace-note stems, flags and slashes,
+  and searches 6 staff spaces left of a chord (MuseScore dense chords reach 5.77 sp); audio sync uses audible
+  onsets only (velocity x CC7 x CC11), a start lag from the first sound and per-segment lags (drift), and fails on
+  >30 ms lag, >30 ms drift or a lag at the search edge; re-running a check with the same result no longer stales
+  the outputs that used it (lineage hashes the report without its timestamp).
+
+### P1
+- P1-01 MuseScore dense accidentals: `accidentalslayout.cpp` (main and v4.7.8) analysed into rules ACC-1..5 and a
+  ground-truth tool (`tests/musescore_accidental_gt.py`: random chords engraved by MuseScore, measured from its
+  SVG/PNG). Results and limits in `references/musescore-research.md` §ACC-5.
+- P1-03 mutation testing: `mutation_test.py` rewritten (baseline run, one mutation per staff-bar, location and kind
+  matching, 11 kinds, per-kind detection, false positives by check). New advisory check `lyricpos`.
+- P1-02 second score: stage 1 done (12-page scan, SATB + piano, 79 bars, Taiwanese with Tâi-lô); stage 2 pending.
+
+### Found, not fixed
+- `voice` mutations are caught 12/30 and `rhythm` 20/30: a voice reassignment is mostly invisible on the page.
+- `rest` and most `missing_note` mutations are caught only by the advisory `extraheads`.
+- tests: `helpers30.py` put the current scripts first on sys.path, so a fail-first run with `CSA_SCRIPTS` silently
+  used the new code for later imports; it now honours `CSA_SCRIPTS` (fixed in rc3, logs re-made).
+
 ## 3.0.0-rc2 (2026-12-04) - release candidate
 
 Still not the final 3.0.0: the end-to-end run on the core example (Rutter, Birthday Madrigals 1, a 630 ppi scan)

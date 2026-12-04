@@ -468,12 +468,20 @@ def write_midi(pl, path):
         # same tick: note_off (0) before note_on (1); reattack policy for overlaps of one pitch on one channel
         msgs.sort()
         depth = defaultdict(int)
+        started = {}
         now = 0
         for tk, kind, p in msgs:
             if kind == 1:
+                if depth[p] > 0 and started.get(p) == tk:
+                    # v3.0 (rc3): two voices strike one pitch together (a piano head shared by two stems): one
+                    # note that lasts until the longer ends. rc2 wrote note_off + note_on at the same tick, a
+                    # zero-length note the strict readback reported as extra
+                    depth[p] += 1
+                    continue
                 if depth[p] > 0:
                     tr.append(mido.Message('note_off', channel=ch, note=p, velocity=0, time=tk - now)); now = tk
                 depth[p] += 1
+                started[p] = tk
                 tr.append(mido.Message('note_on', channel=ch, note=p, velocity=VELOCITY, time=tk - now))
             else:
                 depth[p] -= 1
@@ -751,6 +759,9 @@ def cmd_build(a):
         sys.exit(EXIT_BLOCKED)
 
 
+SYNC_TOL_MS = 30
+
+
 def audio_duration(path):
     ff = shutil.which('ffprobe')
     if path.lower().endswith('.wav'):
@@ -765,6 +776,113 @@ def audio_duration(path):
         return float(r.stdout.strip())
     except ValueError:
         return None
+
+
+def _audible_onsets(mid):
+    """note-on times with a loudness weight: velocity x channel volume (CC7) x expression (CC11), squared
+    volume ~ perceived level. A part at volume 0 (a 'minus' mix) or a near-silent one sounds no onsets
+    (3.0 rc3: equal weights let the many note-ons of quiet parts pull the alignment onto a neighbouring beat
+    - 320 / -220 ms reported for two focus mixes rendered exactly in time)"""
+    import mido
+    vol, expr, out, t = {}, {}, [], 0.0
+    for msg in mido.MidiFile(mid):
+        t += msg.time
+        if msg.type == 'control_change' and msg.control == 7:
+            vol[msg.channel] = msg.value
+        elif msg.type == 'control_change' and msg.control == 11:
+            expr[msg.channel] = msg.value
+        elif msg.type == 'note_on' and msg.velocity > 0:
+            w = (msg.velocity / 127) * (vol.get(msg.channel, 100) / 127) ** 2 * (expr.get(msg.channel, 127) / 127) ** 2
+            out.append((t, w))
+    return out
+
+
+def audio_sync(mid, audio, search_ms=80, hop_ms=10, segments=4):
+    """3.0 (rc3, P0-08): time alignment of a rendered track with its MIDI.
+    1 start: the first audible MIDI note-on against the first audio frame above -50 dB of the loudest frame
+      (2 ms frames). Coming out of silence this is unambiguous at any lag - a renderer / encoder delay or a
+      shifted count-in moves it.
+    2 drift: in `segments` equal parts of the piece, the audio onset strength (positive log-energy flux, 10 ms
+      frames) is cross-correlated with the loudness-weighted note-on train within +-search_ms of the start lag;
+      a tempo or rounding drift shows as segment lags moving away (a lag at the window edge = out of range).
+    A global cross-correlation alone is not used: on a regular beat its peak can sit one subdivision off.
+    Returns dict(lag_ms (start), segment_lags_ms, drift_ms, ...) or None when the audio cannot be decoded."""
+    import wave, tempfile
+    import numpy as np
+    ons = [(t, w) for t, w in _audible_onsets(mid) if w >= 0.02]
+    if not ons:
+        return None
+    sr = 8000
+    with tempfile.TemporaryDirectory() as td:
+        wav = os.path.join(td, 'a.wav')
+        if audio.lower().endswith('.wav'):
+            src = audio
+        else:
+            ff = shutil.which('ffmpeg')
+            if not ff:
+                return None
+            r = subprocess.run([ff, '-y', '-loglevel', 'error', '-i', audio, '-ac', '1', '-ar', str(sr), wav],
+                               capture_output=True, text=True, timeout=600)
+            if r.returncode:
+                return None
+            src = wav
+        with wave.open(src) as w:
+            sr = w.getframerate(); ch = w.getnchannels()
+            x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(float)
+            if ch > 1:
+                x = x.reshape(-1, ch).mean(axis=1)
+    # 1 start
+    h2 = max(1, int(sr * 0.002))
+    n2 = len(x) // h2
+    if n2 < 2:
+        return None
+    e2 = (x[:n2 * h2].reshape(n2, h2) ** 2).mean(axis=1)
+    if e2.max() <= 0:
+        return dict(lag_ms=None, silent=True)
+    first = int(np.argmax(e2 > e2.max() * 10 ** (-50 / 10))) * 2
+    lag0 = int(round(first - ons[0][0] * 1000))
+    # 2 drift
+    # spectral flux (positive change of the log-magnitude spectrum): a legato note change in a sustained
+    # voice ('choir aahs') moves energy between frequencies without raising the total, which an energy
+    # flux misses (rc3: focus mixes of the sung parts gave segment lags of +-80 ms with energy flux)
+    hop = max(1, int(sr * hop_ms / 1000))
+    nfft = 512
+    n = max(0, (len(x) - nfft) // hop + 1)
+    if n < 2:
+        return None
+    win = np.hanning(nfft)
+    idx = np.arange(nfft)[None, :] + hop * np.arange(n)[:, None]
+    flux = np.zeros(n)
+    for c0 in range(0, n, 4096):
+        sl = idx[c0:c0 + 4097]
+        S_ = np.log1p(np.abs(np.fft.rfft(x[sl] * win, axis=1)) / 100.0)
+        d = np.maximum(0, np.diff(S_, axis=0)).sum(axis=1)
+        flux[c0 + 1:c0 + 1 + len(d)] = d[:max(0, n - c0 - 1)]
+    flux = np.roll(flux, int(round(nfft / 2 / hop)))      # frame k covers k*hop .. k*hop+nfft: centre it
+    R = int(search_ms / hop_ms); L0 = int(round(lag0 / hop_ms))
+    t_end = ons[-1][0]
+    seg = []
+    for s_ in range(segments):
+        a_, b_ = t_end * s_ / segments, t_end * (s_ + 1) / segments + 1e-9
+        imp = np.zeros(n)
+        for t, w in ons:
+            k = int(round(t * 1000 / hop_ms))
+            if a_ <= t < b_ and 0 <= k < n:
+                imp[k] += w
+        if imp.sum() == 0:
+            continue
+        def corr(L):
+            if L >= 0:
+                return float(np.dot(imp[:n - L], flux[L:]))
+            return float(np.dot(imp[-L:], flux[:n + L]))
+        best = max(range(L0 - R, L0 + R + 1), key=lambda L: (corr(L), -abs(L - L0)))
+        seg.append(best * hop_ms)
+    dev = sorted(abs(v - lag0) for v in seg)
+    # drift = the SECOND largest segment deviation: one segment of long-held chords can be ambiguous, a real
+    # tempo drift moves every later segment
+    drift = dev[-2] if len(dev) >= 2 else (dev[-1] if dev else 0)
+    return dict(lag_ms=lag0, segment_lags_ms=seg, drift_ms=drift, search_ms=search_ms, hop_ms=hop_ms,
+                at_edge=sum(d >= search_ms for d in dev) >= 2)
 
 
 def cmd_audio(a):
@@ -798,11 +916,21 @@ def cmd_audio(a):
         info = render_audio(a.mid, cand, sf)
         want = mido.MidiFile(a.mid).length
         got = audio_duration(cand)
-        ok = got is not None and want - 0.25 <= got <= want + 4.0
-        R.verified(a.out, ok, dict(midi_seconds=want, audio_seconds=got))
+        dur_ok = got is not None and want - 0.25 <= got <= want + 4.0
+        sync = audio_sync(a.mid, cand)
+        sync_ok = (sync is not None and sync.get('lag_ms') is not None and abs(sync['lag_ms']) <= SYNC_TOL_MS
+                   and sync['drift_ms'] <= SYNC_TOL_MS and not sync['at_edge'])
+        ok = dur_ok and sync_ok
+        R.verified(a.out, ok, dict(midi_seconds=want, audio_seconds=got, sync=sync))
+        probs = ([] if dur_ok else [f'duration {got} s vs MIDI {want:.2f} s']) + \
+                ([] if sync_ok else [f'audio not in time with its MIDI: start lag {sync and sync.get("lag_ms")} ms, '
+                                     f'segment lags {sync and sync.get("segment_lags_ms")} ms '
+                                     f'(tolerance {SYNC_TOL_MS} ms)'])
+        if sync:
+            print(f'  sync: start lag {sync.get("lag_ms")} ms, segment lags {sync.get("segment_lags_ms")} ms '
+                  f'(drift {sync.get("drift_ms")} ms)')
         res = R.commit(dict(kind='audio', source_midi=os.path.relpath(os.path.abspath(a.mid), root), render=info,
-                            midi_seconds=want, audio_seconds=got),
-                       [] if ok else [f'duration {got} s vs MIDI {want:.2f} s'])
+                            midi_seconds=want, audio_seconds=got, sync=sync), probs)
     for m in res['outputs']:
         print(f'  {res["status"]}: {m["path"]}')
     if res['status'] not in ('FINAL', 'CHECKED'):

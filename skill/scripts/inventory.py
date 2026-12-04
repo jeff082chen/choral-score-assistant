@@ -79,6 +79,150 @@ def completeness(inv, job_root=None):
     return out
 
 
+def page_fingerprints(pdf):
+    """3.0 (rc3, P0-02): read the PDF itself (pypdf - not render.py's page_info, not the page images) and
+    return one id per page: sha of its content stream(s) and of every image / form XObject it draws, plus its
+    size. A scanned page's content stream is the same on every page ('draw image 0'); the image bytes are
+    not. None if the file cannot be read."""
+    import hashlib
+    try:
+        from pypdf import PdfReader
+        r = PdfReader(pdf)
+    except Exception:
+        return None
+    out = []
+
+    def xobjs(res, h, depth=0):
+        if res is None or depth > 4:
+            return
+        xo = res.get('/XObject')
+        if xo is None:
+            return
+        xo = xo.get_object()
+        for k in sorted(xo.keys()):
+            o = xo[k].get_object()
+            try:
+                h.update(o.get_data() if o.get('/Subtype') != '/Image' else o._data)
+            except Exception:
+                h.update(repr(sorted(o.keys())).encode())
+            if o.get('/Subtype') == '/Form':
+                xobjs(o.get('/Resources'), h, depth + 1)
+
+    for pg in r.pages:
+        h = hashlib.sha256()
+        h.update(repr([round(float(x), 1) for x in pg.mediabox]).encode())
+        c = pg.get_contents()
+        if c is not None:
+            h.update(c.get_data())
+        res = pg.get('/Resources')
+        xobjs(res.get_object() if res is not None else None, h)
+        out.append(h.hexdigest()[:16])
+    return out
+
+
+def source_blockers(inv, job_root=None):
+    """3.0 (rc3, P0-02): the inventory against the ACTUAL source file, checked independently of the
+    pipeline that wrote it - file hash now, page count and per-page ids read from the PDF itself:
+    missing pages (in the PDF, not in the inventory), extra pages, pages whose id changed (another scan /
+    reordered / replaced), duplicated music pages (one scan twice) and pages without a recorded id."""
+    if inv is None:
+        return []
+    src = inv.get('source') or {}
+    if src.get('kind', 'pdf') != 'pdf':
+        return []
+    pdf = src.get('pdf')
+    if pdf and not os.path.isabs(pdf) and job_root:
+        pdf = os.path.join(job_root, pdf)
+    bl = []
+    if not pdf or not os.path.exists(pdf):
+        return [dict(code='E_INVENTORY_SOURCE', message=f'the source PDF {src.get("pdf")} is not there: the inventory '
+                     'cannot be checked against it')]
+    sha = qa.file_sha(pdf)
+    if src.get('sha') and sha and not sha.startswith(src['sha']) and not src['sha'].startswith(sha[:len(src['sha'])]):
+        bl.append(dict(code='E_INVENTORY_SOURCE', message=f'the PDF changed since the inventory was made (sha {sha[:16]} '
+                       f'now, {src["sha"]} recorded)'))
+    fp = page_fingerprints(pdf)
+    if fp is None:
+        return bl + [dict(code='E_INVENTORY_SOURCE', message='the source PDF cannot be read to verify its pages')]
+    n = len(fp)
+    pages = inv.get('pages') or {}
+    keys = sorted(int(k) for k in pages)
+    if int(src.get('pages') or 0) != n:
+        bl.append(dict(code='E_INVENTORY_PAGES', message=f'the PDF has {n} pages, the inventory says {src.get("pages")}'))
+    miss = [p for p in range(1, n + 1) if p not in keys]
+    extra = [p for p in keys if p < 1 or p > n]
+    if miss:
+        bl.append(dict(code='E_INVENTORY_PAGES', message=f'{len(miss)} PDF pages are not in the inventory: {miss[:12]}'))
+    if extra:
+        bl.append(dict(code='E_INVENTORY_PAGES', message=f'inventory pages that the PDF does not have: {extra[:12]}'))
+    unconf, changed = [], []
+    for p in keys:
+        if p in extra:
+            continue
+        rec = pages[str(p)]
+        pid = rec.get('page_id')
+        if not pid and rec.get('class') == 'missing':
+            continue                  # a page the source lacks (its place in the PDF holds no score page)
+        if not pid:
+            unconf.append(p)
+        elif pid != fp[p - 1]:
+            changed.append(p)
+    if changed:
+        bl.append(dict(code='E_INVENTORY_PAGE_CHANGED', message=f'pages whose content in the PDF is not what was inventoried '
+                       f'(replaced, re-scanned or reordered): {changed[:12]}'))
+    if unconf:
+        bl.append(dict(code='E_INVENTORY_PAGE_UNCONFIRMED', message=f'{len(unconf)} pages without a recorded page id '
+                       f'(inventory.py ids after viewing them): {unconf[:12]}'))
+    seen = {}
+    for p in keys:
+        if p in extra or pages[str(p)].get('class') != 'music':
+            continue
+        seen.setdefault(fp[p - 1], []).append(p)
+    dups = [v for v in seen.values() if len(v) > 1 and not all(pages[str(x)].get('duplicate_ok') for x in v)]
+    if dups:
+        bl.append(dict(code='E_INVENTORY_DUPLICATE', message=f'music pages with identical content (one page scanned '
+                       f'twice?): {dups[:4]} - set duplicate_ok on them if the print really repeats the page'))
+    return bl
+
+
+VERIFY_ONLY = ('page_id',)        # per-page fields that bind the inventory to the PDF, not facts about the music
+
+
+def facts_sha(inv):
+    """3.0 (rc3): what the user's goals were confirmed against - the inventory's FACTS (classes, systems, bars,
+    parts, work data, viewed images), not bookkeeping (view times, the PDF page ids recorded for verification)."""
+    import copy, hashlib
+    d = copy.deepcopy(inv)
+    for k in ('created', 'status'):
+        d.pop(k, None)
+    (d.get('source') or {}).pop('pages_in_pdf', None)
+    for rec in (d.get('pages') or {}).values():
+        for f in VERIFY_ONLY:
+            rec.pop(f, None)
+        if isinstance(rec.get('viewed'), dict):
+            rec['viewed'].pop('at', None)
+    return 'facts:' + hashlib.sha256(json.dumps(d, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def binding_shas(job):
+    """the inventory identities a plan confirmation may hold: the facts hash (rc3 confirmations), the file hash
+    (2.x/rc1/rc2 confirmations) and the file hash as it was before rc3's verification-only fields were added
+    (so recording page ids does not undo the user's confirmation; any change of a FACT still does)"""
+    import hashlib
+    p = path_of(job)
+    if not os.path.exists(p):
+        return None
+    inv = json.load(open(p))
+    out = {facts_sha(inv), qa.file_sha(p)}
+    legacy = json.loads(json.dumps(inv))
+    (legacy.get('source') or {}).pop('pages_in_pdf', None)
+    for rec in (legacy.get('pages') or {}).values():
+        for f in VERIFY_ONLY:
+            rec.pop(f, None)
+    out.add(hashlib.sha256(json.dumps(legacy, ensure_ascii=False, indent=1).encode()).hexdigest()[:16])
+    return out
+
+
 def _measure_pages(sc):
     by = {}
     for m in sc['measures']:
@@ -97,6 +241,7 @@ def scope_blockers(inv, sc, sel, mrange, deliverable=None, job_root=None):
     probs = completeness(inv, job_root)
     if probs:
         return [dict(code='E_INVENTORY_INCOMPLETE', message='; '.join(probs[:4]) + (f' (+{len(probs) - 4})' if len(probs) > 4 else ''))]
+    bl += source_blockers(inv, job_root)
     src = (sc.get('meta') or {}).get('source_sha')
     if src and inv['source'].get('sha') and src != inv['source']['sha']:
         bl.append(dict(code='E_INVENTORY_SOURCE', message='the inventory describes another source file than the score'))
@@ -182,6 +327,11 @@ def cmd_init(a):
         pages[str(int(k))] = dict(class_guess='music' if staves.get(str(k)) or staves.get(k) else None,
                                   overview=ov if os.path.exists(os.path.join(root, ov)) else None,
                                   staves_detected=len(staves.get(str(k)) or staves.get(k) or []))
+    fp = page_fingerprints(job['pdf']) if (job.get('source') or {}).get('kind', 'pdf') == 'pdf' else None
+    if fp:
+        for k, rec in pages.items():
+            if int(k) <= len(fp):
+                rec['page_id'] = fp[int(k) - 1]
     inv = dict(schema=SCHEMA, source=dict(pdf=job['pdf'], sha=(info.get('_pdf') or {}).get('sha'),
                                           kind=(job.get('source') or {}).get('kind', 'pdf'), pages=len(pages)),
                work=dict(title=None, composer=None, lyricist=None, edition=None, language=None), pages=pages,
@@ -221,11 +371,35 @@ def cmd_viewed(a):
     print('viewed:', a.pages)
 
 
+def cmd_ids(a):
+    """record the PDF's own page ids for pages whose viewed image is still current (inventories made before
+    rc3 have none); a page whose viewed image changed is left unconfirmed"""
+    from common import load_job
+    job = load_job(a.job)
+    inv = load(job)
+    root = os.path.dirname(job['_path'])
+    fp = page_fingerprints(job['pdf'])
+    if fp is None:
+        sys.exit('the PDF cannot be read')
+    done, skipped = 0, []
+    for k, rec in inv['pages'].items():
+        v = rec.get('viewed') or {}
+        if int(k) > len(fp):
+            skipped.append(int(k)); continue
+        if v.get('image') and qa.file_sha(os.path.join(root, v['image'])) != v.get('sha'):
+            skipped.append(int(k)); continue
+        rec['page_id'] = fp[int(k) - 1]; done += 1
+    inv['source']['pages_in_pdf'] = len(fp)
+    save(job, inv)
+    print(f'page ids recorded for {done} pages' + (f'; not confirmed: {sorted(skipped)}' if skipped else ''))
+
+
 def cmd_check(a):
     from common import load_job
     job = load_job(a.job)
     inv = load(job)
     probs = completeness(inv, os.path.dirname(job['_path']))
+    probs += [b['message'] for b in source_blockers(inv, os.path.dirname(job['_path']))]
     for p in probs:
         print(' ', p)
     if not probs and inv['status'] != 'complete':
@@ -264,8 +438,9 @@ def main():
     p = sp.add_parser('viewed'); p.add_argument('job'); p.add_argument('pages'); p.add_argument('--image', default='')
     p = sp.add_parser('check'); p.add_argument('job')
     p = sp.add_parser('show'); p.add_argument('job')
+    p = sp.add_parser('ids'); p.add_argument('job')
     a = ap.parse_args()
-    dict(init=cmd_init, set=cmd_set, viewed=cmd_viewed, check=cmd_check, show=cmd_show)[a.cmd](a)
+    dict(init=cmd_init, set=cmd_set, viewed=cmd_viewed, check=cmd_check, show=cmd_show, ids=cmd_ids)[a.cmd](a)
 
 
 if __name__ == '__main__':

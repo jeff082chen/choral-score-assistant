@@ -158,7 +158,7 @@ def test_p0_06_instrument_without_lyrics_does_not_block_and_translation_only_nee
     lyr = {'P1|1|s0': line(sc, ['Hap', 'py'])}
     for t in lyr['P1|1|s0']['syllables']:
         t.update(ipa=None, ipa_status='pending')
-    lyr['P1|1|s0']['review'] = dict(hash=textqa.line_hash(lyr['P1|1|s0']), evidence=dict(EVID))
+    lyr['P1|1|s0']['review'] = dict(hash=textqa.line_hash(lyr['P1|1|s0'], sc), evidence=dict(EVID))
     tr = dict(phrases=[dict(anchor='P1|1|s0#0', source_text='Hap py', translation='快樂')])
     assert not textqa.text_blockers(sc, ['P1', 'P2'], None, lyr, tr, dict(ipa=False), text_inv())
 
@@ -167,11 +167,11 @@ def test_p0_06_missing_translation_phrase_and_partial_line_block():
     import textqa
     sc = text_score()
     lyr = {'P1|1|s0': line(sc, ['Hap', 'py'])}
-    lyr['P1|1|s0']['review'] = dict(hash=textqa.line_hash(lyr['P1|1|s0']), evidence=dict(EVID))
+    lyr['P1|1|s0']['review'] = dict(hash=textqa.line_hash(lyr['P1|1|s0'], sc), evidence=dict(EVID))
     tr = dict(phrases=[dict(anchor='P1|1|s0#1', source_text='py', translation='樂')])   # line start uncovered
     assert any(b['code'] == 'E_TRANSLATION_COVERAGE' for b in textqa.text_blockers(sc, ['P1'], None, lyr, tr, {}, text_inv()))
     lyr['P1|1|s0']['partial'] = True
-    lyr['P1|1|s0']['review']['hash'] = textqa.line_hash(lyr['P1|1|s0'])
+    lyr['P1|1|s0']['review']['hash'] = textqa.line_hash(lyr['P1|1|s0'], sc)
     assert any(b['code'] == 'E_LYRICS_ALIGNMENT' for b in textqa.text_blockers(sc, ['P1'], None, lyr, None,
                                                                              dict(translation=False), text_inv()))
 
@@ -180,7 +180,7 @@ def test_p0_06_missing_translation_phrase_and_partial_line_block():
 def test_p0_07_missing_page_blocks_only_deliveries_that_cross_it(tmp_path):
     from test_v30_p0 import fsha
     sc = reviewed(score(full_bars(4), n=4))
-    root = pdf_job(tmp_path, sc)
+    root = pdf_job(tmp_path, sc, pdf_pages=3)
     sc = S.load(str(root / 'work' / 'score.json'))
     for m in sc['measures'][2:]:
         m['page'] = 3
@@ -189,6 +189,10 @@ def test_p0_07_missing_page_blocks_only_deliveries_that_cross_it(tmp_path):
     inv['pages']['1']['systems'][0]['bars'] = [1, 2]
     inv['pages']['2'] = {'class': 'missing'}
     inv['pages']['3'] = dict(inv['pages']['1'], systems=[dict(bars=[3, 4], parts=[dict(name='Bass', staves=1)])])
+    from test_v30_p0 import page_ids
+    ids = page_ids(root)
+    if ids:
+        inv['pages']['3']['page_id'] = ids[2]
     json.dump(inv, open(root / 'work' / 'score_inventory.json', 'w'))
     pass_reports(sc, root / 'work' / 'checks')
     r = build(root, root / 'out' / 'all.mid')

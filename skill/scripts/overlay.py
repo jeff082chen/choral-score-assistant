@@ -258,9 +258,35 @@ def labels_from_score(job, sc, parts, below, status=None, mrange=None, only_voic
         pages[page].append(dict(x=x, head_top=min(ys), head_bot=max(ys), staff_top=ly[0], staff_bot=ly[4],
                                 forced_below=f"{e['part']}:{e['staff']}" in below or auto_below,
                                 head_l=min(n['src']['bbox'][0] for n in boxed),
+                                head_r=max(n['src']['bbox'][0] + n['src']['bbox'][2] for n in boxed),
                                 d=(ly[4] - ly[0]) / 4, below=is_below, rank=rank, notes=txt,
                                 where=f"{e['part']} m{e['measure']} v{e['voice']}"))
     return pages, missing
+
+
+VOICE_ABBR = {'soprano': 'S', 'mezzo-soprano': 'Mz', 'mezzo': 'Mz', 'alto': 'A', 'contralto': 'A', 'tenor': 'T',
+              'baritone': 'Bar', 'bass': 'B', 'piano': 'Pno', 'organ': 'Org'}
+
+
+def part_abbrs(parts):
+    """footnote names of the parts: the usual choir abbreviations ("Bass 2" -> "B2"), and never one name for two
+    parts (3.0 rc3 visual review: Baritone and Bass were both "B")"""
+    import re
+    names = {pp['id']: (pp.get('name') or pp['id']).strip() for pp in parts}
+    out = {}
+    for pp in parts:
+        m = re.match(r'^(.*?)[\s.]*(\d+|I{1,3}|IV)?$', names[pp['id']])
+        base, num = (m.group(1) or names[pp['id']]), (m.group(2) or '')
+        out[pp['id']] = pp.get('abbr') or (VOICE_ABBR.get(base.lower()) or base[:1]) + num
+    for cut in (3, None):
+        seen = defaultdict(list)
+        for pid, ab in out.items():
+            seen[ab].append(pid)
+        for ab, pids in seen.items():
+            if len(pids) > 1:
+                for pid in pids:
+                    out[pid] = names[pid][:cut] if cut else names[pid]
+    return out
 
 
 def tonic_for(job, sc, e):
@@ -330,9 +356,10 @@ def main():
     ap.add_argument('--no-labels', action='store_true', help='IPA / translation copy without note names')
     ap.add_argument('--all-pages', action='store_true', help='keep every page of the source PDF (default: the job pages)')
     ap.add_argument('--glosses', default='inline', choices=['inline', 'fit', 'appendix'],
-                    help='in-score translation: inline = every phrase gloss must fit (else conflict); fit = glosses '
-                         'that find no free space are left to the appendix and listed in the report; appendix = '
-                         'none in the score (the guide.py appendix carries the translation). IPA is never optional.')
+                    help='in-score translation: inline = every phrase gloss must fit (else conflict); fit = a gloss '
+                         'with no free space goes to the page footnote ("譯 m.N ..."), else to appendix pages at the end '
+                         'of this file (3.0: verbatim, page / bar / part); appendix = all glosses on those appendix '
+                         'pages. IPA is never optional.')
     ap.add_argument('--accept', default='', help='JSON list of layout conflicts the USER accepted (page, where, labels, '
                     'accepted_by, reason); only these may be missing from a formal copy')
     ap.add_argument('--allow-conflicts', action='store_true', help=argparse.SUPPRESS)
@@ -360,6 +387,8 @@ def main():
     info = json.load(open(wpath(job, 'page_info.json')))
     parts = [p.strip() for p in a.parts.split(',') if p.strip()]
     below = {p.strip() for p in a.below.split(',') if p.strip()}
+    # rc3: set on both routes - the CV route (--notes) reached the release with no measure range and crashed
+    mr = tuple(int(x) for x in a.measures.split('-')) if a.measures else None
     if a.score:
         from score import load
         sc = load(a.score)
@@ -368,7 +397,6 @@ def main():
             parts = resolve_parts(sc, parts)
         # "--below Pno:2" may name the part or give its id
         below = {f'{resolve_parts(sc, [b.rsplit(":", 1)[0]])[0]}:{b.rsplit(":", 1)[1]}' if ':' in b else b for b in below}
-        mr = tuple(int(x) for x in a.measures.split('-')) if a.measures else None
         ov = {resolve_parts(sc, [k])[0]: v for k, v in (x.split('=') for x in a.only_voice.split(',') if x.strip())}
         if any(v not in ('upper', 'lower') for v in ov.values()):
             die('--only-voice values are upper or lower')
@@ -409,7 +437,7 @@ def main():
                 continue
             if not rec or int(k) >= len(rec['syllables']):
                 die(f'translation anchor {p_["anchor"]} not found in {a.lyrics} (lyrics changed? re-run lyrics.py text)')
-            tr_by_page[rec['page']].append(dict(sid=sid_, x0=rec['syllables'][int(k)]['x'] - 0.8 * rec['s'],
+            tr_by_page[rec['page']].append(dict(sid=sid_, k=int(k), x0=rec['syllables'][int(k)]['x'] - 0.8 * rec['s'],
                                                 rec=rec, text=p_['translation']))
         for pg, lst in tr_by_page.items():           # a gloss may run until the next gloss on the same staff
             lst.sort(key=lambda e: (e['sid'], e['x0']))
@@ -422,7 +450,21 @@ def main():
     conflicts, placed_n, shrunk, moved, blocked = [], 0, 0, [], []
     deferred = []                                    # glosses left to the appendix (--glosses fit)
     margin_ipa = {}                                  # page -> IPA that found no room near its syllable
-    _pname = {pp['id']: pp.get('abbr') or pp['name'][:1] for pp in (sc['parts'] if a.score else [])}
+    margin_tr = {}                                   # page -> glosses that found no room near their phrase (fit)
+
+    def _bar_of(syl):
+        mi = None
+        if syl.get('note') and a.score:
+            try:
+                mi = int(str(syl['note']).split('.m')[1].split('.')[0])
+            except (IndexError, ValueError):
+                mi = None
+        return (sc['measures'][mi].get('number') or mi + 1) if mi is not None and mi < len(sc['measures']) else '?'
+
+    def _trw(text, size):
+        return (pdfmetrics.stringWidth(text, trfont, size) if trfont else
+                __import__('PIL.ImageFont', fromlist=['x']).truetype(trraster, 64).getlength(text) / 64 * size)
+    _pname = part_abbrs(sc['parts'] if a.score else [])
     rec_part_name = lambda sid_: _pname.get(sid_.split('|')[0], sid_.split('|')[0])
     size0, asize0, isize = style['size'], style['acc_size'], style['ipa_size']
     for pi, page in enumerate(reader.pages):
@@ -525,6 +567,12 @@ def main():
                     top_a = min(ch['staff_top'], ch['head_top']) - 0.45 * d
                     bot_b = max(ch['staff_bot'], ch['head_bot']) + 0.45 * d
                     sides = (-1, 1) if ch.get('rank') is None else ((1,) if ch_below else (-1,))
+                    if ch.get('rank') is not None and not any(
+                            q.get('rank') != ch.get('rank') and abs(q['staff_top'] - ch['staff_top']) < d
+                            and abs(q['x'] - ch['x']) < 3 * d for q in chords.get(p, [])):
+                        # v3.0 (rc3): where the other voice of a divided staff is silent (no chord of it within
+                        # 3 spaces) the other side cannot mix the voices; the label keeps the voice's colour
+                        sides = sides + (-sides[0],)
                     for shape in (('col', 'row') if len(ch['notes']) > 1 else ('col',)):
                         items = []; xo = 0.0
                         for text, midi, nid in (ch['notes'] if shape == 'col' else list(reversed(ch['notes']))):
@@ -542,11 +590,18 @@ def main():
                         for k in range(10):
                             for side in sides:
                                 yy0 = (top_a - k * 0.5 * d - Ht) if side < 0 else (bot_b + k * 0.5 * d)
-                                for dxs in np.arange(-4.0, 4.01, 0.25):
+                                for dxs in np.arange(-6.0, 6.01, 0.25):
                                     bx = (ch['x'] + dxs * d - W / 2, yy0, ch['x'] + dxs * d + W / 2, yy0 + Ht)
                                     if bx[1] >= zt and bx[3] <= zb:
                                         cands.append((abs(dxs) + 0.35 * k, bx, side))
+                        # v3.0 (rc3): a moved label must stay nearer to its own chord than to any other labelled
+                        # chord of this staff, or it reads as the name of that neighbour
+                        nbr = [q['x'] for q in chords.get(p, []) if q is not ch and abs(q['staff_top'] - ch['staff_top']) < d
+                               and abs(q['x'] - ch['x']) > 0.5 * d]
                         for _, bx, side in sorted(cands, key=lambda t: t[0]):
+                            cx_ = (bx[0] + bx[2]) / 2
+                            if any(abs(cx_ - qx) < abs(cx_ - ch['x']) for qx in nbr):
+                                continue
                             if not P.free(*bx, padx=0.4 * d, inkx=1):
                                 continue
                             # the leader starts outside the staff: from a head inside the staff it otherwise had
@@ -554,10 +609,22 @@ def main():
                             ya = (min(ch['head_top'], ch['staff_top']) - 0.3 * d) if side < 0 else \
                                  (max(ch['head_bot'], ch['staff_bot']) + 0.3 * d)
                             yb_ = bx[3] if side < 0 else bx[1]
-                            xb_ = min(max(ch['x'], bx[0]), bx[2])
                             far = abs((bx[0] + bx[2]) / 2 - ch['x']) > 0.9 * d
-                            if far and any(ink[int(ya + (yb_ - ya) * t), int(ch['x'] + (xb_ - ch['x']) * t)]
-                                           for t in np.linspace(0.2, 0.9, 30)):
+                            # v3.0 (rc3): the leader may also start just outside the heads on the label's side - from
+                            # the chord centre it crossed the chord's own stem/flag (piano 16th chords, stem down on
+                            # the left), which blocked every spot on that side
+                            starts_ = [ch['x']]
+                            if far:
+                                xl_ = ch.get('head_l', ch['x']) - 0.2 * d; xr_ = ch.get('head_r', ch['x']) + 0.2 * d
+                                starts_ += [xl_] if (bx[0] + bx[2]) / 2 < ch['x'] else [xr_]
+                            xa_ = None
+                            for xs_ in starts_:
+                                xb_ = min(max(xs_, bx[0]), bx[2])
+                                if not far or not any(ink[int(ya + (yb_ - ya) * t), int(xs_ + (xb_ - xs_) * t)]
+                                                      for t in np.linspace(0.2, 0.9, 30)):
+                                    xa_ = xs_
+                                    break
+                            if xa_ is None:
                                 continue
                             P.take(bx)
                             for k2, (main_, acc, lw, tw, xoff) in enumerate(items):
@@ -566,7 +633,7 @@ def main():
                                 if acc:
                                     draw_text(c, pm, bx[0] + xoff + (lw + 0.2) * ppp, yb2, acc, F2, asize)
                             if far:
-                                (u0, v0), (u1, v1) = pm(ch['x'], ya), pm(xb_, yb_)
+                                (u0, v0), (u1, v1) = pm(xa_, ya), pm(xb_, yb_)
                                 c.saveState(); c.setStrokeColorRGB(*(col2 if ch.get('rank') else style['color']))
                                 c.setLineWidth(0.25); c.line(u0, v0, u1, v1); c.restoreState()
                             placed_n += len(items); shrunk += 1; done = True
@@ -681,6 +748,12 @@ def main():
                     draw_text(c, pm, hit[0], hit[3] - 0.2 * th, ipa, F3, size_i)
             tcol = style.get('translation_color', [0.0, 0.45, 0.25])
             tsize0 = style.get('translation_size', 6.4)
+            if a.glosses == 'appendix':
+                for e in tr_by_page.get(p, []):
+                    k_ = int(e.get('k', 0))
+                    syl_ = e['rec']['syllables'][k_] if k_ < len(e['rec']['syllables']) else {}
+                    deferred.append(dict(page=p, sid=e['sid'], x=round(e['x0']), text=e['text'], bar=_bar_of(syl_),
+                                         part=rec_part_name(e['sid'])))
             for e in (tr_by_page.get(p, []) if a.glosses != 'appendix' else []):
                 rec, s_ = e['rec'], e['rec']['s']
                 avail = (e['xmax'] - e['x0']) / ppp
@@ -740,9 +813,13 @@ def main():
                     if hit:
                         moved.append(dict(page=p, where=f'gloss {e["sid"]}', x=round(e['x0']), labels=[e['text']]))
                 if not hit and a.glosses == 'fit':
-                    # v2.2: a dense choral page has no room under every part's IPA; the phrase stays in the
-                    # appendix (guide.py) and the report lists it - nothing is dropped silently
-                    deferred.append(dict(page=p, sid=e['sid'], x=round(e['x0']), text=e['text']))
+                    # v2.2: a dense choral page has no room under every part's IPA. 3.0 (rc3, P0-07): the phrase
+                    # goes to this page's bottom-margin footnote ("譯 m.12 S ..."), and if even that is full, to an
+                    # appendix page at the end of THIS file - verbatim, so the review can find every gloss
+                    k_ = int(e.get('k', 0))
+                    syl_ = e['rec']['syllables'][k_] if k_ < len(e['rec']['syllables']) else {}
+                    margin_tr.setdefault(p, []).append(dict(page=p, sid=e['sid'], x=round(e['x0']), text=e['text'],
+                                                            bar=_bar_of(syl_), part=rec_part_name(e['sid'])))
                     continue
                 if not hit:
                     conflicts.append(dict(page=p, where=f'gloss {e["sid"]}', x=round(e['x0']), labels=[e['text']],
@@ -788,9 +865,41 @@ def main():
                     else:
                         for it, _ in ln:
                             conflicts.append(dict(page=p, where=f'IPA {it["text"]}', x=it['x'], labels=[it['ipa']]))
+            if margin_tr.get(p):
+                fs = style['min_size'] * 1.1
+                th = fs * 1.2 * ppp
+                maxw = 0.86 * P.W
+                lines_m, cur = [], []
+                for it in margin_tr[p]:
+                    t_ = f'm.{it["bar"]} {it["part"]} {it["text"]}'
+                    trial = '  '.join([x for _, x in cur] + [t_])
+                    if cur and _trw('譯 ' + trial, fs) * ppp > maxw:
+                        lines_m.append(cur); cur = []
+                    cur.append((it, t_))
+                if cur:
+                    lines_m.append(cur)
+                y_t = min([b[1] for b in P.boxes if b[1] > P.H * 0.86] + [P.H - 0.015 * P.H])
+                tcol_ = style.get('translation_color', [0.0, 0.45, 0.25])
+                for ln in reversed(lines_m):
+                    txt = '譯 ' + '  '.join(x for _, x in ln)
+                    tw = _trw(txt, fs) * ppp
+                    spot = next((bx for yy in np.arange(y_t - th, P.H * 0.86, -0.25 * th)
+                                 for xx in (0.07 * P.W, 0.1 * P.W)
+                                 for bx in [(xx, yy, xx + tw, yy + th)] if bx[2] < P.W * 0.97 and P.free(*bx, thr=0.002, dark=True)), None)
+                    if spot:
+                        P.take(spot); y_t = spot[1]
+                        c.setFillColorRGB(*tcol_)
+                        if trfont:
+                            draw_text(c, pm, spot[0], spot[3] - 0.25 * th, txt, trfont, fs)
+                        else:
+                            draw_raster(c, pm, spot[0], spot[3] - 0.25 * th, txt, trraster, fs, tcol_)
+                        for it, _ in ln:
+                            moved.append(dict(page=p, where=f'gloss {it["sid"]} (page footnote)', x=it['x'], labels=[it['text']]))
+                    else:
+                        deferred.extend(it for it, _ in ln)
         c.showPage()
     c.save()
-    ov = PdfReader(tmp)
+    ov_pdf = PdfReader(tmp)
     w = PdfWriter()
     # v2.2: a job over part of a book (job "pages") writes only those pages unless --all-pages; the 48-page
     # collection with one annotated song was 4x larger than needed and hid the work among unannotated pages
@@ -799,8 +908,11 @@ def main():
     for i, page in enumerate(reader.pages):
         if keep is not None and (i + 1) not in keep:
             continue
-        page.merge_page(ov.pages[i])
+        page.merge_page(ov_pdf.pages[i])
         w.add_page(page)
+    n_appendix = 0
+    if deferred:
+        n_appendix = _gloss_appendix(w, deferred, trfont, trraster, style, reader.pages[-1])
     w.compress_identical_objects()
     os.remove(tmp)
     # ---- release (3.0): release.Release - plan, gate, staging, readback, index commit, lineage
@@ -832,15 +944,13 @@ def main():
                                text_spec=dict(ipa=bool(a.lyrics), translation=bool(a.translation)) if deliv == 'text' else None,
                                layers=extra['layers'])
         else:
-            gate = R.preflight(None, layers=extra['layers'])
-            if chords or missing:
-                recs = json.load(open(a.notes if os.path.isabs(a.notes) else wpath(job, a.notes))) if a.notes else []
-                for r in recs:
-                    if parts and r['part'] not in parts:
-                        continue
-                    st_ = cv_review_state(r)
-                    if st_ != 'reviewed':
-                        reasons.append(f'E_REVIEW_{st_.upper()}: CV staff {r["sid"]} ({st_})')
+            # 3.0 (rc3, P0-04): the CV route gets the equivalent of the score gate - inventory against the PDF,
+            # expected staves from the source, per-staff review at the current notes, binding to the detection
+            import cvqa
+            npath = a.notes if os.path.isabs(a.notes) else wpath(job, a.notes)
+            recs = json.load(open(npath))
+            cvb = cvqa.blockers(job, recs, parts or None, root, npath)
+            gate = R.preflight(None, layers=extra['layers'], extra_blockers=cvb)
         if open_conf:
             reasons.append(f'E_LAYOUT_CONFLICT: {len(open_conf)} labels/texts not drawn (no free space) and not accepted by the user')
         if missing:
@@ -860,12 +970,25 @@ def main():
         chk = PdfReader(cand)
         src = PdfReader(a.input or job['pdf'])
         src_pages = [pg_ for i_, pg_ in enumerate(src.pages) if keep is None or (i_ + 1) in keep]
-        geo_ok = len(chk.pages) == len(src_pages) and all(
+        geo_ok = len(chk.pages) == len(src_pages) + n_appendix and all(
             [float(x) for x in p1.cropbox] == [float(x) for x in p2.cropbox] and int(p1.get('/Rotate', 0) or 0) == int(p2.get('/Rotate', 0) or 0)
             for p1, p2 in zip(chk.pages, src_pages))
         if not geo_ok:
             reasons.append('E_PDF_READBACK: page count / boxes / rotation changed')
         R.verified(a.out, geo_ok, dict(pages=len(chk.pages)))
+        # 3.0 (rc3, P0-07): read the candidate back and compare it with lists rebuilt from the reviewed data -
+        # every name once, right name, near its chord, voice colour, chord order, no collision / ink / small font,
+        # every IPA and gloss present (inline, footnote or appendix). Independent of this run's own counters.
+        import pdfreview as PRV
+        rv_man = dict(source_pages=sorted(keep) if keep is not None else 'all', layers=extra['layers'], parts=parts,
+                      measures=a.measures or 'all', naming=job['naming'], ties=job['ties'],
+                      only_voice=(ov if (a.score or a.notes) else None), cv_notes=(None if a.score else a.notes))
+        prv = PRV.review(job, cand, rv_man, sc if a.score else None, lyr if a.lyrics else None,
+                         json.load(open(wpath(job, a.translation))) if a.translation else None)
+        if not prv['ok']:
+            reasons.append(f'E_PDF_REVIEW: the final-PDF review found {prv["classes"]}')
+            for q in prv['problems'][:12]:
+                print('  pdf review:', q)
         rep = dict(labels_expected=LBL_STATS.get('expected', 0), labels_placed=placed_n,
                    tie_continuations_not_labelled=LBL_STATS.get('tie_omitted', 0),
                    unpitched_not_labelled=LBL_STATS.get('unpitched_not_labelled', 0), chords_shrunk=shrunk,
@@ -881,10 +1004,27 @@ def main():
                    source_pages=sorted(keep) if keep is not None else 'all', layers=extra['layers'],
                    layout=dict((k, rep[k]) for k in ('labels_expected', 'labels_placed', 'tie_continuations_not_labelled',
                                                      'n_without_position')) | dict(conflicts=len(conflicts), moved=len(moved),
-                                                     gloss_mode=a.glosses, glosses_in_appendix_only=len(deferred)))
+                                                     gloss_mode=a.glosses, glosses_in_appendix_only=len(deferred),
+                                                     appendix_pages=n_appendix),
+                   final_review=dict(version=PRV.REVIEW_VERSION, ok=prv['ok'], classes=prv['classes'], stats=prv['stats'],
+                                     visual='pending: pdfreview.py tiles + visual'),
+                   only_voice=(ov if (a.score or a.notes) else None),
+                   cv_notes=(None if a.score else (os.path.abspath(a.notes) if os.path.isabs(a.notes) else a.notes)))
         res = R.commit(man, reasons)
     status = res['status']
     written = os.path.join(root, res['outputs'][0]['path']) if res['outputs'] else None
+    if written and status in ('FINAL', 'CHECKED'):
+        rp = PRV.record_path(job, written)
+        new_sha = PRV.sha_file(written)
+        old = json.load(open(rp)) if os.path.exists(rp) else {}
+        rec = dict(pdf_sha=new_sha, programmatic=dict(
+            ok=prv['ok'], classes=prv['classes'], stats=prv['stats'], problems=prv['problems'][:300],
+            version=PRV.REVIEW_VERSION))
+        # a byte-identical PDF keeps the visual review of its pages (3.0 rc3: a re-release after an unrelated
+        # data fix wiped the look at 11 unchanged copies); any change to the file needs a new look
+        if old.get('pdf_sha') == new_sha and old.get('visual'):
+            rec['visual'] = old['visual']
+        write_json_atomic(rp, rec, indent=1)
     if a.report:
         write_json_atomic(a.report, dict(rep, output=written, status=status, reasons=all_reasons + [r for r in reasons if r not in all_reasons],
                                          release_gate=gate, release_id=(res['record'] or {}).get('id')), indent=1)
@@ -899,6 +1039,38 @@ def main():
     if status not in ('FINAL', 'CHECKED'):
         print('NOT FINAL: ' + ('a stamped DRAFT was written' if written else 'nothing written (use --draft for a stamped draft)'))
         sys.exit(EXIT_BLOCKED)
+
+
+def _gloss_appendix(w, deferred, trfont, trraster, style, like_page):
+    """3.0 (rc3): glosses with no room on their page nor in its footnote - one list at the end of the same file,
+    verbatim, with page / bar / part, so nothing announced as 'in the appendix' is missing from the delivery"""
+    import io
+    buf = io.BytesIO()
+    W_, H_ = float(like_page.mediabox.width), float(like_page.mediabox.height)
+    c = canvas.Canvas(buf, pagesize=(W_, H_))
+    fs, y, n = 10, H_ - 60, 1
+    col = style.get('translation_color', [0.0, 0.45, 0.25])
+    c.setFont('Helvetica-Bold', 11)
+    c.drawString(50, H_ - 40, 'Translation glosses not printed on their page (page, bar, part, gloss)')
+    for it in deferred:
+        txt = f'p.{it["page"]}  m.{it.get("bar", "?")}  {it.get("part", "")}  {it["text"]}'
+        if y < 50:
+            c.showPage(); n += 1; y = H_ - 50
+        c.setFillColorRGB(*col)
+        if trfont:
+            c.setFont(trfont, fs); c.drawString(50, y, txt)
+        else:
+            from PIL import Image, ImageDraw, ImageFont
+            from reportlab.lib.utils import ImageReader
+            f_ = ImageFont.truetype(trraster, 64)
+            im = Image.new('RGBA', (int(f_.getlength(txt)) + 8, 84), (255, 255, 255, 0))
+            ImageDraw.Draw(im).text((4, 4), txt, font=f_, fill=tuple(int(255 * v) for v in col) + (255,))
+            c.drawImage(ImageReader(im), 50, y - 2, width=im.width * fs / 64, height=im.height * fs / 64, mask='auto')
+        y -= fs * 1.6
+    c.showPage(); c.save()
+    for pg in PdfReader(io.BytesIO(buf.getvalue())).pages:
+        w.add_page(pg)
+    return n
 
 
 def stamp_pdf(w, text, color=(0.85, 0.0, 0.0)):

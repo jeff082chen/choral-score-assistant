@@ -3,7 +3,7 @@ release controller the way a real run does. The plan is written directly (plan.p
 inventory, which tests of the inventory itself cover)."""
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'scripts'))
+sys.path.insert(0, os.environ.get('CSA_SCRIPTS') or os.path.join(HERE, '..', 'scripts'))
 try:
     import plan as PL
 except ImportError:          # fail-first runs against 2.3.0, which has no plan: tests then fail on behaviour

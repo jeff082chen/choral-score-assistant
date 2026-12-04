@@ -23,6 +23,7 @@ model (schema csa-score/2):
              src: {page, bbox:[x,y,w,h] (pixels of work/pages/p-NNN.png), engine, grade}}
 """
 import argparse, copy, hashlib, json, os, re, sys
+from collections import defaultdict
 from fractions import Fraction as Fr
 sys.path.insert(0, os.path.dirname(__file__))
 import music
@@ -400,6 +401,8 @@ def import_musicxml(path, layout=None, page=None, engine='file', measure_base=0,
                     ev = dict(id=eid, part=pid, staff=staff, voice=voice, measure=MI, onset=fs(on),
                               dur=fs(0 if grace else el.duration.quarterLength), rest=bool(el.isRest), grace=grace,
                               tuplet=tup, notes=[], lyrics=[], status='auto', src_engine=engine)
+                    if grace:
+                        ev['grace_slash'] = bool(getattr(el.duration, 'slash', False))
                     # printed value as the source wrote it (a reduced fraction cannot tell 2/3 = triplet quarter
                     # from other notations) and source-hidden rests (MusicXML <forward>, print-object="no")
                     if el.duration.type not in (None, 'zero', 'complex', 'inexpressible'):
@@ -442,9 +445,33 @@ def import_musicxml(path, layout=None, page=None, engine='file', measure_base=0,
                         for k, n in enumerate(ev['notes']):
                             n['id'] = f'{ev["id"]}.n{k}'
                     events.append(ev)
+    _raw_grace_slash(path, events, measure_base)
     sc = dict(schema=SCHEMA, meta=dict(sources=[dict(file=os.path.abspath(path), engine=engine, page=page)]),
               parts=parts, measures=measures, attrs=attrs, tempos=tempos, events=events)
     return sc
+
+
+def _raw_grace_slash(path, events, measure_base=0):
+    """v3.0 (rc3): music21 reads <grace/> without slash="yes" as slashed (its default); MusicXML's default is
+    no slash. The slash is taken from the file itself, matched by bar, onset, pitches and order."""
+    try:
+        import mxlcheck
+        raw = mxlcheck.read_xml(path)
+    except Exception:
+        return
+    look = defaultdict(set)
+    for p in raw:
+        for e in p['events']:
+            if e['grace']:
+                look[(e['measure'] + measure_base, e['onset'], tuple(sorted(n[:3] for n in e['notes'])), e['gk'])].add(e['slash'])
+    for e in events:
+        if e.get('grace'):
+            m_ = re.search(r'\.g(\d+)', e['id'])
+            k = (e['measure'], F(e['onset']), tuple(sorted((n['step'], n['alter'], n['octave']) for n in e['notes'])),
+                 int(m_.group(1)) if m_ else 0)
+            v = look.get(k)
+            if v and len(v) == 1:
+                e['grace_slash'] = v.pop()
 
 
 def concat(scores, all_parts=None):
@@ -627,11 +654,19 @@ def _apply_ops_inplace(sc, ops, scope='octave', job_root=None, reviewer=None):
                     e.pop('type', None); e.pop('dots', None)
                     if op.get('type'):
                         e['type'], e['dots'] = op['type'], int(op.get('dots', 0))
+                    if 'slash' in op:        # v3.0 (rc3): a grace note's slash (acciaccatura) - exported to MusicXML
+                        if not e.get('grace'):
+                            raise ValueError(f'slash on {e["id"]}: only a grace note has a slash')
+                        e['grace_slash'] = bool(op['slash'])
                 elif kind == 'set_type':
                     # printed note value (MusicXML <type>/<dot>); null clears it so it is derived from dur again
                     e.pop('type', None); e.pop('dots', None)
                     if op.get('type'):
                         e['type'], e['dots'] = op['type'], int(op.get('dots', 0))
+                    if 'slash' in op:        # v3.0 (rc3): a grace note's slash (acciaccatura) - exported to MusicXML
+                        if not e.get('grace'):
+                            raise ValueError(f'slash on {e["id"]}: only a grace note has a slash')
+                        e['grace_slash'] = bool(op['slash'])
                 elif kind == 'set_onset':
                     e['onset'] = fs(F(op['onset']))
                 elif kind == 'set_voice':
@@ -924,8 +959,10 @@ def to_music21(sc, parts=None):
     for p in sc['parts']:
         if parts and p['id'] not in parts and p['name'] not in parts:
             continue
+        group = []
         for staff in range(1, p['staves'] + 1):
             P = stream.PartStaff() if p['staves'] > 1 else stream.Part()
+            group.append(P)
             P.id = f"{p['id']}-Staff{staff}" if p['staves'] > 1 else p['id']
             P.partName = p['name']
             for m in sc['measures']:
@@ -950,15 +987,24 @@ def to_music21(sc, parts=None):
                 evs = [e for e in sc['events'] if e['part'] == p['id'] and e['staff'] == staff and e['measure'] == m['i']]
                 voices = sorted({e['voice'] for e in evs})
                 targets = {}
-                if len(voices) > 1:
-                    for v in voices:
-                        V = stream.Voice(id=v)
+                if len(voices) > 1 or p['staves'] > 1:
+                    # v3.0 (rc3): voice numbers written per staff as 1-4 (staff 1), 5-8 (staff 2), ... - the OMR's
+                    # ids (piano staff 2 used 1, 2, 5, 6, 7 over the piece) made MuseScore drop 165 left-hand notes
+                    order = sorted(voices, key=lambda v: (int(v) if str(v).isdigit() else 99, str(v)))
+                    for j, v in enumerate(order):
+                        V = stream.Voice(id=str(4 * (staff - 1) + j + 1))
                         M.insert(0, V)
                         targets[v] = V
-                for e in sorted(evs, key=lambda e: F(e['onset'])):
-                    if e['grace']:
-                        continue
+                # v3.0 (rc3, P0-05): grace notes are exported (rc2 skipped them: 7 lost in the real run). A grace takes
+                # no time: it is inserted at the onset of the note it precedes, in the same voice, in its order
+                # (.gN), before that note (music21 sorts graces first at one offset); slash and printed value kept.
+                def gkey(e):
+                    m_ = re.search(r'\.g(\d+)$', e['id'])
+                    return (F(e['onset']), 0 if e.get('grace') else 1, int(m_.group(1)) if m_ else 0)
+                for e in sorted(evs, key=gkey):
                     d = duration.Duration(F(e['dur']))
+                    if e['grace']:
+                        d = duration.Duration(type=e.get('type') or 'eighth', dots=int(e.get('dots') or 0))
                     if e['rest']:
                         el = note.Rest(duration=d)
                     else:
@@ -975,12 +1021,20 @@ def to_music21(sc, parts=None):
                         el = chord.Chord(ns, duration=d) if len(ns) > 1 else ns[0]
                         if len(ns) == 1:
                             el.duration = d
+                        if e['grace']:
+                            el = el.getGrace(appoggiatura=False)
+                            el.duration.slash = bool(e.get('grace_slash'))
                     for ly in e.get('lyrics', []):
                         el.addLyric(ly['text'], lyricNumber=ly['verse'])
                         el.lyrics[-1].syllabic = ly.get('syllabic')
                     (targets.get(e['voice'], M)).insert(float(F(e['onset'])), el)
                 P.append(M)
             s.insert(0, P)
+        if len(group) > 1:
+            # v3.0 (rc3): the staves of one instrument are ONE MusicXML part with <staves>N</staves>; without a
+            # staff group music21 wrote the piano as two separate parts both called "Pno"
+            from music21 import layout
+            s.insert(0, layout.StaffGroup(group, name=p['name'], symbol='brace', barTogether=True))
     return s
 
 
@@ -1024,7 +1078,44 @@ def export_musicxml(sc, out, parts=None, internal=False):
     if internal:
         s.metadata.movementName = (s.metadata.movementName or '') + ' [csa internal working file - not a release]'
     s.write('musicxml', fp=out)
+    _voices_per_staff(out)
     return out
+
+
+def _voices_per_staff(path):
+    """v3.0 (rc3): music21 numbers the voices of a multi-staff part straight through (staff 1: 1-3, staff 2: 4),
+    ignoring the Voice ids; MuseScore then put a left-hand voice 4 into the right hand and dropped its notes.
+    Rewrite <voice> per measure as 1-4 on staff 1, 5-8 on staff 2 (the Finale/MuseScore convention). Only the
+    labels change; which notes share a voice does not."""
+    import xml.etree.ElementTree as ET
+    raw = open(path, encoding='utf-8').read()
+    head = raw[:raw.index('<score-partwise')] if '<score-partwise' in raw else ''
+    root = ET.fromstring(raw)
+    changed = False
+    for P in root.findall('part'):
+        if not any(n.find('staff') is not None for n in P.iter('note')):
+            continue
+        for M in P.findall('measure'):
+            seen = {}
+            for n in M.findall('note'):
+                v = n.find('voice')
+                if v is None:
+                    continue
+                st = int(n.findtext('staff') or 1)
+                seen.setdefault(st, [])
+                if v.text not in seen[st]:
+                    seen[st].append(v.text)
+            for n in M.findall('note'):
+                v = n.find('voice')
+                if v is None:
+                    continue
+                st = int(n.findtext('staff') or 1)
+                new = str(4 * (st - 1) + seen[st].index(v.text) + 1)
+                if v.text != new:
+                    v.text = new; changed = True
+    if changed:
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(head + ET.tostring(root, encoding='unicode'))
 
 
 def _sig(sc, parts=None, mrange=None):
@@ -1033,9 +1124,15 @@ def _sig(sc, parts=None, mrange=None):
     sel = set(parts or [p['id'] for p in sc['parts']])
     c = Counter()
     for e in sc['events']:
-        if e['part'] not in sel or (mrange and not mrange[0] <= e['measure'] <= mrange[1]) or e.get('grace'):
+        if e['part'] not in sel or (mrange and not mrange[0] <= e['measure'] <= mrange[1]):
+            continue
+        if e.get('grace'):      # v3.0 (rc3): rc2 skipped graces here, so the exporter could drop them unnoticed
+            for n in e['notes']:
+                c[(e['part'], e['measure'], str(F(e['onset'])), 'grace', music.midi_number(n['step'], n['octave'], n['alter']))] += 1
             continue
         if e['rest']:
+            if e.get('hidden'):   # v3.0 (rc3): a writer fill-in for a voice that starts late (print-object="no")
+                continue
             c[(e['part'], e['measure'], str(F(e['onset'])), 'rest', str(F(e['dur'])))] += 1
         for n in e['notes']:
             c[(e['part'], e['measure'], str(F(e['onset'])),
@@ -1046,6 +1143,7 @@ def _sig(sc, parts=None, mrange=None):
 
 def cmd_export_formal(a, sc, parts):
     import release as REL, tempfile
+    from collections import Counter
     from common import load_job
     from midi import resolve_parts
     if not a.job:
@@ -1075,15 +1173,25 @@ def cmd_export_formal(a, sc, parts):
             e['part'] = idmap.get(e['part'], e['part'])
         want, got = _sig(sc, sel), _sig(back, sel)
         diff = (want - got) + (got - want)
-        R.verified(a.out, not diff, dict(differences=len(diff)))
+        # v3.0 (rc3, P0-06): an independent reader (xml.etree, no music21) compares every note class with the
+        # canonical score - pitch, onset, duration, chords, rests, graces, ties, staves, voices, lyrics, accidentals
+        import mxlcheck
+        ind = mxlcheck.check(sc, cand, sel, lyr)
+        R.verified(a.out, not diff and not ind, dict(differences=len(diff), independent_differences=len(ind)))
+        by_cls = dict(Counter(x[0] for x in ind))
         res = R.commit(dict(kind='musicxml', parts=sel, readback_differences=sum(diff.values()),
+                            independent_readback=dict(differences=len(ind), classes=by_cls, examples=[list(x) for x in ind[:10]]),
                             lyrics='lyrics_final.json (reviewed lines)' if lyr else 'none (no reviewed lyrics)',
                             note='written pitch for transposing parts (MusicXML <transpose> kept); ottava as sounding '
                                  'notes with the octave-shift'),
-                       [f'readback differs at {sum(diff.values())} notes: {list(diff)[:3]}'] if diff else [])
+                       ([f'readback differs at {sum(diff.values())} notes: {list(diff)[:3]}'] if diff else []) +
+                       ([f'independent read-back: {len(ind)} differences {by_cls}: {ind[:2]}'] if ind else []))
     for m in res['outputs']:
         print(f'  {res["status"]}: {m["path"]}')
+    for pr in res.get('problems') or []:
+        print('  problem:', pr)
     if res['status'] not in ('FINAL', 'CHECKED'):
+        print(f'NOT RELEASED ({res["status"]})')
         sys.exit(EXIT_BLOCKED)
 
 
