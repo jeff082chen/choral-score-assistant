@@ -322,7 +322,11 @@ def cmd_set(a):
             try:
                 from score import load as _load
                 _sc = _load(wpath(job, 'score.json'))
-                tied_in = {n['id'] for e in _sc['events'] for n in e['notes'] if n.get('tie') in ('stop', 'continue')}
+                # 3.0: the line's notes are EVENT ids (detect stores e['id']); v2.2 compared them with note ids,
+                # so the skip never fired and a tie added after detect shifted every later syllable
+                tied_in = {e['id'] for e in _sc['events']
+                           if e['notes'] and all(n.get('tie') in ('stop', 'continue') for n in e['notes'])}
+                tied_in |= {n['id'] for e in _sc['events'] for n in e['notes'] if n.get('tie') in ('stop', 'continue')}
             except Exception:
                 tied_in = set()
             if not a.keep_ties:
@@ -402,21 +406,41 @@ def cmd_text(a):
             cur['text'] = ' '.join(words)
             phrases.append(cur)
         cur, words = None, []
-    word, start = '', None
-    for sid_, rec in lyr.items():
-        if sid_.startswith('_'):
-            continue
+    word, start, cur_part = '', None, None
+
+    def _order(k):
+        # 3.0: one part's lines in reading order (as phonetics.py since 2.2), so 'a-' at a system break joins
+        # the same part's next line, not the next part's first word ('aWith a hey' on the real run)
+        p_, pg_, s_ = (k.split('|') + ['', '', ''])[:3]
+        return (p_, int(pg_) if pg_.isdigit() else 0, s_)
+    for sid_ in sorted((k for k in lyr if not k.startswith('_')), key=_order):
+        rec = lyr[sid_]
+        if sid_.split('|')[0] != cur_part:
+            if word:                                   # a part's last line ended on a hyphen
+                if cur is None:
+                    cur = dict(start)
+                words.append(word)
+            flush(); word = ''
+            cur_part = sid_.split('|')[0]
+        carried = bool(word)          # this line starts by finishing the previous line's last word
         for i, t in enumerate(rec['syllables']):
             if not word:
                 start = dict(anchor=f'{sid_}#{i}', page=rec['page'], x=t['x'])
-            word += t['text']
+            word += t['text'] + ('-' if t.get('hy') else '')
             if not t.get('hy'):
                 if cur is None:
                     cur = dict(start)
                 words.append(word); word = ''
-                if re.search(r'[.,;:!?。，；：！？]$', words[-1]) or len(words) >= a.max_words:
-                    flush()
-        flush()
+                if re.search(r'[.,;:!?。，；：！？]$', words[-1]) or len(words) >= a.max_words or carried:
+                    flush()     # a carried word closes its phrase: the gate's source text ends with that word
+                carried = False
+        if not word:            # a word hyphenated over the system break keeps its phrase open
+            flush()
+    if word:
+        if cur is None:
+            cur = dict(start)
+        words.append(word)
+    flush()
     out = dict(language=a.target, phrases=[dict(p, translation='', note='') for p in phrases])
     write_json_atomic(wpath(job, a.out), out, indent=1)
     print(f'{len(phrases)} phrases -> {wpath(job, a.out)}')

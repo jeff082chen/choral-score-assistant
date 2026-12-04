@@ -609,9 +609,9 @@ def main():
                         x0 = syl['x'] - tw / 2
                         hit = next((bx for k in range(9) for dx in (0, -0.35 * rec['s'], 0.35 * rec['s'])
                                     for bx in [(x0 + dx, yb0 + k * 0.22 * rec['s'], x0 + dx + tw, yb0 + k * 0.22 * rec['s'] + th)]
-                                    if P.free(*bx, thr=0.012, dark=True)), None)
-                        if hit:
-                            break
+                                    if P.free(*bx, thr=0.004, dark=True, padx=0.3 * rec['s'])), None)
+                        if hit:     # 3.0 real run: thr 0.012 let IPA sit on a dynamic ('f', 'p') and padx 2 px
+                            break   # ran neighbours together ('ænd'ðɛə'); a word gap of 0.3 staff space now
                     if not hit:
                         # v2.2 try-and-error: dense choral pages often have a dynamic or the next staff right under
                         # the lyric line but room between the staff and the lyric: try just above the syllable

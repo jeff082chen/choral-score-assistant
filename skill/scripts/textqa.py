@@ -108,8 +108,13 @@ def text_blockers(sc, sel, mrange, lyrics, translation, text_spec, inventory, jo
         if rv.get('hash') != line_hash(rec) or qa.evidence_state(job_root, rv.get('evidence')) != 'ok':
             stale_rev.append(key)
         # alignment against the CURRENT score: notes still exist, none tied-into, every syllable on a listed note
+        # 3.0: a tied-into note may stay in the line's note list (detect lists every event; a tie added later
+        # does not edit the line) - only a SYLLABLE on it is misaligned. Event and note ids both count.
         nids = [n.get('id') for n in rec.get('notes', [])]
-        if any(i not in ev_ids or i in tied_in for i in nids) or \
+        tied_any = tied_in | {n['id'] for e in sc['events'] for n in e['notes'] if n.get('tie') in ('stop', 'continue')}
+        note_ids = set(ev_ids) | {n['id'] for e in sc['events'] for n in e['notes']}
+        sung = [t.get('note') for t in rec['syllables'] if t.get('text') not in (None, '')]
+        if any(i not in note_ids for i in nids) or any(i in tied_any for i in sung) or \
                 any(t.get('note') not in nids for t in rec['syllables']) or rec.get('partial'):
             align_bad.append(key)
         if spec.get('ipa'):
@@ -133,6 +138,28 @@ def text_blockers(sc, sel, mrange, lyrics, translation, text_spec, inventory, jo
     return bl
 
 
+def _line_order(k):
+    p_, pg_, s_ = (k.split('|') + ['', '', ''])[:3]
+    return (p_, int(pg_) if pg_.isdigit() else 0, s_)
+
+
+def next_line(lyrics, sid):
+    """the same part's next lyric line in reading order (a word hyphenated over a system break goes on there)"""
+    part = sid.split('|')[0]
+    keys = sorted((k for k in lyrics if not k.startswith('_') and k.split('|')[0] == part), key=_line_order)
+    i = keys.index(sid) if sid in keys else -1
+    return keys[i + 1] if 0 <= i < len(keys) - 1 else None
+
+
+def continues_previous(lyrics, sid):
+    """True if this line starts by finishing a word hyphenated at the end of the same part's previous line"""
+    part = sid.split('|')[0]
+    keys = sorted((k for k in lyrics if not k.startswith('_') and k.split('|')[0] == part), key=_line_order)
+    i = keys.index(sid) if sid in keys else 0
+    prev = (lyrics.get(keys[i - 1]) or {}).get('syllables') if i > 0 else None
+    return bool(prev) and bool(prev[-1].get('hy'))
+
+
 def phrase_source_text(lyrics, anchor, nxt=None):
     sid, _, i = anchor.partition('#')
     syl = (lyrics.get(sid) or {}).get('syllables') or []
@@ -140,7 +167,20 @@ def phrase_source_text(lyrics, anchor, nxt=None):
     j = len(syl)
     if nxt and nxt.partition('#')[0] == sid:
         j = int(nxt.partition('#')[2] or j)
-    return ''.join(t.get('text', '') + ('' if t.get('hy') else ' ') for t in syl[i:j]).strip()
+    seg = list(syl[i:j])
+    if j == len(syl) and seg and seg[-1].get('hy'):
+        # 3.0: the last word runs on into the same part's next line (lyrics.py text keeps it in this phrase)
+        nl = next_line(lyrics, sid)
+        for t in (lyrics.get(nl) or {}).get('syllables') or [] if nl else []:
+            seg.append(t)
+            if not t.get('hy'):
+                break
+    return ''.join(t.get('text', '') + ('' if t.get('hy') else ' ') for t in seg).strip()
+
+
+def _same_text(a, b):
+    # lyrics.py text writes hyphenated words with their hyphens ('lov-ers'), 2.x without: both compare equal
+    return ' '.join(a.replace('-', '').split()) == ' '.join(b.replace('-', '').split())
 
 
 def translation_blockers(lyrics, translation, exp):
@@ -155,7 +195,8 @@ def translation_blockers(lyrics, translation, exp):
     for sid in sorted(exp):
         ps = sorted(by_sid.get(sid, []), key=lambda p: int(p['anchor'].partition('#')[2] or 0))
         n = len((lyrics.get(sid) or {}).get('syllables') or [])
-        if n and (not ps or int(ps[0]['anchor'].partition('#')[2] or 0) != 0) and not (lyrics.get(sid) or {}).get('continues'):
+        if n and (not ps or int(ps[0]['anchor'].partition('#')[2] or 0) != 0) and \
+                not (lyrics.get(sid) or {}).get('continues') and not continues_previous(lyrics, sid):
             uncovered.append(sid)
         for k, p in enumerate(ps):
             if not (p.get('translation') or p.get('same_as')):
@@ -163,8 +204,7 @@ def translation_blockers(lyrics, translation, exp):
             src = phrase_source_text(lyrics, p['anchor'], ps[k + 1]['anchor'] if k + 1 < len(ps) else None)
             if p.get('source_text') is not None and p['source_text'] != src:
                 stale.append(p['anchor'])
-            elif p.get('source_text') is None and p.get('text') is not None and \
-                    ' '.join(p['text'].split()) != ' '.join(src.split()):
+            elif p.get('source_text') is None and p.get('text') is not None and not _same_text(p['text'], src):
                 stale.append(p['anchor'])
     for code, lst, what in (('E_TRANSLATION_MISSING', untranslated, 'phrases without a translation'),
                             ('E_TRANSLATION_STALE', stale, 'phrases translated from a text that is no longer the lyric'),

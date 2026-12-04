@@ -51,8 +51,10 @@ the placement changes were tuned on the real score and are reported with numbers
 
 MuseScore Studio 4 handbook pages and engraving source: see `references/musescore-research.md` for the file list,
 hashes and the access status of each (read / source-inspected / run / tested / not accessible). In short: three
-handbook pages read; eleven source files and one test file inspected; MuseScore 4 not yet run (needs the user's
-computer); github.com web pages not reachable from this environment. Statistics for the CHECKED level:
+handbook pages read; eleven source files and one test file inspected; developer wiki (Architecture overview, Code
+structure) and the 4.4 engraving release notes read (rc2); MuseScore Studio 4.4.4 and 4.7.8 run on the four rule
+fixtures (rc2, all pass). Audiveris 5.11.0 run on a real 48-page scan (rc2, tests/REPORT.md). Statistics for the
+CHECKED level:
 
 | source | status | used for |
 |---|---|---|

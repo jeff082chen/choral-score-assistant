@@ -1,0 +1,13 @@
+2026-12-04T13:33:56Z
+MuseScore: MuseScore4 4.4.4
+PASS ACC-2  acc2_grace: grace F#4 sign: 1, main F#4 sign: 0, last F natural sign: 1
+PASS ACC-3  acc3_unison_voices: beat-1 unison heads in one column: True; accidentals in the bar: 1
+PASS CHD-1  chd1_seconds: chords (mirrored bottom-to-top, stem up): [([False, True], True), ([True, False], False), ([False, True, False], True), ([False, True, False, True], True)]
+PASS LYR-1  lyr1_melisma: melisma syllable left edge = head left edge: True; others centred: [True, True]; notehead width 1.30 sp
+MuseScore: MuseScore4 4.7.8
+PASS ACC-2  acc2_grace: grace F#4 sign: 1, main F#4 sign: 0, last F natural sign: 1
+PASS ACC-3  acc3_unison_voices: beat-1 unison heads in one column: True; accidentals in the bar: 1
+PASS CHD-1  chd1_seconds: chords (mirrored bottom-to-top, stem up): [([False, True], True), ([True, False], False), ([False, True, False], True), ([False, True, False, True], True)]
+PASS LYR-1  lyr1_melisma: melisma syllable left edge = head left edge: True; others centred: [True, True]; notehead width 1.30 sp
+AppImage sha256: 4.4.4 83999bf663ea8799..., 4.7.8 afd44bd4917225b6... (matches Homebrew cask)
+2 passed in 3.73s

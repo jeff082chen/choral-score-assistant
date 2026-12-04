@@ -180,7 +180,7 @@ def confirm(pl, inv, answers, by, inv_sha, job_root=None, reason=''):
     return pl
 
 
-def plan_blockers(pl, kind, parts, mrange, release, inv_sha=None):
+def plan_blockers(pl, kind, parts, mrange, release, inv_sha=None, names=None):
     """for release.py: a formal output must be one the frozen plan contains"""
     if release == 'draft':
         return []
@@ -195,7 +195,7 @@ def plan_blockers(pl, kind, parts, mrange, release, inv_sha=None):
     if inv_sha is not None and pl.get('inventory_sha') and pl['inventory_sha'] != inv_sha:
         out.append(dict(code='E_PLAN_INVENTORY_CHANGED', message='the source inventory changed after the goals were '
                         'confirmed - show the user the change and confirm again (plan.py amend)'))
-    match = [d for d in pl['deliverables'] if d['kind'] == kind and covers(d, parts, mrange) and
+    match = [d for d in pl['deliverables'] if d['kind'] == kind and covers(d, parts, mrange, names) and
              (d['release'] == release or (d['release'] == 'checked' and release == 'final'))]
     if not match:
         out.append(dict(code='E_PLAN_SCOPE', message=f'{kind} {release} for parts {parts} bars '
@@ -203,9 +203,14 @@ def plan_blockers(pl, kind, parts, mrange, release, inv_sha=None):
     return out
 
 
-def covers(d, parts, mrange):
-    if d['parts'] != 'all' and not set(parts or []) <= set(d['parts']):
-        return False
+def covers(d, parts, mrange, names=None):
+    """names: {part id: part name} of the score. The user's answers name parts as the inventory does ("S",
+    "Bar"); the exporters pass score ids ("P1") - either form must match (3.0 real run: every formal output was
+    refused E_PLAN_SCOPE because ids were compared with names)."""
+    if d['parts'] != 'all':
+        allowed = set(d['parts'])
+        if not all(p in allowed or (names or {}).get(p) in allowed for p in parts or []):
+            return False
     if d['measures'] != 'all':
         if not mrange:
             return False

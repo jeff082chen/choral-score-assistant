@@ -3,7 +3,7 @@ name: choral-score-annotator
 description: Prepares rehearsal material from PDF / scanned / photographed sheet music for choirs - note names (letter, fixed/movable do, jianpu) printed on the original pages for chosen voice parts, piano or other accompaniment instruments, IPA under the lyrics (incl. printed romanisations such as Taiwanese Tâi-lô), lyric translation and expression notes, and per-part practice MIDI and audio (focus and minus-one mixes, accompaniment included) with exact chords and rhythm. Use for 標音名/唱名, 在譜上標音標, 翻譯歌詞, 做分聲部練習 MIDI/音檔, "label the notes of the bass part", "make practice tracks from this score".
 compatibility: Python 3.10+ with numpy scipy opencv-python-headless pillow pypdf reportlab music21 mido; poppler. Optional - Audiveris (OMR), tesseract, espeak-ng, MuseScore, fluidsynth + ffmpeg (audio). Run scripts/doctor.py first.
 metadata:
-  version: "3.0.0-rc1"
+  version: "3.0.0-rc2"
 ---
 
 # Choral score annotator 3.0 (release candidate)
@@ -104,7 +104,7 @@ python3 scripts/lyrics.py mark job.json "P4|3|s0" --evidence work/lyrics_review/
 python3 scripts/phonetics.py job.json --lyrics lyrics_final.json --out lyrics_final.json --dict words.json --lang en-GB
 python3 scripts/lyrics.py text job.json --lyrics lyrics_final.json --target zh-TW
 python3 scripts/overlay.py job.json out/text_S.pdf --score work/score.json --parts S --no-labels --lyrics lyrics_final.json --translation translation.json --glosses fit
-python3 scripts/guide.py job.json translation.json out/IPA_translation_S.pdf --append-to out/text_S.pdf --parts S
+python3 scripts/guide.py job.json translation.json out/IPA_translation_S.pdf --append-to out/text_S.pdf --parts S [--measures 0-70]
 python3 scripts/midi.py build work/score.json out/midi/all.mid --job job.json --keep "S,A,T,B" --tempo 112 --count-in 4 --each out/midi
 python3 scripts/midi.py audio out/midi/"S focus.mid" out/audio/"S focus.mp3" --job job.json
 python3 scripts/score.py export work/score.json out/score.musicxml --formal --job job.json

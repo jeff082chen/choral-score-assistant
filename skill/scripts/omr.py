@@ -59,6 +59,15 @@ def tessdata():
     return None
 
 
+AUDIVERIS_MAX_PIXELS = 20_000_000      # Audiveris 5.x default of LoadStep.maxPixelCount
+
+
+def image_pixels(img):
+    from PIL import Image
+    with Image.open(img) as im:
+        return im.size[0] * im.size[1]
+
+
 def run_page(engine, exe, img, outdir, timeout):
     os.makedirs(outdir, exist_ok=True)
     env = dict(os.environ)
@@ -66,7 +75,17 @@ def run_page(engine, exe, img, outdir, timeout):
     if td:
         env.setdefault('TESSDATA_PREFIX', td)
     if engine == 'audiveris':
-        cmd = [exe, '-batch', '-export', '-save', '-output', outdir, '--', img]
+        # '-transcribe -export' in one run: with '-export -save' Audiveris 5.11 stored the book, then failed to load
+        # it back for the export on some pages (UnmarshalException, "this.sequences" is null; seen on a real scan).
+        # The .omr book is still written by this form.
+        cmd = [exe, '-batch', '-transcribe', '-export', '-output', outdir]
+        # 3.0: Audiveris refuses images over 20 Mpx (LoadStep.maxPixelCount: "Too large image ... Sheet ignored"),
+        # which a 600 dpi A4 scan (render.py --dpi auto on a 630 ppi scan: 35 Mpx) exceeds. Raise the limit for
+        # this page instead of downscaling, so the symbol geometry stays in page-image pixels.
+        px = image_pixels(img)
+        if px > AUDIVERIS_MAX_PIXELS:
+            cmd += ['-constant', f'org.audiveris.omr.step.LoadStep.maxPixelCount={px + 1}']
+        cmd += ['--', img]
     else:
         local = os.path.join(outdir, os.path.basename(img))
         shutil.copy(img, local)
@@ -534,9 +553,19 @@ def cmd_fill_layout(a):
     path = a.score or wpath(job, 'score.json')
     sc = S.load(path)
     n = 0
+    todo = []
     for g in sc.get('scope', {}).get('part_gaps', []):
-        if g.get('system') is None:
+        if g.get('state') == 'excluded':
             continue
+        if g.get('system') is not None:
+            todo.append((g, g['system']))
+        else:
+            # 3.0 real run: a part declared absent for a whole page (--page-parts) had no system, so the staff
+            # the user then entered by hand never got a layout and no check could look at it
+            for sy in sorted({l['system'] for l in sc['layout']['staves'] if l['page'] == g['page']}):
+                todo.append((g, sy))
+    for g, sy in todo:
+        g = dict(g, system=sy)
         if any(l['page'] == g['page'] and l['system'] == g['system'] and l['part'] == g['part'] and l['staff'] == g.get('staff', 1)
                for l in sc['layout']['staves']):
             continue

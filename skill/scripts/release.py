@@ -297,6 +297,18 @@ class Release:
             os.remove(os.path.join(d, fn))
 
     # -- 2 preflight
+    def _part_names(self):
+        sc = self.sc
+        if sc is None:
+            # 3.0 real run: guide.py preflights without a score object; the plan names parts as the user did
+            try:
+                from score import load as _load
+                from common import wpath as _wp
+                sc = _load(_wp(self.job, 'score.json'))
+            except Exception:
+                sc = {}
+        return {p['id']: p.get('name') for p in (sc or {}).get('parts', [])}
+
     def preflight(self, sc=None, layers=None, extra_blockers=None, **gate_kw):
         import plan as PL, inventory as INV
         self.sc = sc
@@ -313,7 +325,7 @@ class Release:
         else:
             g = dict(ok=True, blockers=[], notes=[], deliverable=self.deliverable, policy=qa.POLICY_VERSION)
         g['blockers'] = blockers + list(extra_blockers or []) + g['blockers'] + PL.plan_blockers(pl, self.kind, self.parts, self.mrange,
-                                                                   self.level.lower(), inv_sha)
+                                                                   self.level.lower(), inv_sha, names=self._part_names())
         if self.derived_from is not None:
             g['blockers'] += self._derived_blockers()
         if pl is not None and layers is not None and self.kind == 'text':
@@ -321,7 +333,7 @@ class Release:
             # translation copy)
             want = set()
             for d in pl.get('deliverables', []):
-                if d['kind'] == 'text' and PL.covers(d, self.parts, self.mrange):
+                if d['kind'] == 'text' and PL.covers(d, self.parts, self.mrange, self._part_names()):
                     o = d.get('options') or {}
                     want |= {k for k in ('ipa', 'translation') if o.get(k)}
             miss = sorted(k for k in want if not layers.get(k))
@@ -415,6 +427,12 @@ class Release:
                 man = dict(manifest, status=status, release_id=self.run, lineage=lin, files=moved, problems=problems,
                            release_gate=self.gate, tools=qa.tool_versions())
                 mp = os.path.splitext(name_for(self.finals[0], status))[0] + '.manifest.json'
+                # 3.0 real run: 'x.mp3' made from 'x.mid' wrote the MIDI's x.manifest.json over it - a manifest
+                # another current release holds gets this release's kind in its name instead
+                held = {f['path'] for r in ix['records'] if r.get('state') == 'committed'
+                        and not (set(r['finals']) & finals_rel) for f in r.get('files', [])}
+                if rel(self.root, mp) in held:
+                    mp = os.path.splitext(name_for(self.finals[0], status))[0] + f'.{self.kind}.manifest.json'
                 qa.write_manifest(mp, man)
                 rec['manifest'] = rel(self.root, mp)
                 if status != 'DRAFT':

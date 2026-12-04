@@ -1,6 +1,6 @@
 """Render a "text, translation & expression" guide as PDF pages (stand-alone or appended to the score).
 
-usage: python3 guide.py job.json translation.json OUT.pdf [--append-to annotated.pdf] [--page-size score|A4]
+usage: python3 guide.py job.json translation.json OUT.pdf [--append-to annotated.pdf] [--page-size score|A4] [--measures a-b]
 translation.json (see references/translation.md):
 {
   "language": "zh-TW",
@@ -44,6 +44,8 @@ def main():
     ap.add_argument('--page-size', default='score', choices=['score', 'A4'])
     ap.add_argument('--lyrics', default='lyrics_final.json')
     ap.add_argument('--parts', default='')
+    ap.add_argument('--measures', default='', help='measure index range a-b (as overlay.py): the lyric lines '
+                    'the guide must cover; without it every page of the inventory with lyrics is expected')
     ap.add_argument('--release', default='final', choices=['final', 'checked'])
     ap.add_argument('--draft', action='store_true', help='write NAME.DRAFT.pdf when the release gate fails')
     a = ap.parse_args()
@@ -81,7 +83,7 @@ def main():
     def lead(t):
         # Latin lead-ins in the bold Latin font; anything else in the translation font (DejaVu has no CJK:
         # v2.1 printed 'm. 6-23 女高音' as empty boxes)
-        if all(ord(ch) < 0x2000 for ch in t):
+        if all(ord(ch) < 0x2E80 for ch in t):
             return f'<font name="GORB">{esc(t)}</font>'
         return f'<font name="{fname}" color="#1f3a68">{esc(t)}</font>'
     story = [Paragraph(esc(tr.get('title', 'Text & translation')), H1)]
@@ -97,7 +99,7 @@ def main():
         IPA = ParagraphStyle('ipa', parent=ORI, textColor=colors.HexColor('#7a1f66'))
         # v2.2: [original, IPA, translation] when the lines carry the sung IPA (the reference for every syllable
         # whose IPA had no room in the score and went to a page footnote)
-        lat = lambda t: all(ord(ch) < 0x2000 for ch in t)
+        lat = lambda t: all(ord(ch) < 0x2E80 for ch in t)   # 3.0: ’ (U+2019) is Latin punctuation, CJK starts at U+2E80
         SUB = ParagraphStyle('sub', parent=TRN, textColor=colors.HexColor('#1f3a68'))
         # a sub-heading row in the source column may be in the translation language (CJK has no glyphs in DejaVu)
         c0 = lambda t: Paragraph(esc(t), ORI if lat(t) else SUB)
@@ -129,9 +131,10 @@ def main():
     lyr = json.load(open(lp)) if os.path.exists(lp) else {}
     inv = INV.load(job) if os.path.exists(INV.path_of(job)) else None
     three = any(len(ln) == 3 for sec in tr.get('sections', []) for ln in sec.get('lines', []))
-    bl = textqa.text_blockers(sc, sel, None, lyr, tr, dict(ipa=three, translation=True), inv, root)
+    mr = tuple(int(x) for x in a.measures.split('-')) if a.measures else None
+    bl = textqa.text_blockers(sc, sel, mr, lyr, tr, dict(ipa=three, translation=True), inv, root)
     try:
-        R = REL.Release(root, job, 'guide', [os.path.abspath(a.out)], parts=sel, level=a.release, allow_draft=a.draft,
+        R = REL.Release(root, job, 'guide', [os.path.abspath(a.out)], parts=sel, mrange=mr, level=a.release, allow_draft=a.draft,
                         derived_from=os.path.abspath(a.append_to) if a.append_to else None,
                         extra=dict(translation=tp, lyrics=lp) if a.append_to else
                         dict(translation=qa_sha(tp), lyrics=qa_sha(lp), page_size=a.page_size), kind='guide')

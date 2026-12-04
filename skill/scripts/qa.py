@@ -14,7 +14,7 @@ import datetime, hashlib, json, os, shutil, sys, tempfile, uuid
 from fractions import Fraction as Fr
 sys.path.insert(0, os.path.dirname(__file__))
 
-SKILL_VERSION = '3.0.0-rc1'
+SKILL_VERSION = '3.0.0-rc2'
 RULESET = 'csa-qa/3.0'
 POLICY_VERSION = 'csa-policy/3.0'
 
@@ -440,7 +440,7 @@ def check_coverage(cid, rep, sc, sel, mrange, resolutions, rule_version=None, jo
             continue
         if iid in exp:
             by_id.setdefault(iid, []).append(it)
-        elif u in ('note', 'pitched-note', 'tie'):
+        elif u in ('note', 'pitched-note'):     # 3.0 real run: tiecheck also reports untied notes it examined
             e = notes_by_id[iid][0]
             if e['part'] in sel and (not mrange or mrange[0] <= e['measure'] <= mrange[1]) and \
                     not (e['rest'] or e.get('grace')):

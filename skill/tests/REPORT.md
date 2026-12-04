@@ -1,5 +1,66 @@
 # Test report
 
+## 3.0.0-rc2 (2026-12-04)
+
+176 passed (MuseScore 4.7.8 found via `MSCORE`) - `tests/test_log_3.0.0-rc2.txt`. New: test_v30_realrun.py (12):
+11 fail on the 3.0.0-rc1 scripts, the 12th is a positive control (`tests/baseline_2.3.0/v30_realrun_failfirst.txt`).
+
+### End to end on a real score: Rutter, Birthday Madrigals 1 "It was a lover and his lass"
+
+Source: the user's purchased copy, a 48-page scan (630 ppi) - not packaged, only statistics kept here. Scope
+confirmed in stage 1 (`plan.py`): movement 1, bars 1-71 (PDF pages 3-12), parts S, A, T, Bar, B and piano; names
+(letters), text (IPA en-GB + zh-TW), guide, MIDI (♩=112, printed triplet swing, intro kept), audio, MusicXML; level
+"checked". Tools: Audiveris 5.11.0 (all 46 music pages; page 21 failed), MuseScore 4.7.8 (MusicXML check),
+fluidsynth 2 + FluidR3_GM.
+
+Ground truth: the five voice parts after bar-by-bar review against 600 dpi sweep images (every (part, bar) cited
+by one image, 1326 note events + rests) and the tool checks below. It is the reviewer's reading, not an
+independent transcription; the residual-error rate is unknown but the 2 ties tiecheck found after the review
+(below) show it is not zero for a single pass.
+
+OMR (Audiveris 5.11, no correction) vs the reviewed score, five voices, 71 bars. Alignment: per part, the
+event sequence in (bar, onset, voice) order, matched with difflib (longest matching blocks); "pitch" = pitched
+events as sorted MIDI-number tuples (a chord counts once), "event" = (pitch tuple or rest, duration);
+bar exact = the bar's multiset of (onset, pitch tuple / rest, duration) identical, grace notes excluded.
+
+| part | pitch events (final / OMR / matched) | pitch recall | events (final / OMR / matched) | event recall | bars exact |
+|---|---|---|---|---|---|
+| S | 234 / 216 / 207 | 88.5 % | 264 / 251 / 234 | 88.6 % | 57 / 71 |
+| A | 264 / 264 / 251 | 95.1 % | 309 / 307 / 293 | 94.8 % | 62 / 71 |
+| T | 266 / 259 / 249 | 93.6 % | 307 / 302 / 280 | 91.2 % | 56 / 71 |
+| Bar | 263 / 259 / 244 | 92.8 % | 303 / 299 / 273 | 90.1 % | 58 / 71 |
+| B | 292 / 288 / 275 | 94.2 % | 346 / 341 / 315 | 91.0 % | 58 / 71 |
+| all | 1319 / 1286 / 1226 | 92.9 % (precision 95.3 %) | 1529 / 1500 / 1395 | 91.2 % (precision 93.0 %) | 291 / 355 = 82.0 % |
+
+Counts (final / OMR): tie starts 180 / 177, rests 210 / 214, printed accidentals 119 / 136, grace notes 7 / 0
+(Audiveris read none of the 7 grace notes). Time signatures: 5 changes (2/4, 4/4, 3/4) had to be set by hand.
+Not measured: notehead-level precision/recall (Audiveris heads are not exported with their own ids), voice
+assignment, onset vs duration separately; the piano (not reviewed, see ACCEPTANCE).
+
+Review and checks after the OMR:
+- bar-by-bar review: 6 errors found after a first correction pass (bar 26 S grace pitch; bar 41 S sharp carried by
+  a tie; bar 41 B and bar 62 B missing ties; bar 46 A/T/Bar/B four notes I had wrongly turned into rests; bar 51 B
+  printed natural);
+- tiecheck flagged 15 arcs, 2 real missed ties (bar 9 B, bars 67-68 S), 13 slurs: precision 2/15; both ties had
+  passed my sweep review;
+- accrules flagged 7 naturals, all false positives (resolved with reasons); it missed the printed natural in bar
+  51 B (a false negative, found by eye);
+- the lyric review sheets showed a typing error the IPA review exposed ('ring- time' typed as one word, 3 lines);
+- text gate caught a wrong stage-1 inventory fact (soprano has no lyrics in bars 1-4).
+
+Lyrics: 89 lines typed syllable by syllable (`lyrics.py set --by-notes`), all reviewed against the print with
+evidence; IPA from an 81-word en-GB list + vocables (all sourced); 188 translation phrases, a one-page guide.
+
+Outputs (all FINAL, every gate passed): names and text PDFs for S, A, T, Bar, B; guide; MIDI (voices + 5 focus
+mixes, 1147 notes, strict readback, playcheck agrees; swing moved 558 note boundaries) and mp3 of each; MusicXML of
+the voices (readback by re-import identical, opened in MuseScore 4.7.8). Piano: a DRAFT MIDI only (59 structural
+validator errors in the OMR reading, bars 15-68).
+
+Time (wall clock, from the plan history and file times): stage 1 inventory 13:44 UTC, goals confirmed 14:14
+(incl. waiting for the user's answer); stage 2 from 14:33 (generation start) to the last voice output 15:52, about
+1 h 20 min including finding and fixing the tool defects of test_v30_realrun.py. Agent time only; no human
+reviewer time was spent.
+
 ## 3.0.0-rc1 (2026-12-04)
 
 161 passed, 1 skipped (MuseScore not installed) - `tests/test_log_3.0.0-rc1.txt`. New: test_v30_p0.py (35),

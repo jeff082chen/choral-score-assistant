@@ -32,9 +32,12 @@ names) are cited so the behaviour can be checked against the source.
 | `src/engraving/style/styledef.cpp` (lyrics style defaults) | source-inspected | 570ac9256d501aea |
 | `src/engraving/tests/note_tests.cpp` (alteredUnison, grace) | source-inspected | e843c1dae139d7c0 |
 | `src/engraving/rendering/score/accidentalslayout.cpp` | fetched, not analysed (accidental column stacking - future work) | 361f54863397e70a |
-| MuseScore Studio 4 executable on fixtures | **not yet run**: needs the user's computer (no MuseScore 4 build reachable here) | – |
+| MuseScore Studio 4 executable on fixtures | **run** (4.4.4 and 4.7.8 AppImages, §3; log `tests/musescore_real_log.txt`) | – |
 | github.com web pages, repository contents API | not accessible (blocked from this environment); raw files and code search worked | – |
-| Developer documentation (musescore.org/en/handbook/developers-handbook) | not read this version | – |
+| Developer wiki, Architecture overview https://github.com/musescore/MuseScore/wiki/Architecture-overview | read (2026-12-04; an index page: modules talk through interfaces / DI / actions / notifications; Engraving section = style settings and per-version style changes) | – |
+| Developer wiki, Code structure https://github.com/musescore/MuseScore/wiki/CodeStructure | read (2026-12-04): `src/engraving` = data model + layout, `notation` = interaction, `project` = files; per-module `tests/`; `vtest/` visual engraving regression tests | – |
+| Release notes, Engraving improvements in MuseScore Studio 4.4 https://musescore.org/en/node/366024 | read (2026-12-04), see §4 | – |
+| Developers' handbook (musescore.org/en/handbook/developers-handbook) | not read: it documents MuseScore 3 builds; the 4.x developer docs are the GitHub wiki above | – |
 
 ## 2 Rules (Research -> Rule -> Implementation -> Test)
 
@@ -101,10 +104,50 @@ Tests: `test_lyr1_*` (the melisma case fails on 2.3.0: "Glo" was put on the seco
 Other style defaults read (not yet used): lyrics below the staff at 3 sp, min distance 0.25 sp, dash length
 0.4-0.6 sp, melisma pad 0.2 sp.
 
-## 3 Fixtures and what still has to be run
+## 3 Run against MuseScore itself (status: run)
 
-The tests above use the smallest notation cases as data. To confirm them against MuseScore itself (status "run"),
-`assets/fixtures/musescore/` holds MusicXML files for each rule; on a machine with MuseScore Studio 4,
-`mscore4 -o case.svg case.musicxml` engraves them and `tests/musescore_check.py` (to be written with that run)
-compares the SVG notehead / accidental / lyric positions with the rule predictions. Until that has run, every
-rule here is "source-inspected + tested", not "run".
+`assets/fixtures/musescore/` holds one MusicXML case per rule. `tests/musescore_check.py --mscore BIN` deletes
+every printed `<accidental>` first (so MuseScore decides each sign itself instead of copying the fixture),
+engraves the case to SVG and measures the classed glyphs (`Note`, `Accidental`, `Stem`, `Lyrics`, staff lines for
+the spatium). `tests/test_v30_musescore_real.py` runs it when `MSCORE` is set and adds a negative control (a grace
+F natural must make the ACC-2 check fail). Headless Linux needs a display: `xvfb-run -a`.
+
+Run 2026-12-04 in the cloud container, MuseScore Studio 4.7.8 (AppImage sha256 `afd44bd4917225b6`, equal to the
+Homebrew cask's record) and 4.4.4 (`83999bf663ea8799`); log in `tests/musescore_real_log.txt`:
+
+| rule | fixture | MuseScore's own layout | status |
+|---|---|---|---|
+| ACC-2 | acc2_grace | sharp on the grace F#4, none on the main F#4, natural on the later F | run + tested |
+| ACC-3 | acc3_unison_voices | voice 1 and 2 F#4 share one column and ONE sharp; voice 2's later F#4 gets none | run + tested |
+| CHD-1 | chd1_seconds | heads bottom-to-top, True = on the far side of the stem: [F,T] up, [T,F] down, [F,T,F], [F,T,F,T] | run + tested |
+| LYR-1 | lyr1_melisma | melisma syllable's left edge = its notehead's left edge (0.0 sp); plain syllables centred (< 0.15 sp) | run + tested |
+| ACC-1, ACC-4 | (covered by the same bars) | state per line and octave, reset at the barline | source-inspected + tested |
+
+Measured on the way: MuseScore 4's default font (Leland) draws a black notehead 1.30 sp wide, not Bravura's
+1.18 sp. `lyrics.HEAD_HALF` (0.59 sp) is a fallback used only when the reading gives no notehead edge; printed
+scores from other engravers range between the two, so it was left as is and the value is recorded here.
+
+Not run: the dense-chord accidental stacking order (ACC columns) and the voice-collision offsets; both are
+source-inspected only and are not used as reading priors.
+
+
+## 4 Developer documentation and 4.4 engraving changes (read 2026-12-04) - what they change for reading
+
+- 4.4 rewrote accidental layout: accidentals of a chord are packed more compactly and may tuck above/below each
+  other (SMuFL cutouts), with a style option and per-accidental column overrides. Consequence for reading: in a
+  dense chord the horizontal order of accidentals no longer identifies their notes; attribution must use the
+  vertical position of each sign. Already a risk flag (`R_ACC2`, two or more printed accidentals in one chord) - kept as a
+  risk flag, not a rule, because the arrangement is style-dependent and editable.
+- "Alignment in chords" (on by default) keeps seconds mirrored by chord logic; when off, heads are placed by voice
+  only. CHD-1 (§2) therefore holds for default-style scores; `R_HEAD_COLUMNS` stays a risk flag, not a refusal.
+- Dynamics of voices 1/3 default above the staff and of voices 2/4 below (a lone voice 1 below). On a two-voice
+  piano or divisi staff a dynamic below the staff therefore most likely belongs to the lower voice. Not
+  implemented (dynamics are not read into score.json in 3.0); noted for P1.
+- Lyrics: dash before the first syllable of a new system may be shown; underscore lines have a minimum length
+  and may be hidden when space is short. Consequence: a missing extender is not evidence of a new syllable, and a
+  leading '-' at a system start continues the previous system's word - matches the 3.0 fix in `lyrics.py text`
+  and `textqa` (a word hyphenated over a system break) found on the Birthday Madrigals run.
+- Ties: outside ties end after the accidentals of the outer notes; cross-stave ties across system breaks are
+  laid out. tiecheck's arc search already looks past accidentals; no change.
+- Code structure: MuseScore's own `vtest/` visual tests compare engraving between builds; our fixture runs (§3)
+  play the same role for the rules we depend on.

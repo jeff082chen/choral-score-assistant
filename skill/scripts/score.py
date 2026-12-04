@@ -26,7 +26,7 @@ import argparse, copy, hashlib, json, os, re, sys
 from fractions import Fraction as Fr
 sys.path.insert(0, os.path.dirname(__file__))
 import music
-from common import die, write_json_atomic, EXIT_BLOCKED
+from common import die, write_json_atomic, EXIT_BLOCKED, wpath
 
 SCHEMA = 'csa-score/2'
 
@@ -984,8 +984,43 @@ def to_music21(sc, parts=None):
     return s
 
 
+def with_reviewed_lyrics(sc, lyr):
+    """3.0 real run: a copy of the score whose lyrics are the reviewed lines of lyrics_final.json (verse from a
+    '|vN' key suffix, syllabic from the hyphens across a part's lines in reading order); OMR/OCR lyric text is
+    dropped - the formal MusicXML must not ship 'D00' for 'Doo'."""
+    import copy
+    out = copy.deepcopy(sc)
+    by_ev = {e['id']: e for e in out['events']}
+    by_note = {n['id']: e for e in out['events'] for n in e['notes']}
+    for e in out['events']:
+        e['lyrics'] = []
+
+    def order(k):
+        p_, pg_, s_ = (k.split('|') + ['', '', ''])[:3]
+        return (p_, int(pg_) if pg_.isdigit() else 0, s_, k)
+    prev_hy = {}
+    for k in sorted((k for k in (lyr or {}) if not k.startswith('_')), key=order):
+        verse = int(k.rsplit('|v', 1)[1]) if '|v' in k else 1
+        pv = (k.split('|')[0], verse)
+        for t in lyr[k].get('syllables') or []:
+            txt = (t.get('text') or '').strip()
+            e = by_ev.get(t.get('note')) or by_note.get(t.get('note'))
+            if not txt or txt == '_' or e is None:
+                continue
+            cont, hy = prev_hy.get(pv, False), bool(t.get('hy'))
+            syl = 'middle' if cont and hy else 'end' if cont else 'begin' if hy else 'single'
+            e['lyrics'].append(dict(verse=verse, text=txt, syllabic=syl))
+            prev_hy[pv] = hy
+    return out
+
+
 def export_musicxml(sc, out, parts=None, internal=False):
     s = to_music21(sc, parts)
+    from music21 import metadata as _md
+    if s.metadata is None:
+        s.metadata = _md.Metadata()
+    s.metadata.title = sc.get('title') or s.metadata.title or ''
+    s.metadata.composer = sc.get('composer') or ''      # 3.0: music21 otherwise prints its own name as composer
     if internal:
         s.metadata.movementName = (s.metadata.movementName or '') + ' [csa internal working file - not a release]'
     s.write('musicxml', fp=out)
@@ -1030,7 +1065,9 @@ def cmd_export_formal(a, sc, parts):
             R.commit(dict(kind='musicxml'))
             die('BLOCKED: MusicXML release gate failed (or --draft)', EXIT_BLOCKED)
         cand = R.candidate(a.out)
-        export_musicxml(sc, cand, sel)
+        lp = wpath(job, 'lyrics_final.json')
+        lyr = json.load(open(lp)) if os.path.exists(lp) else {}
+        export_musicxml(with_reviewed_lyrics(sc, lyr), cand, sel)
         # readback: re-import the candidate and compare every note (part order kept by the export)
         back = import_musicxml(cand, [(p['name'], p['staves']) for p in sc['parts'] if p['id'] in sel])
         idmap = {f'P{k + 1}': pid for k, pid in enumerate(sel)}
@@ -1040,6 +1077,7 @@ def cmd_export_formal(a, sc, parts):
         diff = (want - got) + (got - want)
         R.verified(a.out, not diff, dict(differences=len(diff)))
         res = R.commit(dict(kind='musicxml', parts=sel, readback_differences=sum(diff.values()),
+                            lyrics='lyrics_final.json (reviewed lines)' if lyr else 'none (no reviewed lyrics)',
                             note='written pitch for transposing parts (MusicXML <transpose> kept); ottava as sounding '
                                  'notes with the octave-shift'),
                        [f'readback differs at {sum(diff.values())} notes: {list(diff)[:3]}'] if diff else [])

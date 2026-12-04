@@ -41,7 +41,8 @@ def main():
     opt['tesseract languages'] = ','.join(langs[:30]) or None
     opt['tessdata dir'] = td
     opt['espeak-ng (IPA draft)'] = shutil.which('espeak-ng')
-    opt['MuseScore (re-engraving check)'] = shutil.which('mscore3') or shutil.which('mscore') or shutil.which('musescore')
+    opt['MuseScore (re-engraving check)'] = (os.environ.get('MSCORE') if os.environ.get('MSCORE') and os.path.exists(os.environ['MSCORE']) else None) or next(
+        (shutil.which(n) for n in ('mscore4portable', 'mscore4', 'MuseScore4', 'mscore', 'musescore', 'mscore3') if shutil.which(n)), None)
     opt['fluidsynth (audio render)'] = shutil.which('fluidsynth')
     sf = [p for p in ('/usr/share/sounds/sf2/FluidR3_GM.sf2', '/usr/share/soundfonts/default.sf2') if os.path.exists(p)]
     opt['GM soundfont'] = sf[0] if sf else None

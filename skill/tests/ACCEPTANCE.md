@@ -1,6 +1,7 @@
-# 3.0 acceptance matrix and release decision (3.0.0-rc1, 2026-12-04)
+# 3.0 acceptance matrix and release decision (3.0.0-rc2, 2026-12-04)
 
-Logs: `tests/test_log_3.0.0-rc1.txt` (161 passed, 1 skipped: MuseScore not installed here);
+Logs: `tests/test_log_3.0.0-rc2.txt` (176 passed incl. the MuseScore 4.7.8 runs; rc1: `test_log_3.0.0-rc1.txt`);
+real-run defects: `tests/test_v30_realrun.py`, fail-first against rc1 in `tests/baseline_2.3.0/v30_realrun_failfirst.txt`;
 fail-first runs of the 3.0 tests against the 2.3.0 scripts: `tests/baseline_2.3.0/v30_failfirst.txt`,
 `v30_p0_more_failfirst.txt`, `v30_musescore_failfirst.txt`. Reproduce: `python3 -m pytest -q -rs tests`; for
 fail-first, copy `tests/test_v30_*.py tests/helpers30.py tests/test_p0.py` next to the 2.3.0 `scripts/`.
@@ -22,17 +23,20 @@ fail-first, copy `tests/test_v30_*.py tests/helpers30.py tests/test_p0.py` next 
 
 | requirement | status | evidence |
 |---|---|---|
-| MuseScore handbook, source, tests read; research log, rules, fixtures | partly met | `references/musescore-research.md`: 3 handbook pages read, 11 source files + 1 test file inspected (hashes), 5 rules implemented and tested (`test_v30_musescore.py`, 7 of 9 fail on 2.3.0), 4 fixtures in `assets/fixtures/musescore/`. NOT met: MuseScore 4 not run (no build here; the user's computer is needed); developer docs not read |
-| two-phase workflow in SKILL.md, CLI, docs, tests | met for the tool chain | `plan.py` states, `release.py` plan gate, SKILL.md / USAGE rewritten; `test_workflow_*` (4). NOT met: no evaluation of a real agent run through the stages |
-| no unexplained regression; full and end-to-end tests | partly met | all 2.3 tests kept or migrated with reasons (test_v23_release header, accompaniment risk change); 161 pass. NOT met: no end-to-end run on real scores in 3.0 (Birthday Madrigals, a piano score, a scan) - needs Audiveris / MuseScore on the user's computer |
-| metadata, schema, CHANGELOG, guide, report, file names say 3.0.0 | met for 3.0.0-rc1 | SKILL.md metadata, `qa.SKILL_VERSION`, CHANGELOG, this file |
-| P1 (voice identity, mutation-test redesign, OMR symbol graph) | not started | listed in CHANGELOG "not done" |
+| MuseScore handbook, developer docs, source, tests read; research log, rules, fixtures | met | `references/musescore-research.md`: 3 handbook pages, developer wiki (Architecture overview, Code structure), 4.4 engraving notes read; 11 source files + 1 test file inspected (hashes); 5 rules implemented and tested; MuseScore 4.4.4 and 4.7.8 run on the 4 fixtures (all pass, `musescore_real_log.txt`). Not done: accidental column stacking (`accidentalslayout.cpp` fetched, not analysed) |
+| two-phase workflow in SKILL.md, CLI, docs, tests | met | `plan.py` states, release plan gate, `test_workflow_*`; used for real on Birthday Madrigals (inventory of 48 pages, one round of questions, confirmed plan, one amendment with reason after an inventory correction) - this run is the agent-workflow evaluation; it found 2 plan-gate defects (part names vs ids) that the simulated tests had missed |
+| no unexplained regression; full and end-to-end tests | partly met | 176 pass; all 2.3 tests kept or migrated with reasons. End to end: Birthday Madrigals 1 (a scan, five voices with lyrics, IPA, translation) complete with every gate passed (`tests/REPORT.md`). NOT met: the complex piano accompaniment end to end (its OMR reading has 59 structural errors, not corrected or reviewed); no second, independent score |
+| music metrics | partly met | OMR vs reviewed score for the five voices: pitch / event recall and precision, bar exact match, tie / rest / accidental / grace counts, checker hits and misses, wall time (`tests/REPORT.md`). Not measured: notehead-level P/R, voice assignment, checker sensitivity / FPR on an independent truth, 2.3.0 vs 3.0 on the same data |
+| metadata, schema, CHANGELOG, guide, report, file names | met for 3.0.0-rc2 | SKILL.md metadata, `qa.SKILL_VERSION`, CHANGELOG, this file |
+| P1 (voice identity, mutation-test redesign, OMR symbol graph) | not started | CHANGELOG |
 
 ## Decision
 
-**3.0.0-rc1, not 3.0.0.** All eight P0 release blockers are fixed with fail-first regression and integration tests
-through the real CLIs, and the two-phase workflow is enforced by the tool chain. Three hard requirements are
-not met: MuseScore Studio 4 has not been run on the fixtures, no end-to-end run on real scores has been done
-with 3.0 (incl. the core example Birthday Madrigals), and the agent-workflow evaluation is a simulated CLI test
-only. Remaining risk: the new gates are stricter; on a real score they will block outputs that 2.3 released, and
-the effort of satisfying them (inventory, line reviews, playback confirmation) is not yet measured.
+**3.0.0-rc2, not 3.0.0.** The three release blockers of the brief are now met in substance: all P0 fixes with
+fail-first tests (A), MuseScore 4 researched, run and turned into tested rules (B), and the two-phase workflow
+enforced by the tools and used on a real score (C). The release checklist also requires the key end-to-end tests:
+the core example is complete for its five voices, but the complex piano accompaniment has not been corrected and
+reviewed, and no second independent score was run. The real run found 11 tool defects that 161 synthetic
+tests had not (all fixed, all with tests that fail on rc1). Remaining risk: the piano path (multi-voice OMR with
+many over-/under-full bars) is the least tested part, and neither review nor checks are complete alone: the bar-by-bar review missed 2 ties that tiecheck found,
+and accrules missed a printed natural that the review found.

@@ -44,7 +44,7 @@ python3 scripts/lyrics.py text job.json --target zh-TW [--max-words 14]
 #  -> work/translation.json  (DRAFT phrases with "anchor", "text", empty "translation"/"note")
 python3 scripts/overlay.py job.json OUT.pdf --score work/score.json --parts ... \
         --lyrics lyrics_final.json --translation translation.json
-python3 scripts/guide.py job.json translation.json OUT_with_guide.pdf --append-to OUT.pdf [--page-size A4]
+python3 scripts/guide.py job.json translation.json OUT_with_guide.pdf --append-to OUT.pdf [--page-size A4] [--measures a-b]
 ```
 
 `translation.json`:
@@ -69,6 +69,11 @@ python3 scripts/guide.py job.json translation.json OUT_with_guide.pdf --append-t
   grammar, poetic line and musical phrase (CJK lyrics have no spaces between words; a phrase may cross a
   system or page and may be split between voices); the meaning unit and its anchors are separate things:
   one phrase can be glossed once and its repetitions left alone.
+- `same_as`: a phrase that needs no gloss in the score (a vocalise like doo / ba, or a repeat already glossed)
+  carries `"same_as": "vocable"` or the anchor of the glossed phrase instead of a `translation`; the gate
+  accepts it and overlay draws nothing there.
+- `--measures a-b` (guide.py, overlay.py): the lyric lines a one-movement guide must cover; without it every page
+  of the inventory with lyrics is expected.
 - `phrases` come from `lyrics.py text`; translate only what helps in the score (a vocalise phrase
   usually needs no gloss; skip repeated phrases or gloss them once).
 - Anchors are `SID#syllable index`; a gloss starts at that syllable and may run until the next gloss on the

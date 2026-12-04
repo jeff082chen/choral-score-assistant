@@ -1,0 +1,36 @@
+# fail-first against 3.0.0-rc1 (the defects were found after rc1), tests/test_v30_realrun.py
+=========================== short test summary info ============================
+FAILED tests/test_v30_realrun.py::test_large_page_raises_the_engine_pixel_limit
+FAILED tests/test_v30_realrun.py::test_transcribe_and_export_in_one_run - Ass...
+2 failed, 1 passed in 0.25s
+=========================== short test summary info ============================
+FAILED tests/test_v30_realrun.py::test_large_page_raises_the_engine_pixel_limit
+FAILED tests/test_v30_realrun.py::test_transcribe_and_export_in_one_run - Ass...
+FAILED tests/test_v30_realrun.py::test_plan_names_parts_as_the_user_did_and_exporters_pass_ids
+3 failed, 1 passed in 0.21s
+== lyrics set tie skip (event ids), run against 3.0.0-rc1 lyrics.py:
+FAILED test_v30_realrun.py::test_by_notes_skips_tied_into_EVENTS_as_detect_stores_them
+1 failed, 4 deselected in 0.68s
+== after fix:
+1 passed, 4 deselected in 0.45s
+
+[3.0 real run] test_text_gate_accepts_tied_into_note_left_in_the_line_without_a_syllable: FAILED before the textqa.py fix (E_LYRICS_ALIGNMENT on a correctly typed line), passes after; full suite 168 passed, 2 skipped.
+[3.0 real run] test_text_phrases_keep_a_word_hyphenated_across_systems_in_its_own_part: FAILED before the lyrics.py text fix ('a-' glued to the next part's 'With'), passes after; full suite 169 passed, 2 skipped.
+[3.0 real run] test_translation_gate_accepts_phrases_from_lyrics_text_incl_a_word_over_the_system_break: FAILED before the textqa.py fix (hyphenated phrase text called stale; continuation line 'uncovered'), passes after.
+[3.0 real run] test_release_without_a_score_object_still_maps_part_ids_to_the_plans_names: FAILED on the old release.py, passes after; full suite green.
+[3.0 real run] test_tiecheck_items_on_untied_notes_are_not_misattributed: FAILED before the qa.py fix (E_CHECK_MISATTRIBUTED on a PASS item of an untied note), passes after.
+[3.0 real run] test_formal_musicxml_carries_the_reviewed_lyrics_not_the_omr_text: FAILED before (no with_reviewed_lyrics; the export wrote OCR lyrics), passes after.
+
+== whole file against the 3.0.0-rc1 scripts (2026-12-04, after all fixes; the passing one is the small-page positive control):
+FAILED tests/test_v30_realrun.py::test_large_page_raises_the_engine_pixel_limit
+FAILED tests/test_v30_realrun.py::test_transcribe_and_export_in_one_run - Ass...
+FAILED tests/test_v30_realrun.py::test_plan_names_parts_as_the_user_did_and_exporters_pass_ids
+FAILED tests/test_v30_realrun.py::test_by_notes_skips_tied_into_EVENTS_as_detect_stores_them
+FAILED tests/test_v30_realrun.py::test_text_gate_accepts_tied_into_note_left_in_the_line_without_a_syllable
+FAILED tests/test_v30_realrun.py::test_text_phrases_keep_a_word_hyphenated_across_systems_in_its_own_part
+FAILED tests/test_v30_realrun.py::test_translation_gate_accepts_phrases_from_lyrics_text_incl_a_word_over_the_system_break
+FAILED tests/test_v30_realrun.py::test_release_without_a_score_object_still_maps_part_ids_to_the_plans_names
+FAILED tests/test_v30_realrun.py::test_tiecheck_items_on_untied_notes_are_not_misattributed
+FAILED tests/test_v30_realrun.py::test_audio_named_like_its_midi_does_not_overwrite_the_midi_manifest
+FAILED tests/test_v30_realrun.py::test_formal_musicxml_carries_the_reviewed_lyrics_not_the_omr_text
+11 failed, 1 passed in 1.99s

@@ -1,5 +1,54 @@
 # Changelog
 
+## 3.0.0-rc2 (2026-12-04) - release candidate
+
+Still not the final 3.0.0: the end-to-end run on the core example (Rutter, Birthday Madrigals 1, a 630 ppi scan)
+is complete for the five voices but not for the piano, and the brief asks for a complex piano accompaniment
+end to end (tests/ACCEPTANCE.md, "Decision"). What changed since rc1 came from that run.
+
+### Real tools
+- MuseScore Studio 4 run on the four rule fixtures (4.4.4 and 4.7.8 AppImages, all pass,
+  `tests/musescore_real_log.txt`, `test_v30_musescore_real.py` with `MSCORE=`). Developer wiki (Architecture
+  overview, Code structure) and the 4.4 engraving release notes read; consequences in
+  `references/musescore-research.md` §4.
+- Audiveris 5.11 on all 46 music pages of the scan (45 ok, 1 failed: page 21, CV route or manual entry).
+
+### Fixed (each with a test that fails on the rc1 scripts: tests/test_v30_realrun.py, 11 of 12 fail on rc1)
+- `omr.py`: pages over Audiveris' 20 Mpx limit came back empty (600 dpi A4 = 35 Mpx) - the engine pixel limit is
+  raised for large pages; `-transcribe -export` in one run (the separate `-save` reload failed on some pages).
+- `plan.covers` / `release.Release`: the plan names parts as the user did ("S", "Bar"), the exporters pass ids
+  ("P1"); every formal output was refused E_PLAN_SCOPE. guide.py (preflight without a score object) had the same
+  defect one path later.
+- `lyrics.py set --by-notes`: the line's notes are EVENT ids, the tie skip compared NOTE ids and never fired; a
+  tie added after detect shifted every later syllable.
+- `textqa`: a tied-into note left in a line's note list (detect lists every event) blocked a correctly typed line
+  (E_LYRICS_ALIGNMENT); now only a syllable ON a tied-into note is misaligned.
+- `lyrics.py text`: lines were walked in file order (parts interleaved per page), so 'a-' at a system end was glued
+  to the next PART's first word ('aWith a hey'); phrases now follow each part in reading order, keep hyphens
+  ('ding-a-ding') and close after a word carried over a system break.
+- `textqa` translation gate: phrases written by `lyrics.py text` (with hyphens, a word running onto the next system)
+  were called stale (93 on the run) and the continuation line 'uncovered'.
+- `qa.check_coverage`: tiecheck reports every note it examined, also untied ones; the gate called 290 of 490
+  items "about another score" and blocked the MIDI of a fully reviewed score.
+- `release.py`: `midi.py audio x.mid x.mp3` wrote x.manifest.json over the MIDI's manifest, which made the MIDI
+  release and every audio made from it STALE; a manifest held by another release now gets the kind in its name.
+- `score.py export --formal`: the MusicXML carried the OMR's OCR lyrics ('D00', 'h0>') instead of the reviewed
+  lines; it now writes lyrics_final.json (syllabic from the hyphens) and drops OMR text. music21's own name no
+  longer appears as the composer.
+
+### Changed without a dedicated test (checked by eye on the run)
+- `guide.py --measures a-b` (as overlay.py): without it a guide for one movement expected the lyric lines of the
+  whole book.
+- `guide.py`: '’' (U+2019) counts as Latin, so lines with o’er / ’cos use the Latin font.
+- `overlay.py`: an IPA syllable's first placement needs a clearer spot (ink threshold 0.012 -> 0.004) and a
+  0.3 staff-space gap to its neighbour ('ænd'ðɛə' ran together, IPA sat on an f / p).
+
+### Found, not fixed
+- Re-running a check with identical results stales every release that used it (lineage hashes the whole report
+  file incl. its timestamp); outputs must be re-released.
+- A text PDF keeps all pages of the job's PDF even when `--measures` selects one movement.
+- IPA can still touch a dynamic in very tight systems (bar 6 S 'was').
+
 ## 3.0.0-rc1 (2026-12-04) - release candidate
 
 Not the final 3.0.0: MuseScore Studio 4 has not been run on the fixtures and no 3.0 end-to-end run on real scores
