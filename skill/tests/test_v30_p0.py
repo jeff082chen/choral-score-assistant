@@ -573,7 +573,8 @@ def test_workflow_states_and_one_round_of_questions(tmp_path):
     pl = json.load(open(root / 'work' / 'deliverables.json'))
     assert pl['state'] == 'GOAL_PENDING'
     ans = root / 'answers.json'
-    json.dump(dict(deliverables=['midi'], parts='all', release='final'), open(ans, 'w'))
+    # 3.0.1: the plan states its practice modes; this workflow builds the full mix only (default: full+focus+minus)
+    json.dump(dict(deliverables=['midi'], parts='all', release='final', modes=['full']), open(ans, 'w'))
     assert run('plan.py', 'confirm', root / 'job.json', ans, '--by', 'user').returncode == 0
     assert run('plan.py', 'confirm', root / 'job.json', ans, '--by', 'user').returncode != 0   # amend needs a reason
     assert run('plan.py', 'start', root / 'job.json').returncode == 0

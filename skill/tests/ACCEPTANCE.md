@@ -1,3 +1,21 @@
+# 3.0.1 acceptance (2026-12-05) - against the 3.0.1 patch request
+
+Logs: `tests/test_log_3.0.1.txt`. Verification: SELF (run and judged by the agent that wrote the code).
+
+| id | requirement | fix | fail-first on 3.0.0 | real data | status |
+|---|---|---|---|---|---|
+| P0-01 | divisi: resting voice not unison; logical voice identity; divided / one rests / unison / uncertain; per sub-part validation of pitch, onset, duration, rest, tie incl. crossings, whole-bar and partial rests | `divisi.py` split + `verify_lanes` + `verify_uncertain`, `midi.py --divisi-uncertain` | 11 / 11 fail | 厝: same split as 3.0.0 (no affected spans), verifier clean | met |
+| P0-02 | Expected Deliverable Set from the confirmed plan: kinds, parts, bars, practice modes, formats, level; DELIVERED only when all CURRENT | `release.expected_set` / `plan_status`, plan `modes` / `audio_format`, MIDI manifest mode + line | 9 / 10 fail (1 control) | 厝: 51 expected outputs all CURRENT, DELIVERED; scratch copy with 2 removed outputs: both listed (3.0.0 missed the audio) | met |
+| request | sung parts play as piano in MIDI unless a program is given | `midi.default_program` | 2 / 3 fail (1 control) | 厝: 9 lanes piano, DELIVERED | met |
+| regression | no existing test regresses | - | - | 353 passed; unmodified 3.0.0 tests: 324 / 329, the 5 failures are intended and disclosed (CHANGELOG 3.0.1) | met |
+
+## Decision (3.0.1)
+Release 3.0.1: both P0s are fixed with fail-first tests and checked on the real score. Disclosed: five existing tests
+were changed (one input, three internal monkeypatches / one message wording, one old default); the default for spans the print does
+not decide stays 'unison' when the user answers so, but without an answer they now block the MIDI release.
+
+---
+
 # 3.0 acceptance (3.0.0, 2026-12-05) - against the rc4 brief
 
 Logs: `tests/test_log_3.0.0.txt`. Evidence: `tests/REPORT.md` (3.0.0). Verification column: SELF = run and judged

@@ -1,4 +1,4 @@
-# Divisi inside one vocal part (3.0.0)
+# Divisi inside one vocal part (3.0.1)
 
 A written choral part (S, A, T, B) often divides for a few bars into two or more sub-parts (S1 / S2). The
 practice files must give every singer their own line. Without that, an "S focus" file plays both notes and the
@@ -78,6 +78,16 @@ Further rules:
   not report those events as unlisted under the upper line. Where one printed line is sung by both voices of the
   staff, keep one line and mark it with `lyrics.py mark job.json SID --shared-voices 2 --evidence ...` - the other
   voice's notes then count as covered, while a note that appears later in that voice is still reported. A staff on which the part only rests in a system needs no line there (`textqa.py`).
+- **Sub-part assignment (3.0.1).** A voice id keeps ONE sub-part across the piece (the staff's ids in order: 1 -> S 1,
+  2 -> S 2). Per span of a bar: *divided* (both voices sound: each on its line), *one rests* (the other voice prints a
+  rest: that sub-part rests - 3.0.0 gave it the singing voice's notes when its whole bar was rests), *unison* (one
+  voice, the staff's first: single notes to everyone, chords split top / bottom), *uncertain* (a voice alone while the
+  other voice prints nothing, or a bar written only in a later voice). Engravers often drop the rests of an inactive
+  voice, but a dropped rest and a unison look the same, so the user decides: `--divisi-uncertain unison | rest` or job
+  `playback.divisi_uncertain`; until then `divisi.py report` lists the spans and the MIDI release is blocked.
+  `divisi.verify_lanes` re-derives every sub-part from the written score separately from the splitter and compares
+  pitches, onsets, durations and rests per sub-part, a rest sounding with a note on one line, ties without a
+  same-pitch continuation, and written ties cut although both notes sit on one line.
 - **MusicXML.** Exported as written (one part, chords and voices), since that is what the print shows; the split
   exists only for playback.
 

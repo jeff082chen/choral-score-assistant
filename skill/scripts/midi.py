@@ -56,7 +56,8 @@ def prog(v):
 
 def default_program(part):
     """explicit metadata first (part['midi_program'] from the MusicXML instrument or set_part), then the instrument
-    table of music.py for accompaniment parts (2.3: organ, harp, guitar, strings, winds ...), names only as a fallback"""
+    table of music.py for accompaniment parts (2.3: organ, harp, guitar, strings, winds ...), names only as a
+    fallback; voices and anything unidentified: piano (3.0.1)"""
     if part.get('midi_program') is not None:
         return int(part['midi_program'])
     g = music.instrument_guess(part.get('name'))
@@ -67,7 +68,9 @@ def default_program(part):
         return 32
     if any(w in nm for w in PIANO_WORDS):
         return 0
-    return 52
+    # 3.0.1 (user request): sung parts play as piano unless a program is given (--program, job playback.programs,
+    # or set_part midi_program) - a piano attack makes pitch and rhythm easier to follow than choir aahs (was 52)
+    return 0
 
 
 def kv(s):
@@ -718,21 +721,26 @@ def cmd_build(a):
         # the release gate still runs on the written score, the files are built and read back from the split one
         import divisi as DV
         dv_ids = resolve_parts(sc, [x for x in (dv_spec if isinstance(dv_spec, list) else dv_spec.split(',')) if x.strip()])
-        sc, dv_rep = DV.split(sc_gate, dv_ids, a.divisi_n)
-        dv_probs = DV.coverage(sc_gate, sc, dv_ids)
+        dv_unc = a.divisi_uncertain or (job.get('playback') or {}).get('divisi_uncertain')
+        sc, dv_rep = DV.split(sc_gate, dv_ids, a.divisi_n, dv_unc)
+        # 3.0.1 (P0-01): each sub-part against its own expected line, and spans the print does not decide
+        dv_probs = (DV.coverage(sc_gate, sc, dv_ids) + DV.verify_lanes(sc_gate, sc, dv_ids, dv_unc)
+                    + DV.verify_uncertain(dv_rep))
         subs = {pid: [q['id'] for q in sc['parts'] if q.get('divisi_of') == pid] for pid in dv_ids}
         ex = lambda lst: [q for pid in lst for q in subs.get(pid, [pid])]
         o['parts'], o['focus'] = ex(o['parts']), ex(o['focus'])
         o['programs'] = {q: v for pid, v in o['programs'].items() for q in subs.get(pid, [pid])}
         o['pans'] = {q: v for pid, v in o['pans'].items() for q in subs.get(pid, [pid])}
-        o['divisi'] = dict(parts=dv_ids, n=a.divisi_n)
+        o['divisi'] = dict(parts=dv_ids, n=a.divisi_n, uncertain=dv_unc)
     jobs = [(os.path.abspath(a.out), o['focus'], None)]
+    mode_of = {jobs[0][0]: dict(mode='full', lane=None)}     # 3.0.1 (P0-02): what each file is, for the plan check
     def safe_(pid):
         nm = next(p['name'] for p in sc['parts'] if p['id'] == pid)
         return ''.join(ch if ch.isalnum() or ch in ' -_' else '_' for ch in nm).strip()
     if a.each:
         for pid in o['parts']:
             jobs.append((os.path.abspath(os.path.join(a.each, f'{safe_(pid)} focus.mid')), [pid], None))
+            mode_of[jobs[-1][0]] = dict(mode='focus', lane=pid)
     if a.each_minus:
         # 2.3: "minus one" - every selected part except this one, which is silent (volume 0, notes kept so the
         # file still documents the whole score); singers practise their line against the rest, accompaniment included
@@ -741,6 +749,7 @@ def cmd_build(a):
                 continue
             jobs.append((os.path.abspath(os.path.join(a.each_minus, f'{safe_(pid)} minus.mid')),
                          [q for q in o['parts'] if q != pid], 0))
+            mode_of[jobs[-1][0]] = dict(mode='minus', lane=pid)
     opts_rec = {k: (v if not isinstance(v, tuple) else list(v)) for k, v in o.items()}
     try:
         R = REL.Release(root, job, 'midi', [p for p, _, _ in jobs], parts=parts_written, mrange=o['mrange'],
@@ -768,7 +777,7 @@ def cmd_build(a):
             R.verified(path, ok, dict(verify=v, hard=hard))
             if not ok:
                 problems.append(f'{os.path.basename(path)}: ' + '; '.join((hard + v['problems'])[:3] or ['lossy unison']))
-            results.append(dict(path=path, plan=pl, verify=v, hard=hard))
+            results.append(dict(path=path, plan=pl, verify=v, hard=hard, **mode_of.get(path, {})))
             print(f'{os.path.basename(path)}: {len(pl["expected"])} notes, {float(pl["total_quarters"]):.2f} quarters, '
                   f'strict readback {"OK" if v["notes"]["ok"] else "MISMATCH"}, checks '
                   f'{",".join(k for k, x in v["checks"].items() if not x) or "all ok"}')
@@ -781,7 +790,9 @@ def cmd_build(a):
                    rhythm_interpretation=(f'swing rule {o["swing"]}: dotted 8th + 16th played as triplet quarter + eighth '
                                           f'({results[0]["plan"]["info"]["swung_boundaries"]} boundaries moved)'
                                           if o['swing'] else 'as written (metronomic; no rit./fermata/rubato)'),
-                   outputs=[dict(file=os.path.basename(r['path']), notes=len(r['plan']['expected']), parts=r['plan']['parts'],
+                   outputs=[dict(file=os.path.basename(r['path']), path=os.path.relpath(r['path'], root),
+                                 mode=r.get('mode'), lane=r.get('lane'),
+                                 notes=len(r['plan']['expected']), parts=r['plan']['parts'],
                                  lanes=r['plan']['lanes'], verify=r['verify'], problems=r['hard'] + r['plan']['problems'],
                                  info=r['plan']['info'], unison=r['plan']['unison'], end_tick=r['plan']['end_tick'])
                             for r in results])
@@ -984,7 +995,7 @@ def cmd_verify(a):
     if dv_spec:
         import divisi as DV
         ids = resolve_parts(sc, [x for x in (dv_spec if isinstance(dv_spec, list) else dv_spec.split(',')) if x.strip()])
-        sc, _ = DV.split(sc, ids, a.divisi_n)
+        sc, _ = DV.split(sc, ids, a.divisi_n, a.divisi_uncertain or ((job or {}).get('playback') or {}).get('divisi_uncertain'))
         subs = {pid: [q['id'] for q in sc['parts'] if q.get('divisi_of') == pid] for pid in ids}
         o['parts'] = [q for pid in o['parts'] for q in subs.get(pid, [pid])]
         o['focus'] = [q for pid in o['focus'] for q in subs.get(pid, [pid])]
@@ -1016,6 +1027,10 @@ def main():
         p.add_argument('--divisi', default='', help='parts played as their divisi sub-parts (S -> S 1 / S 2; '
                        'scripts/divisi.py, references/divisi.md); also job.json playback.divisi')
         p.add_argument('--divisi-n', type=int, default=2, help='sub-parts per divided part')
+        p.add_argument('--divisi-uncertain', default=None, choices=['unison', 'rest'],
+                       help='3.0.1: where a voice sings alone and the other voice prints nothing, do both sub-parts '
+                       'sing it (unison) or does the other rest? Without an answer such spans block the release; '
+                       'also job.json playback.divisi_uncertain')
         p.add_argument('--draft', action='store_true', help='write NAME.DRAFT.mid when a release gate fails')
         p.add_argument('--release', default='final', choices=['final', 'checked'],
                        help='checked (2.3): risk bars + a random sample reviewed (check.py sample) -> NAME.CHECKED.mid')

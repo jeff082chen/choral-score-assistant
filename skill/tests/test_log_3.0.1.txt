@@ -1,0 +1,83 @@
+# choral-score-annotator 3.0.1 - test log (2026-12-05). SELF-TESTED by the agent that wrote the code.
+
+## 1 Full suite, MSCORE=MuseScore Studio 4.7.8
+353 passed, 16 warnings in 75.96s (0:01:15)
+
+## 2 Fail-first: new tests against the 3.0.0 scripts
+### test_v301_divisi.py (CSA_SCRIPTS=<3.0.0>/scripts)
+FAILED tests/test_v301_divisi.py::test_a_voice_that_only_rests_keeps_its_sub_part_silent
+FAILED tests/test_v301_divisi.py::test_the_upper_voice_resting_leaves_the_lower_line_to_sub_part_two
+FAILED tests/test_v301_divisi.py::test_a_partial_rest_silences_only_its_span
+FAILED tests/test_v301_divisi.py::test_a_bar_written_only_in_the_second_voice_keeps_its_identity
+FAILED tests/test_v301_divisi.py::test_unison_and_divided_bars_are_unchanged
+FAILED tests/test_v301_divisi.py::test_crossed_voices_stay_on_their_lines_while_one_rests
+FAILED tests/test_v301_divisi.py::test_validator_catches_a_note_given_to_the_wrong_sub_part
+FAILED tests/test_v301_divisi.py::test_validator_catches_a_resting_sub_part_that_sings
+FAILED tests/test_v301_divisi.py::test_validator_catches_a_wrong_duration_and_a_lost_rest
+FAILED tests/test_v301_divisi.py::test_validator_catches_a_cut_tie_and_a_dangling_tie
+FAILED tests/test_v301_divisi.py::test_midi_build_blocks_uncertain_divisi_without_a_decision
+11 failed in 0.18s
+### test_v301_plan.py (CSA_SCRIPTS=<3.0.0>/scripts)
+PASSED tests/test_v301_plan.py::test_a_checked_output_does_not_satisfy_a_final_plan
+FAILED tests/test_v301_plan.py::test_a_missing_text_pdf_is_not_delivered - As...
+FAILED tests/test_v301_plan.py::test_text_without_the_planned_ipa_layer_is_not_delivered
+FAILED tests/test_v301_plan.py::test_missing_focus_or_minus_one_files_are_not_delivered
+FAILED tests/test_v301_plan.py::test_divisi_sub_parts_are_lines_of_their_own
+FAILED tests/test_v301_plan.py::test_every_midi_file_needs_its_audio_rendering_in_the_planned_format
+FAILED tests/test_v301_plan.py::test_outputs_covering_fewer_bars_than_planned_are_not_delivered
+FAILED tests/test_v301_plan.py::test_names_in_another_naming_system_are_not_the_planned_output
+FAILED tests/test_v301_plan.py::test_the_plan_records_practice_modes_and_audio_format
+FAILED tests/test_v301_plan.py::test_midi_manifest_says_which_mode_and_line_each_file_is
+9 failed, 1 passed in 0.13s
+### test_v301_midi.py (CSA_SCRIPTS=<3.0.0>/scripts)
+PASSED tests/test_v301_midi.py::test_a_given_program_still_wins
+FAILED tests/test_v301_midi.py::test_sung_parts_default_to_piano - AssertionE...
+FAILED tests/test_v301_midi.py::test_an_unnamed_part_defaults_to_piano - Asse...
+2 failed, 1 passed in 0.08s
+
+## 3 The 3.0.0 test files, unmodified, against the 3.0.1 scripts (all 5 failures are intended changes, CHANGELOG 3.0.1)
+FAILED tests/test_v23_accompaniment.py::test_default_programs_for_accompaniment
+FAILED tests/test_v30_p0.py::test_workflow_states_and_one_round_of_questions
+FAILED tests/test_v30_rc4_realrun.py::test_plan_needs_every_output_of_the_kind_current
+FAILED tests/test_v30_rc4_realrun.py::test_plan_swept_output_not_regenerated_is_stale
+FAILED tests/test_v30_rc4_realrun.py::test_plan_names_must_cover_every_planned_part
+5 failed, 324 passed, 16 warnings in 61.68s (0:01:01)
+
+## 4 Real run 厝: divisi report and plan status after re-building MIDI (piano voices) and audio
+P1 Soprano: divided in bars 37,40,41,42,43,64,66,68,69
+   chords (shared stems) 37,40,41,42,43,64,66,68,69; own stems -
+P2 Alto: divided in bars 22,37,40,41,42,43,64,66,68,69
+   chords (shared stems) 22,37,40,41,42,43,64,66,68,69; own stems -
+P3 Tenor: divided in bars 40,41,42,43,60,61,68,69,71
+   chords (shared stems) 40,41,42,43,60,61,68,69,71; own stems -
+P4 Bass: divided in bars 1,2,3,4,5,6,7,38,67,68,69
+   chords (shared stems) 38,67,68,69; own stems 1,2,3,4,5,6,7
+P4 one_rests: 3 e.g. [{'measure': 2, 'event': 'P4.m2.s1.v1.o15_4', 'sings': 1}, {'measure': 3, 'event': 'P4.m3.s1.v1.o0', 'sings': 1}]
+state: DELIVERED
+  names-1      names    final   -> CURRENT FINAL (5 expected outputs)
+  text-2       text     final   -> CURRENT FINAL (4 expected outputs)
+  guide-3      guide    final   -> CURRENT FINAL (1 expected outputs)
+  midi-4       midi     final   -> CURRENT FINAL (18 expected outputs)
+  audio-5      audio    final   -> CURRENT FINAL (18 expected outputs)
+  musicxml-6   musicxml final   -> CURRENT FINAL (5 expected outputs)
+MIDI programs (channel, program): [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0)]
+
+## 5 Negative check on a scratch copy of 厝 (tenor text PDF and the Bass 2 minus-one audio removed from the release index)
+--- 3.0.1 plan.py status:
+state: GENERATING_AND_REVIEWING
+  names-1      names    final   -> CURRENT FINAL (5 expected outputs)
+  text-2       text     final   -> stale (8b61a8278c15: out/text_T.pdf not regenerated)
+      missing text P3: no current text output for this part (planned layers / bars)
+  guide-3      guide    final   -> CURRENT FINAL (1 expected outputs)
+  midi-4       midi     final   -> CURRENT FINAL (18 expected outputs)
+  audio-5      audio    final   -> incomplete: 1 of 18 expected outputs missing, e.g. audio minus P4d2 (no current mp3 rendering of out/midi/minus/Bass 2 minus.mid)
+      missing audio minus P4d2: no current mp3 rendering of out/midi/minus/Bass 2 minus.mid
+  musicxml-6   musicxml final   -> CURRENT FINAL (5 expected outputs)
+--- 3.0.0 plan.py status:
+state: GENERATING_AND_REVIEWING
+  names-1      names    final   -> CURRENT FINAL (c597418d0f0d +4)
+  text-2       text     final   -> stale (8b61a8278c15: out/text_T.pdf not regenerated)
+  guide-3      guide    final   -> CURRENT FINAL (937d562ef81b)
+  midi-4       midi     final   -> CURRENT FINAL (02d8ad8c14fd)
+  audio-5      audio    final   -> CURRENT FINAL (4b552bef226f +16)
+  musicxml-6   musicxml final   -> CURRENT FINAL (1dcf7eb0e0ea)

@@ -156,7 +156,7 @@ def test_accompaniment_chords_are_risk_bars_too(tmp_path):
 def test_default_programs_for_accompaniment():
     assert M.default_program(dict(name='Organ')) == 19
     assert M.default_program(dict(name='Harp')) == 46
-    assert M.default_program(dict(name='Soprano')) == 52
+    assert M.default_program(dict(name='Soprano')) == 0              # 3.0.1: sung parts default to piano (was 52)
     assert M.default_program(dict(name='Piano')) == 0
 
 

@@ -99,6 +99,9 @@ def questions(inv):
     q.append(dict(id='deliverables', ask='Which outputs? note names on the pages (names), IPA / lyrics layer (text), '
                   'translation guide (guide), practice MIDI (midi), audio (audio), MusicXML (musicxml)',
                   options=list(KINDS)))
+    q.append(dict(id='modes', ask='Practice MIDI / audio: which mixes? full (everyone), focus (one line loud, per '
+                  'part / sub-part), minus (one line silent, per sung part / sub-part); audio format mp3 or wav? '
+                  '(default: all three, mp3)', options=['full', 'focus', 'minus', 'format:mp3', 'format:wav']))
     q.append(dict(id='naming', ask='Note-name system: letter, fixed-do, movable-do or jianpu?',
                   options=['letter', 'fixed-do', 'movable-do', 'jianpu']))
     q.append(dict(id='release', ask='Every bar reviewed (final), or risk bars + a random sample with a stated bound '
@@ -155,6 +158,14 @@ def deliverables_from(answers):
                 opts.setdefault('transposing', answers['transposing'])
         if d['kind'] in ('midi', 'audio') and answers.get('divisi') not in (None, 'written'):
             opts.setdefault('divisi', answers['divisi'])
+        if d['kind'] in ('midi', 'audio'):
+            # 3.0.1 (P0-02): the practice modes are part of the goal - release.expected_set checks every file
+            opts.setdefault('modes', list(answers.get('modes') or ['full', 'focus', 'minus']))
+            bad = [x for x in opts['modes'] if x not in ('full', 'focus', 'minus')]
+            if bad:
+                raise PlanError(f'deliverable {k}: modes {bad} (full | focus | minus)')
+        if d['kind'] == 'audio':
+            opts.setdefault('format', answers.get('audio_format') or 'mp3')
         if d['kind'] in ('text', 'guide'):
             opts.update({k_: v for k_, v in (answers.get('text') or {}).items() if k_ not in opts})
         d['options'] = opts
@@ -271,7 +282,8 @@ def main():
             transition(pl, pl.get('blocked_from') or 'READING', a.reason or 'resumed'); save(job, pl)
         else:
             import release
-            rows = release.plan_status(root, job, pl)
+            full = release.plan_status(root, job, pl, detail=True)
+            rows = [(d, st) for d, st, _ in full]
             # rc4 (厝 real run): DELIVERED was documented but never set - every planned deliverable CURRENT at its
             # planned level -> DELIVERED; a delivered plan whose output went stale goes back to generation
             done = bool(rows) and all(st.startswith('CURRENT') for _, st in rows)
@@ -280,8 +292,10 @@ def main():
             elif pl['state'] == 'DELIVERED' and not done:
                 transition(pl, 'GENERATING_AND_REVIEWING', 'a delivered output is stale or missing'); save(job, pl)
             print('state:', pl['state'])
-            for d, st in rows:
+            for d, st, items in full:
                 print(f'  {d["id"]:12s} {d["kind"]:8s} {d["release"]:7s} -> {st}')
+                for x in [x for x in items if not x['ok']][:20]:      # 3.0.1: the Expected Deliverable Set
+                    print(f'      missing {x["what"]}: {x["why"]}')
     except PlanError as e:
         die(str(e))
 

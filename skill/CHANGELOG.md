@@ -1,5 +1,65 @@
 # Changelog
 
+## 3.0.1 (2026-12-05)
+
+Patch release for two P0 defects plus one requested default (piano for sung parts in MIDI); no other features or
+restructuring. Full suite 353 passed with MuseScore 4.7.8
+(`tests/test_log_3.0.1.txt`). New tests fail on the 3.0.0 scripts: test_v301_divisi 11 of 11, test_v301_plan 9 of
+10 (the 10th, a CHECKED output not satisfying a final plan, is a control 3.0.0 already passed). Self-tested.
+
+### P0-01 divisi sub-parts (scripts/divisi.py, midi.py; tests/test_v301_divisi.py)
+- A voice that prints only rests in a bar now divides it: its sub-part rests. 3.0.0 counted only sounding voices,
+  so the bar was treated as undivided and the resting sub-part got the other voice's notes on top of its rest.
+- Logical voice identity: a voice id keeps one sub-part across the piece (the staff's ids in order). 3.0.0 ranked
+  the voices of each bar anew, so a bar written only in voice 2 put it on sub-part 1 (and copied it to all).
+  Inconsistent ids in a bar fall back to the bar's order and are reported (`identity_fallback`).
+- Spans are classified divided / one rests / unison / uncertain. Uncertain = a voice alone where the other voice
+  prints nothing, or a bar written only in a later voice; the user decides `--divisi-uncertain unison|rest` (job
+  `playback.divisi_uncertain`); without a decision `verify_uncertain` blocks the MIDI release. 'unison' keeps the
+  3.0.0 behaviour for these spans.
+- `verify_lanes`: an independent derivation of every sub-part from the written score, compared per sub-part
+  (pitch, onset, duration, rests), plus a rest sounding with a note on one line, ties without a same-pitch
+  continuation, and written ties cut although both notes are on one line. `coverage` (union) is kept. The MIDI
+  build runs all three.
+- Chords with more notes than sub-parts: a note exactly between two sub-parts now always goes to the upper one
+  (round() rounded half to even, so the tie-break flipped between chord sizes).
+
+### P0-02 Expected Deliverable Set (scripts/release.py, plan.py, midi.py; tests/test_v301_plan.py)
+- `plan_status` builds the expected set from the confirmed plan and checks each item: names and MusicXML per
+  part; text per sung part with the planned IPA / translation layers; the guide for all sung parts; MIDI one full
+  mix plus a focus and a minus-one file per line (divisi sub-parts are lines, accompaniment has no minus-one) for
+  the planned modes; audio one rendering of each of those MIDI files in the planned format; every supplier at the
+  planned level, covering the planned bars, with the planned naming system and transposition, and files in the
+  kind's format. `plan.py status` lists every missing item; DELIVERED needs all of them CURRENT.
+- The plan records practice modes (`modes`, default full / focus / minus) and the audio format (`audio_format`,
+  default mp3); `plan.py questions` asks them. The MIDI manifest records mode and line for each file.
+- 3.0.0 checked part coverage for names / midi / musicxml only.
+
+### MIDI: sung parts play as piano by default (user request, scripts/midi.py; tests/test_v301_midi.py)
+- A sung part (and any part not identified as an instrument) now gets GM program 0, acoustic grand piano, instead of
+  52, choir aahs. A program given with `--program "S=choir"`, job `playback.programs` or `set_part midi_program` still
+  wins; accompaniment keeps its own instrument (organ 19, harp 46 ...). Fail-first on 3.0.0: 2 of 3 fail (the third,
+  a given program wins, is a control).
+- 厝: MIDI and audio re-built; all 9 lanes are piano; plan DELIVERED.
+
+### Changed existing tests (disclosed)
+Run unmodified, 324 of the 329 3.0.0 tests pass on 3.0.1. The 5 that fail were changed on purpose:
+- test_v30_p0 `test_workflow_states_and_one_round_of_questions` confirmed a plan of 'midi' and built only the full
+  mix, then expected DELIVERED. Its answers now say `modes: ['full']`; the assertions are unchanged.
+- test_v30_rc4_realrun: 3 plan tests monkeypatched the removed internal `_part_ids`; they now patch `_score_facts`
+  with the same parts. One asserted the old wording 'missing parts'; it now asserts the row is not CURRENT and names
+  the missing part.
+- test_v23_accompaniment `test_default_programs_for_accompaniment` asserted Soprano -> 52 (choir aahs); it now asserts
+  0 (piano), the requested new default.
+
+### Real run (厝)
+- The 3.0.1 splitter gives the same 2924 sub-part events as 3.0.0 on 厝 and `verify_lanes` reports nothing: 厝 has no
+  resting-voice or uncertain spans (3 'one rests' spans in the bass, which 3.0.0 already split correctly).
+- MIDI and audio were re-built (their 3.0.0 manifests did not say which file is which mode); the plan check expects
+  5 names, 4 text, 1 guide, 18 MIDI, 18 audio and 5 MusicXML outputs, all CURRENT FINAL: DELIVERED.
+- Negative check on a scratch copy with the tenor text PDF and one minus-one audio record removed: 3.0.1 lists both
+  missing; 3.0.0 still read the audio deliverable CURRENT.
+
 ## 3.0.0 (2026-12-05)
 
 Formal 3.0.0. The three P0s of the rc4 brief are fixed with fail-first tests; the second, independent score (厝, 12

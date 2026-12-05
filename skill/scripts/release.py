@@ -566,82 +566,253 @@ def source_record(job_root, ix, path):
     return None
 
 
-# kinds whose records name the parts they hold and that can hold any part (text/guide skip parts without lyrics,
-# audio records carry no part list)
-PART_COVERED = ('names', 'midi', 'musicxml')
+# ----------------------------------------------------------------------------- 3.0.1 (P0-02): expected set
+FORMATS = {'names': ('.pdf',), 'text': ('.pdf',), 'guide': ('.pdf',), 'midi': ('.mid', '.midi'),
+           'audio': ('.mp3', '.wav', '.ogg', '.flac', '.m4a'), 'musicxml': ('.musicxml', '.mxl', '.xml')}
+MODES = ('full', 'focus', 'minus')
 
 
-def _part_ids(job_root, job, names, cache):
-    """planned part names (or ids) -> score part ids; None when the score is not readable"""
-    if 'ids' not in cache:
-        cache['ids'] = None
+def _score_facts(job, cache):
+    """score parts {id: part} + name -> id map + parts with lyrics (score events or the inventory)"""
+    if 'facts' not in cache:
+        facts = dict(parts={}, ids={}, lyric=set(), inv=None)
         sc_path = os.path.join(job['work'], 'score.json')
-        if os.path.exists(sc_path):
-            try:
-                sc = json.load(open(sc_path))
-                cache['ids'] = {p.get('name'): p['id'] for p in sc.get('parts', []) if 'id' in p}
-                cache['ids'].update({p['id']: p['id'] for p in sc.get('parts', []) if 'id' in p})
-            except (ValueError, KeyError, OSError):
-                cache['ids'] = None
-    m = cache['ids']
-    if m is None:
+        try:
+            sc = json.load(open(sc_path))
+            for p in sc.get('parts', []):
+                facts['parts'][p['id']] = p
+                facts['ids'][p['id']] = p['id']
+                facts['ids'][p.get('name')] = p['id']
+            facts['lyric'] = {e['part'] for e in sc.get('events', []) if e.get('lyrics')}
+        except (OSError, ValueError, KeyError):
+            pass
+        try:
+            import inventory as INV
+            facts['inv'] = INV.load(job)
+        except Exception:
+            facts['inv'] = None
+        for ip in (facts['inv'] or {}).get('parts', []):
+            pid = facts['ids'].get(ip.get('name'))
+            if pid and ip.get('lyrics') and ip.get('role', 'voice') == 'voice':
+                facts['lyric'].add(pid)
+        cache['facts'] = facts
+    return cache['facts']
+
+
+def _planned_parts(d, facts):
+    dp = d.get('parts')
+    if isinstance(dp, str):
+        dp = [] if dp.strip().lower() in ('', 'all') else [x.strip() for x in dp.split(',') if x.strip()]
+    if not dp:
+        return sorted(facts['parts'])
+    return [facts['ids'].get(x, x) for x in dp]
+
+
+def _covers_measures(d, lin):
+    want = d.get('measures', 'all')
+    have = (lin or {}).get('measures')
+    if not have:
+        return True
+    if want in (None, 'all'):
+        return False
+    return have[0] <= want[0] and want[1] <= have[1]
+
+
+def _divisi_lanes(d, pl, facts, parts):
+    """sub-part ids the plan asks for: options.divisi of the deliverable, else the plan's divisi answer
+    ('written' = none, 'split:S,A' = those parts, anything else = every part the inventory marks as divided)"""
+    v = (d.get('options') or {}).get('divisi') or (pl.get('answers') or {}).get('divisi')
+    n = int((d.get('options') or {}).get('divisi_n') or 2)
+    if not v or v == 'written':
+        return {pid: [pid] for pid in parts}
+    if isinstance(v, str) and v.startswith('split:'):
+        div = {facts['ids'].get(x.strip(), x.strip()) for x in v.split(':', 1)[1].split(',') if x.strip()}
+    else:
+        div = {facts['ids'].get(ip.get('name')) for ip in (facts['inv'] or {}).get('parts', [])
+               if ip.get('divisi') and ip.get('role', 'voice') == 'voice'}
+    return {pid: ([f'{pid}d{k + 1}' for k in range(n)] if pid in div else [pid]) for pid in parts}
+
+
+def _manifest(job_root, rec):
+    m = rec.get('manifest')
+    if not m:
         return None
-    return {m.get(n, n) for n in names}
+    try:
+        return json.load(open(os.path.join(job_root, m)))
+    except (OSError, ValueError):
+        return None
 
 
-def plan_status(job_root, job, pl):
-    """one row per planned deliverable: 'CURRENT LEVEL (id)' only when EVERY output of that kind is current.
-    3.0.0 (厝 real run): rc4 took the first CURRENT record of the kind, so names-1 read CURRENT while names_Piano
-    waited for its visual review. Now (a) every committed record of the kind at the planned level must be CURRENT,
-    (b) an output whose last record at that level went stale (swept) and whose parts no current record holds
-    counts as stale, and
-    (c) names / midi / musicxml must cover every planned part."""
+def expected_set(job_root, job, pl, d, cur, cache):
+    """3.0.1 (P0-02): the outputs one planned deliverable needs, each with the CURRENT record that supplies it.
+    -> list of dict(what=..., ok=bool, why=...). cur: CURRENT committed records of this kind at the planned level.
+    names / musicxml: every planned part; text: every planned part with lyrics; guide: all of those together;
+    midi: one full mix plus a focus and a minus-one file per line (divisi sub-parts are lines; accompaniment has
+    no minus-one) for the planned practice modes (options.modes, default all three); audio: one rendering of
+    each of those MIDI files in the planned format (options.format, default mp3). Every supplier must cover the
+    planned bars, carry the planned options (naming system, transposition, IPA / translation layers) and have
+    files of the kind's format."""
+    facts = _score_facts(job, cache)
+    parts = _planned_parts(d, facts)
+    opts = d.get('options') or {}
+    kind = d['kind']
+    fmt = FORMATS[kind]
+    items = []
+
+    def ok_files(r, exts):
+        return any(f['path'].lower().endswith(exts) for f in r['files'])
+
+    def suppliers(pid=None):
+        out = []
+        for r in cur:
+            lin = r.get('lineage') or {}
+            rp = lin.get('parts')
+            if pid is not None and rp and pid not in rp:
+                continue
+            if not _covers_measures(d, lin) or not ok_files(r, fmt):
+                continue
+            ex = lin.get('extra') or {}
+            if kind == 'names':
+                nm = ex.get('naming') or {}
+                if opts.get('naming') and nm.get('system') not in (None, opts['naming']):
+                    continue
+                trp = [q for q in ([pid] if pid else parts) if (facts['parts'].get(q) or {}).get('transpose')]
+                if trp and opts.get('transposing') and nm.get('transposing', 'written') != opts['transposing']:
+                    continue
+            if kind == 'text':
+                ly = ex.get('layers') or {}
+                if opts.get('ipa') and not ly.get('ipa'):
+                    continue
+                if opts.get('translation') and opts['translation'] != 'none' and not ly.get('translation'):
+                    continue
+            out.append(r)
+        return out
+
+    if kind in ('names', 'musicxml'):
+        for pid in parts:
+            sup = suppliers(pid)
+            items.append(dict(what=f'{kind} {pid}', ok=bool(sup), by=[r['id'] for r in sup],
+                              why='' if sup else 'no current output for this part with the planned bars / options'))
+    elif kind == 'text':
+        for pid in [p for p in parts if p in facts['lyric']]:
+            sup = suppliers(pid)
+            items.append(dict(what=f'text {pid}', ok=bool(sup), by=[r['id'] for r in sup],
+                              why='' if sup else 'no current text output for this part (planned layers / bars)'))
+    elif kind == 'guide':
+        need = {p for p in parts if p in facts['lyric']}
+        sup = suppliers()
+        have = set()
+        for r in sup:
+            have |= set((r.get('lineage') or {}).get('parts') or need)
+        items.append(dict(what='guide', ok=bool(sup) and need <= have, by=[r['id'] for r in sup],
+                          why='' if sup and need <= have else f'guide missing parts {sorted(need - have)}'))
+    elif kind in ('midi', 'audio'):
+        modes = opts.get('modes') or (pl.get('answers') or {}).get('modes') or list(MODES)
+        md = next((x for x in pl.get('deliverables', []) if x['kind'] == 'midi'), d)
+        lanes = _divisi_lanes(md, pl, facts, parts)
+        want = []
+        if 'full' in modes:
+            want.append(('full', None))
+        for pid in parts:
+            acc = (facts['parts'].get(pid) or {}).get('role') == 'accompaniment'
+            for ln in lanes[pid]:
+                if 'focus' in modes:
+                    want.append(('focus', ln))
+                if 'minus' in modes and not acc:
+                    want.append(('minus', ln))
+        # which current MIDI file is which (from the 3.0.1 manifest: mode + lane per file)
+        mids = {}
+        midi_cur = cur if kind == 'midi' else cache.get(('cur', 'midi'), [])
+        for r in midi_cur:
+            lin = r.get('lineage') or {}
+            if lin.get('parts') and not set(parts) <= set(lin['parts']):
+                continue
+            if not _covers_measures(md, lin):
+                continue
+            man = _manifest(job_root, r) or {}
+            for o in man.get('outputs') or []:
+                if o.get('mode'):
+                    mids.setdefault((o['mode'], o.get('lane')), o.get('path') or o.get('file'))
+        audio_src = {}
+        if kind == 'audio':
+            afmt = '.' + str(opts.get('format') or 'mp3').lstrip('.').lower()
+            for r in cur:
+                if not ok_files(r, (afmt,)):
+                    continue
+                man = _manifest(job_root, r) or {}
+                if man.get('source_midi'):
+                    audio_src[man['source_midi']] = r['id']
+        for mode, ln in want:
+            label = f'{kind} {mode}' + (f' {ln}' if ln else '')
+            mp = mids.get((mode, ln))
+            if kind == 'midi':
+                items.append(dict(what=label, ok=bool(mp), by=[mp] if mp else [],
+                                  why='' if mp else 'no current MIDI file for this practice mode and line'))
+            else:
+                rid = audio_src.get(mp) if mp else None
+                items.append(dict(what=label, ok=bool(rid), by=[rid] if rid else [],
+                                  why='' if rid else ('no current MIDI file to render' if not mp else
+                                                      f'no current {opts.get("format") or "mp3"} rendering of {mp}')))
+    return items
+
+
+def plan_status(job_root, job, pl, detail=False):
+    """one row per planned deliverable: 'CURRENT LEVEL (n outputs)' only when EVERY output of the Expected
+    Deliverable Set (expected_set) is supplied by a CURRENT record and no committed output of the kind at the
+    planned level is stale or waiting (3.0.0: names / midi / musicxml part coverage only - a missing text PDF,
+    a missing focus / minus-one file or audio rendering still read DELIVERED). detail=True adds the item list."""
     ix = load_index(job_root)
     cache = {}
     out = []
+    # current MIDI records first: audio items are renderings of specific MIDI files
+    states = {}
+    for r in ix['records']:
+        if r.get('state') == 'committed':
+            states[r['id']] = record_state(job_root, job, r, ix, cache)[0]
     for d in pl.get('deliverables', []):
         need = LEVEL_RANK[LEVEL_OF[d['release']]]
         recs = [r for r in ix['records'] if r['kind'] == d['kind'] and LEVEL_RANK.get(r.get('level'), -1) >= need]
+        committed = [r for r in recs if r.get('state') == 'committed']
+        cur = [r for r in committed if states.get(r['id']) == 'CURRENT']
+        cache[('cur', d['kind'])] = cur
+    for d in pl.get('deliverables', []):
+        need = LEVEL_RANK[LEVEL_OF[d['release']]]
+        recs = [r for r in ix['records'] if r['kind'] == d['kind'] and LEVEL_RANK.get(r.get('level'), -1) >= need]
+        committed = [r for r in recs if r.get('state') == 'committed']
+        if d['kind'] == 'audio' and ('cur', 'midi') not in cache:
+            cache[('cur', 'midi')] = [r for r in ix['records'] if r['kind'] == 'midi' and r.get('state') == 'committed'
+                                      and states.get(r['id']) == 'CURRENT']
+        cur = cache[('cur', d['kind'])]
+        bad = [(states[r['id']].lower(), r) for r in committed if states.get(r['id']) != 'CURRENT']
         last = {}
-        for r in recs:                                  # index order is commit order
+        for r in recs:
             if r.get('files'):
                 last[r['files'][0]['path']] = r
-        committed = [r for r in recs if r.get('state') == 'committed']
-        if not committed:
-            out.append((d, 'missing'))
-            continue
-        bad, ok, covered = [], [], set()
-        for r in committed:
-            st, _ = record_state(job_root, job, r, ix, cache)
-            if st == 'CURRENT':
-                ok.append(r)
-                rp = (r.get('lineage') or {}).get('parts')
-                covered |= {'*'} if not rp else set(rp)           # no part list: the whole score
-            else:
-                bad.append((st.lower(), r))
-        # a swept output that nothing current replaced: same parts not covered by a current record (renamed or
-        # merged outputs are replaced by a record holding their parts; records without a part list are skipped)
+        covered = set()
+        for r in cur:
+            rp = (r.get('lineage') or {}).get('parts')
+            covered |= {'*'} if not rp else set(rp)
         gone = [r for r in last.values() if r.get('state') == 'stale' and (r.get('lineage') or {}).get('parts')
-                and not set(r['lineage']['parts']) <= covered]
-        if bad:
+                and '*' not in covered and not set(r['lineage']['parts']) <= covered]
+        items = expected_set(job_root, job, pl, d, cur, cache)
+        miss = [x for x in items if not x['ok']]
+        if not committed:
+            best = 'missing'
+        elif bad:
             st, r = bad[0]
             best = f'{st} ({r["id"]}: {r["files"][0]["path"]})'
         elif gone:
             r = gone[0]
             best = f'stale ({r["id"]}: {r["files"][0]["path"]} not regenerated)'
+        elif not items:
+            best = 'incomplete: the plan expects no output of this kind for these parts'
+        elif miss:
+            best = (f'incomplete: {len(miss)} of {len(items)} expected outputs missing, e.g. '
+                    + '; '.join(f'{x["what"]} ({x["why"]})' for x in miss[:3]))
         else:
-            best = None
-            dp = d.get('parts')
-            if isinstance(dp, str):
-                dp = [] if dp.strip().lower() in ('', 'all') else [x.strip() for x in dp.split(',') if x.strip()]
-            if d['kind'] in PART_COVERED and dp and '*' not in covered:
-                want = _part_ids(job_root, job, dp, cache)
-                if want and not want <= covered:
-                    best = f'missing parts {sorted(want - covered)}'
-            if best is None:
-                lv = min((r['level'] for r in ok), key=lambda x: LEVEL_RANK[x])
-                best = f'CURRENT {lv} ({ok[0]["id"]}' + (f' +{len(ok) - 1}' if len(ok) > 1 else '') + ')'
-        out.append((d, best))
+            lv = min((r['level'] for r in cur), key=lambda x: LEVEL_RANK[x])
+            best = f'CURRENT {lv} ({len(items)} expected outputs)'
+        out.append((d, best, items) if detail else (d, best))
     return out
 
 

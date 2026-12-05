@@ -14,7 +14,7 @@ import datetime, hashlib, json, os, shutil, sys, tempfile, uuid
 from fractions import Fraction as Fr
 sys.path.insert(0, os.path.dirname(__file__))
 
-SKILL_VERSION = '3.0.0'
+SKILL_VERSION = '3.0.1'
 RULESET = 'csa-qa/3.0'
 POLICY_VERSION = 'csa-policy/3.0'
 

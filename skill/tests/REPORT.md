@@ -1,5 +1,11 @@
 # Test report
 
+## 3.0.1 (2026-12-05)
+
+Self-tested. 350 passed with MuseScore 4.7.8. P0-01 and P0-02 details, the 4 changed existing tests and the real-run
+checks are in CHANGELOG 3.0.1 and `tests/test_log_3.0.1.txt` (§4 厝 divisi report and plan status, §5 negative check
+on a scratch copy).
+
 ## 3.0.0 (2026-12-05)
 
 All results in this section are SELF-TESTED: produced and checked by the agent that wrote the code (Claude). No

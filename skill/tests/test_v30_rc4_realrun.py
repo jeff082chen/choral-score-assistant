@@ -184,7 +184,11 @@ def _plan_rows(monkeypatch, records, states, parts=('Soprano', 'Piano')):
     import release
     monkeypatch.setattr(release, 'load_index', lambda root: dict(records=records))
     monkeypatch.setattr(release, 'record_state', lambda root, job, r, ix, cache: (states[r['id']], []))
-    monkeypatch.setattr(release, '_part_ids', lambda root, job, names, cache: {'P1', 'P5'})
+    # 3.0.1: the part map comes with the score facts of the Expected Deliverable Set
+    facts = dict(parts={'P1': dict(id='P1', name='Soprano', role='voice'),
+                        'P5': dict(id='P5', name='Piano', role='accompaniment')},
+                 ids={'P1': 'P1', 'P5': 'P5', 'Soprano': 'P1', 'Piano': 'P5'}, lyric={'P1'}, inv=None)
+    monkeypatch.setattr(release, '_score_facts', lambda job, cache: facts)
     pl = dict(deliverables=[dict(id='names-1', kind='names', release='final', parts=list(parts))])
     return release.plan_status('.', dict(work='.'), pl)[0][1]
 
@@ -210,4 +214,5 @@ def test_plan_swept_output_not_regenerated_is_stale(monkeypatch):
 
 def test_plan_names_must_cover_every_planned_part(monkeypatch):
     recs = [_rec('a', 'out/names_S.pdf', ['P1'])]
-    assert _plan_rows(monkeypatch, recs, dict(a='CURRENT')).startswith('missing parts')
+    st = _plan_rows(monkeypatch, recs, dict(a='CURRENT'))
+    assert not st.startswith('CURRENT') and 'P5' in st              # 3.0.1 wording: 'incomplete: ... names P5'

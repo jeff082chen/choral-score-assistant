@@ -13,7 +13,7 @@ multiplies every tempo (keeps the proportions); `--tempo` replaces the map by on
 
 `--keep "S,A,T,B"` exact part ids or names (ambiguous → error) · `--program "B=choir,Pno=piano"` (GM number or
 alias; default from the part: its MusicXML program / `set_part`, else the instrument table in music.py for
-accompaniment parts, else choir aahs) · `--each-minus DIR` (2.3: one minus-one mix per sung part: that part at
+accompaniment parts, else piano - 3.0.1: sung parts play as piano unless a program is given here, in job `playback.programs` or by `set_part`; `--program "S=choir"` brings back choir aahs) · `--each-minus DIR` (2.3: one minus-one mix per sung part: that part at
 volume 0, everything else incl. accompaniment at full volume) · `--focus B --others-volume 40` (0 = mute) · `--pan "S=30,B=90"` · `--measures 10-24` (practice
 section) · `--count-in 4` (clicks on GM drums) · `--order "0-7,0-3,8-20"` (explicit playback order; required
 for D.C./D.S./Coda) · `--each DIR` (one focus mix per part) · `--split-voices` (one channel per voice) ·

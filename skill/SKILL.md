@@ -3,10 +3,10 @@ name: choral-score-annotator
 description: Prepares rehearsal material from PDF / scanned / photographed sheet music for choirs - note names (letter, fixed/movable do, jianpu) printed on the original pages for chosen voice parts, piano or other accompaniment instruments, a pronunciation line under the lyrics (an English-reader respelling by default, IPA on request; printed romanisations such as Taiwanese Tâi-lô are kept as printed), lyric translation and expression notes, and per-part practice MIDI and audio (focus and minus-one mixes, accompaniment included) with exact chords and rhythm. Use for 標音名/唱名, 在譜上標音標, 翻譯歌詞, 做分聲部練習 MIDI/音檔, "label the notes of the bass part", "make practice tracks from this score".
 compatibility: Python 3.10+ with numpy scipy opencv-python-headless pillow pypdf reportlab music21 mido; poppler. Optional - Audiveris (OMR), tesseract, espeak-ng, MuseScore, fluidsynth + ffmpeg (audio). Run scripts/doctor.py first.
 metadata:
-  version: "3.0.0"
+  version: "3.0.1"
 ---
 
-# Choral score annotator 3.0
+# Choral score annotator 3.0.1
 
 Rehearsal copies of a score: labels drawn as a vector text layer on the ORIGINAL pages (the engraving is never
 changed), a pronunciation line (respelling or IPA) / translation, a text appendix, practice MIDI and audio, MusicXML. One `job.json` + one `work/`
@@ -52,7 +52,7 @@ stays null - never guessed. **Divisi** (one written part splitting into S1 / S2)
 list, per part, the bars and the form - shared-stem chords, own-stem voices, temporary staff - and which voice
 each lyric line follows; chords and seconds are easy to miss on an overview (`references/divisi.md`). `inventory.py check job.json` must be clean; `inventory.py show` is the report.
 Then `python3 scripts/plan.py questions job.json` prints the questions this score raises (parts, outputs,
-naming, release level, IPA / translation, transposing parts, divisi split, movements, each risk). Ask them in ONE message with
+naming, release level, IPA / translation, transposing parts, divisi split, practice modes full / focus / minus and audio format, movements, each risk). Ask them in ONE message with
 the inventory summary; a key signature is not a key - a movable-do tonic map is confirmed by the user.
 Write the answers to `answers.json` and `plan.py confirm job.json answers.json --by "<user>"`. A later change is
 `plan.py amend ... --reason`. Formal outputs outside the plan are refused (E_PLAN_SCOPE); drafts need no plan.
@@ -129,7 +129,11 @@ Layout: one label column per chord; two voices on a staff: upper above, lower be
 label with no room is a conflict (exit 1). Render 3-5 dense pages and look at them. Text copies: the lyric lines
 the SOURCE shows (inventory) must all be present, typed from the print, reviewed (`lyrics.py mark`), aligned to
 current notes; IPA sourced or locked; the line printed under the lyrics is the respelling derived from it (default) or the IPA (`--pron ipa`); printed / user romanisations are never changed (references/lyrics-ipa.md §0); translation phrases built from the current text; the score's tempo marks are in score.json (`set_tempo`) before MIDI - otherwise 100 bpm is assumed and reported. MIDI: divided parts play as their sub-parts when the plan says so (part 1 = top head / stem-up voice,
-part 2 = bottom head / stem-down voice, unisons in both; the written score gates, `divisi.coverage` checks the split);
+part 2 = bottom head / stem-down voice, unisons in both; a voice id keeps its sub-part across the piece, a voice that
+prints a rest keeps its sub-part silent, and where the print does not decide - a voice alone while the other prints
+nothing - the user answers unison or rest (`--divisi-uncertain`, job `playback.divisi_uncertain`) or the release is
+blocked; the written score gates, `divisi.verify_lanes` checks EACH sub-part's pitches, onsets, durations, rests and
+ties, `divisi.coverage` the union);
 ties merged, repeats
 expanded, D.C./D.S. need `job.playback.order`; every file read back against an independent expectation. Audio is
 made from a committed MIDI release and is never better than it; its sync to the MIDI (audible onsets only,
@@ -137,7 +141,10 @@ start lag + per-segment lags, drift) must stay within 30 ms; MusicXML is read ba
 lyrics); the guide PDF is read back for every title, lyric line and translation. Every names / text PDF needs
 `pdfreview.py status` OK (programmatic + a recorded visual pass) before it is delivered. A MusicXML
 export without `--formal` is an internal working file under `work/` only.
-`plan.py status job.json` shows every planned deliverable; when all are CURRENT the plan is DELIVERED.
+`plan.py status job.json` checks the Expected Deliverable Set of the confirmed plan (3.0.1): every kind, every part
+(text and guide: every sung part), the planned bars, options (naming system, IPA / translation layers), level,
+format, and for MIDI / audio one full mix plus a focus and a minus-one file per line (divisi sub-parts are lines)
+with an audio rendering of each. It lists what is missing; only a complete set of CURRENT outputs is DELIVERED.
 
 ## Deliver
 Per the plan. In the reply: the plan and what was delivered against it; parts and naming; the release level of

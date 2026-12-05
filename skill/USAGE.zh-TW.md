@@ -107,6 +107,7 @@ python3 $S/midi.py build work/score.json out/midi/all.mid --job job.json --keep 
         --tempo 112 --count-in 4 --each out/midi --each-minus out/minus
 python3 $S/divisi.py report work/score.json --parts Soprano,Alto,Tenor,Bass   # 各聲部分部小節、交叉、三音和弦
 #   分部聲部：--divisi "Soprano,Alto,Tenor,Bass" 讓 MIDI 拆成 Soprano 1／Soprano 2 等獨立聲軌與 focus 檔
+#   音色：人聲預設以鋼琴音色播放（3.0.1）；要合唱音色用 --program "Soprano=choir" 或 job.json playback.programs
 python3 $S/midi.py audio "out/midi/Soprano focus.mid" "out/audio/Soprano focus.mp3" --job job.json
 python3 $S/score.py export work/score.json out/score.musicxml --formal --job job.json
 python3 $S/release.py status job.json && python3 $S/plan.py status job.json
