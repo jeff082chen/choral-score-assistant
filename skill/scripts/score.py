@@ -562,6 +562,167 @@ def check_spelling(sc, scope='octave'):
     return respell(tmp, scope)
 
 
+# ----------------------------------------------------------------------------- set_bar (3.0.0-rc3)
+_TYPES = {1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth', 16: '16th', 32: '32nd', 64: '64th'}
+
+
+def parse_bar(spec, length):
+    """Compact bar text -> events of ONE voice (onsets from 0). Tokens, separated by spaces:
+      r/8  r/4.  R          rest (R = whole-bar rest)
+      E4/8  F#4/16.  Bb3/2~  a note: pitch / denominator (1 whole, 2 half, 4 quarter, 8, 16, 32), '.' dots,
+                            trailing '~' ties every note of the event into the next one
+      E5+C5/4                chord (top first or any order); a single pitch may carry its own '~' (E5~+C5/4)
+      F#4!/8                 '!' = the accidental is PRINTED on this note (accrules compares it with the page)
+      3:2[ E4/8 E4/8 E4/8 ]  tuplet: durations scaled by 2/3 (or any a:b)
+      g:C5/8                 grace note before the next note (no duration)
+    A token without '/dur' reuses the previous duration. -> [dict(onset, dur, rest, grace, tuplet, type, dots,
+    pitches=[(pitch, printed, tie)])]; raises ValueError when the bar does not add up to `length`."""
+    out, t, last, scale, tup = [], Fr(0), None, Fr(1), None
+    for tok in spec.split():
+        if tok.endswith('[') and ':' in tok:
+            a, b = tok[:-1].split(':')
+            scale, tup = Fr(int(b), int(a)), f'{a}:{b}'
+            continue
+        if tok == ']':
+            scale, tup = Fr(1), None
+            continue
+        grace = tok.startswith('g:')
+        if grace:
+            tok = tok[2:]
+        if tok == 'R':
+            out.append(dict(onset=t, dur=F(length), rest=True, grace=False, tuplet=None, type='whole', dots=0, pitches=[]))
+            t += F(length)
+            continue
+        tie_all = tok.endswith('~') and '/' in tok
+        body = tok[:-1] if tie_all else tok
+        pit, _, d = body.partition('/')
+        if d:
+            dots = len(d) - len(d.rstrip('.'))
+            den = int(d.rstrip('.'))
+            if den not in _TYPES:
+                raise ValueError(f'{tok}: duration 1/{den}')
+            last = (den, dots)
+        if last is None:
+            raise ValueError(f'{tok}: no duration')
+        den, dots = last
+        base = Fr(4, den)
+        dur = base * (2 - Fr(1, 2 ** dots)) * scale
+        ev = dict(onset=t, dur=Fr(0) if grace else dur, rest=pit.lower() == 'r', grace=grace, tuplet=None if grace else tup,
+                  type=_TYPES[den], dots=dots, pitches=[])
+        if not ev['rest']:
+            for ps in pit.split('+'):
+                tie = tie_all or ps.endswith('~')
+                ps = ps.rstrip('~')
+                printed = ps.endswith('!')
+                ps = ps.rstrip('!')
+                st, al, oc = music.parse_pitch(ps)
+                ev['pitches'].append((f'{st}{oc}', st, al, oc, al if printed else None, 'start' if tie else None))
+        out.append(ev)
+        if not grace:
+            t += dur
+    if t != F(length):
+        raise ValueError(f'bar adds up to {fs(t)} quarters, the measure has {fs(F(length))}: {spec!r}')
+    return out
+
+
+def _dur_token(q):
+    """quarter length -> '8.', '4', ... (None if not a plain value with up to 2 dots)"""
+    for den in (1, 2, 4, 8, 16, 32, 64):
+        for dots in (0, 1, 2):
+            if Fr(4, den) * (2 - Fr(1, 2 ** dots)) == q:
+                return str(den) + '.' * dots
+    return None
+
+
+def bar_spec(sc, part, staff, measure, voice):
+    """the events of one staff / bar / voice in the set_bar syntax (the inverse of parse_bar), so a reviewer reads
+    the bar as text next to the page and writes a correction in the same form (rc4)"""
+    evs = sorted((e for e in sc['events'] if e['part'] == part and e['staff'] == staff and e['measure'] == measure
+                  and str(e['voice']) == str(voice)),
+                 key=lambda e: (F(e['onset']), 0 if e.get('grace') else 1, e['id']))
+    out, cur_tup, prev = [], None, None
+    for e in evs:
+        tup = None if e.get('grace') else e.get('tuplet')
+        if tup != cur_tup:
+            if cur_tup:
+                out.append(']')
+            if tup:
+                out.append(f'{tup.split(",")[0]}[')
+            cur_tup, prev = tup, None
+        if e.get('grace'):
+            d = {'eighth': '8', '16th': '16', 'quarter': '4', '32nd': '32'}.get(e.get('type') or 'eighth', '8')
+        else:
+            q = F(e['dur'])
+            if tup:
+                a, b = tup.split(',')[0].split(':')
+                q = q * Fr(int(a), int(b))
+            d = _dur_token(q) or f'?{fs(F(e["dur"]))}'
+        if e['rest']:
+            body = 'r'
+        else:
+            ns = sorted(e['notes'], key=lambda n: -music.midi_number(n['step'], n['octave'], n['alter']))
+            body = '+'.join(music.pitch_str(n['step'], n['alter'], n['octave']) + ('!' if n.get('printed') is not None
+                            and n.get('printed') == n['alter'] else '') +
+                            ('~' if n.get('tie') in ('start', 'continue') and len(ns) > 1 else '') for n in ns)
+            if len(ns) == 1 and ns[0].get('tie') in ('start', 'continue'):
+                body += '~'
+        tie_tail = body.endswith('~') and len(e['notes']) == 1
+        tok = ('g:' if e.get('grace') else '') + (body[:-1] if tie_tail else body)
+        tok += '' if (d == prev and not e.get('grace')) else '/' + d
+        tok += '~' if tie_tail else ''
+        out.append(tok)
+        if not e.get('grace'):
+            prev = d
+    if cur_tup:
+        out.append(']')
+    return ' '.join(out)
+
+
+def _box_fits(sc, part, staff, measure, onset, step, octave, src, tol=0.75):
+    """rc4: set_bar carries an OMR notehead box over only when the box sits at the staff position of the NEW pitch
+    (within tol staff spaces, from the layout lines). The OMR box of a misread pitch is often on another head of
+    the bar (厝 bass bar 61: the corrected E3 took the box of the F3 head before it), and every label placed from
+    that box was wrong. No layout -> the old behaviour (carry)."""
+    b = (src or {}).get('bbox')
+    lay = [s_ for s_ in (sc.get('layout') or {}).get('staves', []) if s_['part'] == part and s_['staff'] == staff
+           and any(mm[0] == measure for mm in s_['measures'])]
+    if not b or not lay:
+        return True
+    import numpy as _np
+    x = b[0] + b[2] / 2
+    L = sorted(float(_np.interp(x, [p_[0] for p_ in ln], [p_[1] for p_ in ln])) for ln in lay[0]['lines'])
+    sp = (L[4] - L[0]) / 4
+    if sp <= 2:
+        return True
+    pos = music.staff_pos(attr_at(sc, part, staff, measure, fs(onset), 'clef'), step, octave)
+    ev = [e for e in sc['events'] if e['part'] == part and e['staff'] == staff and e['measure'] == measure]
+    sh = max([int(e.get('ottava', 0) or 0) for e in ev if F(e['onset']) == F(onset)] or [0])
+    y = L[4] - (pos - 7 * sh) * sp / 2
+    return abs((b[1] + b[3] / 2) - y) <= tol * sp
+
+
+def _relink_ties(sc, part, staff, measures):
+    """after set_bar: a note whose predecessor (same part / staff / voice / pitch, ending at its onset) ties into it
+    gets 'stop' (or 'continue' when it ties on); a 'stop' without such a predecessor is cleared"""
+    starts, _ = measure_starts(sc)
+    # rc4: the predecessors of the first bar looked at (min - 1) lie in bar min - 2; without them a set_bar on
+    # bar k cleared the tie 'stop's at the start of bar k - 1 (厝 acceptance: 31 ties lost, MIDI re-struck them)
+    pool = [e for e in sc['events'] if e['part'] == part and e['staff'] == staff and not e['rest'] and not e['grace']
+            and min(measures) - 2 <= e['measure'] <= max(measures) + 1]
+    evs = [e for e in pool if e['measure'] >= min(measures) - 1]
+    pos = lambda e: starts[e['measure']] + F(e['onset'])
+    for e in evs:
+        for n in e['notes']:
+            k = music.midi_number(n['step'], n['octave'], n['alter'])
+            prev = [(e2, n2) for e2 in pool for n2 in e2['notes'] if pos(e2) + F(e2['dur']) == pos(e)
+                    and music.midi_number(n2['step'], n2['octave'], n2['alter']) == k and n2.get('tie') in ('start', 'continue')]
+            prev.sort(key=lambda x: x[0]['voice'] != e['voice'])
+            into = bool(prev)
+            out = n.get('tie') in ('start', 'continue')
+            if e['measure'] in measures or into or n.get('tie') in ('stop', 'continue'):
+                n['tie'] = ('continue' if out else 'stop') if into else ('start' if out else None)
+
+
 # ----------------------------------------------------------------------------- corrections
 def _measures(spec):
     """[0, 1, "4-7"] -> [0, 1, 4, 5, 6, 7]"""
@@ -683,6 +844,43 @@ def _apply_ops_inplace(sc, ops, scope='octave', job_root=None, reviewer=None):
                                            tie=None, src=dict(engine='manual')))
                     e['rest'] = False
                     e['notes'].sort(key=lambda n: music.midi_number(n['step'], n['octave'], n['alter']))
+            elif kind == 'set_bar':
+                # 3.0 (rc3): rewrite one staff-bar from compact text (parse_bar) - for bars the OMR read too badly
+                # to repair note by note. Noteheads boxes are carried over from the old notes of that bar with the
+                # same pitch (nearest onset); notes without one get estimated boxes from `check.py boxes`.
+                mi, staff, pid = int(op['measure']), int(op.get('staff', 1)), op['part']
+                length = sc['measures'][mi]['length']
+                old = [x for x in sc['events'] if x['part'] == pid and x['staff'] == staff and x['measure'] == mi]
+                pool = [(F(x['onset']), music.midi_number(n['step'], n['octave'], n['alter']), n.get('src'), n.get('printed'))
+                        for x in old for n in x['notes'] if (n.get('src') or {}).get('bbox')]
+                lyr = {(str(x['voice']), F(x['onset'])): x.get('lyrics') for x in old if x.get('lyrics')}
+                sc['events'] = [x for x in sc['events'] if x not in old]
+                for v, spec in op['voices'].items():
+                    for k_, pe in enumerate(parse_bar(spec, length)):
+                        gk = None
+                        if pe['grace']:
+                            gk = sum(1 for x in sc['events'] if x.get('grace') and x['part'] == pid and x['measure'] == mi
+                                     and x['staff'] == staff and x['voice'] == str(v) and F(x['onset']) == pe['onset'])
+                        eid = event_id(pid, mi, staff, str(v), pe['onset'], gk)
+                        while eid in {x['id'] for x in sc['events']}:
+                            eid += '.b'
+                        e = dict(id=eid, part=pid, staff=staff, voice=str(v), measure=mi, onset=fs(pe['onset']),
+                                 dur=fs(pe['dur']), rest=pe['rest'], grace=pe['grace'], tuplet=pe['tuplet'],
+                                 type=pe['type'], dots=pe['dots'], notes=[], lyrics=lyr.get((str(v), pe['onset'])) or [],
+                                 status='manual')
+                        for j, (_, st, al, oc, pr, tie) in enumerate(pe['pitches']):
+                            key = music.midi_number(st, oc, al)
+                            cand = sorted((c for c in pool if c[1] == key and _box_fits(sc, pid, staff, mi, pe['onset'], st, oc, c[2])),
+                                          key=lambda c: abs(c[0] - pe['onset']))
+                            src = dict(engine='manual')
+                            if cand and abs(cand[0][0] - pe['onset']) <= 1:
+                                src = dict(cand[0][2], engine=(cand[0][2] or {}).get('engine', 'manual'))
+                                pool.remove(cand[0])
+                            e['notes'].append(dict(id=f'{eid}.n{j}', step=st, alter=al, octave=oc, printed=pr, tie=tie,
+                                                   locked=True, src=src))
+                        sc['events'].append(e)
+                _relink_ties(sc, pid, staff, [mi])
+                touched.update({mi, mi + 1})
             elif kind == 'add_event':
                 mi = int(op['measure'])
                 gk = None
@@ -714,11 +912,14 @@ def _apply_ops_inplace(sc, ops, scope='octave', job_root=None, reviewer=None):
             elif kind == 'set_clef':
                 # OMR read a staff under the wrong clef (typical: tenor treble8 read as treble): move every
                 # note from that point on to the pitch its staff POSITION has under the right clef
+                # rc4: optional 'offset' - a clef change inside a bar (piano LH switching to treble for a beat)
                 pid, staff, m0 = op['part'], int(op.get('staff', 1)), int(op.get('measure', 0))
                 m1 = int(op.get('to_measure', 10 ** 9))
+                o0 = F(op.get('offset', '0'))
                 old = op.get('old')
                 for e in sc['events']:
-                    if e['part'] == pid and e['staff'] == staff and m0 <= e['measure'] <= m1:
+                    if e['part'] == pid and e['staff'] == staff and m0 <= e['measure'] <= m1 and \
+                            (e['measure'], F(e['onset'])) >= (m0, o0):
                         oc_ = old or attr_at(sc, pid, staff, e['measure'], e['onset'], 'clef')
                         for n in e['notes']:
                             pos = music.staff_pos(oc_, n['step'], n['octave'])
@@ -731,8 +932,9 @@ def _apply_ops_inplace(sc, ops, scope='octave', job_root=None, reviewer=None):
                     if not nxt:
                         after = attr_at(sc, pid, staff, m1 + 1, '0', 'clef')
                 sc['attrs'] = [a for a in sc['attrs'] if not (a['part'] == pid and a.get('staff') == staff and 'clef' in a
-                                                               and m0 <= a['measure'] <= m1)]
-                sc['attrs'].append(dict(part=pid, staff=staff, measure=m0, offset='0', clef=op['clef']))
+                                                               and m0 <= a['measure'] <= m1
+                                                               and (a['measure'], F(a['offset'])) >= (m0, o0))]
+                sc['attrs'].append(dict(part=pid, staff=staff, measure=m0, offset=fs(o0), clef=op['clef']))
                 if after is not None:
                     sc['attrs'].append(dict(part=pid, staff=staff, measure=m1 + 1, offset='0', clef=after))
                 touched.update(range(m0, min(m1, len(sc['measures']) - 1) + 2))
@@ -1078,8 +1280,248 @@ def export_musicxml(sc, out, parts=None, internal=False):
     if internal:
         s.metadata.movementName = (s.metadata.movementName or '') + ' [csa internal working file - not a release]'
     s.write('musicxml', fp=out)
+    sel = [p['id'] for p in sc['parts'] if not parts or p['id'] in parts or p['name'] in parts]
     _voices_per_staff(out)
+    _stable_voices(out, sc, sel)
+    _write_semantics(out, sc, sel)
     return out
+
+
+def _stable_voices(path, sc, sel):
+    """3.0.0-rc4 (P0-02): ONE logical voice of a staff keeps ONE <voice> number across the piece. rc3 numbered
+    the voices of each measure by their order in that measure, so a bar in which only the lower voice (or a third
+    voice) sounded renumbered it (Birthday P6 staff 2: voice 5 in 30 bars, 6 in bar 32). The number is now
+    4 * (staff - 1) + rank of the score voice among all voices of that staff + 1; the file's label is mapped back
+    to the score voice through the notes it holds."""
+    import xml.etree.ElementTree as ET
+    raw = open(path, encoding='utf-8').read()
+    head = raw[:raw.index('<score-partwise')] if '<score-partwise' in raw else ''
+    root = ET.fromstring(raw)
+    vkey = lambda v: (int(v) if str(v).isdigit() else 99, str(v))
+    changed = False
+    for P, pid in zip(root.findall('part'), sel):
+        from mxlcheck import voice_slots
+        evs = [e for e in sc['events'] if e['part'] == pid]
+        rank = {st: mp for st, mp in voice_slots(sc, pid).items() if mp is not None}
+        if all(len(set(mp.values())) <= 1 for mp in rank.values()) and \
+                not any(n.find('staff') is not None for n in P.iter('note')):
+            continue
+        at = defaultdict(list)
+        for e in evs:
+            if not e['rest'] and not e.get('grace'):
+                at[(e['staff'], e['measure'], Fr(e['onset']),
+                    tuple(sorted((n['step'], int(n['alter']), int(n['octave'])) for n in e['notes'])))].append(str(e['voice']))
+        div = 1
+        for mi, M in enumerate(P.findall('measure')):
+            cur = 0
+            votes = defaultdict(lambda: defaultdict(int))      # (staff, file label) -> score voice -> notes
+            kids = list(M)
+            i = 0
+            while i < len(kids):
+                el = kids[i]
+                if el.tag == 'attributes':
+                    div = int(el.findtext('divisions') or div)
+                elif el.tag == 'backup':
+                    cur -= int(el.findtext('duration'))
+                elif el.tag == 'forward':
+                    cur += int(el.findtext('duration'))
+                elif el.tag == 'note' and el.find('chord') is None:
+                    grp = [el]
+                    j = i + 1
+                    while j < len(kids) and kids[j].tag == 'note' and kids[j].find('chord') is not None:
+                        grp.append(kids[j]); j += 1
+                    st = int(el.findtext('staff') or 1)
+                    if el.find('rest') is None and el.find('grace') is None:
+                        pit = tuple(sorted((n.findtext('pitch/step'), int(float(n.findtext('pitch/alter') or 0)),
+                                            int(n.findtext('pitch/octave'))) for n in grp if n.find('pitch') is not None))
+                        for sv in at.get((st, mi, Fr(cur, div), pit), []):
+                            votes[(st, el.findtext('voice') or '1')][sv] += 1
+                    if el.find('grace') is None:
+                        cur += int(el.findtext('duration') or 0)
+                    i = j
+                    continue
+                i += 1
+            labels = defaultdict(list)
+            for n in M.findall('note'):
+                st = int(n.findtext('staff') or 1)
+                lb = n.findtext('voice') or '1'
+                if lb not in labels[st]:
+                    labels[st].append(lb)
+            for st, lbs in labels.items():
+                rk = rank.get(st)
+                if not rk:
+                    continue
+                newmap, used = {}, set()
+                for lb in lbs:                                 # labels holding notes: their score voice
+                    vv = votes.get((st, lb))
+                    if vv:
+                        sv = max(vv, key=lambda k: (vv[k], -rk.get(k, 0)))
+                        if sv not in used:
+                            newmap[lb] = sv; used.add(sv)
+                free = [v for v in sorted(rk, key=vkey) if v not in used and rk[v] not in {rk[u] for u in used}]
+                for lb in lbs:                                 # rest-only labels: the remaining voices in order
+                    if lb not in newmap and free:
+                        newmap[lb] = free.pop(0)
+                for n in M.findall('note'):
+                    if int(n.findtext('staff') or 1) != st or n.find('voice') is None:
+                        continue
+                    sv = newmap.get(n.findtext('voice') or '1')
+                    if sv is None:
+                        continue
+                    new = str(4 * (st - 1) + rk[sv] + 1)
+                    if n.find('voice').text != new:
+                        n.find('voice').text = new; changed = True
+    if changed:
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(head + ET.tostring(root, encoding='unicode'))
+
+
+def _write_semantics(path, sc, sel):
+    """3.0.0-rc4 (P0-02): what music21 did not write from score.json - <transpose> of a transposing part,
+    <octave-shift> spans over notes stored with an ottava (pitches stay SOUNDING, as MusicXML defines them),
+    D.C./D.S./Fine/Segno/Coda directions with their <sound> playback attributes, and volta <ending>s. The
+    independent read-back (mxlcheck.py) checks every one of them."""
+    import xml.etree.ElementTree as ET
+    from mxlcheck import JUMPS, norm_ending
+    raw = open(path, encoding='utf-8').read()
+    head = raw[:raw.index('<score-partwise')] if '<score-partwise' in raw else ''
+    root = ET.fromstring(raw)
+    ATTR_ORDER = ['footnote', 'level', 'divisions', 'key', 'time', 'staves', 'part-symbol', 'instruments', 'clef',
+                  'staff-details', 'transpose', 'for-part', 'directive', 'measure-style']
+    BAR_ORDER = ['bar-style', 'footnote', 'level', 'wavy-line', 'segno', 'coda', 'fermata', 'ending', 'repeat']
+
+    def insert_ordered(parent, child, order):
+        k = order.index(child.tag)
+        pos = len(list(parent))
+        for i, c in enumerate(list(parent)):
+            if c.tag in order and order.index(c.tag) > k:
+                pos = i
+                break
+        parent.insert(pos, child)
+    parts = [next(p for p in sc['parts'] if p['id'] == pid) for pid in sel]
+    for P, part in zip(root.findall('part'), parts):
+        ms = P.findall('measure')
+        tr = part.get('transpose') or {}
+        if ms and (tr.get('chromatic') or tr.get('diatonic')):
+            at = ms[0].find('attributes')
+            if at is None:
+                at = ET.Element('attributes'); ms[0].insert(0, at)
+            for old in at.findall('transpose'):
+                at.remove(old)
+            t = ET.Element('transpose')
+            ET.SubElement(t, 'diatonic').text = str(int(tr.get('diatonic') or 0))
+            ET.SubElement(t, 'chromatic').text = str(int(tr.get('chromatic') or 0))
+            insert_ordered(at, t, ATTR_ORDER)
+        # ottava: walk the notes with a time cursor, find the score event, open/close a span per staff
+        ev_at = {}
+        for e in sc['events']:
+            if e['part'] == part['id'] and not e['rest'] and not e.get('grace'):
+                ev_at[(e['staff'], e['measure'], F(e['onset']),
+                       tuple(sorted((n['step'], int(n['alter']), int(n['octave'])) for n in e['notes'])))] = e
+        active = {}
+        div = 1
+        last_note = {}
+        for mi, M in enumerate(ms):
+            cur = 0
+            kids = list(M)
+            plan = []                                  # (element before which / after which, direction)
+            i = 0
+            while i < len(kids):
+                el = kids[i]
+                if el.tag == 'attributes':
+                    div = int(el.findtext('divisions') or div)
+                elif el.tag == 'backup':
+                    cur -= int(el.findtext('duration'))
+                elif el.tag == 'forward':
+                    cur += int(el.findtext('duration'))
+                elif el.tag == 'note' and el.find('chord') is None:
+                    grp = [el]
+                    j = i + 1
+                    while j < len(kids) and kids[j].tag == 'note' and kids[j].find('chord') is not None:
+                        grp.append(kids[j]); j += 1
+                    st = int(el.findtext('staff') or 1)
+                    if el.find('grace') is None and el.find('rest') is None:
+                        pit = tuple(sorted((n.findtext('pitch/step'), int(float(n.findtext('pitch/alter') or 0)),
+                                            int(n.findtext('pitch/octave'))) for n in grp if n.find('pitch') is not None))
+                        e = ev_at.get((st, mi, Fr(cur, div), pit))
+                        sh = int((e or {}).get('ottava', 0) or 0)
+                        if sh != active.get(st, 0):
+                            if active.get(st, 0):
+                                plan.append(('after', last_note[st], st, 'stop', active[st]))
+                            if sh:
+                                plan.append(('before', el, st, 'down' if sh > 0 else 'up', sh))
+                            active[st] = sh
+                        last_note[st] = (M, grp[-1])
+                    if el.find('grace') is None:
+                        cur += int(el.findtext('duration') or 0)
+                    i = j
+                    continue
+                i += 1
+            for where, ref, st, ty, sh in plan:
+                d = ET.Element('direction')
+                os_ = ET.SubElement(ET.SubElement(d, 'direction-type'), 'octave-shift')
+                os_.set('type', ty); os_.set('size', str({1: 8, 2: 15, 3: 22}[abs(sh)])); os_.set('number', str(st))
+                if int(part.get('staves', 1)) > 1:
+                    ET.SubElement(d, 'staff').text = str(st)
+                if where == 'before':
+                    M.insert(list(M).index(ref), d)
+                else:
+                    MM, note_el = ref
+                    MM.insert(list(MM).index(note_el) + 1, d)
+        for st, sh in active.items():
+            if sh and st in last_note:
+                MM, note_el = last_note[st]
+                d = ET.Element('direction')
+                os_ = ET.SubElement(ET.SubElement(d, 'direction-type'), 'octave-shift')
+                os_.set('type', 'stop'); os_.set('size', str({1: 8, 2: 15, 3: 22}[abs(sh)])); os_.set('number', str(st))
+                if int(part.get('staves', 1)) > 1:
+                    ET.SubElement(d, 'staff').text = str(st)
+                MM.insert(list(MM).index(note_el) + 1, d)
+        # jumps and endings (every part carries the playback structure, as the repeat barlines)
+        for mi, M in enumerate(ms):
+            if mi >= len(sc['measures']):
+                break
+            m = sc['measures'][mi]
+            for j in m.get('jumps') or []:
+                if j not in JUMPS:
+                    continue
+                snd, words = JUMPS[j]
+                d = ET.Element('direction', placement='above')
+                dt = ET.SubElement(d, 'direction-type')
+                if j == 'Segno':
+                    ET.SubElement(dt, 'segno')
+                elif j == 'Coda':
+                    ET.SubElement(dt, 'coda')
+                else:
+                    ET.SubElement(dt, 'words').text = words
+                ET.SubElement(d, 'sound', **snd)
+                start = j in ('Segno', 'Coda')
+                if start:
+                    k = next((i for i, c in enumerate(M) if c.tag in ('note', 'backup', 'forward', 'direction')), len(M))
+                    M.insert(k, d)
+                else:
+                    bl = [i for i, c in enumerate(M) if c.tag == 'barline' and c.get('location') == 'right']
+                    M.insert(bl[0] if bl else len(M), d)
+            en = norm_ending(m.get('ending'))
+            if en:
+                num = ','.join(str(x) for x in en)
+                prev = norm_ending(sc['measures'][mi - 1].get('ending')) if mi > 0 else ()
+                nxt = norm_ending(sc['measures'][mi + 1].get('ending')) if mi + 1 < len(sc['measures']) else ()
+                if prev != en:
+                    b = next((c for c in M if c.tag == 'barline' and c.get('location', 'right') == 'left'), None)
+                    if b is None:
+                        b = ET.Element('barline', location='left')
+                        k = next((i for i, c in enumerate(M) if c.tag not in ('print',)), 0)
+                        M.insert(k, b)
+                    insert_ordered(b, ET.Element('ending', number=num, type='start'), BAR_ORDER)
+                if nxt != en:
+                    b = next((c for c in M if c.tag == 'barline' and c.get('location', 'right') == 'right'), None)
+                    if b is None:
+                        b = ET.Element('barline', location='right'); M.append(b)
+                    insert_ordered(b, ET.Element('ending', number=num,
+                                                 type='stop' if m.get('repeat_end') else 'discontinue'), BAR_ORDER)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(head + ET.tostring(root, encoding='unicode'))
 
 
 def _voices_per_staff(path):
@@ -1162,6 +1604,15 @@ def cmd_export_formal(a, sc, parts):
         if not gate['ok'] and not a.draft:
             R.commit(dict(kind='musicxml'))
             die('BLOCKED: MusicXML release gate failed (or --draft)', EXIT_BLOCKED)
+        import mxlcheck
+        uns = mxlcheck.unsupported(sc, sel)
+        if uns:
+            # rc4 (P0-02): semantics the exporter cannot write are never dropped silently
+            for u in uns[:12]:
+                print('  blocker E_MXL_UNSUPPORTED:', u)
+            R.commit(dict(kind='musicxml', unsupported=uns))
+            die(f'BLOCKED: the score uses {len(uns)} semantic element(s) the MusicXML writer cannot represent '
+                f'(listed above); no formal MusicXML is released', EXIT_BLOCKED)
         cand = R.candidate(a.out)
         lp = wpath(job, 'lyrics_final.json')
         lyr = json.load(open(lp)) if os.path.exists(lp) else {}
@@ -1175,15 +1626,17 @@ def cmd_export_formal(a, sc, parts):
         diff = (want - got) + (got - want)
         # v3.0 (rc3, P0-06): an independent reader (xml.etree, no music21) compares every note class with the
         # canonical score - pitch, onset, duration, chords, rests, graces, ties, staves, voices, lyrics, accidentals
-        import mxlcheck
         ind = mxlcheck.check(sc, cand, sel, lyr)
         R.verified(a.out, not diff and not ind, dict(differences=len(diff), independent_differences=len(ind)))
         by_cls = dict(Counter(x[0] for x in ind))
         res = R.commit(dict(kind='musicxml', parts=sel, readback_differences=sum(diff.values()),
-                            independent_readback=dict(differences=len(ind), classes=by_cls, examples=[list(x) for x in ind[:10]]),
+                            independent_readback=dict(differences=len(ind), classes=by_cls, examples=[list(x) for x in ind[:10]],
+                                                      checked=list(mxlcheck.CLASSES),
+                                                      by_layer=dict(Counter(mxlcheck.LAYER.get(x[0], 'both') for x in ind))),
                             lyrics='lyrics_final.json (reviewed lines)' if lyr else 'none (no reviewed lyrics)',
-                            note='written pitch for transposing parts (MusicXML <transpose> kept); ottava as sounding '
-                                 'notes with the octave-shift'),
+                            note='written pitch for transposing parts with <transpose>; ottava notes at sounding pitch '
+                                 'under <octave-shift>; D.C./D.S./Fine/Segno/Coda as directions with <sound>; '
+                                 'one <voice> number per logical voice of a staff (rc4)'),
                        ([f'readback differs at {sum(diff.values())} notes: {list(diff)[:3]}'] if diff else []) +
                        ([f'independent read-back: {len(ind)} differences {by_cls}: {ind[:2]}'] if ind else []))
     for m in res['outputs']:
@@ -1228,6 +1681,7 @@ def main():
     p.add_argument('--job', default=''); p.add_argument('--release', default='final', choices=['final', 'checked'])
     p.add_argument('--draft', action='store_true')
     p = sp.add_parser('show'); p.add_argument('score'); p.add_argument('--part', default=''); p.add_argument('--measures', default='')
+    p.add_argument('--spec', action='store_true', help='one line per staff / bar / voice in the set_bar syntax (rc4)')
     a = ap.parse_args()
     if a.cmd == 'import':
         names = parse_layout(a.parts) or None
@@ -1271,7 +1725,20 @@ def main():
         if a.measures:
             lo, _, hi = a.measures.partition('-')
             mr = (int(lo), int(hi or lo))
-        print('\n'.join(table(sc, a.part or None, mr)))
+        if a.spec:
+            for p in sc['parts']:
+                if a.part and a.part not in (p['id'], p['name']):
+                    continue
+                for m in sc['measures']:
+                    if mr and not mr[0] <= m['i'] <= mr[1]:
+                        continue
+                    for st in range(1, int(p.get('staves', 1)) + 1):
+                        vs = sorted({str(e['voice']) for e in sc['events'] if e['part'] == p['id'] and e['staff'] == st
+                                     and e['measure'] == m['i']}, key=lambda v: (len(v), v))
+                        for v in vs:
+                            print(f"{p['id']} s{st} m{m['i']:<3d}(bar {m['number']:>3s}) v{v}: {bar_spec(sc, p['id'], st, m['i'], v)}")
+        else:
+            print('\n'.join(table(sc, a.part or None, mr)))
 
 
 if __name__ == '__main__':

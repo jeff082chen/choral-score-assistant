@@ -25,6 +25,58 @@ import qa
 SCHEMA = 'csa-releases/1'
 LEVEL_RANK = {'DRAFT': 0, 'CHECKED': 1, 'FINAL': 2}
 LEVEL_OF = {'final': 'FINAL', 'checked': 'CHECKED', 'draft': 'DRAFT'}
+# 3.0.0-rc4 (P0-03): formal PDFs are CURRENT only after the page-by-page visual review of THESE bytes
+PDF_KINDS = ('names', 'text', 'names-cv', 'guide')
+
+
+def visual_problems(job_root, job, rec):
+    """[] when every formal PDF of the record has a programmatic review (annotated copies) and a visual review of
+    every required page, both bound to the file's current hash; the required page set was frozen at commit"""
+    if rec.get('kind') not in PDF_KINDS or rec.get('level') not in ('FINAL', 'CHECKED'):
+        return []
+    import pdfreview as PRV
+    probs = []
+    req = rec.get('visual_required') or {}
+    for f in rec['files']:
+        if f.get('role') == 'manifest' or not f['path'].lower().endswith('.pdf'):
+            continue
+        p = os.path.join(job_root, f['path'])
+        if not os.path.exists(p):
+            continue                                   # MISSING is reported by record_state
+        rp = PRV.record_path(job, p)
+        rv = json.load(open(rp)) if os.path.exists(rp) else {}
+        if rv.get('pdf_sha') != PRV.sha_file(p):
+            probs.append(f'{f["path"]}: no review of this file (pdfreview.py check / tiles / visual)')
+            continue
+        if rec['kind'] != 'guide':
+            prog = rv.get('programmatic') or {}
+            if not prog.get('ok') or prog.get('version') != PRV.REVIEW_VERSION:
+                probs.append(f'{f["path"]}: programmatic PDF review not passed {prog.get("classes")}')
+        pages = req.get(f['path'])
+        if pages is None:
+            # a pre-rc4 record: the page set is rebuilt from the file and its manifest (the same rule commit uses)
+            try:
+                if rec['kind'] == 'guide':
+                    from pypdf import PdfReader
+                    pages = list(range(1, len(PdfReader(p).pages) + 1))
+                else:
+                    man = json.load(open(os.path.join(job_root, rec['manifest']))) if rec.get('manifest') else {}
+                    pages = PRV.content_pages(job, p, man)
+            except Exception as ex:
+                probs.append(f'{f["path"]}: the page set to review cannot be determined ({ex})')
+                continue
+        vis = rv.get('visual') or {}
+        miss = [pg for pg in pages if str(pg) not in vis]
+        if miss:
+            probs.append(f'{f["path"]}: visual review missing for pages {miss[:20]}' + (' ...' if len(miss) > 20 else ''))
+        for pg in pages:
+            v = vis.get(str(pg))
+            if not v:
+                continue
+            ip = os.path.join(job_root, v.get('image', ''))
+            if not os.path.exists(ip) or qa.file_sha(ip) != v.get('image_sha'):
+                probs.append(f'{f["path"]}: page {pg}: the reviewed image is missing or changed')
+    return probs
 
 
 class ReleaseError(Exception):
@@ -112,8 +164,20 @@ def _report_sha(path):
     return 'c:' + qa.sha(d)
 
 
+def _plan_sha(path):
+    """the plan's frozen content (answers + deliverables), not its state: rc4 (厝 real run) - setting the plan to
+    DELIVERED rewrote deliverables.json and so made every delivered output STALE"""
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        d = json.load(open(path, encoding='utf-8'))
+    except (ValueError, OSError):
+        return qa.file_sha(path)
+    return 'p:' + qa.sha(dict(answers=d.get('answers'), deliverables=d.get('deliverables')))
+
+
 def lineage(job, deliverable, level, sc=None, parts=None, mrange=None, extra=None):
-    files = {k: (_report_sha(v) if k.startswith('check:') else _sha_or_none(v))
+    files = {k: (_report_sha(v) if k.startswith('check:') else _plan_sha(v) if k == 'plan' else _sha_or_none(v))
              for k, v in input_files(job, deliverable, level).items()}
     return dict(deliverable=deliverable, parts=parts, measures=list(mrange) if mrange else None, policy=qa.POLICY_VERSION,
                 score=score_scope_hash(sc, parts, mrange) if sc is not None else None,
@@ -171,6 +235,9 @@ def record_state(job_root, job, rec, ix=None, sc_cache=None):
     d = _diff(lin, cur)
     if d:
         return 'STALE', [f'changed: {x}' for x in d]
+    vp = visual_problems(job_root, job, rec)
+    if vp:
+        return 'PENDING_VISUAL_REVIEW', vp
     return ('DRAFT' if rec['level'] == 'DRAFT' else 'CURRENT'), []
 
 
@@ -457,6 +524,22 @@ class Release:
                     # the manifest is part of the release: hashed with it
                     rec['files'].append(dict(path=rel(self.root, mp), sha=qa.file_sha(mp), bytes=os.path.getsize(mp),
                                              final=None, role='manifest'))
+            if self.kind in PDF_KINDS and status in ('FINAL', 'CHECKED'):
+                # rc4 (P0-03): freeze the pages that need a look (every page carrying added text, appendix pages
+                # included; every page of a guide); the release is PENDING_VISUAL_REVIEW until they are reviewed
+                import pdfreview as PRV
+                vr = {}
+                for m in moved:
+                    if not m['path'].lower().endswith('.pdf'):
+                        continue
+                    pth = os.path.join(self.root, m['path'])
+                    if self.kind == 'guide':
+                        from pypdf import PdfReader
+                        vr[m['path']] = list(range(1, len(PdfReader(pth).pages) + 1))
+                    else:
+                        vr[m['path']] = PRV.content_pages(self.job, pth, manifest or {})
+                rec['visual_required'] = vr
+                rec['visual_state'] = 'PENDING_VISUAL_REVIEW'
             ix['records'].append(rec)
             save_index(self.root, ix)                            # <- commit point
             self._journal('committed')
@@ -483,19 +566,81 @@ def source_record(job_root, ix, path):
     return None
 
 
+# kinds whose records name the parts they hold and that can hold any part (text/guide skip parts without lyrics,
+# audio records carry no part list)
+PART_COVERED = ('names', 'midi', 'musicxml')
+
+
+def _part_ids(job_root, job, names, cache):
+    """planned part names (or ids) -> score part ids; None when the score is not readable"""
+    if 'ids' not in cache:
+        cache['ids'] = None
+        sc_path = os.path.join(job['work'], 'score.json')
+        if os.path.exists(sc_path):
+            try:
+                sc = json.load(open(sc_path))
+                cache['ids'] = {p.get('name'): p['id'] for p in sc.get('parts', []) if 'id' in p}
+                cache['ids'].update({p['id']: p['id'] for p in sc.get('parts', []) if 'id' in p})
+            except (ValueError, KeyError, OSError):
+                cache['ids'] = None
+    m = cache['ids']
+    if m is None:
+        return None
+    return {m.get(n, n) for n in names}
+
+
 def plan_status(job_root, job, pl):
+    """one row per planned deliverable: 'CURRENT LEVEL (id)' only when EVERY output of that kind is current.
+    3.0.0 (厝 real run): rc4 took the first CURRENT record of the kind, so names-1 read CURRENT while names_Piano
+    waited for its visual review. Now (a) every committed record of the kind at the planned level must be CURRENT,
+    (b) an output whose last record at that level went stale (swept) and whose parts no current record holds
+    counts as stale, and
+    (c) names / midi / musicxml must cover every planned part."""
     ix = load_index(job_root)
     cache = {}
     out = []
     for d in pl.get('deliverables', []):
-        recs = [r for r in ix['records'] if r.get('state') == 'committed' and r['kind'] == d['kind']]
-        best = 'missing'
-        for r in recs:
+        need = LEVEL_RANK[LEVEL_OF[d['release']]]
+        recs = [r for r in ix['records'] if r['kind'] == d['kind'] and LEVEL_RANK.get(r.get('level'), -1) >= need]
+        last = {}
+        for r in recs:                                  # index order is commit order
+            if r.get('files'):
+                last[r['files'][0]['path']] = r
+        committed = [r for r in recs if r.get('state') == 'committed']
+        if not committed:
+            out.append((d, 'missing'))
+            continue
+        bad, ok, covered = [], [], set()
+        for r in committed:
             st, _ = record_state(job_root, job, r, ix, cache)
-            if st == 'CURRENT' and LEVEL_RANK[r['level']] >= LEVEL_RANK[LEVEL_OF[d['release']]]:
-                best = f'CURRENT {r["level"]} ({r["id"]})'
-                break
-            best = st.lower()
+            if st == 'CURRENT':
+                ok.append(r)
+                rp = (r.get('lineage') or {}).get('parts')
+                covered |= {'*'} if not rp else set(rp)           # no part list: the whole score
+            else:
+                bad.append((st.lower(), r))
+        # a swept output that nothing current replaced: same parts not covered by a current record (renamed or
+        # merged outputs are replaced by a record holding their parts; records without a part list are skipped)
+        gone = [r for r in last.values() if r.get('state') == 'stale' and (r.get('lineage') or {}).get('parts')
+                and not set(r['lineage']['parts']) <= covered]
+        if bad:
+            st, r = bad[0]
+            best = f'{st} ({r["id"]}: {r["files"][0]["path"]})'
+        elif gone:
+            r = gone[0]
+            best = f'stale ({r["id"]}: {r["files"][0]["path"]} not regenerated)'
+        else:
+            best = None
+            dp = d.get('parts')
+            if isinstance(dp, str):
+                dp = [] if dp.strip().lower() in ('', 'all') else [x.strip() for x in dp.split(',') if x.strip()]
+            if d['kind'] in PART_COVERED and dp and '*' not in covered:
+                want = _part_ids(job_root, job, dp, cache)
+                if want and not want <= covered:
+                    best = f'missing parts {sorted(want - covered)}'
+            if best is None:
+                lv = min((r['level'] for r in ok), key=lambda x: LEVEL_RANK[x])
+                best = f'CURRENT {lv} ({ok[0]["id"]}' + (f' +{len(ok) - 1}' if len(ok) > 1 else '') + ')'
         out.append((d, best))
     return out
 

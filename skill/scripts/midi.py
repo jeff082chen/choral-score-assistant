@@ -672,6 +672,27 @@ def _opts(a, sc, job):
                 count_in=a.count_in, unison=a.unison, split_voices=a.split_voices)
 
 
+def _plan_divisi(job, sc):
+    """the confirmed plan's answer for divided parts (plan.py: options.divisi of the midi deliverable):
+    'split' = every voice part the inventory marks as divided, 'split:S,A' = those parts"""
+    try:
+        import plan as PL, inventory as INV
+        pl = PL.load(job)
+        inv = INV.load(job)
+    except Exception:
+        return None
+    for d in (pl or {}).get('deliverables') or []:
+        v = (d.get('options') or {}).get('divisi') if d.get('kind') == 'midi' else None
+        if not v or v == 'written':
+            continue
+        if isinstance(v, str) and v.startswith('split:'):
+            return v.split(':', 1)[1]
+        names = [p['name'] for p in (inv or {}).get('parts', []) if p.get('divisi') and p.get('role', 'voice') == 'voice']
+        have = {p['name'] for p in sc['parts']}
+        return ','.join(n for n in names if n in have) or None
+    return None
+
+
 def build_one(sc, o, focus, others_volume=None):
     return plan(sc, o['parts'], o['programs'], focus, o['others_volume'] if others_volume is None else others_volume,
                 o['pans'], o['scale'], o['fixed_tempo'],
@@ -688,6 +709,23 @@ def cmd_build(a):
     job = load_job(a.job)
     root = os.path.dirname(job['_path'])
     o = _opts(a, sc, job)
+    sc_gate = sc
+    parts_written = list(o['parts'])
+    dv_spec = a.divisi or (job.get('playback') or {}).get('divisi') or _plan_divisi(job, sc)
+    dv_rep, dv_probs = None, []
+    if dv_spec:
+        # 3.0 (rc3): divisi - each listed part is played as its sub-parts (S -> S 1 / S 2, scripts/divisi.py);
+        # the release gate still runs on the written score, the files are built and read back from the split one
+        import divisi as DV
+        dv_ids = resolve_parts(sc, [x for x in (dv_spec if isinstance(dv_spec, list) else dv_spec.split(',')) if x.strip()])
+        sc, dv_rep = DV.split(sc_gate, dv_ids, a.divisi_n)
+        dv_probs = DV.coverage(sc_gate, sc, dv_ids)
+        subs = {pid: [q['id'] for q in sc['parts'] if q.get('divisi_of') == pid] for pid in dv_ids}
+        ex = lambda lst: [q for pid in lst for q in subs.get(pid, [pid])]
+        o['parts'], o['focus'] = ex(o['parts']), ex(o['focus'])
+        o['programs'] = {q: v for pid, v in o['programs'].items() for q in subs.get(pid, [pid])}
+        o['pans'] = {q: v for pid, v in o['pans'].items() for q in subs.get(pid, [pid])}
+        o['divisi'] = dict(parts=dv_ids, n=a.divisi_n)
     jobs = [(os.path.abspath(a.out), o['focus'], None)]
     def safe_(pid):
         nm = next(p['name'] for p in sc['parts'] if p['id'] == pid)
@@ -705,12 +743,12 @@ def cmd_build(a):
                          [q for q in o['parts'] if q != pid], 0))
     opts_rec = {k: (v if not isinstance(v, tuple) else list(v)) for k, v in o.items()}
     try:
-        R = REL.Release(root, job, 'midi', [p for p, _, _ in jobs], parts=o['parts'], mrange=o['mrange'],
+        R = REL.Release(root, job, 'midi', [p for p, _, _ in jobs], parts=parts_written, mrange=o['mrange'],
                         level=a.release, allow_draft=a.draft, extra=dict(options=opts_rec))
     except REL.ReleaseError as e:
         die(str(e))
     with R:
-        gate = R.preflight(sc, order=o['order'])
+        gate = R.preflight(sc_gate, order=o['order'])
         for b in gate['blockers'][:12]:
             print(f'  blocker {b["code"]}: {b["message"]}')
         if not gate['ok'] and not a.draft:
@@ -718,7 +756,7 @@ def cmd_build(a):
             print(f'BLOCKED: {len(gate["blockers"])} release blockers for MIDI - fix/review them, or --draft for a '
                   'clearly marked NAME.DRAFT.mid')
             sys.exit(EXIT_BLOCKED)
-        results, problems = [], []
+        results, problems = [], list(dv_probs)
         for path, fc, ov in jobs:
             pl = build_one(sc, o, fc, ov)
             cand = R.candidate(path)
@@ -737,7 +775,8 @@ def cmd_build(a):
             for w in pl['warnings'] + pl['problems'] + v['problems'] + pl['info']['straight_beats'][:5]:
                 print('  note:', w)
         man = dict(kind='midi', checked_note=qa.checked_stamp(gate) if (gate['ok'] and a.release == 'checked') else None,
-                   score=os.path.abspath(a.score), content_revision=content_revision(sc),
+                   score=os.path.abspath(a.score), content_revision=content_revision(sc_gate),
+                   divisi=(dict(o['divisi'], report=dv_rep) if dv_rep else None),
                    options=opts_rec, order=results[0]['plan']['order'] if results else None,
                    rhythm_interpretation=(f'swing rule {o["swing"]}: dotted 8th + 16th played as triplet quarter + eighth '
                                           f'({results[0]["plan"]["info"]["swung_boundaries"]} boundaries moved)'
@@ -941,6 +980,14 @@ def cmd_verify(a):
     sc = load(a.score)
     job = json.load(open(a.job)) if a.job else None
     o = _opts(a, sc, job)
+    dv_spec = a.divisi or ((job or {}).get('playback') or {}).get('divisi')
+    if dv_spec:
+        import divisi as DV
+        ids = resolve_parts(sc, [x for x in (dv_spec if isinstance(dv_spec, list) else dv_spec.split(',')) if x.strip()])
+        sc, _ = DV.split(sc, ids, a.divisi_n)
+        subs = {pid: [q['id'] for q in sc['parts'] if q.get('divisi_of') == pid] for pid in ids}
+        o['parts'] = [q for pid in o['parts'] for q in subs.get(pid, [pid])]
+        o['focus'] = [q for pid in o['focus'] for q in subs.get(pid, [pid])]
     pl = build_one(sc, o, o['focus'])
     v = verify(pl, a.out, sc)
     print(json.dumps(v, indent=1, default=str))
@@ -966,6 +1013,9 @@ def main():
                        'silent, everything else - accompaniment included - at full volume) into this folder')
         p.add_argument('--unison', default='split', choices=['split', 'reattack'])
         p.add_argument('--split-voices', action='store_true', help='one channel per voice for every part')
+        p.add_argument('--divisi', default='', help='parts played as their divisi sub-parts (S -> S 1 / S 2; '
+                       'scripts/divisi.py, references/divisi.md); also job.json playback.divisi')
+        p.add_argument('--divisi-n', type=int, default=2, help='sub-parts per divided part')
         p.add_argument('--draft', action='store_true', help='write NAME.DRAFT.mid when a release gate fails')
         p.add_argument('--release', default='final', choices=['final', 'checked'],
                        help='checked (2.3): risk bars + a random sample reviewed (check.py sample) -> NAME.CHECKED.mid')

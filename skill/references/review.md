@@ -137,6 +137,19 @@ every judgement call (divisi line, editorial accidentals, cue notes, ambiguous r
   A voice reassignment is mostly invisible on the page (12/30, via the validator's gaps). `lyricpos` re-runs the
   syllable assignment on the current note positions; it agrees with how the bindings were made, so its 30/30 is
   an upper bound (it cannot catch a syllable the original assignment already put on the wrong note).
+- 3.0.0: two validator errors and two promoted page checks target what rc3 could not see. E_VOICE_SPLIT (one
+  line split over two voice ids whose notes never overlap) and E_VOICE_IDENTITY (a bar in a voice id the staff uses
+  in none of the 4 bars around it) block midi and musicxml. `align` makes a head that stands in the column of
+  ANOTHER onset of the bar must-resolve; `extraheads` makes a blob must-resolve only when the evidence is strong
+  (head score >= 0.9 in a chord column or at a rest's onset column) - weaker blobs stay advisory. `mutation_test.py`
+  also reports the gate-block rate: any new non-advisory flag in the mutated bar or the next. Same protocol:
+  厝 (photographed, held out from tuning): voice 20 -> 29/30, rhythm 30/30, rest 27/30 with 8 only advisory (rc3
+  23), missing note 27/30 with 6 only advisory (rc3 19), pitch 22/30, tie removed 18/30, tie added 26/30, 4 false
+  flags (one chord), gate block 92.1 %. Birthday: voice 12 -> 30/30, rhythm 20 -> 29/30 (in-sample: the align
+  refinement was made after its misses), rest 30/30 with 3 only advisory, missing 29/30 with 5 only advisory, tie
+  added 20/30, 2 false flags, gate block 93.0 %. Clean-score load: 28 (厝) and 66 (Birthday) blocking flags before
+  review - each must be looked at once; on 厝 one of them (piano m48, a box on the wrong chord) was a real error
+  that an earlier extraheads 'false positive' resolution had hidden.
 - Flags that turned out to be detector limits were fixed in the detector (CHANGELOG 2.2.0); a flag you judge
   false is closed with `check.py resolve ... --as false-positive --reason`, never by ignoring it.
 

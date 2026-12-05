@@ -13,6 +13,8 @@ Checks (code - severity):
   E_GAP             E   a voice stops and starts again with nothing in between (missing note/rest) - unless
                         recorded as an implied rest with score.py op accept_gap (reason required)
   W_VOICE_PARTIAL   W   a voice is present only for part of the bar while others cover the rest (normal engraving)
+  E_VOICE_SPLIT     E   (rc4) two voices of a staff never sound together in the bar - one line split over two voice ids
+  E_VOICE_IDENTITY  E   (rc4) a single-voice bar whose voice id the staff uses nowhere in the 4 bars around it
   E_TIE_DANGLING    E   tie start with no matching stop (same pitch, starting exactly where it ends) / stop without start
   E_PITCH           E   impossible pitch (alter outside -2..2, MIDI outside 0..127)
   W_RANGE           W   pitch outside the part's range (if --ranges)
@@ -60,7 +62,8 @@ BLOCKS = {   # which deliverables an error makes unreleasable (v2.2: an error is
     'E_PLAYBACK': ['midi'], 'E_ORDER': ['midi'], 'E_TIE_DANGLING': ['midi', 'musicxml'],
     'E_MEASURE_OVER': ['midi', 'musicxml'], 'E_VOICE_OVERLAP': ['midi', 'musicxml'],
     'E_MEASURE_UNDER': ['names', 'midi', 'musicxml'], 'E_STAFF_GAP': ['names', 'midi', 'musicxml'],
-    'E_GAP': ['names', 'midi', 'musicxml'], 'E_TRANSPOSE_UNSET': ['midi'],
+    'E_GAP': ['names', 'midi', 'musicxml'], 'E_VOICE_SPLIT': ['midi', 'musicxml'],
+    'E_VOICE_IDENTITY': ['midi', 'musicxml'], 'E_TRANSPOSE_UNSET': ['midi'],
 }
 ALL = ['names', 'midi', 'musicxml']
 
@@ -201,11 +204,37 @@ def validate(sc, parts=None, mrange=None, ranges=None, scope='octave', order=Non
             if len(vs) > 1 and iv and (iv[0][0] > 0 or t < L):
                 diag(out, 'W_VOICE_PARTIAL', 'warning', f'voice {v} covers {fs(iv[0][0])}..{fs(min(t, L))} of {fs(L)} '
                      '(another voice covers the rest: engravers omit rests of an inactive voice)', **where)
+        # 3.0.0-rc4 (P1-01): logical voice identity. Two voices of one staff are polyphony only if they sound
+        # together somewhere in the bar; two voice numbers whose events never overlap in time are one line split
+        # over two voice ids (a misread voice assignment - MIDI lanes, MusicXML voices and lyrics follow the id)
+        vl = sorted(spans)
+        for i_ in range(len(vl)):
+            for j_ in range(i_ + 1, len(vl)):
+                a_, b_ = spans[vl[i_]], spans[vl[j_]]
+                if a_ and b_ and not any(x0 < y1 and y0 < x1 for x0, x1 in a_ for y0, y1 in b_):
+                    if not any(ga <= min(a_[0][0], b_[0][0]) and max(a_[-1][1], b_[-1][1]) <= gb
+                               for v in (vl[i_], vl[j_]) for ga, gb in acc_gaps.get((pid, st, v, mi), [])):
+                        diag(out, 'E_VOICE_SPLIT', 'error', f'voices {vl[i_]} and {vl[j_]} never sound together in this '
+                             'bar: one line split over two voice ids? (fix the voice, or accept_gap with a reason)',
+                             **where0)
         for a, b in _covered([x for iv in spans.values() for x in iv], Fr(0), L):
             code = 'E_MEASURE_UNDER' if b == L else 'E_STAFF_GAP'
             if not any(ga <= a and b <= gb for v in vs for ga, gb in acc_gaps.get((pid, st, v, mi), [])):
                 diag(out, code, 'error', f'no voice of this staff covers {fs(a)}..{fs(b)} of the bar ({fs(L)}): '
                      'missed rest, dot or note', start=fs(a), end=fs(b), **where0)
+    # 3.0.0-rc4 (P1-01): a staff-bar sung by ONE voice id that the staff uses nowhere within 4 bars on either side,
+    # while its neighbours agree on another id: the voice identity broke for one bar (cross-bar continuity of the
+    # logical voice; MIDI focus/minus lanes, divisi and lyric lines are built per voice id)
+    single = {k: next(iter(v)) for k, v in staff_voices.items() if len(v) == 1}
+    for (pid, st, mi), v in sorted(single.items()):
+        near = [staff_voices.get((pid, st, mi + d)) for d in (-4, -3, -2, -1, 1, 2, 3, 4)]
+        near = [x for x in near if x]
+        if len(near) >= 2 and all(v not in x for x in near):
+            ids = set().union(*near)
+            if len(ids) == 1:
+                diag(out, 'E_VOICE_IDENTITY', 'error', f'the bar is in voice {v}; the staff uses voice {next(iter(ids))} in '
+                     'every bar around it: a misassigned voice id?', part=pid, staff=st, measure=mi,
+                     number=sc['measures'][mi]['number'])
     # staves with no event at all in a measure (a staff must at least have a rest)
     for p in sc['parts']:
         if p['id'] not in sel:

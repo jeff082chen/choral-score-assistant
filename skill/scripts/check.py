@@ -272,10 +272,12 @@ def cmd_sample_result(a):
         from score import load as load_score
         r = sampling.record_result(os.path.join(job['work'], 'checks'), a.unit, a.outcome, ev, a.reviewer, errors,
                                    a.corrected or None, os.path.dirname(job['_path']),
-                                   sc=load_score(os.path.join(job['work'], 'score.json')))
+                                   sc=load_score(os.path.join(job['work'], 'score.json')), kind=a.kind,
+                                   reason=a.reason or None)
     except ValueError as ex:
         die(str(ex))
-    print(a.unit, r['outcome'])
+    h = r['history'][-1]
+    print(a.unit, h['kind'], h.get('outcome') or '', '(initial verdict: %s)' % r['outcome'])
 
 
 def main():
@@ -301,7 +303,12 @@ def main():
     p.add_argument('--reason', default='', help='required to replace an existing plan (recorded in its history)')
     p.add_argument('--max-error', type=float, default=None, help='target bound on the unreviewed bars (default 0.15)')
     p = sp.add_parser('sample-result'); p.add_argument('job'); p.add_argument('unit', help='PART|MEASURE as printed')
-    p.add_argument('outcome', choices=['correct', 'error']); p.add_argument('--evidence', required=True)
+    p.add_argument('outcome', nargs='?', default=None, choices=['correct', 'error'])
+    p.add_argument('--evidence', required=True)
+    p.add_argument('--kind', default='initial', choices=['initial', 'correction', 'recheck', 'amendment'],
+                   help='rc4: the initial verdict is recorded once and never overwritten; a fix is a correction, the '
+                        'new comparison a recheck; amendment = the initial verdict was wrong (--reason, other reviewer)')
+    p.add_argument('--reason', default='', help='why an amendment is needed')
     p.add_argument('--errors', default='', help='JSON list [{"aspect": "pitch", "what": "..."}] for an error')
     p.add_argument('--corrected', default='', help='how it was corrected (score.py apply batch)')
     p.add_argument('--reviewer', default='unknown')

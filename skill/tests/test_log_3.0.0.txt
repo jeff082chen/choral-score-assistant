@@ -1,0 +1,185 @@
+# choral-score-annotator 3.0.0 - test log (2026-12-05). All runs SELF-TESTED by the agent that wrote the code.
+
+## 1 Full suite, MSCORE=MuseScore Studio 4.7.8 (AppImage under xvfb), python 3.13.18
+$ MSCORE=.../mscore python3 -m pytest -q -rs tests
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+329 passed, 16 warnings in 63.30s (0:01:03)
+
+## 2 Fail-first against the 3.0.0-rc3 scripts
+## fail-first: rc4 / 3.0.0 tests run against the 3.0.0-rc3 scripts (CSA_SCRIPTS=<rc3>/scripts)
+### test_v30_rc4.py
+_____________ test_p0_01_an_error_cannot_be_overwritten_by_correct _____________
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-187/test_p0_01_an_error_cannot_be_0')
+    def test_p0_01_an_error_cannot_be_overwritten_by_correct(tmp_path):
+        """rc3: record_result(unit, 'correct') replaced the earlier 'error' and the failed sample passed again"""
+>       assert not p['accepted'] and p['errors'] >= 1
+___________ test_p0_01_correct_then_recheck_keeps_the_initial_error ____________
+    def test_p0_01_correct_then_recheck_keeps_the_initial_error(tmp_path):
+>       assert not p['accepted'] and p['errors'] == 1
+        SM.record_result(cdir, k, 'error', dict(EVID), 'r1', sc=sc, errors=ERR)
+_____________ test_p0_01_an_edited_results_file_counts_as_an_error _____________
+    def test_p0_01_an_edited_results_file_counts_as_an_error(tmp_path):
+        d[bad]['outcome'] = 'correct'; d[bad]['errors'] = []
+_________________ test_p0_01_an_amendment_to_error_is_counted __________________
+    def test_p0_01_an_amendment_to_error_is_counted(tmp_path):
+______ test_p0_01_the_failed_part_still_falls_back_after_fix_and_new_plan ______
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-187/test_p0_01_the_failed_part_sti0')
+    def test_p0_01_the_failed_part_still_falls_back_after_fix_and_new_plan(tmp_path):
+PASSED tests/test_v30_rc4.py::test_p0_01_baseline_one_error_fails_the_sample
+PASSED tests/test_v30_rc4.py::test_p0_01_a_clean_sample_still_passes
+PASSED tests/test_v30_rc4.py::test_p0_02_a_lone_lower_voice_keeps_its_voice_number
+PASSED tests/test_v30_rc4.py::test_p0_03_a_complete_review_makes_it_current_and_a_change_voids_it
+FAILED tests/test_v30_rc4.py::test_p0_01_an_error_cannot_be_overwritten_by_correct
+FAILED tests/test_v30_rc4.py::test_p0_01_correct_then_recheck_keeps_the_initial_error
+FAILED tests/test_v30_rc4.py::test_p0_01_repeated_initial_records_are_refused
+FAILED tests/test_v30_rc4.py::test_p0_01_an_edited_results_file_counts_as_an_error
+FAILED tests/test_v30_rc4.py::test_p0_01_an_amendment_to_correct_is_audited_but_not_counted
+FAILED tests/test_v30_rc4.py::test_p0_01_an_amendment_to_error_is_counted - F...
+FAILED tests/test_v30_rc4.py::test_p0_01_the_failed_part_still_falls_back_after_fix_and_new_plan
+FAILED tests/test_v30_rc4.py::test_p0_02_changed_time_and_key_signatures_are_differences
+FAILED tests/test_v30_rc4.py::test_p0_02_the_exporter_writes_every_semantic_class
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[time]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[key]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[clef]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[transpose]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[ottava]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[tempo]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[tempo_unit]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[repeat]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[repeat_drop]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[ending]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[jump]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[voice_identity]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[dots]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[tuplet]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[pitch]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[onset]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[duration]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[staff]
+FAILED tests/test_v30_rc4.py::test_p0_02_every_mutation_class_is_caught[voice]
+FAILED tests/test_v30_rc4.py::test_p0_02_equivalent_representations_are_not_differences
+FAILED tests/test_v30_rc4.py::test_p0_02_printed_and_played_tempo_are_told_apart
+FAILED tests/test_v30_rc4.py::test_p0_02_unsupported_semantics_are_listed - A...
+FAILED tests/test_v30_rc4.py::test_p0_03_an_unreviewed_final_pdf_is_not_current
+FAILED tests/test_v30_rc4.py::test_p0_03_a_partial_visual_review_is_not_enough
+FAILED tests/test_v30_rc4.py::test_p0_03_a_visual_review_without_the_programmatic_one_is_not_enough
+FAILED tests/test_v30_rc4.py::test_p0_03_appendix_pages_are_in_the_required_set
+FAILED tests/test_v30_rc4.py::test_p0_03_the_guide_needs_a_look_at_every_page
+FAILED tests/test_v30_rc4.py::test_p0_03_the_plan_counts_only_current_pdfs - ...
+FAILED tests/test_v30_rc4.py::test_p0_03_a_replaced_review_image_voids_the_look
+38 failed, 4 passed in 5.71s
+### test_v30_rc4_realrun.py
+        final-PDF review (adaptive binarisation) - text was placed on it and the release failed on 'ink'"""
+______________ test_one_line_split_over_two_voice_ids_is_an_error ______________
+    def test_one_line_split_over_two_voice_ids_is_an_error():
+__________ test_a_bar_in_a_voice_id_the_staff_never_uses_is_an_error ___________
+    def test_a_bar_in_a_voice_id_the_staff_never_uses_is_an_error():
+        column of another onset; on 厝 it found a real binding error (piano m.48: two G4 boxes on the next chord)."""
+FAILED tests/test_v30_rc4_realrun.py::test_capitalised_vocables_are_vocables_not_tailo
+FAILED tests/test_v30_rc4_realrun.py::test_lower_voice_with_its_own_line_is_not_unlisted
+FAILED tests/test_v30_rc4_realrun.py::test_shared_voice_is_covered_but_a_new_note_is_still_reported
+FAILED tests/test_v30_rc4_realrun.py::test_resting_staff_expects_no_lyric_line
+FAILED tests/test_v30_rc4_realrun.py::test_placer_refuses_light_ink_the_review_sees
+FAILED tests/test_v30_rc4_realrun.py::test_guide_sets_combining_marks_in_the_latin_font
+FAILED tests/test_v30_rc4_realrun.py::test_plan_state_change_does_not_stale_outputs
+FAILED tests/test_v30_rc4_realrun.py::test_plan_status_sets_delivered - asser...
+FAILED tests/test_v30_rc4_realrun.py::test_footnote_prefix_pron_is_read_back
+FAILED tests/test_v30_rc4_realrun.py::test_one_line_split_over_two_voice_ids_is_an_error
+FAILED tests/test_v30_rc4_realrun.py::test_a_bar_in_a_voice_id_the_staff_never_uses_is_an_error
+FAILED tests/test_v30_rc4_realrun.py::test_head_in_the_column_of_another_onset_is_must_resolve
+FAILED tests/test_v30_rc4_realrun.py::test_plan_needs_every_output_of_the_kind_current
+FAILED tests/test_v30_rc4_realrun.py::test_plan_swept_output_not_regenerated_is_stale
+FAILED tests/test_v30_rc4_realrun.py::test_plan_names_must_cover_every_planned_part
+15 failed in 0.25s
+### test_v30_pron.py
+ERROR tests/test_v30_pron.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.07s
+(test_v30_pron: collection error = no respell module in rc3; the 4 rc4 tests passing on rc3 are controls:
+ a clean sample passes, one baseline error fails, a lone lower voice keeps its number, a complete review is current)
+
+## 3 Mutation testing (mutation_test.py, 3 seeds x 10 per kind, n=330 per score)
+## 厝 (S,A,T,B,Piano; 79 bars)
+seed 7: baseline flags 41 (blocking 28), false positives 0 {}
+seed 11: baseline flags 41 (blocking 28), false positives 4 {'align': 4}
+seed 23: baseline flags 41 (blocking 28), false positives 0 {}
+kind          caught  gate-block  caught-only-by-advisory
+pitch         22/30   26/30      0
+alter         30/30   30/30      0
+duration      30/30   30/30      0
+rhythm        30/30   30/30      0
+rest          27/30   25/30      8
+missing_note  27/30   23/30      6
+extra_note    30/30   30/30      0
+voice         29/30   30/30      0
+tie_removed   18/30   23/30      0
+tie_added     26/30   27/30      0
+lyric         30/30   30/30      0
+false positives 4 {'align': 4} | gate block 304/330 = 92.1% | same-bar consequences 26
+## Birthday Madrigals mvt 1 (S,A,T,Bar,B,Pno; 71 bars)
+seed 7: baseline flags 609 (blocking 66), false positives 0 {}
+seed 11: baseline flags 609 (blocking 66), false positives 2 {'align': 2}
+seed 23: baseline flags 609 (blocking 66), false positives 0 {}
+kind          caught  gate-block  caught-only-by-advisory
+pitch         27/30   28/30      0
+alter         30/30   30/30      0
+duration      30/30   30/30      0
+rhythm        29/30   29/30      0
+rest          30/30   27/30      3
+missing_note  29/30   25/30      5
+extra_note    29/30   30/30      0
+voice         30/30   30/30      0
+tie_removed   26/30   27/30      0
+tie_added     20/30   21/30      0
+lyric         30/30   30/30      0
+false positives 2 {'align': 2} | gate block 307/330 = 93.0% | same-bar consequences 26
+
+### rc3 scripts on the same 厝 job (held-out comparison)
+seed 7: baseline flags 94, false positives 0
+seed 11: baseline flags 94, false positives 0
+seed 23: baseline flags 94, false positives 0
+pitch         20/30  only-advisory 0
+alter         30/30  only-advisory 0
+duration      30/30  only-advisory 0
+rhythm        30/30  only-advisory 0
+rest          25/30  only-advisory 23
+missing_note  26/30  only-advisory 19
+extra_note    30/30  only-advisory 0
+voice         20/30  only-advisory 0
+tie_removed   0/30  only-advisory 0
+tie_added     0/30  only-advisory 0
+lyric         30/30  only-advisory 0
+(rc3 tiecheck reported 1 item on this job: tie numbers not comparable; rc3 has no gate-block metric)
+
+## 4 Real run: 厝 (second independent score) - release state after the final regeneration
+state: DELIVERED
+  names-1      names    final   -> CURRENT FINAL (c597418d0f0d +4)
+  text-2       text     final   -> CURRENT FINAL (5ad0a6102342 +3)
+  guide-3      guide    final   -> CURRENT FINAL (937d562ef81b)
+  midi-4       midi     final   -> CURRENT FINAL (fab93719a57d)
+  audio-5      audio    final   -> CURRENT FINAL (87d40339bf00 +17)
+  musicxml-6   musicxml final   -> CURRENT FINAL (1dcf7eb0e0ea)
+check.py status --for names: RELEASABLE
+check.py status --for midi: RELEASABLE
+check.py status --for text: RELEASABLE
+pdfreview status names_S: OK: out/names_S.pdf
+pdfreview status names_A: OK: out/names_A.pdf
+pdfreview status names_T: OK: out/names_T.pdf
+pdfreview status names_B: OK: out/names_B.pdf
+pdfreview status names_Piano: OK: out/names_Piano.pdf
+pdfreview status text_S: OK: out/text_S.pdf
+pdfreview status text_A: OK: out/text_A.pdf
+pdfreview status text_T: OK: out/text_T.pdf
+pdfreview status text_B: OK: out/text_B.pdf
+pdfreview status guide: OK: out/guide.pdf
+mxlcheck: 0 differences - the file holds exactly the score
+verify       reported  1818  pass  1753  flagged   65  skipped    0  unavailable   0  error   0  n/a    0
+accrules     reported  1818  pass  1818  flagged    0  skipped    0  unavailable   0  error   0  n/a    0
+seconds      reported  1818  pass  1818  flagged    0  skipped    0  unavailable   0  error   0  n/a    0
+hollowcheck  reported  1818  pass    97  flagged    6  skipped    0  unavailable   0  error   0  n/a 1715
+tiecheck     reported   707  pass   688  flagged   19  skipped    0  unavailable   0  error   0  n/a    0
+align        reported  1818  pass  1815  flagged    3  skipped    0  unavailable   0  error   0  n/a    0
+extraheads   reported   474  pass   466  flagged    8  skipped    0  unavailable   0  error   0  n/a    0
+boxes        reported     0  pass     0  flagged    0  skipped    0  unavailable   0  error   0  n/a    0
+lyricpos     reported   536  pass   536  flagged    0  skipped    0  unavailable   0  error   0  n/a    0

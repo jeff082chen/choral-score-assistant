@@ -88,6 +88,9 @@ def draw_raster(c, pm, X, Y, text, font_path, size, color):
     c.restoreState()
 
 
+SOFT_INK = 0.03     # binarised-ink share a text box may cover (review limit 0.06 on tight glyph boxes)
+
+
 class Placer:
     """collision-aware placement on one page (pixel space of the original page image)"""
     def __init__(self, ink, dark=None):
@@ -114,7 +117,12 @@ class Placer:
         for q0, p0, q1, p1 in self.boxes:
             if not (x1 + padx < q0 or x0 - padx > q1 or y1 + pad < p0 or y0 - pad > p1):
                 return False
-        return self.ink_in(x0 - inkx, y0 - 1, x1 + inkx, y1 + 1, dark) < thr
+        if self.ink_in(x0 - inkx, y0 - 1, x1 + inkx, y1 + 1, dark) >= thr:
+            return False
+        # rc4 (厝 real run): the dark mask (< 150) misses lightly printed hairpins and pencil shading that the
+        # final-PDF review's adaptive binarisation does see (pdfreview INK_MAX 0.06 on the glyph boxes): a box
+        # may hold at most SOFT_INK of binarised ink too, so placement and review judge the same pixels
+        return not dark or self.ink_in(x0, y0, x1, y1) < SOFT_INK
 
     def take(self, box):
         self.boxes.append(box)
@@ -587,13 +595,13 @@ def main():
                         W = max(it[3] for it in items) if shape == 'col' else xo - 0.45 * size * ppp
                         Ht = lh * (len(items) if shape == 'col' else 1)
                         cands = []
-                        for k in range(10):
-                            for side in sides:
-                                yy0 = (top_a - k * 0.5 * d - Ht) if side < 0 else (bot_b + k * 0.5 * d)
+                        for k in range(20):     # rc4 (厝 p.4 B m.6): quarter-space steps - a 1.2-space gap between
+                            for side in sides:  # a beam and a hairpin was skipped by half-space steps
+                                yy0 = (top_a - k * 0.25 * d - Ht) if side < 0 else (bot_b + k * 0.25 * d)
                                 for dxs in np.arange(-6.0, 6.01, 0.25):
                                     bx = (ch['x'] + dxs * d - W / 2, yy0, ch['x'] + dxs * d + W / 2, yy0 + Ht)
                                     if bx[1] >= zt and bx[3] <= zb:
-                                        cands.append((abs(dxs) + 0.35 * k, bx, side))
+                                        cands.append((abs(dxs) + 0.175 * k, bx, side))
                         # v3.0 (rc3): a moved label must stay nearer to its own chord than to any other labelled
                         # chord of this staff, or it reads as the name of that neighbour
                         nbr = [q['x'] for q in chords.get(p, []) if q is not ch and abs(q['staff_top'] - ch['staff_top']) < d
@@ -657,7 +665,9 @@ def main():
             ipa_bottom = {}
             for rec in lyr_by_page.get(p, []):
                 for syl in rec['syllables']:
-                    ipa = syl.get('ipa', '')
+                    # 3.0.0: the pronunciation line is 'pron' (respelling by default, or IPA - phonetics.py --pron);
+                    # older lyric files have only 'ipa'
+                    ipa = syl['pron'] if 'pron' in syl else syl.get('ipa', '')
                     if not ipa or syl.get('ipa_status') in ('pending', 'conflict'):
                         continue
                     tw = pdfmetrics.stringWidth(ipa, F3, isize) * ppp
@@ -738,7 +748,8 @@ def main():
                                 mi = None
                         bar = (sc['measures'][mi].get('number') or mi + 1) if mi is not None and mi < len(sc['measures']) else '?'
                         margin_ipa.setdefault(p, []).append(dict(bar=bar, part=rec_part_name(rec["sid"]), text=syl.get('text'),
-                                                                 ipa=ipa, x=round(syl['x'])))
+                                                                 ipa=ipa, x=round(syl['x']),
+                                                                 resp='pron' in syl and syl.get('pron') != syl.get('ipa')))
                         continue
                     if not hit:
                         conflicts.append(dict(page=p, where=f'IPA {syl.get("text")}', x=round(syl['x']), labels=[ipa]))
@@ -839,19 +850,21 @@ def main():
                 # one entry per bar and syllable, wrapped into as many lines as the bottom margin holds
                 fs = max(style['min_size'], isize * 0.9)
                 th = fs * 1.15 * ppp
-                ents = [(it, f'm.{it["bar"]} {it["part"]} {it["text"].strip(",.;:")} [{it["ipa"]}]') for it in margin_ipa[p]]
+                ents = [(it, f'm.{it["bar"]} {it["part"]} {it["text"].strip(",.;:")} ({it["ipa"]})') for it in margin_ipa[p]]
                 maxw = 0.86 * P.W
+                # rc4: the respelling (default since 3.0.0) is not IPA - its footnote says "Pron."
+                pfx = 'Pron. ' if any(it.get('resp') for it in margin_ipa[p]) else 'IPA '
                 lines_m, cur = [], []
                 for it, t_ in ents:
                     trial = ' · '.join([x for _, x in cur] + [t_])
-                    if cur and pdfmetrics.stringWidth('IPA ' + trial, F3, fs) * ppp > maxw:
+                    if cur and pdfmetrics.stringWidth(pfx + trial, F3, fs) * ppp > maxw:
                         lines_m.append(cur); cur = []
                     cur.append((it, t_))
                 if cur:
                     lines_m.append(cur)
                 y_ = P.H - 0.015 * P.H
                 for ln in reversed(lines_m):
-                    txt = 'IPA ' + ' · '.join(x for _, x in ln)
+                    txt = pfx + ' · '.join(x for _, x in ln)
                     tw = pdfmetrics.stringWidth(txt, F3, fs) * ppp
                     spot = next((bx for yy in np.arange(y_ - th, P.H * 0.86, -0.25 * th)
                                  for xx in (0.07 * P.W, 0.1 * P.W)
@@ -1007,7 +1020,8 @@ def main():
                                                      gloss_mode=a.glosses, glosses_in_appendix_only=len(deferred),
                                                      appendix_pages=n_appendix),
                    final_review=dict(version=PRV.REVIEW_VERSION, ok=prv['ok'], classes=prv['classes'], stats=prv['stats'],
-                                     visual='pending: pdfreview.py tiles + visual'),
+                                     visual='required: the release stays PENDING_VISUAL_REVIEW (not CURRENT) until '
+                                            'pdfreview.py tiles + visual cover every page of this file (rc4)'),
                    only_voice=(ov if (a.score or a.notes) else None),
                    cv_notes=(None if a.score else (os.path.abspath(a.notes) if os.path.isabs(a.notes) else a.notes)))
         res = R.commit(man, reasons)
@@ -1028,6 +1042,13 @@ def main():
     if a.report:
         write_json_atomic(a.report, dict(rep, output=written, status=status, reasons=all_reasons + [r for r in reasons if r not in all_reasons],
                                          release_gate=gate, release_id=(res['record'] or {}).get('id')), indent=1)
+    if written and status in ('FINAL', 'CHECKED') and res.get('record'):
+        import release as REL_
+        vp = REL_.visual_problems(root, job, res['record'])
+        if vp:
+            status = f'{status} committed, PENDING_VISUAL_REVIEW (not current until reviewed)'
+            print('  next: pdfreview.py tiles job.json ' + os.path.relpath(written, root) + ' ; look at every page ; '
+                  'pdfreview.py visual ... --pages ... --reviewer NAME')
     print(f'{status}: {written or a.out + " (not written)"}: {placed_n} labels, {len(conflicts)} layout conflicts, '
           f'{len(missing)} notes without a notehead position')
     for x in res['invalidated']:
@@ -1036,7 +1057,7 @@ def main():
         print('  conflict', cf['page'], cf['where'], cf['labels'])
     for r in (all_reasons + [r for r in reasons if r not in all_reasons])[:10]:
         print('  reason:', r)
-    if status not in ('FINAL', 'CHECKED'):
+    if res['status'] not in ('FINAL', 'CHECKED'):
         print('NOT FINAL: ' + ('a stamped DRAFT was written' if written else 'nothing written (use --draft for a stamped draft)'))
         sys.exit(EXIT_BLOCKED)
 

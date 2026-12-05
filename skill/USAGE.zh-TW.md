@@ -33,6 +33,12 @@ python3 $S/inventory.py viewed job.json 1-24     # 記錄看過哪些頁（綁�
 python3 $S/inventory.py check job.json           # 必須乾淨：每頁分類、看過、樂譜頁有每行小節範圍與聲部
 python3 $S/plan.py questions job.json            # 印出要問使用者的問題
 ```
+同聲部內分部（divisi，例如女高音分成 S1／S2）要逐系統放大看。概覽圖上的小和弦與二度很容易漏掉。每個聲部都要記下分部的小節與形式，寫進清冊的 risks，並把該聲部標成 `divisi: true`。形式分三種：同一符桿的和弦、上下符桿的兩個聲部、臨時加開的譜表。歌詞跟著哪一個聲部也要記下。`plan.py questions` 會問 `divisi`：`split` 表示每個分部聲部都拆成 1／2 部的練習檔，`split:S,A` 只拆指定聲部，`written` 表示不拆。細分規則如下（來源見 `references/divisi.md`）：
+- 和弦：最高音給 1 部，最低音給最後一部。
+- 上下符桿：依聲部分，不依音高；上符桿是 1 部，下符桿是 2 部。兩部交叉時仍各唱自己的符桿，`divisi.py` 會回報交叉處供對照原譜。
+- 單音：兩部同唱（unison）。另一聲部完全沒印東西時也算同唱；印了休止符，該分部就休息。
+- 二部分部卻出現三音和弦：原譜沒有說中間音由誰唱，要問使用者，或改用 `--divisi-n 3` 拆成三部。
+
 作品資料（曲名、作曲者、版本）不知道就留 null，不要猜。清冊同時是「應有範圍」：之後漏掉的小節、某行沒讀到的聲部、
 缺頁都會擋住正式輸出（E_SCOPE_MEASURES、E_SCOPE_PART_MISSING、E_SCOPE_SOURCE_MISSING）。
 
@@ -99,6 +105,8 @@ python3 $S/overlay.py job.json out/text_Soprano.pdf --score work/score.json --pa
 python3 $S/guide.py job.json translation.json out/IPA_translation_Soprano.pdf --append-to out/text_Soprano.pdf --parts Soprano
 python3 $S/midi.py build work/score.json out/midi/all.mid --job job.json --keep "Soprano,Alto,Tenor,Bass,Pno" \
         --tempo 112 --count-in 4 --each out/midi --each-minus out/minus
+python3 $S/divisi.py report work/score.json --parts Soprano,Alto,Tenor,Bass   # 各聲部分部小節、交叉、三音和弦
+#   分部聲部：--divisi "Soprano,Alto,Tenor,Bass" 讓 MIDI 拆成 Soprano 1／Soprano 2 等獨立聲軌與 focus 檔
 python3 $S/midi.py audio "out/midi/Soprano focus.mid" "out/audio/Soprano focus.mp3" --job job.json
 python3 $S/score.py export work/score.json out/score.musicxml --formal --job job.json
 python3 $S/release.py status job.json && python3 $S/plan.py status job.json
@@ -110,6 +118,8 @@ python3 $S/mxlcheck.py check work/score.json out/score.musicxml       # 不經 m
 ```
 交付前每份音名／歌詞 PDF 都要 `pdfreview.py status` 通過（程式讀回加上一次有紀錄的目視）；PDF 內容沒變時重新發布會保留目視紀錄。導覽 PDF 會逐一讀回標題、每行歌詞與譯文，缺一行就不能發布。音檔與 MIDI 的同步只看聽得到的音（靜音聲部與音量為 0 的不算），以起始延遲加上分段延遲計算漂移，兩者都必須在 30 ms 內。
 歌詞：來源清冊標示有歌詞的每一行都必須存在、照譜打字、`lyrics.py mark` 校閱、對齊目前的音符；IPA 必須有出處或鎖定；
+發音行（3.0.0）：預設印在歌詞下的是給不讀 IPA 的團員看的「英式拼讀」（由校對過的 IPA 推得，例如 thinn kah tē → tee(n) gkah' dtay；bp/dt/gk 表示不送氣的 p/t/k，(n) 為鼻化，' 為短促入聲，聲調不標）；指揮要 IPA 時用 `phonetics.py --pron ipa`。譜上或使用者提供的拼音（台羅、拼音等）一律照原樣保留，不主動更改，看起來像錯字的只回報、不改（除非使用者指示）。頁尾放不下的讀音標「Pron. m.N」。英文歌詞與大寫襯詞（Woo、Doo Wah、Ah）不加拼讀。
+同一聲部分部且歌詞不同（例如男低音 2 唱 Woo、男低音 1 唱歌詞）：下聲部另立 `PART|頁|sN|v2` 一行；兩部唱同一行字時以 `lyrics.py mark ... --shared-voices 2` 註記。某系統中只有休止的譜表不要求歌詞行。
 翻譯片語必須涵蓋每一行且來自目前的歌詞。歌詞對齊採用 MuseScore 的版面規則：一般音節置中於符頭，跨多個音的 melisma
 音節靠左對齊符頭（`references/musescore-research.md`）。音檔只能由已發布且有效的 MIDI 產生，層級不會高於該 MIDI；
 不加 `--formal` 的 MusicXML 只是 `work/` 底下的內部工作檔。
@@ -121,7 +131,7 @@ python3 $S/mxlcheck.py check work/score.json out/score.musicxml       # 不經 m
 ## 5. 交付時要說明
 
 計畫內容與實際交付的對照；每個檔案的層級（CHECKED 要列每個聲部的風險小節數、N、n、抽樣錯誤數與上界，並說明未校閱
-小節仍可能有錯）；校閱方式；`mutation_test.py job.json --parts ... --n 10 --seed S` 量到的檢查抓錯率（先檢查未改動的副本當基準，每個譜表小節最多一個突變，只有在突變位置新出現的必須處理旗標才算抓到；依突變種類列出偵測率，以及未突變小節的誤報數）；草稿、頁尾音標、留在附錄的譯文；判斷（divisi、
+小節仍可能有錯）；校閱方式；`mutation_test.py job.json --parts ... --n 10 --seed S` 量到的檢查抓錯率（先檢查未改動的副本當基準，每個譜表小節最多一個突變，只有在突變位置新出現的必須處理旗標才算抓到；依突變種類列出偵測率、未突變小節的誤報數，以及 rc4 起的「發布閘門阻擋率」：突變所在小節出現任何新的必須處理旗標、使閘門擋下發布的比例）；草稿、頁尾音標、留在附錄的譯文；判斷（divisi、
 編者臨時記號、無法辨識處）；沒有交付的項目與原因。沒跑過的檢查不可宣稱跑過。
 
 ## 6. 三種使用情境（第一階段都相同：讀完整份譜 → 一次提問 → 凍結計畫）

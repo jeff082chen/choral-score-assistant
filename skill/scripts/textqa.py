@@ -54,12 +54,28 @@ def line_hash(rec, sc=None):
     when the score is given (lyrics.py mark and the release gate always give it)"""
     d = dict(syl=[(t.get('text'), bool(t.get('hy')), t.get('note')) for t in rec.get('syllables', [])],
              notes=[n.get('id') for n in rec.get('notes', [])], partial=bool(rec.get('partial')))
+    if rec.get('shared_voices'):
+        d['shared_voices'] = sorted(str(v) for v in rec['shared_voices'])
     if sc is not None:
         d['timing'] = timing_sig(rec, sc)
     return qa.sha(d)
 
 
-def unlisted_sung_events(rec, sc, part):
+def sibling_listed(lyrics, sid):
+    """3.0.0-rc4 (P1-01): event ids listed by the OTHER lines of the same staff and system (part|page|sN and its
+    '|vN' lines) - a divisi voice with its own printed text line (Bass 2 'Woo' under Bass 1's words) is covered
+    there, not by the upper voice's line"""
+    base = '|'.join(sid.split('|')[:3])
+    out = set()
+    for k, r in (lyrics or {}).items():
+        if k == sid or k.startswith('_') or '|'.join(k.split('|')[:3]) != base:
+            continue
+        for n in r.get('notes', []):
+            out.add(n.get('id'))
+    return out
+
+
+def unlisted_sung_events(rec, sc, part, others=None):
     """3.0 (rc3, P0-03): the expected sung-event set of a line - every non-rest, non-grace event of the part on
     the line's staves in the bars the line spans that is not entirely tied-into - minus the events the line lists.
     A note added or re-timed after alignment shows up here (rc2 checked only that listed ids still existed)."""
@@ -69,13 +85,22 @@ def unlisted_sung_events(rec, sc, part):
     lo, hi = min(e['measure'] for e in evs), max(e['measure'] for e in evs)
     staves = {e['staff'] for e in evs}
     have = {e['id'] for e in evs}
+    # 3.0.0-rc4 (P1-01): divisi on one staff. Events listed by a sibling line (the lower voice's own printed
+    # text) are covered there; a voice the line declares as singing ITS words ("shared_voices", set when the line
+    # is reviewed: lyrics.py mark --shared-voices 2) is covered by this line. Anything else is still reported.
+    others = set(others or ())
+    for e in sc['events']:
+        if any(n['id'] in others for n in e['notes']):
+            others.add(e['id'])
+    shared = {str(v) for v in rec.get('shared_voices') or []}
     return [e['id'] for e in sc['events'] if e['part'] == part and lo <= e['measure'] <= hi and e['staff'] in staves
             and not e['rest'] and not e.get('grace') and e['notes']
-            and not all(n.get('tie') in ('stop', 'continue') for n in e['notes']) and e['id'] not in have]
+            and not all(n.get('tie') in ('stop', 'continue') for n in e['notes']) and e['id'] not in have
+            and e['id'] not in others and str(e['voice']) not in shared]
 
 
 def ipa_hash(rec):
-    return qa.sha([(t.get('text'), t.get('ipa'), t.get('ipa_status')) for t in rec.get('syllables', [])])
+    return qa.sha([(t.get('text'), t.get('ipa'), t.get('pron'), t.get('ipa_status')) for t in rec.get('syllables', [])])
 
 
 def sung_parts(sc, sel, lyrics, text_spec, inventory=None):
@@ -123,6 +148,21 @@ def expected_lines(sc, sel, mrange, inventory, text_spec, lyrics):
         if mrange:
             pages = {int(sc['measures'][i].get('page') or 0) for i in range(mrange[0], mrange[1] + 1)}
             out = {k: v for k, v in out.items() if v[1] in pages}
+        # 3.0.0-rc4 (P1-02): a staff on which the part only rests in this system sings nothing, so no line is
+        # expected there - the inventory's "lyrics" flag is per system and also fires on another part's words
+        # printed near a resting staff (厝: soprano resting under the bass's words). Needs the layout's bars.
+        sung = set()
+        bars = {}
+        for st in (sc.get('layout') or {}).get('staves', []):
+            for m in st.get('measures') or []:
+                bars.setdefault((st['part'], int(st['page']), st['system']), set()).add(int(m[0]))
+        if bars:
+            for e in sc['events']:
+                if not e['rest'] and e['notes'] and not e.get('grace'):
+                    for (pid, pg, sy), ms in bars.items():
+                        if pid == e['part'] and e['measure'] in ms:
+                            sung.add((pid, pg, sy))
+            out = {k: v for k, v in out.items() if (v[0], v[1], v[2]) not in bars or (v[0], v[1], v[2]) in sung}
         return out
     # MusicXML / manual source: the score's own lyrics say where text is
     for k in (lyrics or {}):
@@ -161,7 +201,7 @@ def text_blockers(sc, sel, mrange, lyrics, translation, text_spec, inventory, jo
         rv = rec.get('review') or {}
         if rv.get('hash') != line_hash(rec, sc) or qa.evidence_state(job_root, rv.get('evidence')) != 'ok':
             stale_rev.append(key)
-        un = unlisted_sung_events(rec, sc, key.split('|')[0])
+        un = unlisted_sung_events(rec, sc, key.split('|')[0], sibling_listed(lyrics, key))
         if un:
             unlisted.append(f'{key} ({len(un)}: {un[:2]})')
         # alignment against the CURRENT score: notes still exist, none tied-into, every syllable on a listed note

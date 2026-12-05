@@ -354,6 +354,64 @@ def _expected_measures(job, page):
     return sum(b - a + 1 for a, b in sl.get('systems', []))
 
 
+def regroup_by_systems(mxl, omr, layout, out):
+    """3.0 (rc3, second real score): Audiveris sometimes gives each SYSTEM its own set of parts (page 3 of a
+    scanned SATB + piano score came back as S,A,T,B,Soprano,Alto,Tenor,Bass,Piano - one quartet per system, the
+    other quartet filled with whole-bar rests), so the page has twice the staves of the layout and was refused.
+    The .omr book records, per system, which logical parts it holds in staff order; when every system holds exactly
+    the layout's staves, the measures of system k are taken from the parts system k names. -> out path, or raises
+    S.LayoutError with the reason (a system with fewer / more staves than the layout is not guessed)."""
+    import zipfile, copy
+    import xml.etree.ElementTree as ET
+    with zipfile.ZipFile(omr) as z:
+        book = ET.fromstring(z.read('book.xml'))
+    pages = [pg for pg in book.iter('page') if pg.find('system') is not None]
+    if len(pages) != 1:
+        raise S.LayoutError(f'regroup: the book has {len(pages)} pages (movements) - not regrouped')
+    systems = [[(pp.get('logical-id'), len(pp.findall('staff-configuration'))) for pp in sy.findall('part')]
+               for sy in pages[0].findall('system')]
+    want = [n for _, n in layout]
+    for k, sy in enumerate(systems):
+        if [n for _, n in sy] != want:
+            raise S.LayoutError(f'regroup: system {k + 1} holds staves {[n for _, n in sy]}, the layout {want}')
+    if mxl.endswith('.mxl'):
+        with zipfile.ZipFile(mxl) as z:
+            nm = next(n for n in z.namelist() if n.endswith('.xml') and not n.startswith('META'))
+            root = ET.fromstring(z.read(nm))
+    else:
+        root = ET.parse(mxl).getroot()
+    parts = {pt.get('id'): pt for pt in root.findall('part')}
+    first = root.findall('part')[0]
+    ms = first.findall('measure')
+    starts = [i for i, m in enumerate(ms) if i == 0 or (m.find('print') is not None
+                                                         and m.find('print').get('new-page') != 'no')]
+    if len(starts) != len(systems):
+        raise S.LayoutError(f'regroup: {len(starts)} system starts in the MusicXML, {len(systems)} systems in the book')
+    bounds = list(zip(starts, starts[1:] + [len(ms)]))
+    pl = root.find('part-list')
+    sps = {sp.get('id'): sp for sp in pl.findall('score-part')}
+    for sp in list(pl):
+        pl.remove(sp)
+    for pt in list(parts.values()):
+        root.remove(pt)
+    for j, (name, _) in enumerate(layout):
+        src0 = 'P' + systems[0][j][0]
+        sp = copy.deepcopy(sps[src0] if src0 in sps else next(iter(sps.values())))
+        sp.set('id', f'P{j + 1}')
+        if sp.find('part-name') is not None:
+            sp.find('part-name').text = name
+        pl.append(sp)
+        newp = ET.SubElement(root, 'part', id=f'P{j + 1}')
+        for k, (a, b) in enumerate(bounds):
+            src = parts.get('P' + systems[k][j][0])
+            if src is None:
+                raise S.LayoutError(f'regroup: part P{systems[k][j][0]} of system {k + 1} not in the MusicXML')
+            for m in src.findall('measure')[a:b]:
+                newp.append(copy.deepcopy(m))
+    ET.ElementTree(root).write(out, encoding='utf-8', xml_declaration=True)
+    return out
+
+
 def _import_variant(job, eng, vdir, page, names, base):
     """-> (score, reports, layout) of one page from one engine variant, or raises S.LayoutError"""
     stp = wpath(job, 'omr', vdir, 'status.json')
@@ -362,14 +420,27 @@ def _import_variant(job, eng, vdir, page, names, base):
     if not rec.get('musicxml'):
         raise S.LayoutError(f'{vdir}: no OMR result')
     d = wpath(job, 'omr', vdir, f'p-{page:03d}')
-    mx = sorted(glob.glob(os.path.join(d, '*.mxl')) + glob.glob(os.path.join(d, '*.musicxml')),
+    mx = sorted([f for f in glob.glob(os.path.join(d, '*.mxl')) + glob.glob(os.path.join(d, '*.musicxml'))
+                 if not f.endswith('.regrouped.musicxml')],          # our own derived file, not an engine result
                 key=lambda f: [int(x) if x.isdigit() else x for x in re.split(r'(\d+)', f)])
     pid_of = {nm: f'P{k + 1}' for k, (nm, _) in enumerate(names['global'])}
     local = names['pages'].get(page, names['global'])
     ids = [pid_of[nm] for nm, _ in local]
     parts_ = []
+    regrouped = False
     for f in mx:
-        parts_.append(S.import_musicxml(f, local, page, eng, base + sum(len(q['measures']) for q in parts_), ids, strict=True))
+        try:
+            parts_.append(S.import_musicxml(f, local, page, eng, base + sum(len(q['measures']) for q in parts_), ids, strict=True))
+        except S.LayoutError as ex:
+            if not (eng == 'audiveris' and rec.get('omr') and len(mx) == 1):
+                raise
+            try:
+                rg = regroup_by_systems(f, rec['omr'], local, os.path.join(d, f'p-{page:03d}.regrouped.musicxml'))
+            except S.LayoutError as ex2:
+                raise S.LayoutError(f'{ex} | {ex2}')
+            parts_.append(S.import_musicxml(rg, local, page, eng, base, ids, strict=True))
+            regrouped = True
+            print(f'page {page}: {vdir} parts regrouped per system from the .omr book ({os.path.basename(rg)})')
     sc = S.concat(parts_) if len(parts_) > 1 else parts_[0]
     exp = _expected_measures(job, page)
     if exp is not None and exp != len(sc['measures']):
@@ -384,6 +455,9 @@ def _import_variant(job, eng, vdir, page, names, base):
     reports, lay = [], []
     if eng == 'audiveris' and rec.get('omr'):
         sheet = read_omr_sheet(rec['omr'])
+        if regrouped:       # parts now follow the layout in every system: a staff's part = its place in the system
+            for st in sheet['staves'].values():
+                st['logical'] = st['part_index'] + 1
         psm = [(pp['id'], k + 1) for pp in sc['parts'] for k in range(pp['staves'])]
         reports.append(link_page(sc, sheet, page, base, psm))
         lay = layout_from_sheet(sheet, page, base, psm)

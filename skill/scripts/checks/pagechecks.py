@@ -18,7 +18,7 @@ import headlib as HL
 from headlib import head_score, best_x, center_dark, ell
 
 RULES = {'verify': '2.2.0', 'accrules': '2.2.0', 'seconds': '2.2.0', 'hollowcheck': '2.2.0', 'tiecheck': '2.2.0',
-         'align': '2.2.0', 'extraheads': '2.2.0', 'boxes': '2.2.0', 'sweep': '2.2.0',
+         'align': '3.0.0-rc4', 'extraheads': '3.0.0-rc4', 'boxes': '2.2.0', 'sweep': '2.2.0',
          'lyricpos': '3.0.0'}
 
 
@@ -405,7 +405,7 @@ def run_tiecheck(ctx, sel):
                     Lb = ctx.local_lines(ctx.page_of(b), stb, bb[0])
                     xs = max(min(m[1] for m in stb['measures']), bb[0] - 3.0 * (Lb[4] - Lb[0]) / 4)
                     arcs.append(_arc(ctx, ctx.page_of(b), stb, xs, bb[0], bb[1] + bb[3] / 2))
-                    arc = min(arcs)
+                    arc = min([a for a in arcs if a is not None], default=None)   # rc4: a half-arc can be unmeasurable
                 else:
                     # from head centre to head centre (heads masked): a tie's ends curve towards the heads, so
                     # it is never mistaken for a straight line remnant (v2.1 looked only between the heads)
@@ -501,7 +501,21 @@ def run_align(ctx, sel):
                     bad.append(('before-earlier-onset', round((x - max(prev)) / sp, 1)))
                 if nxt and x > min(nxt) + 0.3 * sp:
                     bad.append(('after-later-onset', round((x - min(nxt)) / sp, 1)))
+                # 3.0.0-rc4 (P1-01): a head that stands IN THE COLUMN of another onset of this bar and system (within
+                # 0.5 sp of that onset's median x, where at least two other heads agree) and away from its own column
+                # is strong evidence of a wrong onset / rhythm - must-resolve. Other alignment flags stay advisory
+                # (wide chords, seconds, grace notes and cross-staff beams move heads legitimately).
                 if bad:
+                    other = [q for q in ons if q != o and abs(x - med[q]) < 0.5 * sp
+                             and sum(1 for x2, e2, *_ in rows[(pg, sy, m, q)] if e2['id'] != e['id']) >= 2]
+                    # the own column from OTHER events only: an event moved to an onset nobody else has is its
+                    # own median (|x - med| = 0) and was never flagged (Birthday piano rhythm mutations)
+                    own = [x2 for x2, e2, *_ in rows[(pg, sy, m, o)] if e2['id'] != e['id']]
+                    if other and (not own or abs(x - float(np.median(own))) > 1.0 * sp):
+                        items.append(qa.item('align', 'FLAGGED', kind='in-column-of-other-onset', must_resolve=True,
+                                             reason=f'head stands in the column of onset {other[0]} but its onset is {o} '
+                                                    '(rhythm / onset error?)', **w))
+                        continue
                     items.append(qa.item('align', 'FLAGGED', kind=bad[0][0], must_resolve=False,
                                          reason=f'{bad[0][0]} by {bad[0][1]} staff spaces (onset {o}; wrong onset or swapped box?)', **w))
                 else:
@@ -514,6 +528,9 @@ def run_align(ctx, sel):
 
 
 # ----------------------------------------------------------------------------- unclaimed heads
+STRONG_HEAD = 0.9      # rc4: filled-ellipse score above which a blob in a chord column / at a rest is must-resolve
+
+
 def run_extraheads(ctx, sel, thr=0.82):
     """notehead-shaped ink inside each staff zone that no note accounts for (missed notes; also beams, rests,
     text - high recall on purpose). One item per (staff, bar): PASS or FLAGGED with candidates."""
@@ -525,6 +542,25 @@ def run_extraheads(ctx, sel, thr=0.82):
             b = (n.get('src') or {}).get('bbox')
             if b:
                 pts[n['src'].get('page')].append((b[0] + b[2] / 2, b[1] + b[3] / 2, n['id']))
+    # 3.0.0-rc4 (P1-02): where a blob sits decides how strong the evidence is. Head columns (x of the heads of one
+    # event of this staff-bar) and onset columns (median head x of every part at a (page, bar, onset)) let a blob be
+    # classed as a head IN A CHORD COLUMN (a chord note the data lacks) or AT A REST (the data has a rest where the
+    # print has a head). Only those, and only with a clear head shape, become must-resolve; the rest stays advisory
+    # (beams, rests, text and dynamics give head-like blobs too - promoting every flag would block normal work).
+    col_heads = defaultdict(list)          # (part, staff, measure) -> [(x, y)]
+    onset_x = defaultdict(list)            # (page, measure, onset) -> [x]
+    rests = defaultdict(list)              # (part, staff, measure) -> [onset]
+    for e in ctx.sc['events']:
+        if e.get('grace'):
+            continue
+        if e['rest'] or not e['notes']:
+            rests[(e['part'], e['staff'], e['measure'])].append(e['onset'])
+            continue
+        for n in e['notes']:
+            b = (n.get('src') or {}).get('bbox')
+            if b:
+                col_heads[(e['part'], e['staff'], e['measure'])].append((b[0] + b[2] / 2, b[1] + b[3] / 2))
+                onset_x[(n['src'].get('page'), e['measure'], e['onset'])].append(b[0] + b[2] / 2)
     for st in ctx.lay:
         if sel.get('parts') and st['part'] not in sel['parts']:
             continue
@@ -558,9 +594,28 @@ def run_extraheads(ctx, sel, thr=0.82):
             w = dict(part=st['part'], staff=st['staff'], measure=m, number=ctx.sc['measures'][m]['number'], page=pg,
                      system=st.get('system'), coordinate_space='page-px')
             if cands:
-                items.append(qa.item('extraheads', 'FLAGGED', kind='UNCLAIMED-HEADS', must_resolve=False,
-                                     reason=f'{len(cands)} head-like blobs no note accounts for (missed note? rest/beam/text?)',
-                                     observed=[dict(x=c[0], y=c[1], pos=c[2], score=c[3]) for c in cands[:12]], **w))
+                key = (st['part'], st['staff'], m)
+                heads = col_heads.get(key, [])
+                rcols = [float(np.median(onset_x[(pg, m, o)])) for o in rests.get(key, []) if onset_x.get((pg, m, o))]
+                obs = []
+                for c in cands[:12]:
+                    why = None
+                    if c[3] >= STRONG_HEAD and -1 <= c[2] <= 9:
+                        col = [hy for hx, hy in heads if abs(hx - c[0]) < 0.5 * sp]
+                        if col and min(col) - 2.6 * sp <= c[1] <= max(col) + 2.6 * sp:
+                            why = 'chord-column'
+                        elif any(abs(rx - c[0]) < 0.6 * sp for rx in rcols):
+                            why = 'at-rest'
+                    obs.append(dict(x=c[0], y=c[1], pos=c[2], score=c[3], **({'strong': why} if why else {})))
+                strong = [o for o in obs if o.get('strong')]
+                kinds_ = sorted({o['strong'] for o in strong})
+                items.append(qa.item('extraheads', 'FLAGGED',
+                                     kind=('HEAD-' + '+'.join(k_.upper() for k_ in kinds_)) if strong else 'UNCLAIMED-HEADS',
+                                     must_resolve=bool(strong),
+                                     reason=(f'{len(strong)} clear notehead(s) in a chord column / where the data has a '
+                                             'rest - a missing note? (look at the page; resolve with the reason)')
+                                     if strong else f'{len(cands)} head-like blobs no note accounts for (missed note? '
+                                     'rest/beam/text?)', observed=obs, **w))
             else:
                 items.append(qa.item('extraheads', 'PASS', **w))
     return qa.report('extraheads', RULES['extraheads'], ctx.sc, items, scope=_scope(sel), params=dict(threshold=thr))

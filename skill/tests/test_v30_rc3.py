@@ -378,7 +378,9 @@ def test_independent_readback_catches_every_mutation_class(tmp_path):
     SC.export_musicxml(sc, out)
     res = X.selftest(sc, out, [p['id'] for p in sc['parts']])
     assert res['baseline'] == []
-    missed = {k: v for k, v in res['controls'].items() if v is None or not v['caught']}
+    rc3 = ('pitch', 'onset', 'duration', 'chord', 'rest', 'grace', 'grace_slash', 'tie', 'staff', 'voice', 'lyric',
+           'accidental')        # the rc4 classes (time, key, ... ) are tested on a score that has them: test_v30_rc4.py
+    missed = {k: v for k, v in res['controls'].items() if (k in rc3 and v is None) or (v is not None and not v['caught'])}
     assert not missed, missed
 
 

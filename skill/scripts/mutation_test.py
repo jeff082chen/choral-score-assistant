@@ -25,6 +25,10 @@ flags they raise where nothing was changed (false positives).
   4 false positives: NEW flags in staff-bars where nothing was mutated, per check, with the number of items the
                check reported. New flags elsewhere in a mutated staff-bar are consequences (reported, not scored).
   extraheads is advisory (its flags do not block a release): a catch only by it is reported separately.
+  5 gate block (rc4): a mutation BLOCKS the release gate when any new non-advisory flag lands in its staff-bar (or
+               the bar after) - an open must-resolve item or validator error, whichever check raised it. A caught
+               mutation always blocks; a missed one can still block through another check. The baseline's own open
+               flags are resolved in the real job, so they are not counted.
 The real job is never changed; scratch copies link the page images. Report the numbers as measured; a
 detection rate is for these kinds on this engraving, not a property of the skill.
 """
@@ -231,7 +235,9 @@ def _flags(work, checks, validate_report):
                 for o in i.get('observed') or []:
                     out.append(dict(check=c, key=f'{i.get("part")}|{i.get("staff")}|{i.get("measure")}|'
                                     f'{round(o["x"] / 10)}|{o["pos"]}', part=i.get('part'), staff=i.get('staff'),
-                                    measure=i.get('measure'), note=None, event=None, kind=i.get('kind'), advisory=True))
+                                    measure=i.get('measure'), note=None, event=None,
+                                    kind=('HEAD-' + o['strong'].upper()) if o.get('strong') else i.get('kind'),
+                                    advisory=not (i.get('must_resolve') and o.get('strong'))))
             elif i.get('must_resolve'):
                 out.append(dict(check=c, key=i.get('key') or json.dumps(i, sort_keys=True), part=i.get('part'),
                                 staff=i.get('staff'), measure=i.get('measure'), note=i.get('note'),
@@ -283,7 +289,12 @@ def evaluate(base_flags, mut_flags, muts):
     for m in muts:
         at = [f for f in new if _matches(f, m)]
         good = [f for f in at if f['check'] in EXPECT[m['kind']]]
-        rows.append(dict(m, caught=bool(good), advisory_only=bool(good) and all(f.get('advisory') for f in good),
+        # rc4: gate block - a NEW non-advisory flag in the mutated staff-bar (or the bar after) leaves an open
+        # must-resolve item / validator error, so the release gate stays BLOCKED until someone looks, even if the
+        # flag is from another check or names a neighbouring note
+        blocks = any(_in_bar(f, m) and not f.get('advisory') for f in new)
+        rows.append(dict(m, caught=bool(good), gate_block=blocks,
+                         advisory_only=bool(good) and all(f.get('advisory') for f in good),
                          by=sorted({f'{f["check"]}:{f["kind"]}' for f in good}),
                          other_check=sorted({f'{f["check"]}:{f["kind"]}' for f in at if f not in good})))
     fp = [f for f in new if not any(_in_bar(f, m) for m in muts)]
@@ -359,7 +370,9 @@ def main():
             sel = [r for r in rows if r['kind'] == k]
             if sel:
                 c = sum(r['caught'] for r in sel)
+                gb = sum(r['gate_block'] for r in sel)
                 per_kind[k] = dict(caught=c, injected=len(sel), rate=round(c / len(sel), 3),
+                                   gate_block=gb, gate_block_rate=round(gb / len(sel), 3),
                                    by_advisory_flag_only=sum(r['advisory_only'] for r in sel),
                                    other_check_only=sum(1 for r in sel if not r['caught'] and r['other_check']))
         fp_by = defaultdict(int)
@@ -369,11 +382,14 @@ def main():
                    detection=per_kind,
                    false_positives=dict(total=len(fp), by_check=dict(fp_by), items_reported=n_items),
                    same_bar_consequences=len(same_bar),
+                   gate_block=dict(blocked=sum(r['gate_block'] for r in rows), injected=len(rows),
+                                   rate=round(sum(r['gate_block'] for r in rows) / max(1, len(rows)), 3),
+                                   baseline_blocking_flags=sum(1 for f in base_flags if not f.get('advisory'))),
                    missed=[dict(kind=r['kind'], notes=r['notes'], events=r['events'], other_check=r['other_check'])
                            for r in rows if not r['caught']],
                    caught=[dict(kind=r['kind'], events=r['events'], by=r['by']) for r in rows if r['caught']],
                    false_positive_flags=fp[:50])
-        print(json.dumps(dict(detection=per_kind, false_positives=out['false_positives'],
+        print(json.dumps(dict(detection=per_kind, false_positives=out['false_positives'], gate_block=out['gate_block'],
                               baseline_flags=len(base_flags)), indent=1))
         json.dump(out, open(a.out or os.path.join(src_work, 'checks', 'mutation_test.json'), 'w'), indent=1)
     finally:

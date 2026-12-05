@@ -380,8 +380,9 @@ def cmd_sheets(a):
             d.text((t['x'], yb + 1.6 * s), t['text'], fill=col, font=fc, anchor='ms')
             if t.get('roman'):
                 d.text((t['x'], yb + 2.9 * s), t['roman'], fill=(0, 120, 0), font=f, anchor='ms')
-            if t.get('ipa'):
-                d.text((t['x'], yb + 4.2 * s), t['ipa'], fill=(150, 0, 120), font=f, anchor='ms')
+            pr = t['pron'] if 'pron' in t else t.get('ipa')
+            if pr:
+                d.text((t['x'], yb + 4.2 * s), pr, fill=(150, 0, 120), font=f, anchor='ms')
             d.text((t['x'], yb + 5.4 * s), str(i), fill=(200, 0, 0), font=f, anchor='ms')
         rows.append(im.crop((max(0, int(r['x0']) - 20), int(yt - 7 * s), int(r['x1']) + 20, int(yb + 6 * s))))
     for i in range(0, len(rows), 4):
@@ -474,7 +475,9 @@ def cmd_mark(a):
         if a.check_all:
             for t in rec['syllables']:
                 t['status'] = 'checked'
-        un = textqa.unlisted_sung_events(rec, sc, sid.split('|')[0])
+        if a.shared_voices:
+            rec['shared_voices'] = [v.strip() for v in a.shared_voices.split(',') if v.strip()]
+        un = textqa.unlisted_sung_events(rec, sc, sid.split('|')[0], textqa.sibling_listed(lyr, sid))
         if un:
             die(f'{sid}: the line does not list {len(un)} sung events of its bars ({un[:3]}) - re-align it first')
         rec['review'] = dict(hash=textqa.line_hash(rec, sc), evidence=ev, reviewer=a.reviewer, at=qa.now(),
@@ -506,6 +509,8 @@ def main():
     p.add_argument('--out', default='translation.json')
     p = sp.add_parser('mark'); p.add_argument('job'); p.add_argument('sids', help='SID[,SID...]')
     p.add_argument('--evidence', required=True, help='the review sheet / page image compared (or evidence JSON)')
+    p.add_argument('--shared-voices', default='', help='3.0.0-rc4: divisi voices of the staff that sing THIS line\'s '
+                   'words (no text of their own), e.g. 2 - recorded on the line and bound into its review hash')
     p.add_argument('--lyrics', default='lyrics_final.json'); p.add_argument('--reviewer', default='unknown')
     p.add_argument('--check-all', action='store_true', help='every syllable of these lines was compared now')
     a = ap.parse_args()

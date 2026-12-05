@@ -1,15 +1,15 @@
 ---
 name: choral-score-annotator
-description: Prepares rehearsal material from PDF / scanned / photographed sheet music for choirs - note names (letter, fixed/movable do, jianpu) printed on the original pages for chosen voice parts, piano or other accompaniment instruments, IPA under the lyrics (incl. printed romanisations such as Taiwanese Tâi-lô), lyric translation and expression notes, and per-part practice MIDI and audio (focus and minus-one mixes, accompaniment included) with exact chords and rhythm. Use for 標音名/唱名, 在譜上標音標, 翻譯歌詞, 做分聲部練習 MIDI/音檔, "label the notes of the bass part", "make practice tracks from this score".
+description: Prepares rehearsal material from PDF / scanned / photographed sheet music for choirs - note names (letter, fixed/movable do, jianpu) printed on the original pages for chosen voice parts, piano or other accompaniment instruments, a pronunciation line under the lyrics (an English-reader respelling by default, IPA on request; printed romanisations such as Taiwanese Tâi-lô are kept as printed), lyric translation and expression notes, and per-part practice MIDI and audio (focus and minus-one mixes, accompaniment included) with exact chords and rhythm. Use for 標音名/唱名, 在譜上標音標, 翻譯歌詞, 做分聲部練習 MIDI/音檔, "label the notes of the bass part", "make practice tracks from this score".
 compatibility: Python 3.10+ with numpy scipy opencv-python-headless pillow pypdf reportlab music21 mido; poppler. Optional - Audiveris (OMR), tesseract, espeak-ng, MuseScore, fluidsynth + ffmpeg (audio). Run scripts/doctor.py first.
 metadata:
-  version: "3.0.0-rc3"
+  version: "3.0.0"
 ---
 
-# Choral score annotator 3.0 (release candidate)
+# Choral score annotator 3.0
 
 Rehearsal copies of a score: labels drawn as a vector text layer on the ORIGINAL pages (the engraving is never
-changed), IPA / translation, a text appendix, practice MIDI and audio, MusicXML. One `job.json` + one `work/`
+changed), a pronunciation line (respelling or IPA) / translation, a text appendix, practice MIDI and audio, MusicXML. One `job.json` + one `work/`
 folder + `out/`; every step writes a file the next step reads; scripts are in `scripts/` (each has `--help`).
 Chinese walkthrough: `USAGE.zh-TW.md`. What changed and why: `CHANGELOG.md`. Release rules in full:
 `references/qa-and-release.md`; the CHECKED statistics: `references/sampling.md`.
@@ -48,9 +48,11 @@ is needed) and fill the inventory (`inventory.py set job.json facts.json`,
 unreadable); for music pages each system's printed bar range and the parts it shows (staves, lyrics, verses);
 the parts list (voice / accompaniment, transposing, percussion, divisi, lyric language); movements; risks
 (divisi, unreadable bars, cross-staff writing, ottava lines); feasibility per deliverable. Unknown work data
-stays null - never guessed. `inventory.py check job.json` must be clean; `inventory.py show` is the report.
+stays null - never guessed. **Divisi** (one written part splitting into S1 / S2): read every system at full size and
+list, per part, the bars and the form - shared-stem chords, own-stem voices, temporary staff - and which voice
+each lyric line follows; chords and seconds are easy to miss on an overview (`references/divisi.md`). `inventory.py check job.json` must be clean; `inventory.py show` is the report.
 Then `python3 scripts/plan.py questions job.json` prints the questions this score raises (parts, outputs,
-naming, release level, IPA / translation, transposing parts, movements, each risk). Ask them in ONE message with
+naming, release level, IPA / translation, transposing parts, divisi split, movements, each risk). Ask them in ONE message with
 the inventory summary; a key signature is not a key - a movable-do tonic map is confirmed by the user.
 Write the answers to `answers.json` and `plan.py confirm job.json answers.json --by "<user>"`. A later change is
 `plan.py amend ... --reason`. Formal outputs outside the plan are refused (E_PLAN_SCOPE); drafts need no plan.
@@ -105,14 +107,18 @@ python3 scripts/overlay.py job.json out/names_B.pdf --score work/score.json --pa
 python3 scripts/lyrics.py detect job.json --score work/score.json --parts S,A,T,B --lang eng
 python3 scripts/lyrics.py set job.json "P4|3|s0" "lov- _ ers love the Spring." --by-notes --lyrics lyrics_final.json
 python3 scripts/lyrics.py mark job.json "P4|3|s0" --evidence work/lyrics_review/P4_3_s0.png --reviewer NAME
-python3 scripts/phonetics.py job.json --lyrics lyrics_final.json --out lyrics_final.json --dict words.json --lang en-GB
+python3 scripts/phonetics.py job.json --lyrics lyrics_final.json --out lyrics_final.json --dict words.json --lang en-GB  # [--pron ipa]
+python3 scripts/phonetics.py job.json --lyrics lyrics_template.json --out lyrics_final.json --romanization tailo   # Taiwanese: printed Tâi-lô kept, respelling added
 python3 scripts/lyrics.py text job.json --lyrics lyrics_final.json --target zh-TW
 python3 scripts/overlay.py job.json out/text_S.pdf --score work/score.json --parts S --no-labels --lyrics lyrics_final.json --translation translation.json --glosses fit
 python3 scripts/guide.py job.json translation.json out/IPA_translation_S.pdf --append-to out/text_S.pdf --parts S [--measures 0-70]
 python3 scripts/midi.py build work/score.json out/midi/all.mid --job job.json --keep "S,A,T,B" --tempo 112 --count-in 4 --each out/midi
+python3 scripts/divisi.py report work/score.json --parts S,A,T,B   # divided bars, crossings, 3-note chords, cut ties
+python3 scripts/midi.py build work/score.json out/midi/all.mid --job job.json --divisi "S,A,T,B" --each out/midi   # S 1 / S 2 lanes + focus files
 python3 scripts/midi.py audio out/midi/"S focus.mid" out/audio/"S focus.mp3" --job job.json
 python3 scripts/score.py export work/score.json out/score.musicxml --formal --job job.json
 python3 scripts/release.py status job.json          # every output: CURRENT / STALE (why) / UNCOMMITTED
+python3 scripts/plan.py status job.json             # DELIVERED once every planned output is a current release
 python3 scripts/pdfreview.py check job.json out/names_B.pdf   # read the delivered PDF back (labels, IPA, glosses, layout)
 python3 scripts/pdfreview.py tiles job.json out/names_B.pdf --images work/pdfreview/B   # then LOOK at every tile
 python3 scripts/pdfreview.py visual job.json out/names_B.pdf --pages 3-12 --images work/pdfreview/B --reviewer NAME
@@ -122,7 +128,9 @@ python3 scripts/mxlcheck.py check work/score.json out/score.musicxml   # indepen
 Layout: one label column per chord; two voices on a staff: upper above, lower below; labels never cover ink; a
 label with no room is a conflict (exit 1). Render 3-5 dense pages and look at them. Text copies: the lyric lines
 the SOURCE shows (inventory) must all be present, typed from the print, reviewed (`lyrics.py mark`), aligned to
-current notes; IPA sourced or locked; translation phrases built from the current text. MIDI: ties merged, repeats
+current notes; IPA sourced or locked; the line printed under the lyrics is the respelling derived from it (default) or the IPA (`--pron ipa`); printed / user romanisations are never changed (references/lyrics-ipa.md §0); translation phrases built from the current text; the score's tempo marks are in score.json (`set_tempo`) before MIDI - otherwise 100 bpm is assumed and reported. MIDI: divided parts play as their sub-parts when the plan says so (part 1 = top head / stem-up voice,
+part 2 = bottom head / stem-down voice, unisons in both; the written score gates, `divisi.coverage` checks the split);
+ties merged, repeats
 expanded, D.C./D.S. need `job.playback.order`; every file read back against an independent expectation. Audio is
 made from a committed MIDI release and is never better than it; its sync to the MIDI (audible onsets only,
 start lag + per-segment lags, drift) must stay within 30 ms; MusicXML is read back by re-import and by `mxlcheck.py` (grace notes, voices, staves, ties, accidentals,
@@ -138,8 +146,8 @@ errors); what was reviewed and how; measured check rates; every draft / footnote
 calls; what was NOT delivered and why. Never claim a check that was not run.
 
 ## Files
-`references/`: qa-and-release.md · sampling.md · review.md · reading-notation.md · musescore-research.md · omr.md ·
+`references/`: qa-and-release.md · sampling.md · review.md · reading-notation.md · divisi.md · musescore-research.md · omr.md ·
 midi.md · lyrics-ipa.md · translation.md · sources.md. `scripts/`: doctor render staves inventory plan omr score
-validate check (+ checks/) overlay pdfreview mxlcheck lyrics phonetics tailo guide midi playcheck release qa sampling textqa
+validate check (+ checks/) overlay pdfreview mxlcheck divisi lyrics phonetics tailo guide midi playcheck release qa sampling textqa
 mutation_test cvqa (+ detect apply review rhythm for the CV route). `tests/`: `python3 -m pytest -q tests/`
 (REPORT.md, ACCEPTANCE.md; test_log_3.0.0-rc3.txt; fail-first logs in tests/baseline_2.3.0/).

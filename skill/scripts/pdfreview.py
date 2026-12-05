@@ -14,7 +14,7 @@ reviewed data:
              wrong_name, spurious_label, voice_colour, chord_order, ambiguous (a label nearer another labelled
              chord of the same voice on its staff than its own, with no leader line).
   texts    - every IPA of lyrics_final.json for the delivered parts is printed next to its syllable or in that
-             page's "IPA m.N ..." footnote; every translation phrase is on its page, in its "譯 m.N" footnote or on
+             page's "IPA m.N ..." / "Pron. m.N ..." footnote; every translation phrase is on its page, in its "譯 m.N" footnote or on
              the appendix pages overlay.py adds at the end of the file.
              Classes: missing_ipa, missing_translation, spurious_ipa.
   layout   - collisions between added texts (collision) and added text over printed ink (ink), font size below
@@ -300,10 +300,13 @@ def review(job, out_pdf, man, sc=None, lyr=None, tr=None):
             if sid_.startswith('_') or (parts and sid_.split('|')[0] not in parts):
                 continue
             for k, syl in enumerate(rec.get('syllables', [])):
-                if syl.get('ipa'):
+                # 3.0.0: the line SHOWN is the pronunciation line ('pron': English-reader respelling by default,
+                # '' for English lyrics / vocables = nothing drawn); older files have only 'ipa'
+                shown = syl['pron'] if 'pron' in syl else syl.get('ipa')
+                if shown:
                     if mrange and syl.get('bar') is not None and not mrange[0] <= syl['bar'] <= mrange[1]:
                         continue
-                    ipa_exp[rec['page']].append(dict(sid=sid_, k=k, ipa=syl['ipa'], text=syl.get('text', ''),
+                    ipa_exp[rec['page']].append(dict(sid=sid_, k=k, ipa=shown, text=syl.get('text', ''),
                                                      x=syl.get('x'), bar=syl.get('bar'), s=rec.get('s', 20)))
     if layers.get('translation') and tr and lyr:
         for ph in tr.get('phrases', []):
@@ -397,20 +400,20 @@ def review(job, out_pdf, man, sc=None, lyr=None, tr=None):
                   at=(round(gx), round(lst[0][1]['cy'])), chord_x=round(ch['x']))
         # ---- texts
         ipas = [t for t in toks if t['kind'] == 'ipa']
-        foot = ' '.join(t['text'] for t in ipas if t['text'].startswith('IPA '))
+        foot = ' '.join(t['text'] for t in ipas if t['text'].startswith(('IPA ', 'Pron. ')))
         used_ipa = set()
         for it in ipa_exp.get(p, []):
-            hit = [ti for ti, t in enumerate(ipas) if it['ipa'] in t['text'] and not t['text'].startswith('IPA ')
+            hit = [ti for ti, t in enumerate(ipas) if it['ipa'] in t['text'] and not t['text'].startswith(('IPA ', 'Pron. '))
                    and it['x'] is not None and t['box'][0] - 3 * it['s'] <= it['x'] <= t['box'][2] + 3 * it['s']]
             if hit:
                 used_ipa.update(hit)
                 continue
-            if f'[{it["ipa"]}]' in foot and (it['bar'] is None or f'm.{it["bar"]} ' in foot):
+            if (f'[{it["ipa"]}]' in foot or f'({it["ipa"]})' in foot) and (it['bar'] is None or f'm.{it["bar"]} ' in foot):
                 continue
             P('missing_ipa', p, f'{it["sid"]}#{it["k"]}', expected=it['ipa'], text=it['text'])
         allipa = ' '.join(x['ipa'] for x in ipa_exp.get(p, []))
         for ti, t in enumerate(ipas):
-            if ti not in used_ipa and not t['text'].startswith('IPA ') and t['text'] not in allipa:
+            if ti not in used_ipa and not t['text'].startswith(('IPA ', 'Pron. ')) and t['text'] not in allipa:
                 P('spurious_ipa', p, f'x={t["cx"]:.0f}', found=t['text'])
         stats['ipa_expected'] += len(ipa_exp.get(p, []))
         trs = ''.join(t['text'] for t in toks if t['kind'] == 'translation')
@@ -581,9 +584,11 @@ def main():
     if not mpath:
         die(f'no manifest next to {pdf} (give --manifest)')
     man = json.load(open(mpath))
-    if man.get('kind') in ('guide', 'midi', 'audio', 'musicxml'):
+    is_guide = man.get('kind') == 'guide'
+    if man.get('kind') in ('midi', 'audio', 'musicxml') or (is_guide and a.cmd == 'check'):
         die(f'{os.path.basename(pdf)} is a {man.get("kind")} output: pdfreview checks the annotated score copies '
-            f'(names / text); the guide is checked by guide.py\'s own readback')
+            f'(names / text); the guide\'s text is checked by guide.py\'s own readback (its pages still need '
+            f'tiles + visual)')
     rec_p = record_path(job, pdf)
     rec = json.load(open(rec_p)) if os.path.exists(rec_p) else {}
     cur_sha = sha_file(pdf)
@@ -606,7 +611,7 @@ def main():
     if a.cmd == 'tiles':
         # one image per output page; with --with, the added layers of several copies (e.g. the five voice parts)
         # are combined onto one page image so a person looks at every page once, not once per copy
-        sel = parse_pages(a.pages, n) if a.pages else content_pages(job, pdf, man)
+        sel = parse_pages(a.pages, n) if a.pages else (list(range(1, n + 1)) if is_guide else content_pages(job, pdf, man))
         pdfs = [pdf] + [x if os.path.isabs(x) else os.path.join(root, x) for x in a.with_]
         dest = a.images or os.path.join(review_dir(job), os.path.basename(pdf)[:-4] + ('+%d' % (len(pdfs) - 1) if a.with_ else ''))
         os.makedirs(dest, exist_ok=True)
@@ -614,7 +619,7 @@ def main():
         from PIL import Image, ImageChops
         tm = dict(pdfs={os.path.abspath(x): sha_file(x) for x in pdfs}, dpi=a.dpi, pages={})
         with tempfile.TemporaryDirectory() as td:
-            src_imgs = render_pages(job['pdf'], [_src_page(man, i, job) for i in sel if _src_page(man, i, job)], os.path.join(td, 'src'), a.dpi) if a.with_ else {}
+            src_imgs = render_pages(job['pdf'], [_src_page(man, i, job) for i in sel if _src_page(man, i, job)], os.path.join(td, 'src'), a.dpi) if a.with_ and not is_guide else {}
             for k, x in enumerate(pdfs):
                 imgs = render_pages(x, sel, os.path.join(td, str(k)), a.dpi)
                 for i, path in imgs.items():
@@ -666,9 +671,9 @@ def main():
         probs.append('no review of this PDF (sha changed or never checked): run pdfreview.py check')
     else:
         prog = rec.get('programmatic')
-        if not prog or not prog.get('ok') or prog.get('version') != REVIEW_VERSION:
+        if not is_guide and (not prog or not prog.get('ok') or prog.get('version') != REVIEW_VERSION):
             probs.append(f'programmatic review not passed: {(prog or {}).get("classes")}')
-        need = content_pages(job, pdf, man)
+        need = list(range(1, n + 1)) if is_guide else content_pages(job, pdf, man)
         vis = rec.get('visual', {})
         miss = [p for p in need if str(p) not in vis]
         if miss:

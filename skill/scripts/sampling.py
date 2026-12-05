@@ -160,7 +160,7 @@ def part_outcome(plan, res, sc, pid, units=None):
     for kk in pp['drawn']:
         r = res.get(kk)
         if r and r.get('plan_id') == pid_:
-            err += r['outcome'] == 'error'
+            err += counted_outcome(r) == 'error' or not chain_ok(r)[0]
         elif unkey(kk) in units and unit_hash(sc, units[unkey(kk)]) != pp['population'].get(kk):
             err += 1
         else:
@@ -245,29 +245,115 @@ def create_plan(sc, sel, mrange, check_dir, target=DEFAULT_TARGET, alpha=DEFAULT
     return plan
 
 
-def record_result(check_dir, unit, outcome, evidence, reviewer, errors=None, corrected=None, job_root=None, sc=None):
-    """outcome 'correct' | 'error' for one DRAWN unit, with the evidence compared (an image or the user); errors =
-    [{"aspect": "pitch|rhythm|...", "what": "..."}]; a recorded outcome is kept even after the unit is corrected"""
+RESULT_KINDS = ('initial', 'correction', 'recheck', 'amendment')
+
+
+def _entry_sha(entry, prev):
+    import hashlib
+    body = {k: v for k, v in entry.items() if k != 'sha'}
+    return hashlib.sha256((json.dumps(body, sort_keys=True, ensure_ascii=False) + '|' + (prev or '')).encode()).hexdigest()
+
+
+def chain_ok(r):
+    """the history of one unit is an append-only hash chain whose first entry is the INITIAL verdict; the top-level
+    outcome must be that initial verdict (an edited file - an 'error' turned into 'correct' - breaks it)"""
+    h = r.get('history')
+    if not h:
+        return False, 'no history (pre-rc4 result or edited file)'
+    prev = None
+    for i, e in enumerate(h):
+        if e.get('prev') != prev or _entry_sha(e, prev) != e.get('sha'):
+            return False, f'history entry {i} was edited or removed'
+        prev = e['sha']
+    if h[0].get('kind') != 'initial' or any(e.get('kind') == 'initial' for e in h[1:]):
+        return False, 'the first entry must be the only initial verdict'
+    if r.get('outcome') != h[0].get('outcome') or r.get('plan_id') != h[0].get('plan_id'):
+        return False, 'the recorded outcome differs from the initial verdict in the history'
+    return True, ''
+
+
+def counted_outcome(r):
+    """the outcome the statistics use: the INITIAL verdict. An amendment can only make it stricter (correct ->
+    error); an amendment error -> correct is kept in the audit trail but never lowers the error count, so it cannot
+    turn a failed sample into a passed one (rc4 P0-01)"""
+    h = r.get('history') or []
+    if any(e.get('kind') == 'amendment' and e.get('outcome') == 'error' for e in h):
+        return 'error'
+    return h[0]['outcome'] if h else r.get('outcome')
+
+
+def record_result(check_dir, unit, outcome, evidence, reviewer, errors=None, corrected=None, job_root=None, sc=None,
+                  kind='initial', reason=None):
+    """record one DRAWN unit. kind:
+      initial    - the first comparison with the print ('correct' | 'error', errors listed for an error). Recorded
+                   ONCE per plan; a second initial verdict is refused (rc3 let 'error' be overwritten by 'correct'
+                   and a failed sample pass again)
+      correction - what was changed in the score after an 'error' (corrected=...), outcome not counted
+      recheck    - the corrected bar compared with the print again ('correct' | 'error'), not counted
+      amendment  - the initial verdict was itself wrong; needs reason + evidence + a reviewer other than the first.
+                   correct -> error is counted; error -> correct is kept in the audit trail and NOT counted
+    every entry is appended to a hash-chained history (state() refuses an edited one)"""
     from common import write_json_atomic
     plan, res = load(check_dir)
     if plan is None:
         raise ValueError('no 3.0 sample plan: check.py sample --plan first')
     if not any(unit in p['drawn'] for p in plan['parts'].values()):
         raise ValueError(f'{unit} was not drawn by the plan - only drawn units get a sample result')
-    if outcome not in ('correct', 'error'):
+    if kind not in RESULT_KINDS:
+        raise ValueError('kind: ' + ' | '.join(RESULT_KINDS))
+    if kind != 'correction' and outcome not in ('correct', 'error'):
         raise ValueError('outcome: correct | error')
-    if outcome == 'error' and not errors:
+    if outcome == 'error' and not errors and kind in ('initial', 'recheck', 'amendment'):
         raise ValueError('an error outcome lists the errors found')
     ok, why = qa.evidence_ok(job_root, evidence)
     if not ok:
         raise ValueError(why)
     pid = unit.rsplit('|', 1)[0]
-    res[unit] = dict(outcome=outcome, errors=errors or [], corrected=corrected, evidence=evidence, reviewer=reviewer,
-                     at=qa.now(), plan_created=plan['created'], plan_id=plan.get('id'),
-                     population_sha=plan['parts'][pid].get('population_sha'),
-                     unit_hash=unit_hash(sc, units_of(sc, [pid], _mr(plan)).get(unkey(unit), [])) if sc is not None else None)
+    uh = unit_hash(sc, units_of(sc, [pid], _mr(plan)).get(unkey(unit), [])) if sc is not None else None
+    cur = res.get(unit)
+    if cur is not None and cur.get('plan_id') != plan.get('id'):
+        cur = None                         # a result of an older plan: the new plan starts its own record
+    if kind == 'initial':
+        if cur is not None:
+            raise ValueError(f'{unit}: the initial verdict ({cur.get("outcome")}) is already recorded and is never '
+                             'overwritten - record the fix as kind=correction and the new comparison as kind=recheck, or '
+                             'an amendment with --reason if the initial verdict itself was wrong')
+    else:
+        if cur is None:
+            raise ValueError(f'{unit}: no initial verdict under this plan - record kind=initial first')
+        ok, why = chain_ok(cur)
+        if not ok:
+            raise ValueError(f'{unit}: {why}')
+        if kind == 'amendment':
+            if not reason:
+                raise ValueError('an amendment needs --reason (why the initial verdict was wrong)')
+            if reviewer == cur['history'][0].get('reviewer'):
+                raise ValueError('an amendment needs a reviewer other than the one of the initial verdict')
+        if kind == 'correction' and not corrected:
+            raise ValueError('a correction says what was changed (--corrected)')
+    entry = dict(kind=kind, outcome=outcome if kind != 'correction' else None, errors=errors or [],
+                 corrected=corrected, evidence=evidence, reviewer=reviewer, at=qa.now(), reason=reason,
+                 plan_id=plan.get('id'), population_sha=plan['parts'][pid].get('population_sha'), unit_hash=uh)
+    if kind == 'initial':
+        entry['prev'] = None
+        entry['sha'] = _entry_sha(entry, None)
+        res[unit] = dict(outcome=outcome, errors=errors or [], corrected=corrected, evidence=evidence,
+                         reviewer=reviewer, at=entry['at'], plan_created=plan['created'], plan_id=plan.get('id'),
+                         population_sha=entry['population_sha'], unit_hash=uh, history=[entry])
+    else:
+        prev = cur['history'][-1]['sha']
+        entry['prev'] = prev
+        entry['sha'] = _entry_sha(entry, prev)
+        cur['history'].append(entry)
     write_json_atomic(_paths(check_dir)[1], res, indent=1)
     return res[unit]
+
+
+def latest(r, kinds):
+    for e in reversed(r.get('history') or []):
+        if e.get('kind') in kinds:
+            return e
+    return None
 
 
 def state(sc, sel, mrange, check_dir, order=None, ranges=None, job_root=None):
@@ -332,15 +418,32 @@ def state(sc, sel, mrange, check_dir, order=None, ranges=None, job_root=None):
             if not r:
                 bl.append(dict(code='E_SAMPLE_UNREVIEWED', part=pid, message=f'{kk}: drawn bar without a sample result'))
                 continue
-            if r['outcome'] == 'correct' and r.get('unit_hash') and unkey(kk) in units and \
-                    unit_hash(sc, units[unkey(kk)]) != r['unit_hash']:
-                bl.append(dict(code='E_SAMPLE_INCONSISTENT', part=pid, message=f'{kk}: recorded "correct" at another '
-                               'content than the bar has now'))
-            if r['outcome'] == 'error':
+            ok, why = chain_ok(r)
+            if not ok:
+                bl.append(dict(code='E_SAMPLE_TAMPERED', part=pid, message=f'{kk}: sample record cannot be trusted - '
+                               f'{why}; it counts as an error'))
                 k += 1
-            elif unkey(kk) in units and unit_hash(sc, units[unkey(kk)]) != pp['population'][kk]:
+                continue
+            outc = counted_outcome(r)
+            now_h = unit_hash(sc, units[unkey(kk)]) if unkey(kk) in units else None
+            if outc == 'error':
+                k += 1
+                if (r['history'][0]['outcome'] == 'error' and now_h is not None
+                        and now_h == pp['population'].get(kk)):
+                    bl.append(dict(code='E_SAMPLE_UNCORRECTED', part=pid, message=f'{kk}: the initial review found '
+                                   'errors and the bar is unchanged - correct it, then record the correction and a recheck'))
+                else:
+                    rc = latest(r, ('recheck',))
+                    if now_h is not None and not (rc and rc['outcome'] == 'correct' and rc.get('unit_hash') == now_h):
+                        bl.append(dict(code='E_SAMPLE_RECHECK', part=pid, message=f'{kk}: erroneous drawn bar without a '
+                                       '"correct" recheck of its current content'))
+            elif now_h is not None and r.get('unit_hash') and now_h != r['unit_hash']:
                 bl.append(dict(code='E_SAMPLE_INCONSISTENT', part=pid, message=f'{kk}: recorded "correct" but the bar '
-                               'changed after it was drawn - record it as an error (what was corrected)'))
+                               'changed afterwards - record an amendment (correct -> error, by a second reviewer) saying '
+                               'what was corrected; the initial verdict is not overwritten'))
+            elif now_h is not None and now_h != pp['population'][kk]:
+                bl.append(dict(code='E_SAMPLE_INCONSISTENT', part=pid, message=f'{kk}: recorded "correct" but the bar '
+                               'changed after it was drawn - record an amendment saying what was corrected'))
             if qa.evidence_state(job_root, r.get('evidence')) != 'ok':
                 bl.append(dict(code='E_SAMPLE_EVIDENCE', part=pid, message=f'{kk}: sample evidence missing or changed'))
         N, n = pp['N'], pp['n']

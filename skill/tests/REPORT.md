@@ -1,5 +1,64 @@
 # Test report
 
+## 3.0.0 (2026-12-05)
+
+All results in this section are SELF-TESTED: produced and checked by the agent that wrote the code (Claude). No
+part has yet been verified by an independent reviewer or against a second engraving.
+329 passed with MuseScore 4.7.8 (`tests/test_log_3.0.0.txt` §1). New tests: test_v30_rc4.py (42 incl.
+parametrised), test_v30_rc4_realrun.py (15), test_v30_pron.py (7); on the rc3 scripts 38/42, 15/15 and 7/7
+(import error) fail (§2).
+
+### Second independent score: 厝 (both stages)
+- Source: 12 photographed pages (phone scan to PDF, about 350 ppi), SATB + piano, 79 bars, Taiwanese text with
+  printed Tâi-lô, divisi in every voice, one repeat (bars 45-61). Not packaged; only statistics are kept here.
+- Stage 1: inventory 2026-12-04 19:43; goals confirmed by the user 2026-12-05 00:31 (S, A, T, B, Piano; names as
+  letters; text with pronunciation line and zh-TW translation; guide; MIDI with divisi 1/2; audio; MusicXML;
+  tenor at sounding pitch; pencil marks ignored; repeat expanded with the same lyrics; release level final).
+- Reading: 1933 events (1820 notes). 38 correction files with 241 ops (set_bar 172, mark 46, set_clef 7, tie 5,
+  set_ottava 4, set_tempo 4, set_key 1, others), 41 reboxes and 14 box fixes. Reviewed events: names 1213, midi
+  1933, text 1068 - every one bound to a review image. 74 lyric lines, 536 syllables, all with a source; 60
+  translation phrases.
+- First DELIVERED 2026-12-05 04:56; re-released after the P1 rule changes and the m48 fix (below); final state
+  DELIVERED, all six planned outputs CURRENT FINAL (§4 of the log). MusicXML read-back: 0 differences.
+- Outputs: 5 names PDFs, 4 text PDFs, the guide (notes only - the lyrics are a protected modern text, so no full
+  text or translation table is reprinted), MIDI with 9 focus and 8 minus files (S/A/T/B 1 and 2, piano), 18 audio
+  files, MusicXML.
+- Visual review: every page of the 9 PDFs and the guide was looked at by the agent at 110 dpi (guide 90 dpi), bound
+  to the PDF and page-image hashes; piano p.9 was looked at again after the m48 fix. Crowded but readable spots:
+  names_T p.11 bars 67-69 (C-E♭ dyads split above and below), names_B p.11 (G-A dyads), the text PDFs (respellings
+  with leaders and footnotes, glosses at the minimum size).
+- Score observations kept as printed: tenor bar 25 prints "lâng" under 連. Corrected from the reading: P2 m60 is
+  D♯4. Tempo marks with numbers are played (♩=48, 120, 56, 108); rit., meno mosso and a tempo are not.
+- Defects found by this run and fixed in the skill: see CHANGELOG 3.0.0 "Found in the real run". The most serious:
+  (1) the plan never reached DELIVERED, and reaching it would have staled every output; (2) a deliverable counted as
+  CURRENT when only its first file was - names-1 read CURRENT while names_Piano waited for its visual review;
+  (3) piano m48: two G4 boxes pointed at the next chord, and an earlier extraheads flag there had been resolved as
+  a false positive - wrongly. The new align rule exposed it; the boxes were fixed and the bar re-reviewed.
+
+### P1-01 / P1-02: mutation testing (log §3)
+Same protocol as rc3 (baseline on an untouched copy, one mutation per staff-bar, location and kind matching). 厝 is
+held out: the rc4 rules were written from rc3 misses on Birthday and from the real 厝 reading, not from 厝
+mutations. The align own-column refinement came after looking at Birthday rhythm misses, so Birthday rhythm 29/30
+is in-sample.
+
+| kind | 厝 rc3 | 厝 3.0.0 | Birthday rc3 | Birthday 3.0.0 |
+|---|---|---|---|---|
+| voice | 20/30 | 29/30 | 12/30 | 30/30 |
+| rhythm | 30/30 | 30/30 | 20/30 | 29/30 |
+| rest (only advisory) | 25/30 (23) | 27/30 (8) | 30/30 (30) | 30/30 (3) |
+| missing note (only advisory) | 26/30 (19) | 27/30 (6) | 29/30 (26) | 29/30 (5) |
+| pitch | 20/30 | 22/30 | 28/30 | 27/30 |
+| tie removed | n/c | 18/30 | 26/30 | 26/30 |
+| tie added | n/c | 26/30 | 22/30 | 20/30 |
+| false-positive flags | 0 | 4 | 0 | 2 |
+| gate block, all 11 kinds | - | 92.1 % | - | 93.0 % |
+
+Gate block = a new non-advisory flag in the mutated staff-bar or the next, i.e. the release gate would stop. The
+false positives are one piano chord each (4 resp. 2 heads), next to a mutation in another staff of the same system.
+Clean-score load: 28 (厝) and 66 (Birthday) blocking flags that must each be looked at once. Not improved: ties on
+the photographed score, pitch on 厝, and 8 rest / 6 missing-note mutations on 厝 that only weak (advisory) blobs
+show.
+
 ## 3.0.0-rc3 (2026-12-04)
 
 253 passed with MuseScore 4.7.8 (`tests/test_log_3.0.0-rc3.txt`). New tests: test_v30_rc3.py (45),

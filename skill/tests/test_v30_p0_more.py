@@ -120,8 +120,9 @@ def test_p0_05_checked_release_goes_stale_too(tmp_path):
     r = build(root, root / 'out' / 'a.mid', '--release', 'checked')
     assert r.returncode == 0, r.stdout + r.stderr
     assert (root / 'out' / 'a.CHECKED.mid').exists()
-    sampling.record_result(cdir, plan['parts']['P1']['drawn'][0], 'error', dict(EVID), 't',
-                           errors=[dict(aspect='pitch', what='x')])        # sample results changed
+    sampling.record_result(cdir, plan['parts']['P1']['drawn'][0], 'error', dict(EVID), 't2',
+                           errors=[dict(aspect='pitch', what='x')], kind='amendment',
+                           reason='second reviewer found an error')        # sample results changed (rc4: appended)
     run('release.py', 'sweep', root / 'job.json')
     assert not (root / 'out' / 'a.CHECKED.mid').exists() and (root / 'out' / 'a.CHECKED.STALE.mid').exists()
 

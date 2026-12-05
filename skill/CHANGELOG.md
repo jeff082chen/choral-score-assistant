@@ -1,5 +1,94 @@
 # Changelog
 
+## 3.0.0 (2026-12-05)
+
+Formal 3.0.0. The three P0s of the rc4 brief are fixed with fail-first tests; the second, independent score (厝, 12
+photographed pages, SATB + piano, Taiwanese with Tâi-lô, divisi in every voice) went through both stages with the
+user's confirmed goals and is DELIVERED (all six planned outputs CURRENT FINAL). Every result below is SELF-TESTED
+(run by the agent that wrote the code); nothing has been verified independently yet - see tests/ACCEPTANCE.md.
+Full suite: see `tests/test_log_3.0.0.txt`. Fail-first against the rc3 scripts: test_v30_rc4 38 of 42 fail (4
+controls pass), test_v30_rc4_realrun 15 of 15 fail, test_v30_pron does not import (no `respell` in rc3).
+
+### P0 (tests/test_v30_rc4.py)
+- P0-01 CHECKED sample records: the first result of a drawn bar is final (an error cannot be overwritten by
+  'correct', a re-check after a fix keeps it, a second initial record is refused); an edited results file counts as
+  an error; amendments are audited, and only an amendment to 'error' counts; a failed part still falls back to full
+  review after fixes and a new plan.
+- P0-02 MusicXML semantics: `mxlcheck.py` compares time and key signatures, clefs, transposition, ottavas, tempo
+  (printed vs played told apart), repeat structure, voice identity, dots and tuplet ratios; equivalent spellings are
+  not differences; the exporter writes every class and each mutation class is caught; what the exporter cannot
+  write is listed, and a formal MusicXML release is blocked while that list is not empty; a lone lower voice keeps
+  its voice number.
+- P0-03 PDF visual review as a release gate: a formal PDF is PENDING_VISUAL_REVIEW, not CURRENT, until every
+  expected page (appendix and guide pages included) has a visual review bound to the PDF hash and the page-image
+  hashes, plus the programmatic review; a changed PDF or replaced review image voids it; the plan counts only
+  CURRENT PDFs.
+
+### P1-01 / P1-02 (mutation testing, tests/test_v30_rc4_realrun.py)
+- `validate.py` E_VOICE_SPLIT: two voices of one staff-bar whose sounding intervals never overlap (one line split
+  over two voice ids) unless an accepted gap covers it. E_VOICE_IDENTITY: a single-voice staff-bar in a voice id
+  that the staff uses in none of the 4 bars on either side while those bars agree on one other id. Both block midi
+  and musicxml.
+- `align` (rule 3.0.0-rc4): a head that stands in the column of another onset of its bar (within 0.5 sp, at least 2
+  other heads there) while its own column, measured from other events, is empty or more than 1 sp away is
+  must-resolve ('in-column-of-other-onset'). Other align flags stay advisory.
+- `extraheads` (rule 3.0.0-rc4): an unclaimed blob is STRONG evidence when its head score is >= 0.9 and it sits in a
+  chord column (HEAD-CHORD-COLUMN) or at a rest's onset column (HEAD-AT-REST); those items are must-resolve. Weaker
+  blobs stay advisory, so extraheads still cannot block on its own noise.
+- `mutation_test.py` reports the release-gate block rate (any new non-advisory flag in the mutated staff-bar or the
+  bar after) per kind and overall.
+- Results (3 seeds x 10 per kind; caught = new must-resolve flag at the mutation):
+
+  | kind | 厝 rc3 | 厝 3.0.0 | Birthday rc3 | Birthday 3.0.0 |
+  |---|---|---|---|---|
+  | voice | 20/30 | 29/30 | 12/30 | 30/30 |
+  | rhythm | 30/30 | 30/30 | 20/30 | 29/30 |
+  | rest (only advisory) | 25/30 (23) | 27/30 (8) | 30/30 (30) | 30/30 (3) |
+  | missing note (only advisory) | 26/30 (19) | 27/30 (6) | 29/30 (26) | 29/30 (5) |
+  | pitch | 20/30 | 22/30 | 28/30 | 27/30 |
+  | tie removed / added | n/c | 18/30, 26/30 | 26/30, 22/30 | 26/30, 20/30 |
+  | false positives (flags) | 0 | 4 | 0 | 2 |
+  | gate block (all kinds) | - | 304/330 = 92.1 % | - | 307/330 = 93.0 % |
+
+  厝 is the held-out score (the rc4 rules were not tuned on its mutations); the Birthday rhythm gain came from a
+  refinement made after looking at Birthday misses, so it is in-sample. n/c: the rc3 tiecheck reported 1 item on
+  the 厝 job, so its tie numbers are not comparable. The false positives are one event each (4 resp. 2 notes of one
+  piano chord) in a bar next to a mutation in another staff of the same system.
+
+### Found in the real run of 厝 and fixed (tests/test_v30_rc4_realrun.py unless noted)
+- Plan: DELIVERED was documented but never set; setting it rewrote deliverables.json, whose file hash was in every
+  output's lineage, so every output went STALE. The plan enters lineage by its frozen content (answers,
+  deliverables) only, and `plan.py status` sets DELIVERED / goes back to generation.
+- Plan: a deliverable read CURRENT when the FIRST record of its kind was current - names-1 read CURRENT while
+  names_Piano waited for its visual review. Now every committed output of the kind must be CURRENT, a swept output
+  whose parts no current record holds is stale, and names / midi / musicxml must cover every planned part.
+- Overlay: label placement used a darker ink threshold than the review, so labels landed on light ink (hairpins,
+  pencil shading) that the review then reported; placement now refuses binarised ink >= 3 % (`SOFT_INK`). The
+  fallback candidates above a staff step by a quarter space (a 25 px gap was skipped).
+- Guide: notes given as plain strings crashed; Latin text with combining marks (Tâi-lô hn̄g) was set in a CJK font
+  without U+0304 and failed the read-back; such runs are now set in the Latin font.
+- `phonetics.py`: a lower-case printed vocable raised NameError (missing import).
+- Text check: a divisi lower voice with its own printed line was reported as unlisted under the upper line; a line
+  sung by both voices can name the second with `lyrics.py mark --shared-voices`; a staff on which the part rests in a
+  system needs no line there.
+- Pronunciation (user request): printed or user-given romanisations are kept as given unless the user says
+  otherwise; the default pronunciation line is an English-reader respelling derived from the checked IPA
+  (`phonetics.py --pron respell`, IPA with `--pron ipa`); margin footnotes say "Pron." for respellings
+  (tests/test_v30_pron.py, references/lyrics-ipa.md §0).
+- Piano m48 of 厝: two G4 boxes pointed at the next chord's heads; the earlier extraheads resolution of that bar as a
+  false positive was wrong (the head was genuinely unclaimed). Found by the new align rule; boxes fixed, bar
+  re-reviewed, page re-viewed.
+- tests: `test_v30_pron.py` ignored `CSA_SCRIPTS`, so its fail-first run used the new code; fixed.
+
+### Known limits (disclosed, not fixed)
+- Ties: tie removed 18/30 on 厝 (arcs on photographed pages are faint and often cross the lyric line), tie added
+  20/30 on Birthday. Pitch 22/30 on 厝 (photographed, 350 ppi).
+- Rests and missing notes: 8 and 6 of the caught 厝 mutations are still caught only by advisory flags (weak blobs
+  on a photographed page); they are carried by the sweep review, not by a gate.
+- Birthday: E_VOICE_IDENTITY reports P6 m26 (voices 2/3), plausibly a real voice-id split in the data; the Birthday
+  job is an older run whose outputs are stale, so it was not re-released.
+- Tempo text without numbers (rit., meno mosso, a tempo) is not applied to MIDI playback.
+
 ## 3.0.0-rc3 (2026-12-04) - release candidate
 
 Not yet the final 3.0.0: every P0 of the rc3 brief is fixed with fail-first tests and evidence on the core example,

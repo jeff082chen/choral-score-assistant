@@ -1,3 +1,29 @@
+# 3.0 acceptance (3.0.0, 2026-12-05) - against the rc4 brief
+
+Logs: `tests/test_log_3.0.0.txt`. Evidence: `tests/REPORT.md` (3.0.0). Verification column: SELF = run and judged
+by the agent that wrote the code; nothing in this table is independently verified yet.
+
+| id | requirement | fix | tests (fail on rc3) | real-data evidence | verification | status |
+|---|---|---|---|---|---|---|
+| P0-01 | CHECKED sample records cannot be overwritten | `sampling.py` initial records final, amendments audited | test_v30_rc4 P0-01 (9; 2 controls) | - (unit level) | SELF | met |
+| P0-02 | MusicXML semantics beyond notes | `mxlcheck.py` 27 classes, `score.py` export, `unsupported()` blocks | test_v30_rc4 P0-02 (7 + parametrised; 1 control) | 厝 MusicXML 0 differences; Birthday unchanged | SELF | met |
+| P0-03 | visual review is a release gate | `release.py` PENDING_VISUAL_REVIEW, hash-bound pages | test_v30_rc4 P0-03 (8; 1 control) + plan coverage (3) | 厝: 10 PDFs, piano p.9 re-viewed after a change; the plan gap found here fixed | SELF | met |
+| second score | both stages with confirmed goals | - | test_v30_rc4_realrun (15) | 厝 DELIVERED, 6/6 outputs CURRENT FINAL | SELF (visual review by the agent) | met |
+| P1-01 | voice and rhythm detection | E_VOICE_SPLIT / E_VOICE_IDENTITY, align in-column | realrun (3) | voice 厝 20->29, Birthday 12->30; rhythm Birthday 20->29 (in-sample), 厝 30/30 | SELF | improved |
+| P1-02 | strong evidence for rests / missing notes is must-resolve | extraheads strong blobs | realrun (1) | only-advisory: rest 厝 23->8, Birthday 30->3; missing 厝 19->6, Birthday 26->5; FP 4 / 2 flags; gate 92-93 % | SELF | improved, not complete |
+| regression | full suite | - | - | 329 passed with MuseScore 4.7.8 | SELF | met |
+
+## Decision (3.0.0)
+
+**Formal 3.0.0.** The brief makes the three P0s and the existing mandatory conditions the release condition; all
+are met with fail-first tests and real-run evidence, and the second score is delivered with the user's confirmed
+goals. P1 is reported as improved, not solved: ties on photographed pages, pitch on 厝, and the rests and missing
+notes that only weak blobs show remain. Every result is self-tested; an independent review of the 厝 outputs
+against the printed score (the brief's last paragraph) is still open and is the first thing to do before relying
+on them.
+
+---
+
 # 3.0 acceptance (3.0.0-rc3, 2026-12-04) - against the rc3 brief
 
 Logs: `tests/test_log_3.0.0-rc3.txt` (253 passed with MuseScore 4.7.8; fail-first of the 77 new tests against

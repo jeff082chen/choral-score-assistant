@@ -111,6 +111,12 @@ def questions(inv):
     if tr:
         q.append(dict(id='transposing', ask=f'Transposing parts {tr}: label written or sounding pitch?',
                       options=['written', 'sounding']))
+    dv = [p['name'] for p in parts if p.get('divisi') and p.get('role', 'voice') == 'voice']
+    if dv:
+        # 3.0 (rc3): a divided part needs its own lines for practice files (references/divisi.md)
+        q.append(dict(id='divisi', ask=f'Parts that divide {dv}: practice MIDI / audio per sub-part (S 1 = upper, '
+                      'S 2 = lower; unisons in both), or one line per written part?',
+                      options=['split', 'split:<parts>', 'written']))
     mv = inv.get('movements') or []
     if len(mv) > 1:
         q.append(dict(id='measures', ask=f'{len(mv)} movements / songs: all, or which?',
@@ -147,6 +153,8 @@ def deliverables_from(answers):
             opts.setdefault('naming', answers.get('naming', 'letter'))
             if answers.get('transposing'):
                 opts.setdefault('transposing', answers['transposing'])
+        if d['kind'] in ('midi', 'audio') and answers.get('divisi') not in (None, 'written'):
+            opts.setdefault('divisi', answers['divisi'])
         if d['kind'] in ('text', 'guide'):
             opts.update({k_: v for k_, v in (answers.get('text') or {}).items() if k_ not in opts})
         d['options'] = opts
@@ -263,8 +271,16 @@ def main():
             transition(pl, pl.get('blocked_from') or 'READING', a.reason or 'resumed'); save(job, pl)
         else:
             import release
+            rows = release.plan_status(root, job, pl)
+            # rc4 (厝 real run): DELIVERED was documented but never set - every planned deliverable CURRENT at its
+            # planned level -> DELIVERED; a delivered plan whose output went stale goes back to generation
+            done = bool(rows) and all(st.startswith('CURRENT') for _, st in rows)
+            if pl['state'] == 'GENERATING_AND_REVIEWING' and done:
+                transition(pl, 'DELIVERED', 'every planned deliverable is a current release'); save(job, pl)
+            elif pl['state'] == 'DELIVERED' and not done:
+                transition(pl, 'GENERATING_AND_REVIEWING', 'a delivered output is stale or missing'); save(job, pl)
             print('state:', pl['state'])
-            for d, st in release.plan_status(root, job, pl):
+            for d, st in rows:
                 print(f'  {d["id"]:12s} {d["kind"]:8s} {d["release"]:7s} -> {st}')
     except PlanError as e:
         die(str(e))

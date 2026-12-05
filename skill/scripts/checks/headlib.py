@@ -138,17 +138,35 @@ class Ctx:
         if len(grid) < 3:
             self._lm[key] = lay
             return lay
+        # rc4: fit an evenly spaced 5-line comb per column (offset +-0.8 space, spacing +-10 %) instead of
+        # shifting the layout lines as one block by at most 0.4 space. On 厝 p.4 the OMR layout lines crossed
+        # each other (two lines came from their end points only) and sat 2/3 of a space off on a bent scan, so
+        # every head there read one step off. A comb shifted by a whole space overlaps only 4 of the 5 lines,
+        # so the true position still wins; ties go to the smaller shift. Columns without clear lines (beams,
+        # text) keep the layout.
+        sps = [(lambda q: (q[4] - q[0]) / 4)(lay(xg)) for xg in grid]
+        sp0 = float(np.median(sps))
         Y = np.zeros((5, len(grid)))
+        ok = np.zeros(len(grid), bool)
         for j, xg in enumerate(grid):
             a = int(max(0, xg - 1.5 * sp)); z = int(min(b.shape[1], xg + 1.5 * sp))
             prof = thin[:, a:z].sum(1).astype(float)
+            prof = np.maximum(np.maximum(prof, np.roll(prof, 1)), np.roll(prof, -1))   # tilted / 3-px lines
             yc = lay(xg)
-            best = (-1, 0)
-            for dd in range(-int(0.4 * sp), int(0.4 * sp) + 1):
-                v = sum(prof[int(round(y + dd))] for y in yc if 0 <= int(round(y + dd)) < len(prof))
-                if v > best[0]:
-                    best = (v, dd)
-            Y[:, j] = [y + (best[1] if best[0] >= 0.55 * 5 * (z - a) else 0) for y in yc]
+            mid = sum(yc) / 5
+            best = (-1, None)
+            rng = int(0.8 * sp0)
+            for dd in sorted(range(-rng, rng + 1), key=abs):
+                for ss in np.arange(0.9 * sp0, 1.1 * sp0 + 0.01, 0.5):
+                    ys = [mid + dd + (k - 2) * ss for k in range(5)]
+                    v = sum(prof[int(round(y))] for y in ys if 0 <= int(round(y)) < len(prof))
+                    if v > best[0] + 1e-9:
+                        best = (v, ys)
+            ok[j] = best[0] >= 0.55 * 5 * (z - a)
+            Y[:, j] = best[1] if ok[j] else yc
+        if ok.sum() >= 2:       # columns without clear lines: interpolate between fitted columns, not the layout
+            for i in range(5):
+                Y[i, ~ok] = np.interp(grid[~ok], grid[ok], Y[i, ok])
         sm = np.array([[np.median(Y[i, max(0, j - 2):j + 3]) for j in range(len(grid))] for i in range(5)])
         f = lambda x: [float(np.interp(x, grid, sm[i])) for i in range(5)]
         self._lm[key] = f

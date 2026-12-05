@@ -46,7 +46,7 @@ def guide_text_missing(tr, pdf_text):
     want = [tr.get('title', '')] + list(tr.get('general_notes', []))
     for sec in tr.get('sections', []):
         want += [sec.get('title', ''), sec.get('source', '')] + [c for ln in sec.get('lines', []) for c in ln]
-        want += [x for g in sec.get('glossary', []) for x in g] + [n.get('text', '') for n in sec.get('notes', [])]
+        want += [x for g in sec.get('glossary', []) for x in g] + [(n if isinstance(n, str) else n.get('text', '')) for n in sec.get('notes', [])]
     want = [t for t in want if t and _norm(t)]
 
     def interleaved(t):
@@ -116,9 +116,21 @@ def main():
         if all(ord(ch) < 0x2E80 for ch in t):
             return f'<font name="GORB">{esc(t)}</font>'
         return f'<font name="{fname}" color="#1f3a68">{esc(t)}</font>'
+    import re as _re
+
+    def mx(t):
+        # rc4 (厝 real run): the CJK font has no combining marks - Tâi-lô 'hn̄g' (n + U+0304) in a note printed as
+        # a missing glyph. Latin runs that carry a combining mark are set in the Latin font (DejaVu has them)
+        out = []
+        for run in _re.findall(r'[A-Za-z\u00C0-\u024F\u0300-\u036F\u1E00-\u1EFF\u207F-]+|[^A-Za-z\u00C0-\u024F\u0300-\u036F\u1E00-\u1EFF\u207F-]+', t):
+            if any(0x300 <= ord(ch) <= 0x36F for ch in run):
+                out.append(f'<font name="GOR">{esc(run)}</font>')
+            else:
+                out.append(esc(run))
+        return ''.join(out)
     story = [Paragraph(esc(tr.get('title', 'Text & translation')), H1)]
     for g in tr.get('general_notes', []):
-        story.append(Paragraph(esc(g), NOTE))
+        story.append(Paragraph(mx(g), NOTE))
     W = size[0] - 36 * mm
     for sec in tr.get('sections', []):
         block = [Paragraph(esc(sec.get('title', '')), H2)]
@@ -133,8 +145,8 @@ def main():
         SUB = ParagraphStyle('sub', parent=TRN, textColor=colors.HexColor('#1f3a68'))
         # a sub-heading row in the source column may be in the translation language (CJK has no glyphs in DejaVu)
         c0 = lambda t: Paragraph(esc(t), ORI if lat(t) else SUB)
-        rows = [([c0(ln[0]), Paragraph(esc(ln[1]), IPA), Paragraph(esc(ln[2]), TRN)] if three else
-                 [c0(ln[0]), Paragraph(esc(ln[-1]), TRN)]) for ln in lines]
+        rows = [([c0(ln[0]), Paragraph(esc(ln[1]), IPA), Paragraph(mx(ln[2]), TRN)] if three else
+                 [c0(ln[0]), Paragraph(mx(ln[-1]), TRN)]) for ln in lines]
         if rows:
             tb = Table(rows, colWidths=[W * 0.34, W * 0.33, W * 0.33] if three else [W * 0.5, W * 0.5])
             tb.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
@@ -145,10 +157,12 @@ def main():
         if sec.get('glossary'):
             story.append(Spacer(1, 4))
             for w, m in sec['glossary']:
-                story.append(Paragraph(f'{lead(w)}  {esc(m)}', NOTE))
+                story.append(Paragraph(f'{lead(w)}  {mx(m)}', NOTE))
         for n in sec.get('notes', []):
+            if isinstance(n, str):          # rc4 (厝 real run): a plain-string note is accepted as {"text": ...}
+                n = {'text': n}
             where = f'{lead(n.get("where", ""))}  ' if n.get('where') else ''
-            story.append(Paragraph(where + esc(n.get('text', '')), NOTE))
+            story.append(Paragraph(where + mx(n.get('text', '')), NOTE))
     # ---- release (3.0, P0-06 / P0-08): the translation must cover the current, reviewed lyrics of the planned
     # parts; a guide appended to an annotated copy is derived from that copy's release and never better than it
     import release as REL, textqa, inventory as INV
@@ -203,8 +217,12 @@ def main():
         R.verified(a.out, n_guide > 0 and not missing, dict(pages=n_guide + n_app, appended_to=n_app,
                                                            texts=len(want), texts_missing=missing[:20]))
         res = R.commit(dict(kind='guide', translation=os.path.relpath(tp, root), font=fpath, parts=sel))
+    pend = REL.visual_problems(root, job, res['record']) if res.get('record') else []
     for m in res['outputs']:
-        print(f'  {res["status"]}: {m["path"]}  (font: {fpath})')
+        print(f'  {res["status"]}{" committed, PENDING_VISUAL_REVIEW" if pend else ""}: {m["path"]}  (font: {fpath})')
+    if pend:
+        print('  next (rc4): pdfreview.py tiles job.json OUT.pdf, look at every page, pdfreview.py visual ... '
+              '--pages 1-N --reviewer NAME; release.py status shows CURRENT only then')
     if res['status'] not in ('FINAL', 'CHECKED'):
         sys.exit(3)
 

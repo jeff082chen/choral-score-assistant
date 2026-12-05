@@ -2,7 +2,7 @@
 
 usage: phonetics.py job.json [--lyrics lyrics_template.json] [--out lyrics_final.json]
            [--dict words.json] [--syllables syllables.json] [--romanization tailo|poj] [--tones citation]
-           [--g2p none|espeak] [--lang en-us] [--overwrite] [--no-stress]
+           [--g2p none|espeak] [--lang en-us] [--overwrite] [--no-stress] [--pron respell|ipa]
 
 Priority per syllable (first that applies wins; references/lyrics-ipa.md):
   1 locked     ipa already in the template with "ipa_status": "locked" (hand-checked) - kept unless --overwrite
@@ -12,6 +12,11 @@ Priority per syllable (first that applies wins; references/lyrics-ipa.md):
   4 dict       {"painful": "ˈpeɪn.fʊl"} or {"painful|en-GB": ...}: per WORD, '.' = sung syllable breaks -> "sourced"
   5 vocables   doo, la, oo, hum ... -> "sourced"
   6 g2p        espeak-ng draft -> "draft" (must be reviewed; spoken, not sung pronunciation)
+Pronunciation line (3.0.0): IPA above stays the checked source of truth; the line SHOWN under the lyrics is
+the syllable field "pron" - by default an English-reader respelling derived from that IPA (respell.py; most
+choir singers do not read IPA), or the IPA itself with --pron ipa (when the user / conductor asks for IPA).
+A romanisation printed in the score or given by the user ("roman") is never rewritten: it is kept verbatim and
+the respelling is an extra line under it (only an explicit request replaces it).
 A word whose IPA cannot be split to its printed syllables stays "pending" on EVERY syllable (v1 put the whole
 word on the first syllable and called it done). Exit code 1 while anything is pending/conflict, so the
 overlay cannot silently ship a half-done line.
@@ -25,6 +30,23 @@ VOCABLES = {'doo': 'du', 'du': 'du', 'ba': 'ba', 'bah': 'bɑ', 'da': 'da', 'la':
             'hum': 'm', 'mm': 'm', 'mmm': 'm', 'hm': 'm', 'nn': 'n', 'ng': 'ŋ', 'dum': 'dʊm', 'pa': 'pa',
             'na': 'na', 'ya': 'ja', 'ta': 'ta', 'dah': 'dɑ', 'doh': 'do', 'bum': 'bʌm', 'woo': 'wu', 'wah': 'wɑ'}
 VOWELS = set('aeiouyæɑɐɒɔəɘɚɛɜɝɞɤɨɪʉʊʌʏøœɶɯɵ')
+
+
+def _is_vocable_word(syls, romanization, tones):
+    """A word of printed vocables: every syllable is a known vocable and either it is printed capitalised
+    (vocable lines are printed 'Doo Doo Wah', romanised lyrics in lower case) or the romanisation rule
+    cannot read it at all."""
+    if not all(norm(t['text']) in VOCABLES for t in syls):
+        return False
+    if all(t['text'][:1].isupper() for t in syls):
+        return True
+    import tailo        # main() imports it locally: a lower-case vocable raised NameError here (rc4 test)
+    for t in syls:
+        try:
+            tailo.syllable_ipa(tailo.poj_to_tailo(t['roman']) if romanization == 'poj' else t['roman'], tones)
+        except tailo.TailoError:
+            return True
+    return False
 
 
 def norm(w):
@@ -95,6 +117,8 @@ def main():
     ap.add_argument('--tones', default=None, choices=[None, 'citation'])
     ap.add_argument('--g2p', default='none', choices=['none', 'espeak']); ap.add_argument('--lang', default='en-us')
     ap.add_argument('--overwrite', action='store_true'); ap.add_argument('--no-stress', action='store_true')
+    ap.add_argument('--pron', default='respell', choices=['respell', 'ipa'],
+                    help='pronunciation line shown under the lyrics (default respell; ipa on request)')
     a = ap.parse_args()
     job = load_job(a.job)
     lyr = json.load(open(wpath(job, a.lyrics)))
@@ -134,6 +158,13 @@ def main():
                 set_syl(t, sy[r[0]][str(r[1])], 'syllables', 'locked')
         todo = [t for t in syls if a.overwrite or t.get('ipa_status') != 'locked']
         if not todo:
+            continue
+        if a.romanization and all(t.get('roman') for t in syls) and _is_vocable_word(syls, a.romanization, a.tones):
+            # rc4: a printed vocable (Doo, Wah, Ah, Woo, Bum ...) inside a romanised song is not a romanisation:
+            # it is sung as the vocable, so the printed-romanisation rule must not claim it (it either fails to
+            # parse - 'Doo' - or parses to the wrong sound - Tâi-lô 'ah' = [aʔ]).
+            for t in todo:
+                set_syl(t, VOCABLES[norm(t['text'])], 'vocable', 'sourced')
             continue
         if a.romanization and all(t.get('roman') for t in syls):
             ok = True
@@ -183,8 +214,22 @@ def main():
             if norm(t['text']) == 'the' and not t.get('hy') and t.get('ipa_status') != 'locked' and t.get('ipa') \
                     and (nxt.get('ipa') or '').lstrip('ˈˌ')[:1] in VOWELS:
                 t['ipa'] = 'ðɪ'; t['ipa_src'] = (t.get('ipa_src') or '') + '+the-before-vowel'
-    lyr['_meta'] = dict(romanization=a.romanization or None, tones=a.tones, lang=a.lang,
-                        pending=len(pending), drafts=len(drafts))
+    import respell as RS
+    for refs in words:
+        for r in refs:
+            t = S(r)
+            lang_ = t.get('ipa_lang') or a.lang or ''
+            if t.get('ipa') and t.get('ipa_status') not in ('pending', 'conflict'):
+                if a.pron == 'respell' and lang_.startswith('en'):
+                    # English lyrics ARE English spelling: a respelling would only repeat them
+                    t['pron'], t['pron_system'] = '', 'none (English lyrics)'
+                    continue
+                t['pron'] = t['ipa'] if a.pron == 'ipa' else RS.respell(t['ipa'], lang_)
+                t['pron_system'] = a.pron
+            else:
+                t.pop('pron', None); t.pop('pron_system', None)
+    lyr['_meta'] = dict(romanization=a.romanization or None, tones=a.tones, lang=a.lang, pron=a.pron,
+                        printed_roman_kept=bool(a.romanization), pending=len(pending), drafts=len(drafts))
     write_json_atomic(wpath(job, a.out), lyr, indent=1)
     print('->', wpath(job, a.out))
     for f in drafts[:40]:
