@@ -1,0 +1,10 @@
+# Runtime dependencies of skill/scripts. Tested with Python 3.13 on 2026-12-09.
+numpy>=2.0
+scipy>=1.13
+opencv-python-headless>=4.9
+pillow>=10
+pypdf>=5,<7          # 7.0 removed PageObject.replace_contents() on unattached pages (scripts/pdfreview.py)
+pdfplumber>=0.11     # used by scripts/pdfreview.py; missing from the 3.0.1 SKILL.md compatibility line
+reportlab>=4
+music21>=9
+mido>=1.3
