@@ -54,8 +54,9 @@ def homr_runs(path):
     """homr MusicXML -> list of staff runs; a run = list of events dict(x, y, token) in reading order.
     homr writes all staves of a page one after the other in one part; <print new-system> starts the next staff."""
     tree = ET.parse(path, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
-    runs, cur = [], []
+    runs, cur, bar = [], [], -1
     for meas in tree.getroot().iter('measure'):
+        bar += 1
         if meas.find('print') is not None and cur:
             runs.append(cur); cur = []
         for n in meas.findall('note'):
@@ -72,7 +73,7 @@ def homr_runs(path):
             tie = any(t.get('type') == 'start' for t in n.findall('tie'))
             ev = dict(x=pos[0], y=pos[1], rest=rest, pitches=[] if pit is None else [pit], type=n.findtext('type'),
                       dots=len(n.findall('dot')), triplet=n.find('time-modification') is not None, tie=tie,
-                      staff=n.findtext('staff') or '1', voice=n.findtext('voice') or '1')
+                      staff=n.findtext('staff') or '1', voice=n.findtext('voice') or '1', bar=bar)
             if n.find('chord') is not None and cur and not rest:
                 cur[-1]['pitches'].append(pit); cur[-1]['tie'] = cur[-1]['tie'] or tie
             else:

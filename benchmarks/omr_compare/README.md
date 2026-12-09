@@ -20,3 +20,9 @@ homr 在每個音符旁寫入影像座標，程式用這個座標把音符放進
 - 參考答案是由 Audiveris 的讀數經 Claude Opus 複核而來，對 Audiveris 有利；homr 與參考不同的小節可能有一部分是參考答案的錯。
 - 輸出只有計數。頁面影像與各引擎的 MusicXML 含樂譜內容，不放進 repo。
 - homr 的程式碼是 AGPL-3.0，本專案只把它當外部指令執行。
+
+## 其他腳本
+
+- `eval_homr_pages.py`：沒有 job 幾何資料的頁面（例如匯入被拒絕的頁面）只評估 homr，譜表與小節取自 homr 自己的輸出。
+- `build_arbitration_items.py`：把兩套引擎讀數不同的小節做成二選一題目，交給 `../reading_probe/run_probe.py` 的 `arbitrate` 任務。
+- `build_structure_items.py`：以系統為單位裁圖，題目是列出該系統由上到下的每一行譜表（譜號與種類），對應 `structure` 任務。

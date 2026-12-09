@@ -10,6 +10,8 @@ Tasks:
   transcribe  image + clef / key / time  ->  the bar's events
   position    (single-note items of build_note_items.py) enlarged image of one marked notehead -> the line or
               space it sits on; chosen automatically for such items
+  arbitrate   (items of ../omr_compare/build_arbitration_items.py) image + two readings -> A / B / NEITHER
+  structure   (items of ../omr_compare/build_structure_items.py) image of one system -> its staves, top to bottom
   verify      image + a candidate reading (the reference, or the reference with ONE planted error, 50/50)
               ->  MATCH / MISMATCH / UNSURE, and where the error is
 """
@@ -74,6 +76,44 @@ def prompt_position(it):
             '-1 = hanging just below the bottom line, -2 = on the first ledger line below the staff. A notehead '
             'on a line has the line running through its middle; a notehead in a space sits between two lines.\n\n'
             'Answer as JSON: {"on_line": true or false, "steps": <integer>}.')
+
+
+ARBITRATE_SCHEMA = {
+    'type': 'object',
+    'properties': {'choice': {'type': 'string', 'enum': ['A', 'B', 'NEITHER']}},
+    'required': ['choice'],
+}
+
+
+def prompt_arbitrate(it):
+    return (context(it) + '\n' + RULES + '\n\nTwo music readers disagree about this bar. Their readings '
+            '(events numbered from 0):\n\nReading A:\n' + C.describe(it['candidates']['A']) + '\n\nReading B:\n'
+            + C.describe(it['candidates']['B']) + '\n\nLook at where the two readings differ and check those '
+            'places against the printed bar. Which reading matches the print in pitches and durations? Ignore '
+            'ties. Answer as JSON: {"choice": "A" | "B" | "NEITHER"}.')
+
+
+STRUCTURE_SCHEMA = {
+    'type': 'object',
+    'properties': {'staves': {'type': 'array', 'items': {
+        'type': 'object',
+        'properties': {'clef': {'type': 'string', 'enum': ['treble', 'treble8', 'bass', 'alto', 'other']},
+                       'kind': {'type': 'string', 'enum': ['voice', 'keyboard', 'instrument']},
+                       'label': {'type': 'string'}},
+        'required': ['clef', 'kind', 'label']}}},
+    'required': ['staves'],
+}
+
+
+def prompt_structure(it):
+    return ('The image shows ONE system of a choral score: several five-line staves stacked on top of each other, '
+            'joined at the left by a line. List EVERY staff from top to bottom. For each staff give:\n'
+            '- "clef": treble, bass, alto, or treble8 (a treble clef with a small 8 under it, used for tenors);\n'
+            '- "kind": "voice" for a sung part (it has lyrics under it), "keyboard" for each of the two staves of '
+            'a piano or organ part (joined by a curly brace, no lyrics), "instrument" for any other staff without '
+            'lyrics;\n- "label": the name printed left of the staff (for example S, Alto, Pno.), or "" if none is '
+            'printed.\nCount carefully: lines of lyrics are not staves, and both staves of a piano part count.\n'
+            'Answer as JSON: {"staves": [{"clef": "treble", "kind": "voice", "label": ""}, ...]}.')
 
 
 STEPS = 'CDEFGAB'
@@ -181,6 +221,8 @@ def main():
     items = list(data['items'])
     if data.get('kind') == 'notes':
         a.tasks = 'position'                      # single-note items carry only this task
+    if data.get('kind') in ('arbitrate', 'structure'):
+        a.tasks = data['kind']
     random.Random(a.seed).shuffle(items)          # the same first N for every configuration
     items = items[:a.limit]
     out = a.out or os.path.join(a.items, 'results.jsonl')
@@ -200,9 +242,16 @@ def main():
         for k, (it, task, lv) in enumerate(todo):
             img = os.path.join(a.items, it['image'])
             rec = dict(id=it['id'], part=it['part'], clef=it['clef'], task=task, think=str(lv), model=a.model)
-            if task == 'position':
-                rec.update(reference_steps=it['reference_steps'])
-                r = ask(a.host, a.model, prompt_position(it), img, POSITION_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
+            if task in ('position', 'arbitrate', 'structure'):
+                if task == 'position':
+                    rec.update(reference_steps=it['reference_steps'])
+                    r = ask(a.host, a.model, prompt_position(it), img, POSITION_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
+                elif task == 'arbitrate':
+                    rec.update(reference_choice=it['answer'], engines=it['engines'])
+                    r = ask(a.host, a.model, prompt_arbitrate(it), img, ARBITRATE_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
+                else:
+                    rec.update(reference_staves=it['staves'])
+                    r = ask(a.host, a.model, prompt_structure(it), img, STRUCTURE_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
                 rec.update(r)
                 f.write(json.dumps(rec, ensure_ascii=False) + '\n'); f.flush()
                 el = time.time() - t_start
