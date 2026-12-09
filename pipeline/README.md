@@ -42,3 +42,13 @@ Python 套件見根目錄的 `requirements.txt`。
 - rit.、a tempo 等漸變速度不處理。
 - 聲部譜表數量在曲中改變而且沒有印名稱的情況，只有規則式的推定，尚未在真實樂譜上驗證。
 - 兩套 OMR 都讀錯的小節無法發現。
+
+## 音名標註
+
+```
+python pipeline/annotate.py OUT_DIR/job.json --voices S,A --style letter     # 或 fixed、movable、jianpu
+```
+
+在頁面影像的副本上，把指定聲部每個音的音名印在符頭上方，輸出 PDF。位置取自 homr 量到的符頭座標；只有 Audiveris 讀到的小節則依音在小節內的時間估計位置，並以灰色顯示。`movable` 與 `jianpu` 以調號的大調主音為 do。
+
+鋼琴與其他無歌詞的譜表也會輸出：`piano`、`instrument`、`all_with_accompaniment`。
