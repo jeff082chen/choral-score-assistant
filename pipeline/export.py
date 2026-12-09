@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Write practice MIDI and audio from fused.json + voices.json: one track per voice, ties joined, repeats played
+out, fermatas held, tempo from the printed metronome mark.
+
+usage: export.py JOB.json [--out out] [--tempo 96] [--program 0] [--no-audio] [--soundfont FILE]
+
+Files: OUT/midi/all.mid, OUT/midi/<voice>.mid (that voice alone), OUT/midi/<voice>_guide.mid (that voice loud,
+the others soft), and the same names as .mp3 under OUT/audio when fluidsynth and ffmpeg are installed.
+A voice whose staff holds two notes at once (divisi) also gets <voice>-upper and <voice>-lower.
+"""
+import argparse, collections, json, os, shutil, subprocess, sys
+from fractions import Fraction as F
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+
+STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
+FERMATA_FACTOR = 2.0        # a held note lasts this many times its written length
+TEMPO_WORDS = [('grave', 40), ('largo', 50), ('lento', 54), ('adagio', 66), ('andante', 80), ('moderato', 100),
+               ('allegretto', 110), ('allegro', 126), ('vivace', 152), ('presto', 176)]
+
+
+def midi_pitch(p):
+    return 12 * (int(p[2]) + 1) + STEP[p[0]] + int(p[1])
+
+
+def bar_order(bars):
+    """indices of the bars in playing order: simple repeats, and first/second endings when both are marked"""
+    order, i, start, done = [], 0, 0, set()
+    guard = 0
+    while i < len(bars) and guard < 10 * len(bars) + 10:
+        guard += 1
+        b = bars[i]
+        if b['repeat_start']:
+            start = i
+        if b.get('ending') == 1 and i in done:
+            # second time: skip the first ending
+            while i < len(bars) and bars[i].get('ending') == 1:
+                i += 1
+            continue
+        order.append(i)
+        if b['repeat_end'] and i not in done:
+            done.update(range(start, i + 1))
+            i = start
+            continue
+        i += 1
+    return order
+
+
+def build(fused, voices, default_tempo):
+    systems = fused['systems']
+    bars = []           # global bar list
+    names = list(voices['voices'])
+    per_voice = {v: [] for v in names}      # per bar: list of events
+    tempo_marks = {}
+    for si, (s, vs) in enumerate(zip(systems, voices['systems'])):
+        n = len(s['staves'])
+        carried = collections.defaultdict(list)       # voice -> [(staff record, position among the staff's voices, of)]
+        for st, role in zip(s['staves'], vs['staves']):
+            for k, v in enumerate(role['voices']):
+                carried[v].append((st, k, len(role['voices'])))
+        if vs['evidence'].get('tempo'):
+            tempo_marks[len(bars)] = vs['evidence']['tempo']
+        for c in range(s['ncol']):
+            rs, re_ = s['repeats'][c]
+            need = max(2, 0.25 * 2 * n)
+            ending = None
+            bars.append(dict(L=F(s['lengths'][c]), repeat_start=rs >= need, repeat_end=re_ >= need, ending=ending,
+                             page=s['page'], system=s['system']))
+            for v in names:
+                evs = []
+                for st, k, of in carried.get(v, []):
+                    for e in st['bars'][c]['events']:
+                        if e['rest'] or not e['pitches']:
+                            continue
+                        ps = sorted(zip(e['pitches'], e['ties']), key=lambda x: -midi_pitch(x[0]))
+                        if of > 1:
+                            # a staff shared by several voices: top note to the first, bottom to the last;
+                            # a single note is sung by all of them
+                            idx = min(k, len(ps) - 1) if k < of - 1 else len(ps) - 1
+                            ps = [ps[idx]] if len(ps) > 1 else ps
+                        evs.append(dict(onset=F(e['onset']), dur=F(e['dur']), notes=[(midi_pitch(p), t) for p, t in ps],
+                                        fermata=e.get('fermata', False)))
+                per_voice[v].append(evs)
+    return bars, per_voice, tempo_marks
+
+
+def flatten(bars, order, bar_events):
+    """-> [(start, duration, pitch)] in quarter notes on the played timeline; ties joined; plus fermata spans"""
+    t0 = {}; t = F(0); played = []
+    for k, i in enumerate(order):
+        played.append((t, i)); t += bars[i]['L']
+    notes, open_ties, ferm = [], {}, []
+    for t_bar, i in played:
+        for e in sorted(bar_events[i], key=lambda e: e['onset']):
+            st = t_bar + e['onset']
+            if e['fermata']:
+                ferm.append((st, st + e['dur']))
+            for pitch, tie in e['notes']:
+                if pitch in open_ties and open_ties[pitch][0] + open_ties[pitch][1] == st:
+                    s0, d0 = open_ties.pop(pitch)
+                    rec = (s0, d0 + e['dur'], pitch)
+                else:
+                    open_ties.pop(pitch, None)
+                    rec = (st, e['dur'], pitch)
+                if tie:
+                    open_ties[pitch] = (rec[0], rec[1])
+                else:
+                    notes.append(rec)
+        # a tie that finds no partner ends where it was written
+    for pitch, (s0, d0) in open_ties.items():
+        notes.append((s0, d0, pitch))
+    return sorted(notes), ferm, t
+
+
+def split_divisi(notes):
+    """upper and lower line of a part that holds simultaneous notes; None when it never does"""
+    by = collections.defaultdict(list)
+    for s, d, p in notes:
+        by[s].append((s, d, p))
+    multi = sum(len(v) > 1 for v in by.values())
+    if multi < 3 or multi < 0.02 * len(by):
+        return None           # a stray second note is more likely a misreading than a divided part
+    up = sorted(max(v, key=lambda n: n[2]) for v in by.values())
+    lo = sorted(min(v, key=lambda n: n[2]) for v in by.values())
+    return up, lo
+
+
+def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
+    """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]"""
+    import mido
+    mid = mido.MidiFile(ticks_per_beat=tpb)
+    meta = mido.MidiTrack(); mid.tracks.append(meta)
+    last = 0
+    for t, bpm in sorted(tempo_map):
+        tick = int(round(t * tpb))
+        meta.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(bpm), time=tick - last)); last = tick
+    for ch, (name, notes, vel) in enumerate(tracks):
+        tr = mido.MidiTrack(); mid.tracks.append(tr)
+        ch = ch if ch < 9 else ch + 1
+        tr.append(mido.MetaMessage('track_name', name=name, time=0))
+        tr.append(mido.Message('program_change', channel=ch % 16, program=program, time=0))
+        evs = []
+        for s, d, p in notes:
+            evs.append((int(round(s * tpb)), 1, p)); evs.append((int(round((s + d) * tpb)) - 1, 0, p))
+        last = 0
+        for tick, on, p in sorted(evs, key=lambda e: (e[0], e[1])):
+            tr.append(mido.Message('note_on' if on else 'note_off', channel=ch % 16, note=max(0, min(127, p)),
+                                   velocity=vel if on else 0, time=max(0, tick - last)))
+            last = max(last, tick)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    mid.save(path)
+
+
+def find_soundfont(explicit=None):
+    for p in ([explicit] if explicit else []) + [
+            '/usr/share/sounds/sf2/FluidR3_GM.sf2', '/usr/share/soundfonts/default.sf2', '/usr/share/sounds/sf2/default-GM.sf2',
+            '/opt/homebrew/share/soundfonts/default.sf2', os.path.expanduser('~/soundfonts/FluidR3_GM.sf2'),
+            os.path.expanduser('~/Library/Audio/Sounds/Banks/FluidR3_GM.sf2')]:
+        if p and os.path.exists(p):
+            return p
+    import glob
+    for pat in ('/opt/homebrew/Cellar/fluid-synth/*/share/fluid-synth/sf2/*.sf2', '/opt/homebrew/share/**/*.sf2',
+                '/usr/local/share/**/*.sf2', os.path.expanduser('~/Library/Audio/Sounds/Banks/*.sf2')):
+        hit = glob.glob(pat, recursive=True)
+        if hit:
+            return hit[0]
+    return None
+
+
+def render(mid, mp3, sf):
+    wav = mp3[:-4] + '.wav'
+    os.makedirs(os.path.dirname(mp3), exist_ok=True)
+    r = subprocess.run(['fluidsynth', '-ni', '-g', '0.8', '-F', wav, '-r', '44100', sf, mid], capture_output=True)
+    if r.returncode or not os.path.exists(wav):
+        return False
+    r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-codec:a', 'libmp3lame', '-q:a', '4', mp3])
+    os.remove(wav)
+    return r.returncode == 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('job'); ap.add_argument('--out'); ap.add_argument('--tempo', type=float)
+    ap.add_argument('--program', type=int, default=0, help='General MIDI program (0 piano, 52 choir aahs)')
+    ap.add_argument('--no-audio', action='store_true'); ap.add_argument('--soundfont')
+    a = ap.parse_args()
+    from common import load_job, wpath
+    work = wpath(load_job(a.job))
+    fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
+    out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
+    bars, per_voice, marks = build(fused, voices, a.tempo)
+    order = bar_order(bars)
+    first = a.tempo or marks.get(min(marks), None) if marks or a.tempo else None
+    tempo_source = 'option --tempo' if a.tempo else 'printed metronome mark' if marks else 'default (no mark found)'
+    base = a.tempo or (marks[min(marks)] if marks else 90)
+    parts, total, ferms = {}, F(0), []
+    for v, bar_events in per_voice.items():
+        notes, ferm, total = flatten(bars, order, bar_events)
+        parts[v] = notes; ferms += ferm
+    # tempo map on the played timeline: metronome marks at their bars, fermatas slowed
+    tmap = {F(0): base}
+    t = F(0); cur = base
+    starts = {}
+    for i in order:
+        if i in marks and not a.tempo and i not in starts:
+            tmap[t] = marks[i]
+        starts.setdefault(i, t); t += bars[i]['L']
+    pts = sorted(tmap.items())
+    def tempo_at(x):
+        return [b for tt, b in pts if tt <= x][-1]
+    for s, e in sorted(set(ferms)):
+        tmap[s] = tempo_at(s) / FERMATA_FACTOR; tmap[e] = tempo_at(e)
+    tempo_map = sorted(tmap.items())
+    tracks = dict(parts)
+    for v, notes in parts.items():
+        sp = split_divisi(notes)
+        if sp:
+            tracks[v + '-upper'], tracks[v + '-lower'] = sp
+    files = []
+    names = list(parts)
+    write_midi(os.path.join(out, 'midi', 'all.mid'), [(v, parts[v], 90) for v in names], tempo_map, total, a.program)
+    files.append('all')
+    for v, notes in tracks.items():
+        write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, a.program); files.append(v)
+        others = [(o, parts[o], 45) for o in names if o != v.split('-')[0]]
+        write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, a.program)
+        files.append(f'{v}_guide')
+    rendered = 0
+    sf = find_soundfont(a.soundfont)
+    if not a.no_audio and shutil.which('fluidsynth') and shutil.which('ffmpeg') and sf:
+        for f in files:
+            rendered += render(os.path.join(out, 'midi', f + '.mid'), os.path.join(out, 'audio', f + '.mp3'), sf)
+    rep = dict(bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
+               tempo=base, tempo_source=tempo_source, tempo_marks={str(k): v for k, v in marks.items()},
+               fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()}, midi_files=len(files),
+               audio_files=rendered, soundfont=sf, minutes=round(float(sum(bars[i]['L'] for i in order)) / base, 2))
+    json.dump(rep, open(os.path.join(out, 'export_report.json'), 'w'), indent=1)
+    print(json.dumps(rep))
+
+
+if __name__ == '__main__':
+    main()

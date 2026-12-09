@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Decide which staves are voices, name them, and follow each voice through the systems. No language model.
+
+usage: voices.py JOB.json [--fused work/fused.json] [--out work/voices.json] [--lang eng]
+
+Evidence, all from the page image through OCR (tesseract) and from the layout:
+- a staff with words under it is sung (expression words such as cresc. or dim. are not lyrics);
+- the two staves of a keyboard part are braced (the OMR engine reports the pair);
+- the name printed left of a staff (Soprano, S., Ten., Bar. ...) names the voice, also when it names two
+  ("Tenor and Bass", "S. A."): then the staff carries both and is split into upper and lower notes;
+- a system with the same staves as the system before keeps the same voices in the same order; when the number of
+  voice staves changes and nothing is printed, voices are matched in order by clef, and the system is flagged.
+"""
+import argparse, collections, csv, io, json, os, re, subprocess, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+
+EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
+accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
+espress. cantabile leggiero sost sost. morendo allarg allarg. ritard ritard. ritenuto senza con ped ped. simile'''.split())
+VOICE_NAMES = [   # (pattern on the cleaned label, voice)
+    (r'^(s|sop|sopr|soprano|sopranos|soprani)\.?\d?$', 'S'), (r'^(ms|mezzo|mezzosoprano)\.?$', 'Mz'),
+    (r'^(a|alt|alto|altos|alti|contralto)\.?\d?$', 'A'), (r'^(t|ten|tenor|tenors|tenori|tenore)\.?\d?$', 'T'),
+    (r'^(bar|bari|barit|baritone|baritones)\.?$', 'Bar'), (r'^(b|bass|basses|bassi|basso)\.?\d?$', 'B'),
+]
+INSTRUMENT_NAMES = r'^(pno|piano|pf|pianoforte|org|organ|kbd|keyboard|double|bass guitar|guitar|harp|vln|violin|cello|flute)\.?$'
+DEFAULT_ORDER = {1: ['V'], 2: ['S', 'A'], 3: ['S', 'A', 'B'], 4: ['S', 'A', 'T', 'B'], 5: ['S', 'A', 'T', 'Bar', 'B'],
+                 6: ['S1', 'S2', 'A', 'T', 'Bar', 'B'], 8: ['S1', 'S2', 'A1', 'A2', 'T1', 'T2', 'B1', 'B2']}
+
+
+def ocr_words(image_path, lang='eng', max_side=3000, cache=None):
+    """[(text, conf, x0, y0, x1, y1)] in the coordinates of the image file"""
+    import cv2
+    if cache and os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(image_path):
+        return [tuple(w) for w in json.load(open(cache))]
+    img = cv2.imread(image_path, 0)
+    k = min(1.0, max_side / max(img.shape))
+    small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
+    ok, buf = cv2.imencode('.png', small)
+    r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', '11', 'tsv'], input=buf.tobytes(),
+                       capture_output=True)
+    out = []
+    for row in csv.DictReader(io.StringIO(r.stdout.decode('utf-8', 'replace')), delimiter='\t', quoting=csv.QUOTE_NONE):
+        t = (row.get('text') or '').strip()
+        try:
+            conf = float(row['conf']); x, y, w, h = (int(row[c]) / k for c in ('left', 'top', 'width', 'height'))
+        except (ValueError, KeyError, TypeError):
+            continue
+        if t and conf >= 0:
+            out.append((t, conf, x, y, x + w, y + h))
+    if cache:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        json.dump(out, open(cache, 'w'), ensure_ascii=False)
+    return out
+
+
+def clean(t):
+    return re.sub(r'[^a-zà-ÿ.]', '', t.lower())
+
+
+def label_voices(text):
+    """printed staff name -> list of voices it names ([] = unknown, None = an instrument)"""
+    toks = [clean(t) for t in re.split(r'[\s/&,+]+|\band\b', text) if clean(t)]
+    if any(re.match(INSTRUMENT_NAMES, t) for t in toks):
+        return None
+    out = []
+    for t in toks:
+        for pat, v in VOICE_NAMES:
+            if re.match(pat, t):
+                out.append(v); break
+    return out
+
+
+def tempo_from_words(words):
+    """a metronome mark printed as '= 96' or '= c. 96': the number stands right after the equals sign on the same
+    line (a bar number that merely sits near an equals sign does not count)"""
+    ws = sorted(words, key=lambda w: w[2])
+    for i, w in enumerate(ws):
+        m = re.search(r'=\s*(?:c\.?|ca\.?|circa)?\s*(\d{2,3})\)?[.,]?$', w[0])
+        if m and 30 <= int(m.group(1)) <= 240:
+            return int(m.group(1))
+        if not w[0].rstrip().endswith('=') and not re.search(r'=\s*(c\.?|ca\.?)$', w[0]):
+            continue
+        h = max(1.0, w[5] - w[3])
+        for v in ws[i + 1:i + 4]:
+            same_line = abs((v[3] + v[5]) / 2 - (w[3] + w[5]) / 2) < 1.2 * max(h, v[5] - v[3])
+            if not same_line or v[2] - w[4] > 6 * max(h, v[5] - v[3]) or v[2] < w[4] - 2:
+                continue
+            if re.fullmatch(r'(c\.?|ca\.?|circa)', v[0].lower()):
+                continue
+            m = re.fullmatch(r'\(?(\d{2,3})\)?[.,]?', v[0])
+            if m and 30 <= int(m.group(1)) <= 240:
+                return int(m.group(1))
+            break
+    return None
+
+
+def analyse(job_path, fused, lang='eng'):
+    from common import load_job, wpath
+    job = load_job(job_path); work = wpath(job)
+    words_by_page = {}
+    systems = fused['systems']
+    info = []
+    for s in systems:
+        p = s['page']
+        if p not in words_by_page:
+            rect = os.path.join(work, 'rect', f'p-{p:03d}.png')
+            words_by_page[p] = ocr_words(rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png'), lang,
+                                        cache=os.path.join(work, 'ocr', f'p-{p:03d}.{lang}.json'))
+        W = words_by_page[p]
+        rec = []
+        for k, st in enumerate(s['staves']):
+            sp = st['spacing']
+            nxt = s['staves'][k + 1]['top'] if k + 1 < len(s['staves']) else st['bottom'] + 9 * sp
+            band = [w for w in W if st['bottom'] + 1.0 * sp < (w[3] + w[5]) / 2 < nxt - 1.0 * sp and w[2] > st['x0']]
+            lyr = [w for w in band if w[1] >= 40 and len(re.sub(r'[^A-Za-zÀ-ÿ]', '', w[0])) >= 2
+                   and clean(w[0]).rstrip('.') not in {e.rstrip('.') for e in EXPRESSION}]
+            lab = [w for w in W if w[4] < st['x0'] and st['top'] - 1.5 * sp < (w[3] + w[5]) / 2 < st['bottom'] + 1.5 * sp]
+            label = ' '.join(w[0] for w in sorted(lab, key=lambda w: w[2]))
+            rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind']))
+        top = s['staves'][0]
+        above = [w for w in W if top['top'] - 9 * top['spacing'] < (w[3] + w[5]) / 2 < top['top'] - 1 * top['spacing']]
+        info.append(dict(staves=rec, tempo=tempo_from_words(above),
+                         text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
+    return info
+
+
+def assign(fused, info):
+    """-> per system: list per staff of dict(role, voices) ; plus the piece's voice list and flags"""
+    systems = fused['systems']
+    # Roles, system by system. Braced pairs are keyboard. In a choral score the voices stand together above the
+    # keyboard, so every single staff above the first keyboard staff is a voice (also one that rests through the
+    # system and so has no words under it); a single staff below the keyboard is a voice only with words under it.
+    sung_anywhere = any(r['lyrics'] >= 2 for inf in info for r in inf['staves'])
+    role = {}
+    for si, inf in enumerate(info):
+        kinds = [r['kind'] for r in inf['staves']]
+        if 'keyboard' not in kinds and si and len(info[si - 1]['staves']) == len(kinds) \
+                and any(role[(si - 1, k)] == 'keyboard' for k in range(len(kinds))):
+            # the engine did not report the brace here, but the system has the same staves as the one before
+            for k in range(len(kinds)):
+                role[(si, k)] = role[(si - 1, k)]
+            continue
+        first_kb = kinds.index('keyboard') if 'keyboard' in kinds else None
+        any_lyrics = any(r['lyrics'] >= 2 for r in inf['staves'] if r['kind'] != 'keyboard')
+        for k, r in enumerate(inf['staves']):
+            if r['kind'] == 'keyboard':
+                role[(si, k)] = 'keyboard'
+            elif first_kb is not None and k > first_kb:
+                role[(si, k)] = 'voice' if r['lyrics'] >= 2 else 'instrument'
+            elif first_kb is not None:
+                role[(si, k)] = 'voice' if sung_anywhere else 'instrument'
+            else:
+                role[(si, k)] = 'voice' if (r['lyrics'] >= 2 or any_lyrics or (si and role.get((si - 1, k)) == 'voice')) else 'instrument'
+    out, flags = [], []
+    known = None           # voices of the previous system, per voice staff: list of voice lists
+    names_seen = []
+    for si, (s, inf) in enumerate(zip(systems, info)):
+        n = len(s['staves'])
+        vstaves = [k for k in range(n) if role[(si, k)] == 'voice']
+        labels = [label_voices(inf['staves'][k]['label']) for k in vstaves]
+        # a staff whose label names an instrument is not a voice in this system
+        vstaves = [k for k, l in zip(vstaves, labels) if l is not None]
+        labels = [l for l in labels if l is not None]
+        if labels and all(labels):
+            cur = labels                                           # every voice staff is named in print
+        elif known is not None and len(known) == len(vstaves):
+            cur = known                                            # same layout as the system before
+        elif known is None:
+            order = default_names([inf['staves'][k]['clef'] for k in vstaves])
+            cur = [[v] for v in order]
+            # clefs refine the default: e.g. three staves treble, treble8, bass are S/A? T B - keep order, flag it
+            flags.append(dict(system=si, page=s['page'], note=f'no staff names printed: assumed {order} by position'))
+        else:
+            # the number of voice staves changed and nothing is printed: spread the known voices over the staves
+            flat = [v for vs in known for v in vs]
+            cur = spread(flat, [inf['staves'][k]['clef'] for k in vstaves])
+            flags.append(dict(system=si, page=s['page'], uncertain=True,
+                              note=f'{len(known)} voice staves became {len(vstaves)} without printed names: assumed {cur}'))
+        known = cur
+        for vs in cur:
+            for v in vs:
+                if v not in names_seen:
+                    names_seen.append(v)
+        row = []
+        it = iter(cur)
+        for k in range(n):
+            if k in vstaves:
+                row.append(dict(role='voice', voices=next(it)))
+            else:
+                row.append(dict(role=role[(si, k)] if role[(si, k)] != 'voice' else 'instrument', voices=[]))
+        out.append(row)
+    return out, names_seen, flags
+
+
+def pool_of_clef(c):
+    """which voices a staff's clef suits: 'high' (treble), 'tenor' (treble with an 8 below), 'low' (bass)"""
+    if not c:
+        return 'high'
+    if c[0] == 'F':
+        return 'low'
+    return 'tenor' if len(c) > 2 and c[2] == -1 else 'high'
+
+
+def pool_of_voice(v):
+    return 'tenor' if v.startswith('T') else 'low' if v.startswith('B') else 'high'
+
+
+def default_names(clefs):
+    """names for unnamed voice staves from their clefs: treble staves are S then A, a treble-8 staff is T, bass
+    staves are (Bar,) B; more staves of a kind than names are numbered"""
+    pools = [pool_of_clef(c) for c in clefs]
+    names = dict(high={1: ['S'], 2: ['S', 'A'], 3: ['S1', 'S2', 'A'], 4: ['S1', 'S2', 'A1', 'A2']},
+                 tenor={1: ['T'], 2: ['T1', 'T2']}, low={1: ['B'], 2: ['Bar', 'B'], 3: ['T', 'Bar', 'B'], 4: ['T1', 'T2', 'Bar', 'B']})
+    if 'tenor' not in pools and pools.count('high') == 3 and pools.count('low') in (1, 2):
+        # three treble staves over bass staves with no octave clef seen: S A T (the 8 is easy to miss)
+        pools[[i for i, p in enumerate(pools) if p == 'high'][-1]] = 'tenor'
+    out, used = [], collections.Counter()
+    for p in pools:
+        n = pools.count(p)
+        lst = names[p].get(n) or [f'{p[0].upper()}{i + 1}' for i in range(n)]
+        if p == 'low' and 'tenor' in pools and n == 3:
+            lst = ['Bar', 'B1', 'B2']
+        out.append(lst[used[p]]); used[p] += 1
+    return out
+
+
+def spread(voices, clefs):
+    """known voices (top to bottom) onto a different number of staves: a voice goes to a staff whose clef suits it
+    (S A to treble, T to treble-8, Bar B to bass; a pool with no staff joins its neighbour), and the voices of a
+    pool share its staves evenly in order"""
+    pools = [pool_of_clef(c) for c in clefs]
+    if 'tenor' not in pools and any(pool_of_voice(v) == 'tenor' for v in voices):
+        hi = [i for i, p in enumerate(pools) if p == 'high']
+        n_high_voices = sum(pool_of_voice(v) == 'high' for v in voices)
+        if len(hi) >= 2 and len(hi) > min(n_high_voices, 2) - 0 and len(hi) >= 3:
+            pools[hi[-1]] = 'tenor'                       # the last of three or more treble staves is the tenor's
+    want = collections.defaultdict(list)
+    for v in voices:
+        p = pool_of_voice(v)
+        if p not in pools:
+            p = 'low' if p == 'tenor' and 'low' in pools else 'high' if 'high' in pools else pools[-1] if pools else p
+        want[p].append(v)
+    out = []
+    for p in dict.fromkeys(pools):
+        idx = [i for i, q in enumerate(pools) if q == p]
+        vs = want.get(p, [])
+        groups = split_even(vs, len(idx)) if len(vs) >= len(idx) else [[v] for v in vs] + [[] for _ in range(len(idx) - len(vs))]
+        out += list(zip(idx, groups))
+    return [g for _, g in sorted(out)]
+
+
+def split_even(items, n):
+    out, k = [], 0
+    for i in range(n):
+        size = (len(items) - k + (n - i) - 1) // (n - i)
+        out.append(items[k:k + size]); k += size
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('job'); ap.add_argument('--fused'); ap.add_argument('--out'); ap.add_argument('--lang', default='eng')
+    a = ap.parse_args()
+    from common import load_job, wpath
+    work = wpath(load_job(a.job))
+    fused = json.load(open(a.fused or os.path.join(work, 'fused.json')))
+    info = analyse(a.job, fused, a.lang)
+    rows, names, flags = assign(fused, info)
+    tempos = [(s['page'], s['system'], i['tempo']) for s, i in zip(fused['systems'], info) if i['tempo']]
+    res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i)
+                                      for s, r, i in zip(fused['systems'], rows, info)], flags=flags, tempos=tempos)
+    json.dump(res, open(a.out or os.path.join(work, 'voices.json'), 'w'), ensure_ascii=False, indent=1)
+    print('voices:', names, '| tempo marks:', tempos)
+    print('layouts:', dict(collections.Counter(' '.join((x['role'][0] + ':' + '+'.join(x['voices'])) if x['voices'] else x['role'][0]
+                                                         for x in r) for r in rows)))
+    for f in flags:
+        print('  flag:', f)
+
+
+if __name__ == '__main__':
+    main()

@@ -22,15 +22,23 @@ def notes(events, with_ties=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('fused'); ap.add_argument('reference'); ap.add_argument('--map', required=True)
-    ap.add_argument('--first-bar', type=int, default=0); ap.add_argument('--show', type=int, default=0)
+    ap.add_argument('--first-bar', type=int, default=0); ap.add_argument('--voices', help='voices.json: then --map is voice=part, e.g. S=Soprano'); ap.add_argument('--show', type=int, default=0)
     a = ap.parse_args()
     d = json.load(open(a.fused))
     ref = {p['name'] or p['id']: p['measures'] for p in mxl.read(a.reference)}
-    pmap = {int(k): v for k, v in (kv.split('=') for kv in a.map.split(','))}
+    vj = json.load(open(a.voices)) if a.voices else None
+    pmap = {(k if vj else int(k)): v for k, v in (kv.split('=') for kv in a.map.split(','))}
     tot = collections.Counter(); by = collections.defaultdict(collections.Counter); shown = 0
     bar0 = a.first_bar
-    for s in d['systems']:
+    for si, s in enumerate(d['systems']):
         for pos, st in enumerate(s['staves']):
+            if vj:
+                vs = vj['systems'][si]['staves'][pos]['voices']
+                if len(vs) != 1 or vs[0] not in pmap:
+                    if vs:
+                        tot['bars_on_shared_staves_not_scored'] += s['ncol']
+                    continue
+                pos = vs[0]
             if pos not in pmap:
                 continue
             gm = ref[pmap[pos]]

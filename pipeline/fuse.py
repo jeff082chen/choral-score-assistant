@@ -136,7 +136,7 @@ def read_audiveris(job_work, page, staves):
                       extents=[(s['left'], s['right']) for s in stacks] if len(stacks) == len(ms) else None,
                       kind='keyboard' if parts[pi]['staves'] > 1 else 'single',
                       repeats=[(m['repeat_start'], m['repeat_end'], m['endings']) for m in ms],
-                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms])
+                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms], key=ms[0]['key'])
     return out
 
 
@@ -153,7 +153,7 @@ def read_homr(job_work, page, staves):
             for e in m['events']:
                 if e['pos'] is None:
                     continue
-                e = dict(e, bar=(pi, mi), clef=m['clefs'].get(e['staff']), repeat=(m['repeat_start'], m['repeat_end']),
+                e = dict(e, bar=(pi, mi), clef=m['clefs'].get(e['staff']), repeat=(m['repeat_start'], m['repeat_end']), key=m['key'],
                          mlen=m['length'])
                 segs = lines[e['staff']]
                 if not segs or e['pos'][0] < max(x['pos'][0] for x in segs[-1]) - 0.2 * (staves[0]['x1'] - staves[0]['x0']):
@@ -206,9 +206,31 @@ def own_extents(events, st):
     return list(zip(cuts[:-1], cuts[1:]))
 
 
+def audiveris_staves(job_work, page):
+    """the staves Audiveris found, as staves.json records (to add a staff the image detector missed)"""
+    import omr
+    om = glob.glob(os.path.join(job_work, 'omr', 'audiveris', f'p-{page:03d}', '*.omr'))
+    if not om:
+        return []
+    try:
+        sheet = omr.read_omr_sheet(om[0])
+    except Exception:
+        return []
+    out = []
+    for st in sheet['staves'].values():
+        ys = omr.staff_line_y(st['lines'], (st['left'] + st['right']) / 2)
+        out.append(dict(lines=ys, x0=st['left'], x1=st['right'], spacing=(ys[4] - ys[0]) / 4, added_from='audiveris'))
+    return out
+
+
 def fuse_page(job_work, page, staves_all, octave_votes, shifts):
     import cv2
     staves = sorted(staves_all, key=mid_y)
+    for extra in audiveris_staves(job_work, page):
+        # a five-line staff an engine measured where the image detector found none
+        if staves and all(abs(mid_y(extra) - mid_y(s)) > 2.5 * s['spacing'] for s in staves):
+            staves.append(extra)
+    staves = sorted(staves, key=mid_y)
     # staves.json is measured on the straightened page when staves.py made one (x is the same in both)
     rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
     img = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
@@ -249,9 +271,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             a = A.get(j); h = H.get(j)
             a_bars = a['bars'] if a and len(a['bars']) == ncol else None
             h_bars = homr_bars(h['events'], ext, own) if h else None
-            slot = (len(idx), pos)
-            if a and a['clef']:
-                octave_votes[slot][a['clef'][2]] += 1
+            slot = (page, si, pos)
             rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars))
         sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], repeats=[], conflicts=[])
         if conflict:
@@ -289,6 +309,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             sysrec['repeats'].append((rs, re_))
         for r in rows:
             shift = shifts.get(r['slot'], 0) if shifts is not None else 0
+            a_oct = r['a']['clef'][2] if r['a'] and r['a']['clef'] else None
             bars = []
             for c in range(ncol):
                 L = sysrec['lengths'][c]
@@ -297,7 +318,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 if eh is not None and shift:
                     eh = [dict(e, pitches=[(s, al, o + shift) for s, al, o in e['pitches']]) for e in eh]
                 # Audiveris misses the small 8 of an octave clef on some pages: bring those to the slot's usual reading
-                da = shift - r['a']['clef'][2] if r['a'] and r['a']['clef'] and shifts is not None else 0
+                da = shift - a_oct if a_oct is not None and shifts is not None and r['slot'] in shifts else 0
                 if ea is not None and da:
                     ea = [dict(e, pitches=[(s, al, o + da) for s, al, o in e['pitches']]) for e in ea]
                 if eh is not None and not eh and ea:
@@ -305,7 +326,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 bars.append(dict(a=ea, h=eh, L=L))
             clef = (r['a'] or {}).get('clef') or (r['h'] or {}).get('clef')
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
-            sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars,
+            key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
+            sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars, key=key, a_oct=a_oct,
+                                         shift=shift,
                                          kind='keyboard' if 'keyboard' in kinds else 'single',
                                          engines=[n for n, x in (('audiveris', r['a_bars']), ('homr', r['h_bars'])) if x],
                                          y=mid_y(staves[r['staff']]), x0=staves[r['staff']]['x0'],
@@ -384,16 +407,35 @@ def run(job_path, pages=None):
     if pages:
         lo, _, hi = pages.partition('-')
         plist = [p for p in plist if int(lo) <= p <= int(hi or lo)]
+    # pass 1: layout only, to find the voices
+    first = []
+    for p in plist:
+        first += fuse_page(work, p, staves[str(p)], None, None)
+    import voices as V
+    info = V.analyse(job_path, dict(systems=first))
+    rows, names, flags = V.assign(dict(systems=first), info)
+    # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
+    # is decided once per voice: by what Audiveris read on most of that voice's staves, and a tenor on a treble
+    # staff sounds an octave lower by convention when there is no reading at all.
     votes = collections.defaultdict(collections.Counter)
-    for p in plist:                                  # pass 1: how each staff slot's clef transposes (octave clefs)
-        fuse_page(work, p, staves[str(p)], votes, None)
-    # homr does not read octave clefs: shift its notes where Audiveris saw one on that staff slot
-    shifts = {slot: c.most_common(1)[0][0] for slot, c in votes.items() if c.most_common(1)[0][0]}
+    for s, r in zip(first, rows):
+        for st, role in zip(s['staves'], r):
+            if len(role['voices']) == 1 and st['clef'] and st['clef'][0] == 'G' and st['a_oct'] is not None:
+                votes[role['voices'][0]][st['a_oct']] += 1
+    voice_shift = {}
+    for v in names:
+        c = votes.get(v)
+        voice_shift[v] = c.most_common(1)[0][0] if c else (-1 if v.startswith('T') else 0)
+    shifts = {}
+    for s, r in zip(first, rows):
+        for st, role in zip(s['staves'], r):
+            if len(role['voices']) == 1 and st['clef'] and st['clef'][0] == 'G':
+                shifts[tuple(st['slot'])] = voice_shift[role['voices'][0]]
     systems = []
     for p in plist:
-        for s in fuse_page(work, p, staves[str(p)], collections.defaultdict(collections.Counter), shifts):
+        for s in fuse_page(work, p, staves[str(p)], None, shifts):
             decide(s); systems.append(s)
-    return dict(pages=plist, octave_shifts={f'{k[0]}:{k[1]}': v for k, v in shifts.items()}, systems=systems)
+    return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems)
 
 
 def main():
