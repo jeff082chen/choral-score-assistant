@@ -2,7 +2,13 @@
 """From a PDF to practice MIDI and mp3 for every voice, with local tools only.
 
 usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --no-model] [--tempo 96]
-              [--homr /path/to/homr] [--lang eng] [--program 0]
+              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none]
+
+Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
+the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
+OUT_DIR/pieces.md lists them. With --pages exactly those pages are processed as one piece into OUT_DIR.
+Nothing has to be supplied by hand: voices are found and named from the score, note names are printed for every
+voice (one PDF each), the soundfont is searched in the usual places, homr is taken from PATH or CSA_HOMR.
 
 Steps (each one is skipped when its result is already there, so an interrupted run can be started again):
   1 render the pages                      skill/scripts/render.py
@@ -14,6 +20,7 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   7 let the local model settle the rest   pipeline/arbitrate.py     (Ollama; skipped with --no-model or when the
                                                                      server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
+  9 print note names on the pages         pipeline/annotate.py      (one PDF per voice)
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
 """
 import argparse, collections, json, os, shutil, subprocess, sys, urllib.request
@@ -35,9 +42,12 @@ def main():
     ap.add_argument('--model', default='qwen3.8:27b-q4_K_M'); ap.add_argument('--no-model', action='store_true')
     ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--tempo', type=float)
     ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', type=int, default=0)
-    ap.add_argument('--jobs', type=int, default=2)
+    ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--soundfont')
+    ap.add_argument('--names', default='letter', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    if not a.pages:
+        return whole(a)
     pdf = os.path.join(a.out, 'score.pdf')
     if not os.path.exists(pdf):
         shutil.copy(a.pdf, pdf)
@@ -69,8 +79,56 @@ def main():
     ex = [py, os.path.join(HERE, 'export.py'), job, '--out', os.path.join(a.out, 'out'), '--program', str(a.program)]
     if a.tempo:
         ex += ['--tempo', str(a.tempo)]
+    if a.soundfont:
+        ex += ['--soundfont', a.soundfont]
     step('8 export', ex)
+    if a.names != 'none':
+        voices = json.load(open(os.path.join(a.out, 'work', 'voices.json')))['voices']
+        print('== 9 note names', flush=True)
+        for v in voices:
+            r = subprocess.run([py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', a.names])
+            if r.returncode:
+                print(f'note names for {v} failed ({r.returncode})')
     report(a.out, used_model, a.model)
+
+
+def whole(a):
+    """the whole PDF: find the pieces by rule, then one run per piece"""
+    py = sys.executable
+    scan = os.path.join(a.out, '_scan')
+    os.makedirs(scan, exist_ok=True)
+    pdf = os.path.join(scan, 'score.pdf')
+    if not os.path.exists(pdf):
+        shutil.copy(a.pdf, pdf)
+    job = os.path.join(scan, 'job.json')
+    if not os.path.exists(job):
+        json.dump(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages='', dpi=150), open(job, 'w'))
+    step('0a render every page (150 dpi)', [py, os.path.join(SK, 'render.py'), job])
+    step('0b staves on every page', [py, os.path.join(SK, 'staves.py'), job, '--no-overview'])
+    step('0c find the pieces', [py, os.path.join(HERE, 'segment.py'), job, '--lang', a.lang])
+    seg = json.load(open(os.path.join(scan, 'work', 'pieces.json')))
+    if not seg['pieces']:
+        sys.exit('no music found in this PDF')
+    L = ['# Pieces found', '', '| # | pages | title read | folder | result |', '|---|---|---|---|---|']
+    failed = 0
+    for pc in seg['pieces']:
+        out = os.path.join(a.out, pc['slug'])
+        cmd = [py, os.path.abspath(__file__), a.pdf, out, '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
+               '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs), '--names', a.names]
+        for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont)):
+            if val:
+                cmd += [flag, str(val)]
+        if a.no_model:
+            cmd.append('--no-model')
+        print(f'#### piece {pc["index"]}: pages {pc["first"]}-{pc["last"]} -> {out}', flush=True)
+        rc = subprocess.run(cmd).returncode
+        failed += rc != 0
+        L.append(f'| {pc["index"]} | {pc["first"]}-{pc["last"]} | {pc["title"] or ""} | {pc["slug"]} | '
+                 f'{"ok" if rc == 0 else "failed"} |')
+    L += [''] + [f'- {n}' for n in seg['notes']]
+    open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
+    print('pieces:', os.path.join(a.out, 'pieces.md'))
+    sys.exit(1 if failed else 0)
 
 
 def report(out, used_model, model):
