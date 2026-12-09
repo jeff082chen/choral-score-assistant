@@ -8,6 +8,8 @@ One request per (item, task, think level); each is a fresh context (no history).
 JSONL as they arrive and finished keys are skipped on a re-run, so the run can be interrupted and resumed.
 Tasks:
   transcribe  image + clef / key / time  ->  the bar's events
+  position    (single-note items of build_note_items.py) enlarged image of one marked notehead -> the line or
+              space it sits on; chosen automatically for such items
   verify      image + a candidate reading (the reference, or the reference with ONE planted error, 50/50)
               ->  MATCH / MISMATCH / UNSURE, and where the error is
 """
@@ -52,6 +54,26 @@ def prompt_verify(it, cand):
             '{"verdict": "MATCH" | "MISMATCH" | "UNSURE", "wrong_event": <number of the first wrong candidate event, '
             'or null>, "kind": "none" | "pitch" | "rhythm" | "missing" | "extra" | "tie"}. "missing" means the print '
             'has a note or rest the candidate lacks (wrong_event = the candidate event before which it belongs).')
+
+
+POSITION_SCHEMA = {
+    'type': 'object',
+    'properties': {'on_line': {'type': 'boolean'}, 'steps': {'type': 'integer', 'minimum': -8, 'maximum': 16}},
+    'required': ['on_line', 'steps'],
+}
+
+
+def prompt_position(it):
+    return ('The image shows part of a five-line music staff, enlarged. Red arrows in the top and bottom margins '
+            'point at ONE notehead: the oval notehead on the vertical line between the two arrows. Ignore every '
+            'other notehead, the stems, the lyrics and all other marks.\n\n'
+            'Say where the centre of that notehead sits, counted in steps from the BOTTOM line of the staff: '
+            '0 = on the bottom line, 1 = in the space just above it, 2 = on the second line, 3 = in the second '
+            'space, 4 = on the middle line, 5 = third space, 6 = fourth line, 7 = top space, 8 = on the top line, '
+            '9 = sitting just above the top line, 10 = on the first ledger line above the staff, and so on; '
+            '-1 = hanging just below the bottom line, -2 = on the first ledger line below the staff. A notehead '
+            'on a line has the line running through its middle; a notehead in a space sits between two lines.\n\n'
+            'Answer as JSON: {"on_line": true or false, "steps": <integer>}.')
 
 
 STEPS = 'CDEFGAB'
@@ -115,13 +137,15 @@ def candidate_for(it):
     return (cand, mut) if cand else (copy.deepcopy(it['reference']), None)
 
 
-def ask(host, model, prompt, image_path, schema, think, num_ctx, timeout):
+def ask(host, model, prompt, image_path, schema, think, num_ctx, timeout, num_predict=None):
     body = dict(model=model, stream=False, format=schema,
                 messages=[dict(role='user', content=prompt,
                                images=[base64.b64encode(open(image_path, 'rb').read()).decode()])],
                 options=dict(temperature=0, num_ctx=num_ctx))
     if think is not None:
         body['think'] = think
+    if num_predict:
+        body['options']['num_predict'] = num_predict      # stops a runaway answer (a repetition loop was observed)
     req = urllib.request.Request(host.rstrip('/') + '/api/chat', json.dumps(body).encode(),
                                  {'Content-Type': 'application/json'})
     t0 = time.time()
@@ -149,10 +173,14 @@ def main():
     ap.add_argument('--tasks', default='transcribe,verify'); ap.add_argument('--think', default='false,low')
     ap.add_argument('--limit', type=int, default=40); ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--out'); ap.add_argument('--host', default='http://localhost:11434')
+    ap.add_argument('--num-predict', type=int, default=0, help='cap on generated tokens per request, thinking '
+                    'included (0 = no cap). A cap of about 1500 is safe with --think false.')
     ap.add_argument('--num-ctx', type=int, default=8192); ap.add_argument('--timeout', type=int, default=900)
     a = ap.parse_args()
     data = json.load(open(os.path.join(a.items, 'items.json')))
     items = list(data['items'])
+    if data.get('kind') == 'notes':
+        a.tasks = 'position'                      # single-note items carry only this task
     random.Random(a.seed).shuffle(items)          # the same first N for every configuration
     items = items[:a.limit]
     out = a.out or os.path.join(a.items, 'results.jsonl')
@@ -171,14 +199,24 @@ def main():
     with open(out, 'a') as f:
         for k, (it, task, lv) in enumerate(todo):
             img = os.path.join(a.items, it['image'])
-            rec = dict(id=it['id'], part=it['part'], clef=it['clef'], task=task, think=str(lv), model=a.model,
-                       reference=it['reference'])
+            rec = dict(id=it['id'], part=it['part'], clef=it['clef'], task=task, think=str(lv), model=a.model)
+            if task == 'position':
+                rec.update(reference_steps=it['reference_steps'])
+                r = ask(a.host, a.model, prompt_position(it), img, POSITION_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
+                rec.update(r)
+                f.write(json.dumps(rec, ensure_ascii=False) + '\n'); f.flush()
+                el = time.time() - t_start
+                print(f'[{k + 1}/{len(todo)}] {task} think={lv} {it["id"]}: {rec.get("error") or "ok"} '
+                      f'{rec.get("seconds")}s  (elapsed {el / 60:.1f} min, about {el / (k + 1) * (len(todo) - k - 1) / 60:.0f} min left)',
+                      flush=True)
+                continue
+            rec.update(reference=it['reference'])
             if task == 'transcribe':
-                r = ask(a.host, a.model, prompt_transcribe(it), img, C.TRANSCRIBE_SCHEMA, lv, a.num_ctx, a.timeout)
+                r = ask(a.host, a.model, prompt_transcribe(it), img, C.TRANSCRIBE_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
             else:
                 cand, mut = candidate_for(it)
                 rec.update(candidate=cand, planted=mut)
-                r = ask(a.host, a.model, prompt_verify(it, cand), img, C.VERIFY_SCHEMA, lv, a.num_ctx, a.timeout)
+                r = ask(a.host, a.model, prompt_verify(it, cand), img, C.VERIFY_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
             rec.update(r)
             f.write(json.dumps(rec, ensure_ascii=False) + '\n'); f.flush()
             el = time.time() - t_start

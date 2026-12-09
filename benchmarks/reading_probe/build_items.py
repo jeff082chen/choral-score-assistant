@@ -23,7 +23,9 @@ def main():
     ap.add_argument('job'); ap.add_argument('reference'); ap.add_argument('out')
     ap.add_argument('--map', required=True, help='job part id = reference part name, comma separated')
     ap.add_argument('--n', type=int, default=120); ap.add_argument('--seed', type=int, default=1)
-    ap.add_argument('--max-side', type=int, default=1568)
+    ap.add_argument('--max-side', type=int, default=1568, help='largest side in pixels after --scale; larger crops are reduced')
+    ap.add_argument('--scale', type=float, default=1.0, help='enlarge the crop by this factor (after cropping)')
+    ap.add_argument('--vmargin', type=float, default=4.5, help='staff spaces kept above and below the staff')
     ap.add_argument('--notes-only', action='store_true', help='leave out bars that hold only rests')
     ap.add_argument('--pages', help='only these pages, e.g. 3-8 (use it to stop before the first page that was not imported)')
     a = ap.parse_args()
@@ -72,8 +74,10 @@ def main():
         top, bot = HL.ly(st['lines'][0], xm), HL.ly(st['lines'][4], xm)
         sp = (bot - top) / 4
         x0, x1 = int(max(0, xa - 1.2 * sp)), int(min(g.shape[1], xb + 0.8 * sp))
-        y0, y1 = int(max(0, top - 4.5 * sp)), int(min(g.shape[0], bot + 4.5 * sp))
+        y0, y1 = int(max(0, top - a.vmargin * sp)), int(min(g.shape[0], bot + a.vmargin * sp))
         crop = g[y0:y1, x0:x1]
+        if a.scale != 1:
+            crop = cv2.resize(crop, None, fx=a.scale, fy=a.scale, interpolation=cv2.INTER_CUBIC)
         k = a.max_side / max(crop.shape)
         if k < 1:
             crop = cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)

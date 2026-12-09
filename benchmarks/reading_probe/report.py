@@ -78,6 +78,28 @@ def main():
         print('| model | think | kind | caught |'); print('|---|---|---|---|')
         for (model, think, kind), (a, b) in sorted(kinds.items()):
             print(f'| {model} | {think} | {kind} | {pct(a, b)} |')
+    pos = {k: v for k, v in groups.items() if k[1] == 'position'}
+    if pos:
+        print('\n## Position (one marked notehead -> line or space)\n')
+        print('Steps are counted from the bottom line of the staff (0 = bottom line, 1 = first space ...).\n')
+        print('| model | think | notes | exact | within one step | line vs space right | on the staff: exact | '
+              'outside the staff: exact | failed | median s |')
+        print('|---|---|---|---|---|---|---|---|---|---|')
+        for (model, task, think), rs in sorted(pos.items()):
+            ok = [r for r in rs if isinstance(r.get('answer'), dict) and isinstance(r['answer'].get('steps'), int)]
+            ex = [r for r in ok if r['answer']['steps'] == r['reference_steps']]
+            near = [r for r in ok if abs(r['answer']['steps'] - r['reference_steps']) <= 1]
+            par = [r for r in ok if bool(r['answer'].get('on_line')) == (r['reference_steps'] % 2 == 0)]
+            ins = [r for r in rs if 0 <= r['reference_steps'] <= 8]; out = [r for r in rs if not 0 <= r['reference_steps'] <= 8]
+            print(f'| {model} | {think} | {len(rs)} | {pct(len(ex), len(rs))} | {pct(len(near), len(rs))} | '
+                  f'{pct(len(par), len(rs))} | {pct(sum(r in ex for r in ins), len(ins))} | '
+                  f'{pct(sum(r in ex for r in out), len(out))} | {len(rs) - len(ok)} | '
+                  f'{statistics.median([r["seconds"] for r in rs]):.0f} |')
+            off = defaultdict(int)
+            for r in ok:
+                off[r['answer']['steps'] - r['reference_steps']] += 1
+            print(f'\nAnswer minus reference, {model} think={think}: ' + ', '.join(f'{k:+d}: {v}' for k, v in sorted(off.items())) + '\n')
+        print('Guessing the most common position would score about 1 in 6 here; line vs space by chance is 50%.')
     errs = defaultdict(int)
     for r in rows:
         if r.get('error'):
