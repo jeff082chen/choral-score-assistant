@@ -1,6 +1,6 @@
 """Rasterize PDF pages and record the exact page geometry used for every later coordinate mapping.
 
-usage: render.py job.json [--pages 3-12,15] [--dpi 300|auto]
+usage: render.py job.json [--pages 3-12,15] [--dpi 300|auto|omr]
 writes: work/pages/p-NNN.png (grey, the page as displayed: CropBox, /Rotate applied), work/page_info.json
   page_info[page] = {img_w, img_h, dpi, rotate, crop:[l,b,r,t], media:[...], user_unit, pdf_sha, kind}
   kind = "scan" (one full-page image, e.g. a phone photo / scanner) | "vector" (engraved, text/vector content)
@@ -65,7 +65,12 @@ def main():
                              text=True).stdout
         kind = 'scan' if ppi and len(re.sub(r'\s', '', txt)) < 200 else 'vector'
         dpi_req = a.dpi or str(job.get('dpi', 300))
-        dpi = int(min(600, ppi)) if dpi_req == 'auto' and kind == 'scan' and ppi else (300 if dpi_req == 'auto' else int(dpi_req))
+        if dpi_req == 'omr':
+            # for reading by OMR: 300 dpi, except that a scan whose own resolution is close to that (below 1.5 x)
+            # is rendered as it is. A mild non-integer downsampling blurs thin staff lines; a 2 x one does not.
+            dpi = int(round(ppi)) if kind == 'scan' and ppi and ppi < 450 else 300
+        else:
+            dpi = int(min(600, ppi)) if dpi_req == 'auto' and kind == 'scan' and ppi else (300 if dpi_req == 'auto' else int(dpi_req))
         crop = [float(cb.left), float(cb.bottom), float(cb.right), float(cb.top)]
         out = os.path.join(wpath(job, 'pages'), f'p-{p:03d}.png')
         old = info.get(str(p))

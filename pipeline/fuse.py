@@ -264,7 +264,13 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                     ext = ext_h; own = True
                 conflict = note + f' -> kept {len(ext)}'
         if ext is None:
-            continue
+            # no engine read this system. Dropping it would shift every later bar number, so its bars are kept
+            # as empty bars, counted from the bar lines in the image.
+            ext = image_barlines(binimg, [staves[j] for j in idx])
+            if not ext:
+                continue
+            ext = [list(e) for e in ext]
+            conflict = f'no engine read this system: {len(ext)} bars counted in the image and left empty'
         ncol = len(ext)
         rows = []
         for pos, j in enumerate(idx):

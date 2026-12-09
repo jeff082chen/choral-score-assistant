@@ -53,7 +53,7 @@ def main():
         shutil.copy(a.pdf, pdf)
     job = os.path.join(a.out, 'job.json')
     if not os.path.exists(job):
-        json.dump(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages=a.pages, dpi=300), open(job, 'w'))
+        json.dump(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages=a.pages, dpi='omr'), open(job, 'w'))
     py = sys.executable
     env = dict(os.environ)
     homr = a.homr or shutil.which('homr') or os.environ.get('CSA_HOMR')
