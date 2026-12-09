@@ -37,7 +37,7 @@ python3 benchmarks/reading_probe/build_items.py JOB/job.json REFERENCE.musicxml 
     --map "P1=S,P2=A,P3=T,P4=Bar,P5=B" --n 500
 ```
 
-job 的 `score.json` 只提供譜表位置與小節邊界，音符內容不會被用來當答案。小節以索引對應，所以 job 必須從第一小節起連續匯入。含有多個 voice 或裝飾音以外不支援時值的小節會被略過。
+job 的 `score.json` 只提供譜表位置與小節邊界，音符內容不會被用來當答案。小節以索引對應，所以 job 必須從第一小節起連續匯入。同一譜表上有多個 voice 的小節，以及含有不支援時值（例如 64 分音符）的小節會被略過；裝飾音不列入答案。`--pages 3-8` 可以只取連續匯入的頁面，`--notes-only` 會略過整小節休止。程式結束時會印出逐頁的對齊檢查：OMR 讀到的音名字母與參考答案相同的小節比例，某一頁接近 0 就表示小節沒有對上。
 
 題目目錄含有樂譜裁圖與轉錄內容，受原譜著作權限制，不要提交到這個 repository（`.gitignore` 已排除 `items*/` 與 `results*.jsonl`）。
 
