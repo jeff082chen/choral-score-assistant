@@ -41,6 +41,41 @@ def image_ppi(pdf, page):
     return best[1] if best else None
 
 
+OMR_INTERLINE = 20      # px between staff lines that the OMR engines are built around (300 dpi, 7 mm staff)
+
+
+def omr_dpi_needed(pdf, pages, probe_dpi=200):
+    """resolution at which the staves of this PDF have OMR_INTERLINE px between lines (measured on up to 5 pages)"""
+    import statistics, tempfile
+    import numpy as np
+    from common import binarize
+    from staves import run_lengths
+    vals = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for p in pages[::max(1, len(pages) // 5)][:5]:
+            out = os.path.join(tmp, f'p{p}')
+            subprocess.run(['pdftoppm', '-f', str(p), '-l', str(p), '-singlefile', '-cropbox', '-r', str(probe_dpi), '-gray',
+                            '-png', pdf, out], check=True)
+            try:
+                lt, d = run_lengths(binarize(np.array(Image.open(out + '.png').convert('L'))))
+                vals.append(d)
+            except Exception:
+                pass
+    if not vals:
+        return 300
+    return probe_dpi * OMR_INTERLINE / statistics.median(vals)
+
+
+def omr_dpi(need, ppi):
+    """Vector page: the needed resolution, at least 300. Scan: its own resolution divided by a whole number (no
+    resampling blur), the smallest such value that still reaches the needed one. Never above 600."""
+    if not ppi:
+        return int(min(600, max(300, round(need / 50) * 50)))
+    cands = [ppi / k for k in (1, 2, 3, 4)]
+    ok = [c for c in cands if c >= 0.95 * need]
+    return int(round(min(600, min(ok) if ok else ppi)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('--pages', default=''); ap.add_argument('--dpi', default='')
@@ -55,6 +90,7 @@ def main():
     info_path = wpath(job, 'page_info.json')
     info = json.load(open(info_path)) if os.path.exists(info_path) else {}
     sha = file_hash(job['pdf'])
+    omr_need = None
     for p in pages:
         pg = reader.pages[p - 1]
         cb, mb = pg.cropbox, pg.mediabox
@@ -66,9 +102,9 @@ def main():
         kind = 'scan' if ppi and len(re.sub(r'\s', '', txt)) < 200 else 'vector'
         dpi_req = a.dpi or str(job.get('dpi', 300))
         if dpi_req == 'omr':
-            # for reading by OMR: 300 dpi, except that a scan whose own resolution is close to that (below 1.5 x)
-            # is rendered as it is. A mild non-integer downsampling blurs thin staff lines; a 2 x one does not.
-            dpi = int(round(ppi)) if kind == 'scan' and ppi and ppi < 450 else 300
+            if omr_need is None:
+                omr_need = omr_dpi_needed(job['pdf'], pages)
+            dpi = omr_dpi(omr_need, ppi if kind == 'scan' else None)
         else:
             dpi = int(min(600, ppi)) if dpi_req == 'auto' and kind == 'scan' and ppi else (300 if dpi_req == 'auto' else int(dpi_req))
         crop = [float(cb.left), float(cb.bottom), float(cb.right), float(cb.top)]
