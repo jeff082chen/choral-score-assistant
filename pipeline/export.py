@@ -4,8 +4,9 @@ out, fermatas held, tempo from the printed metronome mark.
 
 usage: export.py JOB.json [--out out] [--tempo 96] [--program 0] [--no-audio] [--soundfont FILE]
 
-Files: OUT/midi/all.mid, OUT/midi/<voice>.mid (that voice alone), OUT/midi/<voice>_guide.mid (that voice loud,
-the others soft), and the same names as .mp3 under OUT/audio when fluidsynth and ffmpeg are installed.
+Files: OUT/midi/all.mid (voices), OUT/midi/<voice>.mid (that voice alone), OUT/midi/<voice>_guide.mid (that voice
+loud, the others soft), piano.mid (the keyboard staves), instrument.mid (other staves without words),
+all_with_accompaniment.mid, and the same names as .mp3 under OUT/audio when fluidsynth and ffmpeg are installed.
 A voice whose staff holds two notes at once (divisi) also gets <voice>-upper and <voice>-lower.
 """
 import argparse, collections, json, os, shutil, subprocess, sys
@@ -51,6 +52,7 @@ def build(fused, voices, default_tempo):
     bars = []           # global bar list
     names = list(voices['voices'])
     per_voice = {v: [] for v in names}      # per bar: list of events
+    accomp = {'piano': [], 'instrument': []}  # keyboard staves together; other staves without words together
     tempo_marks = {}
     for si, (s, vs) in enumerate(zip(systems, voices['systems'])):
         n = len(s['staves'])
@@ -59,13 +61,25 @@ def build(fused, voices, default_tempo):
             for k, v in enumerate(role['voices']):
                 carried[v].append((st, k, len(role['voices'])))
         if vs['evidence'].get('tempo'):
-            tempo_marks[len(bars)] = vs['evidence']['tempo']
+            # the mark's note value is not read; in compound time (6/8, 9/8, 12/8) the beat is a dotted quarter
+            ts = s.get('time')
+            k = 1.5 if ts and ts[1] == 8 and ts[0] in (6, 9, 12) else 1.0
+            tempo_marks[len(bars)] = vs['evidence']['tempo'] * k
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
             need = max(2, 0.25 * 2 * n)
             ending = None
             bars.append(dict(L=F(s['lengths'][c]), repeat_start=rs >= need, repeat_end=re_ >= need, ending=ending,
                              page=s['page'], system=s['system']))
+            for name, want in (('piano', 'keyboard'), ('instrument', 'instrument')):
+                evs = []
+                for st, role in zip(s['staves'], vs['staves']):
+                    if role['role'] == want:
+                        for e in st['bars'][c]['events']:
+                            if not e['rest'] and e['pitches']:
+                                evs.append(dict(onset=F(e['onset']), dur=F(e['dur']), fermata=e.get('fermata', False),
+                                                notes=[(midi_pitch(p), t) for p, t in zip(e['pitches'], e['ties'])]))
+                accomp[name].append(evs)
             for v in names:
                 evs = []
                 for st, k, of in carried.get(v, []):
@@ -81,7 +95,7 @@ def build(fused, voices, default_tempo):
                         evs.append(dict(onset=F(e['onset']), dur=F(e['dur']), notes=[(midi_pitch(p), t) for p, t in ps],
                                         fermata=e.get('fermata', False)))
                 per_voice[v].append(evs)
-    return bars, per_voice, tempo_marks
+    return bars, per_voice, tempo_marks, accomp
 
 
 def flatten(bars, order, bar_events):
@@ -188,7 +202,7 @@ def main():
     work = wpath(load_job(a.job))
     fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
-    bars, per_voice, marks = build(fused, voices, a.tempo)
+    bars, per_voice, marks, accomp = build(fused, voices, a.tempo)
     order = bar_order(bars)
     first = a.tempo or marks.get(min(marks), None) if marks or a.tempo else None
     tempo_source = 'option --tempo' if a.tempo else 'printed metronome mark' if marks else 'default (no mark found)'
@@ -225,6 +239,17 @@ def main():
         others = [(o, parts[o], 45) for o in names if o != v.split('-')[0]]
         write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, a.program)
         files.append(f'{v}_guide')
+    acc = {}
+    for name, bar_events in accomp.items():
+        notes, _, _ = flatten(bars, order, bar_events)
+        if notes:
+            acc[name] = notes
+    for name, notes in acc.items():
+        write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 90)], tempo_map, total, 0); files.append(name)
+    if acc:
+        write_midi(os.path.join(out, 'midi', 'all_with_accompaniment.mid'),
+                   [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()], tempo_map, total, a.program)
+        files.append('all_with_accompaniment')
     rendered = 0
     sf = find_soundfont(a.soundfont)
     if not a.no_audio and shutil.which('fluidsynth') and shutil.which('ffmpeg') and sf:
@@ -232,7 +257,8 @@ def main():
             rendered += render(os.path.join(out, 'midi', f + '.mid'), os.path.join(out, 'audio', f + '.mp3'), sf)
     rep = dict(bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
                tempo=base, tempo_source=tempo_source, tempo_marks={str(k): v for k, v in marks.items()},
-               fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()}, midi_files=len(files),
+               fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
+               accompaniment={n: len(x) for n, x in acc.items()}, midi_files=len(files),
                audio_files=rendered, soundfont=sf, minutes=round(float(sum(bars[i]['L'] for i in order)) / base, 2))
     json.dump(rep, open(os.path.join(out, 'export_report.json'), 'w'), indent=1)
     print(json.dumps(rep))

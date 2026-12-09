@@ -335,6 +335,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                                          spacing=staves[r['staff']]['spacing'],
                                          top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4]))
         sysrec['extents'] = ext
+        times = collections.Counter(tuple(t) for r in rows if r['a'] and r['a_bars'] for t in r['a']['time'] if t)
+        sysrec['time'] = list(times.most_common(1)[0][0]) if times else None
         systems.append(sysrec)
     return systems
 

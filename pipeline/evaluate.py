@@ -41,7 +41,10 @@ def main():
                 pos = vs[0]
             if pos not in pmap:
                 continue
-            gm = ref[pmap[pos]]
+            pname, _, pstaff = pmap[pos].partition(':')
+            gm = ref[pname]
+            if pstaff:
+                gm = [dict(m, events=[e for e in m['events'] if e['staff'] == pstaff]) for m in gm]
             for c, b in enumerate(st['bars']):
                 if bar0 + c >= len(gm):
                     tot['beyond_reference'] += 1; continue
