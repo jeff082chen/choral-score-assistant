@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+"""Fuse two OMR readings (Audiveris, homr) of a job into one reading per staff and bar, on the physical layout.
+
+usage: fuse.py JOB.json [--pages 3-12] [--out work/fused.json]
+
+Needs, in the job's work directory: pages/p-NNN.png, staves.json (staves.py), omr/audiveris/p-NNN/*.mxl + *.omr
+and omr/homr/p-NNN/*.musicxml (omr.py run --engine audiveris | homr). No language model is used here.
+
+What is decided by rule:
+- staves and systems come from the page image: five-line staves (staves.py), and two neighbouring staves are in
+  one system when the system's left barline joins them;
+- each engine's notes are placed on those staves by position (Audiveris: its own staff geometry; homr: the image
+  position it writes next to each note), so a staff one engine missed shifts nothing;
+- every staff of a system has the same bars, and every staff of a bar has the same length: the bar length is the
+  most common length among all readings of that bar, and a reading whose length differs is invalid;
+- where the engines agree the reading is accepted; where they differ and exactly one is valid, that one is taken;
+  what is left is settled by which engine the other staves' notes support (doubling), then by a fixed preference,
+  and is marked 'uncertain' for an optional later check.
+"""
+import argparse, collections, glob, json, os, sys
+from fractions import Fraction as F
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.join(HERE, '..', 'skill', 'scripts')
+sys.path[:0] = [HERE, SCRIPTS]
+import mxl
+
+THR = 0.95
+PREFER = 'homr'          # fixed preference when no rule decides
+
+
+def mid_y(st):
+    return st['lines'][2]
+
+
+def group_systems(img, staves):
+    """indices of staves per system: neighbours are joined when ink runs down the left edge between them"""
+    import cv2
+    _, binimg = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    systems, cur = [], [0] if staves else []
+    for j in range(len(staves) - 1):
+        a, b = staves[j], staves[j + 1]
+        sp = a['spacing']
+        y0, y1 = int(a['lines'][4] + sp), int(b['lines'][0] - sp)
+        joined = False
+        if y1 > y0:
+            # a vertical line that runs through the whole gap, at or left of where the two staves begin
+            xa = max(0, int(min(s['x0'] for s in staves) - 3 * sp)); xb = int(max(a['x0'], b['x0']) + 3 * sp)
+            win = (binimg[y0:y1, xa:xb] == 0).astype('uint8')
+            if win.size:
+                k = max(3, int(sp / 4))
+                cols = cv2.blur(win.mean(axis=0).reshape(1, -1).astype('float32'), (1, 1))[0]
+                run = cv2.dilate(win, cv2.getStructuringElement(cv2.MORPH_RECT, (k, 1))).mean(axis=0)
+                joined = float(run.max()) > 0.9
+        if joined:
+            cur.append(j + 1)
+        else:
+            systems.append(cur); cur = [j + 1]
+    if cur:
+        systems.append(cur)
+    return systems, binimg
+
+
+def image_barlines(binimg, sts):
+    """x of the bar lines of one system, from the image: a bar line crosses every staff from its top line to its
+    bottom line at the same x (a stem does that on one staff at most). -> extents [(xa, xb)] of the bars"""
+    import numpy as np
+    x0 = int(min(s['x0'] for s in sts)); x1 = int(max(s['x1'] for s in sts))
+    sp = sts[0]['spacing']
+    votes = np.zeros(x1 - x0 + 1)
+    for s in sts:
+        top, bot = int(round(s['lines'][0])), int(round(s['lines'][4]))
+        col = (binimg[top:bot + 1, x0:x1 + 1] == 0).mean(axis=0) >= THR
+        k = max(1, int(sp * 0.3))
+        votes += np.convolve(col, np.ones(2 * k + 1), 'same') > 0
+    hit = np.where(votes >= max(2, 0.7 * len(sts)) if len(sts) > 1 else votes >= 1)[0]
+    xs = []
+    for x in hit:
+        if xs and x - xs[-1][-1] <= 1.2 * sp:
+            xs[-1].append(x)
+        else:
+            xs.append([x])
+    bl = [x0 + (g[0] + g[-1]) / 2 for g in xs]
+    bl = [x for x in bl if x - x0 > 3 * sp]
+    if not bl:
+        return None
+    cuts = [x0] + bl
+    if x1 - bl[-1] > 3 * sp:
+        cuts.append(x1 + 1)
+    return list(zip(cuts[:-1], cuts[1:]))
+
+
+def nearest_staff(staves, y, tol=3.0):
+    j = min(range(len(staves)), key=lambda k: abs(mid_y(staves[k]) - y))
+    return j if abs(mid_y(staves[j]) - y) <= tol * staves[j]['spacing'] else None
+
+
+def notes_of(events, shift=0):
+    return frozenset((e['onset'], e['dur'], s, a, o + shift) for e in events if not e['rest'] for s, a, o in e['pitches'])
+
+
+def fill_of(events):
+    return max([e['onset'] + e['dur'] for e in events], default=F(0))
+
+
+def read_audiveris(job_work, page, staves):
+    """-> {staff index: dict(clef, system_key, bars=[events], extents=[(xa, xb)] | None, kind)}"""
+    import omr
+    d = os.path.join(job_work, 'omr', 'audiveris', f'p-{page:03d}')
+    mx = sorted(glob.glob(os.path.join(d, '*.mxl'))); om = glob.glob(os.path.join(d, '*.omr'))
+    if not mx or not om:
+        return {}
+    parts = mxl.read(mx[0])
+    sheet = omr.read_omr_sheet(om[0])
+    out = {}
+    per_sys = []                      # per part: measures split at system breaks
+    for p in parts:
+        runs, cur = [], []
+        for m in p['measures']:
+            if m['new_system'] and cur:
+                runs.append(cur); cur = []
+            cur.append(m)
+        runs.append(cur); per_sys.append(runs)
+    for sid, st in sheet['staves'].items():
+        xm = (st['left'] + st['right']) / 2
+        ys = omr.staff_line_y(st['lines'], xm)
+        j = nearest_staff(staves, ys[2], 1.5)
+        pi = st['logical'] - 1
+        if j is None or pi >= len(parts) or st['system'] >= len(per_sys[pi]):
+            continue
+        ms = per_sys[pi][st['system']]
+        stacks = sheet['stacks'][st['system']]
+        k = str(st['staff'])
+        bars = [[e for e in m['events'] if e['staff'] == k] for m in ms]
+        clef = ms[0]['clefs'].get(k)
+        out[j] = dict(clef=clef, bars=bars, lengths=[m['length'] for m in ms], system=st['system'],
+                      extents=[(s['left'], s['right']) for s in stacks] if len(stacks) == len(ms) else None,
+                      kind='keyboard' if parts[pi]['staves'] > 1 else 'single',
+                      repeats=[(m['repeat_start'], m['repeat_end'], m['endings']) for m in ms],
+                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms])
+    return out
+
+
+def read_homr(job_work, page, staves):
+    """-> {staff index: dict(clef, events=[event with pos, bar id], kind)}"""
+    d = os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}')
+    mx = sorted(glob.glob(os.path.join(d, '*.musicxml')))
+    if not mx:
+        return {}
+    out = {}
+    for pi, p in enumerate(mxl.read(mx[0])):
+        lines = collections.defaultdict(list)            # staff number -> segments
+        for mi, m in enumerate(p['measures']):
+            for e in m['events']:
+                if e['pos'] is None:
+                    continue
+                e = dict(e, bar=(pi, mi), clef=m['clefs'].get(e['staff']), repeat=(m['repeat_start'], m['repeat_end']),
+                         mlen=m['length'])
+                segs = lines[e['staff']]
+                if not segs or e['pos'][0] < max(x['pos'][0] for x in segs[-1]) - 0.2 * (staves[0]['x1'] - staves[0]['x0']):
+                    segs.append([])
+                segs[-1].append(e)
+        for k, segs in lines.items():
+            for seg in segs:
+                ys = sorted(e['pos'][1] for e in seg)
+                j = nearest_staff(staves, ys[len(ys) // 2], 4.5)
+                if j is None:
+                    continue
+                o = out.setdefault(j, dict(events=[], clef=None, kind=None))
+                o['events'] += seg
+                o['clef'] = o['clef'] or seg[0]['clef']
+    return out
+
+
+def homr_bars(events, extents, own=False):
+    """events of one staff -> one list per bar column, by x; onsets are homr's own when the column holds exactly one
+    homr measure, else rebuilt by adding durations per voice"""
+    cols = [[] for _ in extents]
+    ids = sorted({e['bar'] for e in events})
+    if own and len(ids) == len(extents):
+        # the bar lines are homr's own: its measures are the bars (a position near a bar line can fall either side)
+        for e in events:
+            cols[ids.index(e['bar'])].append(e)
+        return cols
+    for e in events:
+        for i, (xa, xb) in enumerate(extents):
+            if xa <= e['pos'][0] < xb:
+                cols[i].append(e); break
+    out = []
+    for evs in cols:
+        if len({e['bar'] for e in evs}) > 1:
+            t = collections.defaultdict(F); fixed = []
+            for e in sorted(evs, key=lambda e: e['pos'][0]):
+                fixed.append(dict(e, onset=t[e['voice']])); t[e['voice']] += e['dur']
+            evs = fixed
+        out.append(evs)
+    return out
+
+
+def own_extents(events, st):
+    """bar extents from homr's own measures (used when Audiveris gives none for the system)"""
+    by = collections.OrderedDict()
+    for e in sorted(events, key=lambda e: e['pos'][0]):
+        by.setdefault(e['bar'], []).append(e['pos'][0])
+    xs = list(by.values())
+    cuts = [st['x0']] + [(max(xs[i]) + min(xs[i + 1])) / 2 for i in range(len(xs) - 1)] + [st['x1'] + 1]
+    return list(zip(cuts[:-1], cuts[1:]))
+
+
+def fuse_page(job_work, page, staves_all, octave_votes, shifts):
+    import cv2
+    staves = sorted(staves_all, key=mid_y)
+    # staves.json is measured on the straightened page when staves.py made one (x is the same in both)
+    rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
+    img = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
+    A = read_audiveris(job_work, page, staves)
+    H = read_homr(job_work, page, staves)
+    systems = []
+    groups, binimg = group_systems(img, staves)
+    for si, idx in enumerate(groups):
+        # bar columns of the system
+        ext = None; conflict = None; own = False
+        cands = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents'])
+        if cands:
+            ext = list(cands.most_common(1)[0][0])
+        h_counts = collections.Counter(len({e['bar'] for e in H[j]['events']}) for j in idx if j in H)
+        if h_counts:
+            n = h_counts.most_common(1)[0][0]
+            ref = next(j for j in idx if j in H and len({e['bar'] for e in H[j]['events']}) == n)
+            ext_h = own_extents(H[ref]['events'], staves[ref])
+            if ext is None:
+                ext = ext_h; own = True
+            elif len(ext_h) != len(ext):
+                # the engines count the bars of this system differently: count the bar lines in the image
+                ext_i = image_barlines(binimg, [staves[j] for j in idx])
+                ni = len(ext_i) if ext_i else None
+                singles = [len({e['bar'] for e in H[j]['events']}) for j in idx if j in H and not (j in A and A[j]['kind'] == 'keyboard')]
+                singles = [n for n in singles if n == collections.Counter(singles).most_common(1)[0][0]] if len(singles) > 3 else singles
+                note = f'bar count: audiveris {len(ext)}, homr {len(ext_h)}, image {ni}'
+                # homr reads every staff on its own: three or more staves with the same count are independent
+                # observations; otherwise the image count decides between the two engines
+                if (len(singles) >= 3 and len(set(singles)) == 1) or ni == len(ext_h):
+                    ext = ext_h; own = True
+                conflict = note + f' -> kept {len(ext)}'
+        if ext is None:
+            continue
+        ncol = len(ext)
+        rows = []
+        for pos, j in enumerate(idx):
+            a = A.get(j); h = H.get(j)
+            a_bars = a['bars'] if a and len(a['bars']) == ncol else None
+            h_bars = homr_bars(h['events'], ext, own) if h else None
+            slot = (len(idx), pos)
+            if a and a['clef']:
+                octave_votes[slot][a['clef'][2]] += 1
+            rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars))
+        sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], repeats=[], conflicts=[])
+        if conflict:
+            sysrec['conflicts'].append(conflict)
+        # bar length: the system's usual length (an engine that misses notes leaves a bar short, so a column's own
+        # majority can be wrong), unless hardly any reading of the column has it (metre change, pickup bar)
+        col_fills, h_fills = [], collections.Counter()
+        for c in range(ncol):
+            fills = collections.Counter()
+            for r in rows:
+                for eng, bars in (('a', r['a_bars']), ('h', r['h_bars'])):
+                    if bars and bars[c] and notes_of(bars[c]):
+                        fills[fill_of(bars[c])] += 1
+                        if eng == 'h':
+                            h_fills[fill_of(bars[c])] += 1
+            col_fills.append(fills)
+        # homr reads each staff whole, Audiveris drops what it is unsure of: homr's bars say the usual length better
+        usual = (h_fills or sum(col_fills, collections.Counter())).most_common(1)
+        usual = usual[0][0] if usual else F(0)
+        for c in range(ncol):
+            fills = col_fills[c]; n = sum(fills.values())
+            if n and (fills[usual] >= 2 or fills[usual] >= 0.3 * n):
+                L = usual
+            else:
+                # missing notes shorten a bar, so among lengths two readings share take the longest
+                shared = [f for f, k in fills.items() if k >= 2]
+                L = max(shared) if shared else (fills.most_common(1)[0][0] if fills else usual)
+            sysrec['lengths'].append(L)
+            rs = re_ = 0
+            for r in rows:
+                if r['a'] and r['a_bars']:
+                    rs += r['a']['repeats'][c][0]; re_ += r['a']['repeats'][c][1]
+                if r['h_bars'] and r['h_bars'][c]:
+                    rs += r['h_bars'][c][0]['repeat'][0]; re_ += r['h_bars'][c][-1]['repeat'][1]
+            sysrec['repeats'].append((rs, re_))
+        for r in rows:
+            shift = shifts.get(r['slot'], 0) if shifts is not None else 0
+            bars = []
+            for c in range(ncol):
+                L = sysrec['lengths'][c]
+                ea = r['a_bars'][c] if r['a_bars'] else None
+                eh = r['h_bars'][c] if r['h_bars'] else None
+                if eh is not None and shift:
+                    eh = [dict(e, pitches=[(s, al, o + shift) for s, al, o in e['pitches']]) for e in eh]
+                # Audiveris misses the small 8 of an octave clef on some pages: bring those to the slot's usual reading
+                da = shift - r['a']['clef'][2] if r['a'] and r['a']['clef'] and shifts is not None else 0
+                if ea is not None and da:
+                    ea = [dict(e, pitches=[(s, al, o + da) for s, al, o in e['pitches']]) for e in ea]
+                if eh is not None and not eh and ea:
+                    eh = None                       # homr has nothing in this bar: no reading, not an empty one
+                bars.append(dict(a=ea, h=eh, L=L))
+            clef = (r['a'] or {}).get('clef') or (r['h'] or {}).get('clef')
+            kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
+            sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars,
+                                         kind='keyboard' if 'keyboard' in kinds else 'single',
+                                         engines=[n for n, x in (('audiveris', r['a_bars']), ('homr', r['h_bars'])) if x],
+                                         y=mid_y(staves[r['staff']]), x0=staves[r['staff']]['x0'],
+                                         spacing=staves[r['staff']]['spacing'],
+                                         top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4]))
+        sysrec['extents'] = ext
+        systems.append(sysrec)
+    return systems
+
+
+def skeleton(events):
+    return sorted((e['onset'], e['dur'], len(e['pitches'])) for e in events if not e['rest'])
+
+
+def valid(events, L):
+    return fill_of(events) == L or not notes_of(events)
+
+
+def decide(system):
+    """choose one reading per staff and bar; adds 'events', 'status', 'source' to every bar"""
+    ncol = system['ncol']
+    pending = []
+    for c in range(ncol):
+        for st in system['staves']:
+            b = st['bars'][c]; L = b['L']
+            ea, eh = b['a'], b['h']
+            if ea is None and eh is None:
+                b.update(events=[], status='missing', source=None); continue
+            if ea is None or eh is None:
+                ev = ea if ea is not None else eh
+                b.update(events=ev, status='single' if valid(ev, L) else 'single-invalid',
+                         source='audiveris' if ea is not None else 'homr', uncertain=not valid(ev, L)); continue
+            na, nh = notes_of(ea), notes_of(eh)
+            if na == nh:
+                src = 'audiveris' if valid(ea, L) or not valid(eh, L) else 'homr'
+                b.update(events=ea if src == 'audiveris' else eh, status='agree', source=src); continue
+            va, vh = valid(ea, L) and bool(na), valid(eh, L) and bool(nh)
+            if va != vh:
+                b.update(events=ea if va else eh, status='rule-length', source='audiveris' if va else 'homr'); continue
+            pending.append((c, st))
+    for c, st in pending:
+        b = st['bars'][c]; ea, eh = b['a'], b['h']
+        na, nh = notes_of(ea), notes_of(eh)
+        # a note another staff has at the same moment supports the reading that holds it (voices are often doubled
+        # by the accompaniment or by each other); only notes BOTH engines read on that other staff count, so that
+        # one engine's misreading of the rhythm in several staves cannot support itself
+        others = set()
+        for o in system['staves']:
+            ob = o['bars'][c]
+            if o is st or ob['a'] is None or ob['h'] is None:
+                continue
+            for t, d, s_, al, _ in notes_of(ob['a']) & notes_of(ob['h']):
+                others.add((t, s_, al))
+        sa = sum((t, s_, al) in others for t, d, s_, al, o in na - nh)
+        sh = sum((t, s_, al) in others for t, d, s_, al, o in nh - na)
+        if sa != sh:
+            b.update(events=ea if sa > sh else eh, status='rule-doubling', source='audiveris' if sa > sh else 'homr',
+                     uncertain=True); continue
+        b.update(events=ea if PREFER == 'audiveris' else eh, status='prior', source=PREFER, uncertain=True)
+
+
+def to_json(o):
+    if isinstance(o, F):
+        return str(o)
+    if isinstance(o, (set, frozenset)):
+        return sorted(o)
+    raise TypeError(type(o))
+
+
+def run(job_path, pages=None):
+    from common import load_job, wpath, parse_pages
+    job = load_job(job_path)
+    work = wpath(job)
+    staves = json.load(open(os.path.join(work, 'staves.json')))
+    plist = sorted(int(p) for p in staves if staves[p])
+    if pages:
+        lo, _, hi = pages.partition('-')
+        plist = [p for p in plist if int(lo) <= p <= int(hi or lo)]
+    votes = collections.defaultdict(collections.Counter)
+    for p in plist:                                  # pass 1: how each staff slot's clef transposes (octave clefs)
+        fuse_page(work, p, staves[str(p)], votes, None)
+    # homr does not read octave clefs: shift its notes where Audiveris saw one on that staff slot
+    shifts = {slot: c.most_common(1)[0][0] for slot, c in votes.items() if c.most_common(1)[0][0]}
+    systems = []
+    for p in plist:
+        for s in fuse_page(work, p, staves[str(p)], collections.defaultdict(collections.Counter), shifts):
+            decide(s); systems.append(s)
+    return dict(pages=plist, octave_shifts={f'{k[0]}:{k[1]}': v for k, v in shifts.items()}, systems=systems)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('job'); ap.add_argument('--pages'); ap.add_argument('--out')
+    a = ap.parse_args()
+    res = run(a.job, a.pages)
+    from common import load_job, wpath
+    out = a.out or os.path.join(wpath(load_job(a.job)), 'fused.json')
+    json.dump(res, open(out, 'w'), default=to_json, ensure_ascii=False)
+    st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
+    print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '
+          f'{dict(collections.Counter(len(s["staves"]) for s in res["systems"]))}; bars by status: {dict(st)}')
+    for s in res['systems']:
+        for cf in s['conflicts']:
+            print(f'  p{s["page"]} system {s["system"]}: {cf}')
+
+
+if __name__ == '__main__':
+    main()
