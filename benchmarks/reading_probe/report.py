@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Summarise a results.jsonl of run_probe.py as Markdown.   usage: report.py RESULTS.jsonl [> report.md]"""
+import json, statistics, sys, os
+from collections import defaultdict
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import probe_lib as C
+
+
+def pct(a, b):
+    return f'{100 * a / b:.0f}% ({a}/{b})' if b else 'n/a'
+
+
+def main():
+    rows = [json.loads(l) for l in open(sys.argv[1])]
+    latest = {}
+    for r in rows:                                  # a re-run replaces an earlier failed request
+        latest[(r['id'], r['task'], r['think'], r['model'])] = r
+    rows = list(latest.values())
+    groups = defaultdict(list)
+    for r in rows:
+        groups[(r['model'], r['task'], r['think'])].append(r)
+    print('# Reading probe\n')
+    print('One request per bar of one voice staff. The reference is a reviewed transcription, not an independent '
+          'ground truth: a disagreement is usually, not always, the model\'s error.\n')
+    print('## Transcribe (image -> events)\n')
+    print('| model | think | bars | bar exact | same number of events | pitch (with octave) | pitch class | rhythm | '
+          'tie flag | failed | median s | median output tokens |')
+    print('|---|---|---|---|---|---|---|---|---|---|---|---|')
+    for (model, task, think), rs in sorted(groups.items()):
+        if task != 'transcribe':
+            continue
+        ok = [r for r in rs if 'answer' in r and isinstance(r['answer'], dict)]
+        cmp_ = [C.compare(r['reference'], r['answer'].get('events') or []) for r in ok]
+        n_ev = sum(c['n_gt'] for c in cmp_)
+        print(f'| {model} | {think} | {len(rs)} | {pct(sum(c["exact"] for c in cmp_), len(rs))} | '
+              f'{pct(sum(c["count_ok"] for c in cmp_), len(rs))} | {pct(sum(c["pitch_ok"] for c in cmp_), n_ev)} | '
+              f'{pct(sum(c["pitch_class_ok"] for c in cmp_), n_ev)} | {pct(sum(c["rhythm_ok"] for c in cmp_), n_ev)} | '
+              f'{pct(sum(c["tie_ok"] for c in cmp_), n_ev)} | {len(rs) - len(ok)} | '
+              f'{statistics.median([r["seconds"] for r in rs]):.0f} | '
+              f'{statistics.median([r.get("output_tokens") or 0 for r in rs]):.0f} |')
+    print('\nPitch, rhythm and tie are counted per reference event, compared by position in the bar; an inserted or '
+          'dropped event therefore also costs the events after it.\n')
+    print('### Transcribe, bar exact by clef\n')
+    print('| model | think | clef | bar exact |'); print('|---|---|---|---|')
+    for (model, task, think), rs in sorted(groups.items()):
+        if task != 'transcribe':
+            continue
+        by = defaultdict(list)
+        for r in rs:
+            a = r.get('answer') if isinstance(r.get('answer'), dict) else {}
+            by[r['clef']].append(C.compare(r['reference'], a.get('events') or [])['exact'])
+        for clef, v in sorted(by.items()):
+            print(f'| {model} | {think} | {clef} | {pct(sum(v), len(v))} |')
+    print('\n## Verify (image + candidate -> verdict)\n')
+    print('Half of the candidates are the reference; the other half carry one planted error. Answering MATCH every '
+          'time scores 50%.\n')
+    print('| model | think | bars | correct verdict | planted error caught | correct bar accepted | UNSURE | '
+          'error located (of caught) | failed | median s | median output tokens |')
+    print('|---|---|---|---|---|---|---|---|---|---|---|')
+    kinds = defaultdict(lambda: [0, 0])
+    for (model, task, think), rs in sorted(groups.items()):
+        if task != 'verify':
+            continue
+        ok = [r for r in rs if isinstance(r.get('answer'), dict)]
+        bad = [r for r in ok if r['planted']]; good = [r for r in ok if not r['planted']]
+        caught = [r for r in bad if r['answer'].get('verdict') == 'MISMATCH']
+        acc = [r for r in good if r['answer'].get('verdict') == 'MATCH']
+        loc = [r for r in caught if r['answer'].get('wrong_event') == r['planted']['index']]
+        for r in bad:
+            kinds[(model, think, r['planted']['kind'])][1] += 1
+            kinds[(model, think, r['planted']['kind'])][0] += r['answer'].get('verdict') == 'MISMATCH'
+        print(f'| {model} | {think} | {len(rs)} | {pct(len(caught) + len(acc), len(rs))} | {pct(len(caught), len(bad))} | '
+              f'{pct(len(acc), len(good))} | {sum(r["answer"].get("verdict") == "UNSURE" for r in ok)} | '
+              f'{pct(len(loc), len(caught))} | {len(rs) - len(ok)} | {statistics.median([r["seconds"] for r in rs]):.0f} | '
+              f'{statistics.median([r.get("output_tokens") or 0 for r in rs]):.0f} |')
+    if kinds:
+        print('\n### Verify, planted errors caught by kind\n')
+        print('| model | think | kind | caught |'); print('|---|---|---|---|')
+        for (model, think, kind), (a, b) in sorted(kinds.items()):
+            print(f'| {model} | {think} | {kind} | {pct(a, b)} |')
+    errs = defaultdict(int)
+    for r in rows:
+        if r.get('error'):
+            errs[r['error'][:120]] += 1
+    if errs:
+        print('\n## Request errors\n')
+        for e, n in errs.items():
+            print(f'- {n} x {e}')
+
+
+if __name__ == '__main__':
+    main()

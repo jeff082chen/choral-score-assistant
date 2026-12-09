@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Ask a local vision model (Ollama) to read single bars, and record every answer.
+
+usage: run_probe.py ITEMS_DIR --model qwen3.8:27b-q4_K_M [--tasks transcribe,verify] [--think false,low]
+                    [--limit 40] [--out RESULTS.jsonl] [--host http://localhost:11434] [--num-ctx 8192]
+
+One request per (item, task, think level); each is a fresh context (no history). Results are appended to the
+JSONL as they arrive and finished keys are skipped on a re-run, so the run can be interrupted and resumed.
+Tasks:
+  transcribe  image + clef / key / time  ->  the bar's events
+  verify      image + a candidate reading (the reference, or the reference with ONE planted error, 50/50)
+              ->  MATCH / MISMATCH / UNSURE, and where the error is
+"""
+import argparse, base64, copy, hashlib, json, os, random, sys, time, urllib.request, urllib.error
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import probe_lib as C
+
+KEY_TEXT = {0: 'no sharps or flats', 1: '1 sharp (F#)', 2: '2 sharps (F#, C#)', 3: '3 sharps (F#, C#, G#)',
+            4: '4 sharps (F#, C#, G#, D#)', 5: '5 sharps', 6: '6 sharps', -1: '1 flat (Bb)', -2: '2 flats (Bb, Eb)',
+            -3: '3 flats (Bb, Eb, Ab)', -4: '4 flats (Bb, Eb, Ab, Db)', -5: '5 flats', -6: '6 flats'}
+CLEF_TEXT = {'treble': 'treble clef (G clef; bottom line E4, middle line B4, top line F5)',
+             'treble8': 'treble clef (read it as an ordinary treble clef: bottom line E4, middle line B4, top line F5)',
+             'bass': 'bass clef (F clef; bottom line G2, middle line D3, top line A3)'}
+
+RULES = """Pitch names: letter, accidental (# or b, nothing for natural), octave number; middle C is C4. Give the pitch
+that actually sounds on the staff as written: apply the key signature and any accidental printed earlier in this
+bar. A chord is one event with its pitches from low to high. A rest is an event with "rest": true and no pitches.
+Durations: "type" is one of whole, half, quarter, eighth, 16th, 32nd; "dots" counts augmentation dots; "triplet" is
+true for notes under a triplet bracket or number 3. "tie": true when a tie leaves this note to the next note of
+the same pitch (a slur between different pitches is not a tie). Ignore lyrics, dynamics, accents and slurs."""
+
+
+def context(it):
+    return (f'The image shows ONE bar of a single voice staff from a choral score. It may not show the clef or the '
+            f'key signature, so they are given here.\nClef: {CLEF_TEXT.get(it["clef"], it["clef"])}\n'
+            f'Key signature: {KEY_TEXT.get(it["key"], it["key"])}\nTime signature: {it["time"]}\n'
+            f'Notes at the very edge of the image that belong to the neighbouring bars (beyond the barlines) are '
+            f'not part of this bar.\n')
+
+
+def prompt_transcribe(it):
+    return (context(it) + '\n' + RULES + '\n\nList every note and rest of this bar from left to right as JSON: '
+            '{"status": "OK", "events": [{"rest": false, "pitches": ["G4"], "type": "quarter", "dots": 0, '
+            '"triplet": false, "tie": false}, ...]}. If the bar cannot be read, answer {"status": "UNREADABLE", '
+            '"events": []}.')
+
+
+def prompt_verify(it, cand):
+    return (context(it) + '\n' + RULES + '\n\nA candidate reading of this bar (events numbered from 0):\n'
+            + C.describe(cand) + '\n\nCompare the candidate with the printed bar, event by event. Answer as JSON: '
+            '{"verdict": "MATCH" | "MISMATCH" | "UNSURE", "wrong_event": <number of the first wrong candidate event, '
+            'or null>, "kind": "none" | "pitch" | "rhythm" | "missing" | "extra" | "tie"}. "missing" means the print '
+            'has a note or rest the candidate lacks (wrong_event = the candidate event before which it belongs).')
+
+
+STEPS = 'CDEFGAB'
+
+
+def mutate(ref, rng):
+    """the reference with one planted error -> (candidate, dict(kind, index)) or (None, None)"""
+    kinds = ['pitch', 'pitch', 'accidental', 'rhythm', 'rhythm', 'missing', 'tie']
+    for _ in range(40):
+        cand = copy.deepcopy(ref); kind = rng.choice(kinds)
+        notes = [i for i, e in enumerate(cand) if not e['rest']]
+        if kind in ('pitch', 'accidental', 'tie') and not notes:
+            continue
+        if kind == 'pitch':
+            i = rng.choice(notes); k = rng.randrange(len(cand[i]['pitches'])); p = cand[i]['pitches'][k]
+            s, o = STEPS.index(p[0]) + rng.choice([-1, 1]), int(p[-1])
+            if s < 0: s, o = 6, o - 1
+            if s > 6: s, o = 0, o + 1
+            cand[i]['pitches'][k] = f'{STEPS[s]}{p[1:-1]}{o}'
+            cand[i]['pitches'].sort(key=lambda q: (int(q[-1]), STEPS.index(q[0])))
+            out = 'pitch'
+        elif kind == 'accidental':
+            i = rng.choice(notes); k = rng.randrange(len(cand[i]['pitches'])); p = cand[i]['pitches'][k]
+            acc = p[1:-1]
+            cand[i]['pitches'][k] = p[0] + ('' if acc else rng.choice(['#', 'b'])) + p[-1]
+            out = 'pitch'
+        elif kind == 'rhythm':
+            i = rng.randrange(len(cand)); e = cand[i]
+            if e['dots'] and rng.random() < 0.5:
+                e['dots'] = 0
+            else:
+                t = C.DUR_TYPES.index(e['type']) + rng.choice([-1, 1])
+                if not 0 <= t < len(C.DUR_TYPES):
+                    continue
+                e['type'] = C.DUR_TYPES[t]
+            out = 'rhythm'
+        elif kind == 'missing':
+            if len(cand) < 2:
+                continue
+            i = rng.randrange(len(cand)); del cand[i]; out = 'missing'
+        else:
+            tied = [i for i in notes if cand[i]['tie']]
+            addable = [i for i in notes[:-1] if i + 1 < len(cand) and not cand[i]['tie']
+                       and cand[i + 1].get('pitches') == cand[i]['pitches']]
+            pool = tied + addable
+            if not pool:
+                continue
+            i = rng.choice(pool); cand[i]['tie'] = not cand[i]['tie']; out = 'tie'
+        if [C.norm_event(e) for e in cand] != [C.norm_event(e) for e in ref]:
+            return cand, dict(kind=out, index=i)
+    return None, None
+
+
+def candidate_for(it):
+    """deterministic per item: half of the items get the reference, half one planted error"""
+    h = int(hashlib.sha256(it['id'].encode()).hexdigest(), 16)
+    rng = random.Random(h)
+    if h % 2 == 0:
+        return copy.deepcopy(it['reference']), None
+    cand, mut = mutate(it['reference'], rng)
+    return (cand, mut) if cand else (copy.deepcopy(it['reference']), None)
+
+
+def ask(host, model, prompt, image_path, schema, think, num_ctx, timeout):
+    body = dict(model=model, stream=False, format=schema,
+                messages=[dict(role='user', content=prompt,
+                               images=[base64.b64encode(open(image_path, 'rb').read()).decode()])],
+                options=dict(temperature=0, num_ctx=num_ctx))
+    if think is not None:
+        body['think'] = think
+    req = urllib.request.Request(host.rstrip('/') + '/api/chat', json.dumps(body).encode(),
+                                 {'Content-Type': 'application/json'})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        return dict(error=f'HTTP {e.code}: {e.read().decode(errors="replace")[:300]}', seconds=time.time() - t0)
+    except Exception as e:
+        return dict(error=f'{type(e).__name__}: {e}', seconds=time.time() - t0)
+    msg = d.get('message', {})
+    out = dict(seconds=round(time.time() - t0, 2), raw=msg.get('content', ''),
+               thinking_chars=len(msg.get('thinking') or ''), prompt_tokens=d.get('prompt_eval_count'),
+               output_tokens=d.get('eval_count'), load_seconds=round((d.get('load_duration') or 0) / 1e9, 2))
+    try:
+        out['answer'] = json.loads(out['raw'])
+    except Exception:
+        out['error'] = 'answer is not JSON'
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('items'); ap.add_argument('--model', required=True)
+    ap.add_argument('--tasks', default='transcribe,verify'); ap.add_argument('--think', default='false,low')
+    ap.add_argument('--limit', type=int, default=40); ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--out'); ap.add_argument('--host', default='http://localhost:11434')
+    ap.add_argument('--num-ctx', type=int, default=8192); ap.add_argument('--timeout', type=int, default=900)
+    a = ap.parse_args()
+    data = json.load(open(os.path.join(a.items, 'items.json')))
+    items = list(data['items'])
+    random.Random(a.seed).shuffle(items)          # the same first N for every configuration
+    items = items[:a.limit]
+    out = a.out or os.path.join(a.items, 'results.jsonl')
+    done = set()
+    if os.path.exists(out):
+        for line in open(out):
+            r = json.loads(line)
+            if 'error' not in r or r.get('error') == 'answer is not JSON':
+                done.add((r['id'], r['task'], r['think'], r['model']))
+    levels = [None if t == 'default' else False if t == 'false' else True if t == 'true' else t
+              for t in a.think.split(',')]
+    todo = [(it, task, lv) for lv in levels for task in a.tasks.split(',') for it in items
+            if (it['id'], task, str(lv), a.model) not in done]
+    print(f'{len(todo)} requests to run ({len(done)} already in {out})', flush=True)
+    t_start = time.time()
+    with open(out, 'a') as f:
+        for k, (it, task, lv) in enumerate(todo):
+            img = os.path.join(a.items, it['image'])
+            rec = dict(id=it['id'], part=it['part'], clef=it['clef'], task=task, think=str(lv), model=a.model,
+                       reference=it['reference'])
+            if task == 'transcribe':
+                r = ask(a.host, a.model, prompt_transcribe(it), img, C.TRANSCRIBE_SCHEMA, lv, a.num_ctx, a.timeout)
+            else:
+                cand, mut = candidate_for(it)
+                rec.update(candidate=cand, planted=mut)
+                r = ask(a.host, a.model, prompt_verify(it, cand), img, C.VERIFY_SCHEMA, lv, a.num_ctx, a.timeout)
+            rec.update(r)
+            f.write(json.dumps(rec, ensure_ascii=False) + '\n'); f.flush()
+            el = time.time() - t_start
+            print(f'[{k + 1}/{len(todo)}] {task} think={lv} {it["id"]}: {rec.get("error") or "ok"} '
+                  f'{rec.get("seconds")}s  (elapsed {el / 60:.1f} min, about {el / (k + 1) * (len(todo) - k - 1) / 60:.0f} min left)',
+                  flush=True)
+            if rec.get('error', '').startswith(('HTTP 4', 'URLError', 'ConnectionRefused')) and k == 0:
+                sys.exit(f'first request failed, stopping: {rec["error"]}')
+
+
+if __name__ == '__main__':
+    main()

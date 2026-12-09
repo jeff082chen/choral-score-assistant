@@ -12,3 +12,6 @@ scores/
 *.mid
 *.omr
 *.mxl
+# reading-probe items and results (score crops and transcriptions)
+benchmarks/**/items*/
+benchmarks/**/results*.jsonl

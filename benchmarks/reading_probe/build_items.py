@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Build probe items: one image per (voice part, bar) cut from the page, with the reference reading.
+
+usage: build_items.py JOB.json REFERENCE.musicxml OUT_DIR --map "P1=S,P2=A,P3=T,P4=Bar,P5=B" [--n 120] [--seed 1]
+
+JOB.json is a choral-score-annotator job whose work/score.json was imported from OMR (it supplies the staff
+geometry and the bar boundaries; its notes are NOT used as the reference). REFERENCE.musicxml is a reviewed
+transcription of the same bars. Bars are matched by index: bar i of the job = measure i of the reference, so
+the job must hold the piece from its first bar without gaps (bars past the last imported one are left out).
+OUT_DIR gets items.json and images/. Both hold copyrighted material when the score is: keep them out of git.
+"""
+import argparse, json, os, random, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.join(HERE, '..', '..', 'skill', 'scripts')
+sys.path[:0] = [HERE, SCRIPTS, os.path.join(SCRIPTS, 'checks')]
+import probe_lib as C
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('job'); ap.add_argument('reference'); ap.add_argument('out')
+    ap.add_argument('--map', required=True, help='job part id = reference part name, comma separated')
+    ap.add_argument('--n', type=int, default=120); ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--max-side', type=int, default=1568)
+    a = ap.parse_args()
+    import cv2
+    import headlib as HL
+    ctx = HL.Ctx(a.job)
+    ref = C.gt_measures(a.reference)
+    pmap = dict(kv.split('=') for kv in a.map.split(','))
+    os.makedirs(os.path.join(a.out, 'images'), exist_ok=True)
+    cands = []
+    for st in ctx.lay:
+        if st['part'] not in pmap:
+            continue
+        bars = ref[pmap[st['part']]]
+        for m, xa, xb in st['measures']:
+            if m >= len(bars):
+                continue
+            b = bars[m]
+            if not b['events'] or any(e.get('unsupported') for e in b['events']) or b['voices'] > 1:
+                continue
+            cands.append((st, m, xa, xb, b))
+    random.Random(a.seed).shuffle(cands)
+    items = []
+    for st, m, xa, xb, b in cands[:a.n]:
+        P = ctx.page(st['page'])
+        if P is None:
+            continue
+        g = P['g']
+        xm = (xa + xb) / 2
+        top, bot = HL.ly(st['lines'][0], xm), HL.ly(st['lines'][4], xm)
+        sp = (bot - top) / 4
+        x0, x1 = int(max(0, xa - 1.2 * sp)), int(min(g.shape[1], xb + 0.8 * sp))
+        y0, y1 = int(max(0, top - 4.5 * sp)), int(min(g.shape[0], bot + 4.5 * sp))
+        crop = g[y0:y1, x0:x1]
+        k = a.max_side / max(crop.shape)
+        if k < 1:
+            crop = cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        name = pmap[st['part']]
+        fn = f'{name}_m{m:03d}.png'
+        cv2.imwrite(os.path.join(a.out, 'images', fn), crop)
+        items.append(dict(id=f'{name}|{m}', part=name, measure=m, number=b['number'], page=st['page'],
+                          system=st.get('system'), image=os.path.join('images', fn), clef=b['clef'], key=b['key'],
+                          time=b['time'], reference=[{k2: e[k2] for k2 in ('rest', 'pitches', 'type', 'dots', 'triplet', 'tie')}
+                                                     for e in b['events']]))
+    items.sort(key=lambda i: (i['part'], i['measure']))
+    json.dump(dict(job=os.path.basename(os.path.dirname(os.path.abspath(a.job))), reference=os.path.basename(a.reference),
+                   seed=a.seed, items=items), open(os.path.join(a.out, 'items.json'), 'w'), ensure_ascii=False, indent=1)
+    print(f'{len(items)} items of {len(cands)} candidate part-bars -> {a.out}')
+
+
+if __name__ == '__main__':
+    main()
