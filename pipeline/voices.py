@@ -271,6 +271,13 @@ def assign(fused, info):
         for k, l in enumerate(lab):
             if l:
                 by_layout[len(vst)][k][tuple(l)] += 1
+    for pos in by_layout.values():
+        for cnt in pos.values():
+            # a name read without its number is a reading of the numbered name seen at the same place
+            for name in [n for n in cnt if len(n) == 1 and not n[0][-1].isdigit()]:
+                full = [n for n in cnt if len(n) == 1 and n[0][:-1] == name[0] and n[0][-1].isdigit()]
+                if full:
+                    cnt[max(full, key=lambda n: cnt[n])] += cnt.pop(name)
     per = [(vst, [list(top_label(by_layout[len(vst)][k], l)) for k, l in enumerate(lab)], clefs) for vst, lab, clefs in per]
     # names printed anywhere in the piece are the piece's voices (the system that names the most; a staff it leaves
     # unnamed is the missing partner of a numbered name, or else named by its clef); without any, the
@@ -314,7 +321,7 @@ def top_label(counter, own):
     """the name most systems read at this position when more than half of them agree, else the system's own reading"""
     if counter:
         name, n = counter.most_common(1)[0]
-        if not own or (n >= 2 and 2 * n > sum(counter.values())):
+        if not own or (n >= 2 and 2 * n > sum(counter.values())) or tuple(own) not in counter:
             return name
     return own or ()
 
