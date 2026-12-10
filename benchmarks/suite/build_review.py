@@ -93,7 +93,7 @@ def main():
                 iid = f'{a.name}.p{s["page"]}.s{s["system"]}.st{k}.b{c}'
                 items.append(dict(id=iid, part=sv['voices'][0], page=s['page'], measure=bar0 + c + 1, status=status,
                                   clef='bass' if clef[0] == 'F' else 'treble sounding an octave lower' if up else 'treble',
-                                  key_fifths=st.get('key') or 0, time=f'{L.numerator}/{4 * L.denominator}',
+                                  key_fifths=b.get('key', st.get('key')) or 0, time=f'{L.numerator}/{4 * L.denominator}',
                                   reading=text(b.get('events')), geom=(si, k, c)))
                 if ref and sv['voices'][0] in pmap:
                     truth[iid] = notes(b.get('events') or []) == notes(ref[pmap[sv['voices'][0]]][bar0 + c]['events'])

@@ -92,7 +92,7 @@ def main():
                             crop = cv2.resize(crop, None, fx=kk, fy=kk, interpolation=cv2.INTER_AREA)
                         img = os.path.join(crops, iid + '.png'); cv2.imwrite(img, crop)
                         L = F(b['L'])
-                        it = dict(clef='bass' if clef[0] == 'F' else 'treble8' if up else 'treble', key=st.get('key') or 0,
+                        it = dict(clef='bass' if clef[0] == 'F' else 'treble8' if up else 'treble', key=b.get('key', st.get('key')) or 0,
                                   time=f'{L.numerator}/{4 * L.denominator}' if L else '4/4',
                                   candidates={x: as_probe_events(v, up) for x, v in cand.items()})
                         r = RP.ask(a.host, a.model, RP.prompt_arbitrate(it), img, RP.ARBITRATE_SCHEMA, think, 8192, 900,

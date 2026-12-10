@@ -113,7 +113,7 @@ def aud_dir(job_work, page):
     return d[AUD_VARIANT] if glob.glob(os.path.join(d[AUD_VARIANT], '*.mxl')) or not glob.glob(os.path.join(d[other], '*.mxl')) else d[other]
 
 
-RANK = {'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
+RANK = {'agree': 0, 'rule-key': 1, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
 def merge(main, alt):
@@ -327,16 +327,16 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             sysrec['conflicts'].append(conflict)
         # bar length: the system's usual length (an engine that misses notes leaves a bar short, so a column's own
         # majority can be wrong), unless hardly any reading of the column has it (metre change, pickup bar)
-        col_fills, h_fills = [], collections.Counter()
+        col_fills, col_h, h_fills = [], [], collections.Counter()
         for c in range(ncol):
-            fills = collections.Counter()
+            fills = collections.Counter(); hf = collections.Counter()
             for r in rows:
                 for eng, bars in (('a', r['a_bars']), ('h', r['h_bars'])):
                     if bars and bars[c] and notes_of(bars[c]):
                         fills[fill_of(bars[c])] += 1
                         if eng == 'h':
-                            h_fills[fill_of(bars[c])] += 1
-            col_fills.append(fills)
+                            h_fills[fill_of(bars[c])] += 1; hf[fill_of(bars[c])] += 1
+            col_fills.append(fills); col_h.append(hf)
         # homr reads each staff whole, Audiveris drops what it is unsure of: homr's bars say the usual length better
         usual = (h_fills or sum(col_fills, collections.Counter())).most_common(1)
         usual = usual[0][0] if usual else F(0)
@@ -348,6 +348,11 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 # missing notes shorten a bar, so among lengths two readings share take the longest
                 shared = [f for f, k in fills.items() if k >= 2]
                 L = max(shared) if shared else (fills.most_common(1)[0][0] if fills else usual)
+                # a length most of homr's staves give for this column outweighs a longer one: Audiveris, missing a
+                # change of metre, moves notes of the neighbouring bar into this one on several staves at once
+                hm = col_h[c].most_common(1)
+                if hm and hm[0][1] >= 2 and hm[0][1] > sum(col_h[c].values()) / 2:
+                    L = hm[0][0]
             sysrec['lengths'].append(L)
             rs = re_ = 0
             for r in rows:
@@ -372,10 +377,23 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                     ea = [dict(e, pitches=[(s, al, o + da) for s, al, o in e['pitches']]) for e in ea]
                 if eh is not None and not eh and ea:
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
-                bars.append(dict(a=ea, h=eh, L=L))
+                hk = collections.Counter(e['key'] for e in eh if e.get('key') is not None).most_common(1) if eh else None
+                bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None))
             clef = (r['a'] or {}).get('clef') or (r['h'] or {}).get('clef')
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
             key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
+            # a key signature that changes inside the line: Audiveris keeps the key of the line's start, homr reports the
+            # change. From the first bar where homr's key leaves the staff's key, to the end of the line, the bar carries
+            # homr's key (seen in at least two bars, or in the last bar of the line, so one odd bar does not count)
+            hks = [b['hkey'] for b in bars]
+            for c in range(ncol):
+                rest_ = [k for k in hks[c:] if k is not None]
+                if hks[c] is not None and hks[c] != key and all(k == hks[c] for k in rest_) and (len(rest_) >= 2 or c == ncol - 1):
+                    for b in bars[c:]:
+                        b['key'] = hks[c]
+                    break
+            for b in bars:
+                del b['hkey']
             sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars, key=key, a_oct=a_oct,
                                          shift=shift,
                                          kind='keyboard' if 'keyboard' in kinds else 'single',
@@ -416,6 +434,9 @@ def decide(system):
             if na == nh:
                 src = 'audiveris' if valid(ea, L) or not valid(eh, L) else 'homr'
                 b.update(events=ea if src == 'audiveris' else eh, status='agree', source=src); continue
+            if b.get('key') is not None and {(t, d, s_, o) for t, d, s_, al, o in na} == {(t, d, s_, o) for t, d, s_, al, o in nh}:
+                # same notes, other accidentals, in a bar after a key change only homr saw: Audiveris spelled the old key
+                b.update(events=eh, status='rule-key', source='homr'); continue
             va, vh = valid(ea, L) and bool(na), valid(eh, L) and bool(nh)
             if va != vh:
                 b.update(events=ea if va else eh, status='rule-length', source='audiveris' if va else 'homr'); continue

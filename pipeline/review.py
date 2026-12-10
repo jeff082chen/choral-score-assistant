@@ -66,7 +66,7 @@ def main():
                 it = dict(id=iid, page=s['page'], system=s['system'] + 1, staff=k + 1, bar_in_system=c + 1, bar=bar0 + c + 1,
                           role=sv['role'], part='/'.join(sv['voices']) or None, reason=status, why=WHY[status],
                           clef='bass' if clef[0] == 'F' else 'treble, sounding an octave lower' if st.get('shift') == -1 else 'treble',
-                          key_fifths=st.get('key') or 0, time=f'{L.numerator}/{4 * L.denominator}' if L else None,
+                          key_fifths=b.get('key', st.get('key')) or 0, time=f'{L.numerator}/{4 * L.denominator}' if L else None,
                           kept=text(b.get('events')), kept_from=b.get('source'),
                           readings={'audiveris': text(b['a']) if b.get('a') is not None else None,
                                     'homr': text(b['h']) if b.get('h') is not None else None},
