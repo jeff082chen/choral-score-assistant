@@ -403,8 +403,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 eh = r['h_bars'][c] if r['h_bars'] else None
                 if eh is not None and shift:
                     eh = [dict(e, pitches=[(s, al, o + shift) for s, al, o in e['pitches']]) for e in eh]
-                # Audiveris misses the small 8 of an octave clef on some pages: bring those to the slot's usual reading
-                da = shift - a_oct if a_oct is not None and shifts is not None and r['slot'] in shifts else 0
+                # Audiveris misses the small 8 of an octave clef on some pages, or the whole clef (its notes are then
+                # at written pitch): bring those to the slot's usual reading
+                da = shift - (a_oct or 0) if shifts is not None and r['slot'] in shifts else 0
                 if ea is not None and da:
                     ea = [dict(e, pitches=[(s, al, o + da) for s, al, o in e['pitches']]) for e in ea]
                 if eh is not None and not eh and ea:
