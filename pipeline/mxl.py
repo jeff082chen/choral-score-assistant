@@ -17,7 +17,8 @@ def load(path):
 
 def read(path):
     """-> [part], part = dict(id, name, staves, measures=[measure]);
-    measure = dict(new_system, events, length, repeat_start, repeat_end, endings, time, key, clefs, tempo)
+    measure = dict(new_system, events, length, repeat_start, repeat_end, endings, time, key, clefs, tempo,
+                   again: the bar holds a 'repeat the bar before' sign)
     event = dict(onset, dur, pitches [(step, alter, octave)], rest, ties [bool per pitch], fermata, staff, voice,
                  pos (x, y) | None, whole_rest)"""
     root = load(path)
@@ -28,7 +29,10 @@ def read(path):
         clefs, key, time = {}, 0, None
         staves = 1
         measures = []
+        again = False                    # inside a 'repeat the bar before' passage (measure-repeat start .. stop)
         for m in part.findall('measure'):
+            for mr in m.iter('measure-repeat'):
+                again = mr.get('type') == 'start'
             pr = m.find('print')
             mm = dict(new_system=pr is not None and (pr.get('new-system') == 'yes' or pr.get('new-page') == 'yes'),
                       events=[], repeat_start=False, repeat_end=False, endings=[], tempo=None, number=m.get('number'))
@@ -104,6 +108,7 @@ def read(path):
                     last_onset = t
                     t += d; tmax = max(tmax, t)
             mm['length'] = tmax
+            mm['again'] = again
             mm['time'], mm['key'], mm['clefs'] = time, key, dict(clefs)
             measures.append(mm)
         parts.append(dict(id=part.get('id'), name=names.get(part.get('id'), ''), staves=staves, measures=measures))

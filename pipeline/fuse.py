@@ -125,7 +125,7 @@ def aud_dir(job_work, page):
     return d[AUD_VARIANT] if glob.glob(os.path.join(d[AUD_VARIANT], '*.mxl')) or not glob.glob(os.path.join(d[other], '*.mxl')) else d[other]
 
 
-RANK = {'agree': 0, 'rule-key': 1, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
+RANK = {'repeat-sign': 1, 'agree': 0, 'rule-key': 1, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
 def merge(main, alt):
@@ -191,7 +191,8 @@ def read_audiveris(job_work, page, staves):
                       extents=[(s['left'], s['right']) for s in stacks] if len(stacks) == len(ms) else None,
                       kind='keyboard' if parts[pi]['staves'] > 1 else 'single',
                       repeats=[(m['repeat_start'], m['repeat_end'], m['endings']) for m in ms],
-                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms], key=ms[0]['key'])
+                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms], key=ms[0]['key'],
+                      again=[m['again'] for m in ms])
     return out
 
 
@@ -390,7 +391,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 if eh is not None and not eh and ea:
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 hk = collections.Counter(e['key'] for e in eh if e.get('key') is not None).most_common(1) if eh else None
-                bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None))
+                bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None,
+                                 again=bool(r['a_bars'] and r['a']['again'][c])))
             clef = (r['a'] or {}).get('clef') or (r['h'] or {}).get('clef')
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
             key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
@@ -560,6 +562,25 @@ def tidy(system):
     return n
 
 
+def repeat_signs(systems):
+    """A bar that holds a 'repeat the bar before' sign and no notes plays the bar before it on the same staff
+    (also across a line break, when the next system has the same staves). -> number of bars filled"""
+    n = 0
+    prev_sys = None
+    for s in systems:
+        for k, st in enumerate(s['staves']):
+            before = prev_sys['staves'][k]['bars'][-1] if prev_sys and len(prev_sys['staves']) == len(s['staves']) and \
+                prev_sys['staves'][k]['bars'] else None
+            for b in st['bars']:
+                if b.get('again') and before and (b.get('status') == 'repeat-sign' or not notes_of(b.get('events') or [])) and notes_of(before.get('events') or []) \
+                        and F(before['L']) == F(b['L']):
+                    b.update(events=[dict(e) for e in before['events']], status='repeat-sign', source=before.get('source'))
+                    n += 1
+                before = b
+        prev_sys = s
+    return n
+
+
 def to_json(o):
     if isinstance(o, F):
         return str(o)
@@ -624,6 +645,7 @@ def main():
         res = merge(res, run(a.job, a.pages))
         print('two Audiveris readings merged:', res['merge'])
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
+    tidied['bar repeated by sign'] = repeat_signs(res['systems'])
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     json.dump(res, open(out + '.tmp', 'w'), default=to_json, ensure_ascii=False)
