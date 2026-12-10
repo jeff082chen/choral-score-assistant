@@ -10,7 +10,7 @@ The local model romanises each distinct line, one syllable per character (a line
 fits). Where the characters stand is found in the image: the row of large glyphs under the staff, cut into
 characters at its gaps. The syllables go under the characters when their number equals the number of characters
 found; otherwise the whole line is printed at the left end of the staff and marked as not placed. Lines with a
-printed romanisation are left alone (--all: romanise them too).
+printed romanisation are left alone, and so is a score that prints one for most of its lines (--all: romanise all).
 """
 import argparse, collections, json, os, re, sys, unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -91,12 +91,16 @@ def main():
     language = ((json.load(open(gpath)).get('answer') or {}).get('language') if os.path.exists(gpath) else None) or 'unknown'
     fused = json.load(open(os.path.join(work, 'fused.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
     # the lines that need a romanisation: some character is not Latin, and none is printed with it
-    want = collections.OrderedDict()
+    want = collections.OrderedDict(); printed = 0
     for key, staves in read.items():
         for r in staves:
             tk = tokens(r['lyrics'])
-            if any(not latin(t[0]) for t in tk) and (a.all or not r['romanisation']):
-                want[r['lyrics']] = tk
+            if any(not latin(t[0]) for t in tk):
+                printed += bool(r['romanisation'])
+                if a.all or not r['romanisation']:
+                    want[r['lyrics']] = tk
+    if not a.all and printed > len(want):       # the score prints its own romanisation: the few lines without are sighs
+        want.clear()
     pron = {}
     if a.copy_text:
         pron = dict(want)
