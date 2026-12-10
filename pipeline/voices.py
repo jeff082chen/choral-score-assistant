@@ -59,15 +59,24 @@ def clean(t):
 
 
 def label_voices(text):
-    """printed staff name -> list of voices it names ([] = unknown, None = an instrument)"""
+    """printed staff name -> list of voices it names ([] = unknown, None = an instrument). A number printed with
+    the name belongs to it (A1, Tenor 2); after a one-letter name, l / I and Z are a badly read 1 and 2."""
     toks = [clean(t) for t in re.split(r'[\s/&,+]+|\band\b', text) if clean(t)]
     if any(re.match(INSTRUMENT_NAMES, t) for t in toks):
         return None
     out = []
-    for t in toks:
+    for raw in re.split(r'[\s/&,+]+|\band\b', text):
+        m = re.fullmatch(r'([SATB])([lIZz|])', raw.strip()) or \
+            re.fullmatch(r'([A-Za-zà-ÿ]+)\.?\s*([12])?\.?', raw.strip())
+        if not m:
+            if re.fullmatch(r'[12]\.?', raw.strip()) and out and not out[-1][-1].isdigit():
+                out[-1] += raw.strip()[0]              # 'Tenor 2' read as two words
+            continue
+        t, num = clean(m.group(1)), m.group(2) or ''
+        num = {'l': '1', 'I': '1', '|': '1', 'Z': '2', 'z': '2'}.get(num, num)
         for pat, v in VOICE_NAMES:
             if re.match(pat, t):
-                out.append(v); break
+                out.append(v + num); break
     return out
 
 
