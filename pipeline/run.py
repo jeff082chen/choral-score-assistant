@@ -21,7 +21,10 @@ Steps (each one is skipped when its result is already there, so an interrupted r
                                                                      server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
   8b list the bars without good evidence pipeline/review.py        (out/review: review.html, review.json, images)
-  9 print note names on the pages         pipeline/annotate.py      (one PDF per voice)
+  9 read the words under the voices       pipeline/lyrics.py        (tesseract; OCR draft)
+ 10 lyric guide                           pipeline/guide.py         (local model: text, romanisation, translation
+                                                                     and notes; a draft, with the OCR text to check it)
+ 11 print note names on the pages         pipeline/annotate.py      (one PDF per voice, the guide at the end)
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
 """
 import argparse, collections, json, os, shutil, subprocess, sys, urllib.request
@@ -91,9 +94,15 @@ def main():
         ex += ['--soundfont', a.soundfont]
     step('8 export', ex)
     step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out])
+    # the words: read under every voice staff (OCR draft), then the guide (text, romanisation, translation, notes)
+    # by the local model; neither may stop the run, the music is already written
+    step('9 lyrics', [py, os.path.join(HERE, 'lyrics.py'), job, '--lang', a.lang], ok_codes=range(256))
+    if os.path.exists(os.path.join(a.out, 'work', 'lyrics.json')):
+        step('10 lyric guide', [py, os.path.join(HERE, 'guide.py'), job, '--model', a.model, '--host', a.host]
+             + ([] if used_model else ['--no-model']), ok_codes=range(256))
     if a.names != 'none':
         voices = json.load(open(os.path.join(a.out, 'work', 'voices.json')))['voices']
-        print('== 9 note names', flush=True)
+        print('== 11 note names', flush=True)
         for v in voices:
             r = subprocess.run([py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', a.names])
             if r.returncode:

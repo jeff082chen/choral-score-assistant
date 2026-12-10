@@ -96,10 +96,13 @@ def main():
         if k < 1:
             img = img.resize((int(img.width * k), int(img.height * k)), Image.LANCZOS)
         pages.append(img)
+    gdir = os.path.join(work, 'guide')          # the lyric guide (pipeline/guide.py) follows the music
+    guide = [Image.open(os.path.join(gdir, f)).convert('RGB') for f in sorted(os.listdir(gdir))] if os.path.isdir(gdir) else []
+    pages += guide
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out', f'note-names_{"-".join(sorted(want))}_{a.style}.pdf')
     os.makedirs(os.path.dirname(out), exist_ok=True)
     pages[0].save(out, save_all=True, append_images=pages[1:], resolution=a.dpi)
-    print(json.dumps(dict(out=out, pages=len(pages), names=counts)))
+    print(json.dumps(dict(out=out, pages=len(pages), guide_pages=len(guide), names=counts)))
 
 
 if __name__ == '__main__':
