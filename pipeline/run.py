@@ -2,7 +2,7 @@
 """From a PDF to practice MIDI and mp3 for every voice, with local tools only.
 
 usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --no-model] [--tempo 96]
-              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none]
+              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise]
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
 the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
@@ -24,7 +24,7 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   9 read the words under the voices       pipeline/lyrics.py        (tesseract; OCR draft)
  10 lyric guide                           pipeline/guide.py         (local model: text, romanisation, translation
                                                                      and notes; a draft, with the OCR text to check it)
- 10b romanisation under lyrics that are    pipeline/roman.py         (local model; one syllable under each character
+ 10b romanisation under lyrics that are    pipeline/roman.py         (only with --romanise; local model, one syllable under each character
      not in Latin letters                                            where the characters are found in the image)
  11 print note names on the pages         pipeline/annotate.py      (one PDF per voice, the guide at the end)
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
@@ -50,6 +50,7 @@ def main():
     ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--tempo', type=float)
     ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', type=int, default=0)
     ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--soundfont')
+    ap.add_argument('--romanise', action='store_true')
     ap.add_argument('--names', default='letter', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -102,7 +103,8 @@ def main():
     if used_model or os.path.exists(os.path.join(a.out, 'work', 'lyrics.json')):
         step('10 lyric guide', [py, os.path.join(HERE, 'guide.py'), job, '--model', a.model, '--host', a.host]
              + ([] if used_model else ['--no-model']), ok_codes=range(256))
-    if os.path.exists(os.path.join(a.out, 'work', 'guide_read.json')):
+    # off unless asked for: measured on two Taiwanese scores the model's syllables were wrong for most characters
+    if a.romanise and os.path.exists(os.path.join(a.out, 'work', 'guide_read.json')):
         step('10b romanisation under the lyrics', [py, os.path.join(HERE, 'roman.py'), job, '--model', a.model, '--host', a.host],
              ok_codes=range(256))
     if a.names != 'none':
@@ -138,6 +140,8 @@ def whole(a):
         out = os.path.join(a.out, pc['slug'])
         cmd = [py, os.path.abspath(__file__), a.pdf, out, '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
                '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs), '--names', a.names]
+        if a.romanise:
+            cmd.append('--romanise')
         for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont)):
             if val:
                 cmd += [flag, str(val)]
