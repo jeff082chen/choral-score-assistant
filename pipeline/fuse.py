@@ -412,7 +412,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 hk = collections.Counter(e['key'] for e in eh if e.get('key') is not None).most_common(1) if eh else None
                 bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None,
                                  again=bool(r['a_bars'] and r['a']['again'][c])))
-            clef = (r['a'] or {}).get('clef') or (r['h'] or {}).get('clef')
+            ca, ch = (r['a'] or {}).get('clef'), (r['h'] or {}).get('clef')
+            # the engines name different clefs: homr's (its notes are the ones usually kept); the small 8 only Audiveris reads
+            clef = ch if ca and ch and ca[0] != ch[0] else ca or ch
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
             key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
             sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars, key=key, a_oct=a_oct,
