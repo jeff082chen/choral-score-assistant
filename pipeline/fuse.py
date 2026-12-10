@@ -370,6 +370,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
         h_len = [collections.Counter(fill_of(r['h_bars'][c]) for r in rows if r['h_bars'] and r['h_bars'][c] and notes_of(r['h_bars'][c]))
                  for c in range(ncol)]
         h_len = [x.most_common(1)[0][0] if x else None for x in h_len]
+        # the system's usual length: the one most of its bars have
         usual = collections.Counter(top(v, h_len[c]) for c, v in enumerate(col_votes) if v).most_common(1)
         usual = usual[0][0] if usual else F(0)
         for c in range(ncol):
@@ -377,7 +378,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
             # length (change of metre, pickup) and the staves vote
             v = col_votes[c]
-            L = usual if not v or v[usual] >= 2 else top(v, h_len[c])
+            L = usual if not v or v[usual] >= 2 else top(v, usual if v[usual] == max(v.values()) else h_len[c])
             sysrec['lengths'].append(L)
             rs = re_ = 0
             for r in rows:
@@ -519,8 +520,7 @@ def tidy(system):
                 keep = next((e for e in evs if e.get('fermata')), evs[0])
                 b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
     # Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
-    # sees far more often than it invents one. The exception is a run of ties that only Audiveris sees on
-    # successive notes of one pitch, which is a slur over repeated notes.
+    # sees far more often than it invents one.
     def flags(evs):
         return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
                 for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
@@ -535,27 +535,16 @@ def tidy(system):
                 for k, pch in enumerate([] if e['rest'] else e['pitches']):
                     key = (F(e['onset']), F(e['dur']), tuple(pch))
                     seq.append([b, i, k, fa[key], fh[key]])
-        # events (a chord is one) in order, each with the pitches only Audiveris ties in it
-        evs = []
-        for x in seq:
-            ident = (id(x[0]), x[1]) if x else None
-            if not evs or ident is None or evs[-1][0] != ident:
-                evs.append([ident, set()])
-            if x and x[3] and not x[4]:
-                evs[-1][1].add(tuple(x[0]['events'][x[1]]['pitches'][x[2]]))
-        in_run = {(ev[0], p) for q, ev in enumerate(evs) if ev[0] for p in ev[1]
-                  if (q and p in evs[q - 1][1]) or (q + 1 < len(evs) and p in evs[q + 1][1])}
         for x in seq:
             if not x:
                 continue
             b, i, k, a, h = x
-            run = a and not h and ((id(b), i), tuple(b['events'][i]['pitches'][k])) in in_run
-            want = h or (a and not run)
+            want = h or a
             e = b['events'][i]
             ties = list(e.get('ties') or [False] * len(e['pitches']))
             if bool(ties[k]) != want:
                 ties[k] = want
-                b['events'][i] = dict(e, ties=ties); n['tie from the other engine' if want else 'slur taken for ties dropped'] += 1
+                b['events'][i] = dict(e, ties=ties); n['tie from the other engine'] += 1
     # a chord tied to the same chord: the engines often give the tie on one of its notes only
     for st in system['staves']:
         prev = {}                                     # voice -> (bar, index of its last event, its end on the system's timeline)
