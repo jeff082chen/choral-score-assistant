@@ -92,6 +92,9 @@ def read(path):
                     ev = dict(onset=onset, dur=d, rest=rest is not None, pitches=[], ties=[], fermata=ferm,
                               staff=el.findtext('staff') or '1', voice=el.findtext('voice') or '1', pos=pos,
                               whole_rest=rest is not None and (rest.get('measure') == 'yes' or el.findtext('type') in (None, 'whole')))
+                    ly = el.findtext('lyric/text')
+                    if ly:
+                        ev['lyric'] = ly          # only reviewed references carry lyrics; the OMR engines are run without
                     if p is not None:
                         ev['pitches'].append((p.findtext('step'), int(float(p.findtext('alter') or 0)), int(p.findtext('octave'))))
                         ev['ties'].append(tie)
