@@ -38,6 +38,8 @@ Python 套件見根目錄的 `requirements.txt`。
 
 ## 評估
 
+最新的整體驗證結果見 [`docs/results-2026-12-10.zh-TW.md`](../docs/results-2026-12-10.zh-TW.md)。
+
 `evaluate.py` 把 `fused.json` 與一份複核過的 MusicXML 逐小節比較（音的起點、長度、音高都相同才算對），只輸出計數。參考譜含樂譜內容，不放進 repo。
 
 ## 已知限制
