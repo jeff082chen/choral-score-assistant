@@ -574,7 +574,8 @@ def main():
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
-    json.dump(res, open(out, 'w'), default=to_json, ensure_ascii=False)
+    json.dump(res, open(out + '.tmp', 'w'), default=to_json, ensure_ascii=False)
+    os.replace(out + '.tmp', out)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '
           f'{dict(collections.Counter(len(s["staves"]) for s in res["systems"]))}; bars by status: {dict(st)}')

@@ -219,8 +219,8 @@ def assign(fused, info):
                 role[(si, k)] = 'voice' if sung_anywhere else 'instrument'
             else:
                 role[(si, k)] = 'voice' if (r['lyrics'] >= 2 or any_lyrics or (si and role.get((si - 1, k)) == 'voice')) else 'instrument'
-    # The voices are a property of the piece, not of its first system: they are read off the fullest system (the
-    # most voice staves; printed names if it has them, else names by clef and position). Every system then places
+    # The voices are a property of the piece, not of its first system: printed names where there are any, else the
+    # fullest system's staves named by clef and position. Every system then places
     # those voices on the voice staves it has, on its own, so a system without voices (an introduction for the
     # keyboard alone) or with fewer staves changes nothing for the systems after it.
     out, flags = [], []
@@ -230,16 +230,17 @@ def assign(fused, info):
         lab = [label_voices(inf['staves'][k]['label']) for k in vst]
         vst, lab = [k for k, l in zip(vst, lab) if l is not None], [l for l in lab if l is not None]   # a named instrument is no voice
         per.append((vst, lab, [inf['staves'][k]['clef'] for k in vst]))
-    most = max((len(v) for v, _, _ in per), default=0)
-    full = next(((si, v, l, c) for si, (v, l, c) in enumerate(per) if len(v) == most and l and all(l)), None) \
-        or next(((si, v, l, c) for si, (v, l, c) in enumerate(per) if len(v) == most), None)
+    # names printed anywhere in the piece are the piece's voices (the system that names the most); without any, the
+    # fullest system names them by clef and position
+    named = max((l for _, l, _ in per if l and all(l)), key=lambda l: len({x for vs in l for x in vs}), default=None)
     piece = []
-    if full and most:
-        si, v, l, c = full
-        if l and all(l):
-            piece = l
-        else:
-            piece = [[x] for x in default_names(c)]
+    if named:
+        piece = named
+    else:
+        most = max((len(v) for v, _, _ in per), default=0)
+        si = next((i for i, (v, _, _) in enumerate(per) if len(v) == most), None)
+        if most:
+            piece = [[x] for x in default_names(per[si][2])]
             flags.append(dict(system=si, page=systems[si]['page'], note=f'no staff names printed: assumed {[x[0] for x in piece]} by position'))
     flat = [x for vs in piece for x in vs]
     names_seen = list(dict.fromkeys(flat))
@@ -316,7 +317,9 @@ def spread(voices, clefs):
     for p in dict.fromkeys(pools):
         idx = [i for i, q in enumerate(pools) if q == p]
         vs = want.get(p, [])
-        groups = split_even(vs, len(idx)) if len(vs) >= len(idx) else [[v] for v in vs] + [[] for _ in range(len(idx) - len(vs))]
+        # more voices than staves share them; more staves than voices: a voice is written on several (divisi)
+        groups = split_even(vs, len(idx)) if len(vs) >= len(idx) else \
+            [[vs[i * len(vs) // len(idx)]] if vs else [] for i in range(len(idx))]
         out += list(zip(idx, groups))
     return [g for _, g in sorted(out)]
 
