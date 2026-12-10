@@ -95,7 +95,7 @@ def staff_vote(per_staff):
 
 
 def top(votes, prefer):
-    """the value most staves show; among equals the preferred one, then the largest"""
+    """the value most staves show; among equals the preferred one, else the largest"""
     best = max(votes.values())
     tied = [v for v, k in votes.items() if k == best]
     return prefer if prefer in tied else max(tied)
@@ -349,14 +349,18 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
         # where either engine is right supports the right value.
         col_votes = [staff_vote([{fill_of(bars[c]) for bars in (r['a_bars'], r['h_bars']) if bars and bars[c] and notes_of(bars[c])}
                                  for r in rows]) for c in range(ncol)]
-        usual = collections.Counter(top(v, None) for v in col_votes if v).most_common(1)
+        # among lengths that equally many staves show, the one homr reads (the engine that is right more often)
+        h_len = [collections.Counter(fill_of(r['h_bars'][c]) for r in rows if r['h_bars'] and r['h_bars'][c] and notes_of(r['h_bars'][c]))
+                 for c in range(ncol)]
+        h_len = [x.most_common(1)[0][0] if x else None for x in h_len]
+        usual = collections.Counter(top(v, h_len[c]) for c, v in enumerate(col_votes) if v).most_common(1)
         usual = usual[0][0] if usual else F(0)
         for c in range(ncol):
             # the prevailing bar length holds wherever two staves show it (an engine that drops or adds a note does so
             # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
             # length (change of metre, pickup) and the staves vote
             v = col_votes[c]
-            L = usual if not v or v[usual] >= 2 else top(v, None)
+            L = usual if not v or v[usual] >= 2 else top(v, h_len[c])
             sysrec['lengths'].append(L)
             rs = re_ = 0
             for r in rows:
