@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""List every bar whose reading the pipeline could not settle with good evidence, for review by a person or by an
+outside model. Deterministic: it decides nothing, it only reports what the fusion already recorded.
+
+usage: review.py JOB_DIR [--include single] [--pages DIR]
+
+Written to JOB_DIR/out/review/: review.json (machine-readable), review.html (the same for a person, opens offline)
+and images/<id>.png. Each item carries where the bar is (page, system, staff, part, bar number), why it is listed,
+the reading that was kept, the reading of each engine, and the image of the bar, so that the reviewer never has to
+trust the pipeline's word. Nothing in the practice material is changed by this step.
+
+Reasons, strongest first:
+  missing          no engine read the bar: the bar is empty in the output
+  single-invalid   one engine read it and the reading does not fill the bar
+  prior            the engines differ, no rule decided, the default engine was taken
+  model            the engines differ, a local model picked one reading (or said neither is right)
+  vote             the engines differ, a third engine decided
+  single           only one engine read the bar (listed with --include single)
+Bars decided by agreement or by a length or doubling rule are not listed.
+"""
+import argparse, html, json, os, sys
+from fractions import Fraction as F
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'benchmarks', 'suite'))
+from build_review import text
+
+WHY = {'missing': 'no engine read this bar; it is empty in the output',
+       'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
+       'prior': 'the two engines differ and no rule decided; the default engine was kept',
+       'model': 'the two engines differ; a local model chose between them',
+       'vote': 'the two engines differ; a third engine decided',
+       'single': 'only one engine read this bar'}
+ORDER = list(WHY)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('job_dir'); ap.add_argument('--include', default=''); ap.add_argument('--pages')
+    a = ap.parse_args()
+    import cv2
+    work = os.path.join(a.job_dir, 'work')
+    fused = json.load(open(os.path.join(work, 'fused.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
+    want = {'missing', 'single-invalid', 'prior', 'model', 'vote'} | set(filter(None, a.include.split(',')))
+    arb = {}
+    p = os.path.join(work, 'arbitration.jsonl')
+    if os.path.exists(p):
+        for line in open(p):
+            try:
+                r = json.loads(line)
+                arb[r.get('id')] = r      # the last answer for a bar wins
+            except ValueError:
+                pass
+    pdir = a.pages or os.path.join(work, 'pages')
+    out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
+    items, pages, bar0 = [], {}, 0
+    for si, s in enumerate(fused['systems']):
+        for k, st in enumerate(s['staves']):
+            sv = vj['systems'][si]['staves'][k]
+            for c, b in enumerate(st['bars']):
+                status = b.get('status') or ('missing' if not b.get('events') and b.get('a') is None and b.get('h') is None else None)
+                if status not in want:
+                    continue
+                L = F(b['L']) if b.get('L') else None
+                clef = st['clef'] or ['G', 2, 0]
+                iid = f'p{s["page"]}.s{s["system"]}.st{k}.b{c}'
+                it = dict(id=iid, page=s['page'], system=s['system'] + 1, staff=k + 1, bar_in_system=c + 1, bar=bar0 + c + 1,
+                          role=sv['role'], part='/'.join(sv['voices']) or None, reason=status, why=WHY[status],
+                          clef='bass' if clef[0] == 'F' else 'treble, sounding an octave lower' if st.get('shift') == -1 else 'treble',
+                          key_fifths=st.get('key') or 0, time=f'{L.numerator}/{4 * L.denominator}' if L else None,
+                          kept=text(b.get('events')), kept_from=b.get('source'),
+                          readings={'audiveris': text(b['a']) if b.get('a') is not None else None,
+                                    'homr': text(b['h']) if b.get('h') is not None else None},
+                          verdict=None, correction=None)
+                r = arb.get(iid) if status == 'model' else None
+                if r:
+                    it['model'] = {x: r[x] for x in ('model', 'choice', 'seconds', 'error') if x in r}
+                if s['page'] not in pages:
+                    f = next((os.path.join(pdir, n) for n in (f'p-{s["page"]:03d}.png', f'p-{s["page"]:02d}.png', f'p-{s["page"]}.png')
+                              if os.path.exists(os.path.join(pdir, n))), None)
+                    pages[s['page']] = cv2.imread(f, 0) if f else None
+                g = pages[s['page']]
+                if g is not None:
+                    xa, xb = s['extents'][c]; sp = st['spacing']
+                    crop = g[int(max(0, st['top'] - 4.5 * sp)):int(st['bottom'] + 4.5 * sp), int(max(0, xa - 3 * sp)):int(xb + 3 * sp)]
+                    kk = 1200 / max(crop.shape)
+                    if kk < 1:
+                        crop = cv2.resize(crop, None, fx=kk, fy=kk, interpolation=cv2.INTER_AREA)
+                    it['image'] = f'images/{iid}.png'
+                    cv2.imwrite(os.path.join(out, it['image']), crop)
+                items.append(it)
+        bar0 += s['ncol']
+    notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]
+    items.sort(key=lambda i: (ORDER.index(i['reason']), i['bar'], i['staff']))
+    total = sum(len(st['bars']) for s in fused['systems'] for st in s['staves'])
+    json.dump(dict(bars_total=total, listed=len(items), system_notes=notes, items=items),
+              open(os.path.join(out, 'review.json'), 'w'), ensure_ascii=False, indent=1, default=str)
+    e = html.escape
+    rows = []
+    for i in items:
+        m = i.get('model')
+        rows.append(f'<section><h3>{e(i["reason"])}: page {i["page"]}, system {i["system"]}, staff {i["staff"]}'
+                    f'{" (" + e(i["part"]) + ")" if i["part"] else ""}, bar {i["bar"]}</h3><p>{e(i["why"])}</p>'
+                    + (f'<img src="{e(i["image"])}">' if i.get('image') else '<p>(no page image)</p>')
+                    + f'<table><tr><th>kept ({e(str(i["kept_from"]))})</th><td>{e(i["kept"])}</td></tr>'
+                    + ''.join(f'<tr><th>{n}</th><td>{e(v) if v is not None else "did not read this bar"}</td></tr>' for n, v in i['readings'].items())
+                    + (f'<tr><th>model</th><td>{e(json.dumps(m, ensure_ascii=False))}</td></tr>' if m else '')
+                    + f'</table><p class="m">{e(i["clef"])} clef, key {i["key_fifths"]:+d} fifths, bar length {e(str(i["time"]))}; pitches are sounding pitches</p></section>')
+    open(os.path.join(out, 'review.html'), 'w').write(
+        '<!doctype html><meta charset="utf-8"><title>Bars to review</title><style>body{font:15px/1.5 sans-serif;max-width:60em;margin:2em auto;padding:0 1em}'
+        'img{max-width:100%;border:1px solid #ccc}th{text-align:left;padding-right:1em;vertical-align:top;white-space:nowrap}section{border-top:1px solid #ccc;margin-top:1.5em}.m{color:#555}</style>'
+        f'<h1>Bars to review</h1><p>{len(items)} of {total} staff-bars are listed. The practice material uses the kept reading of each.</p>'
+        + (('<h2>Notes on whole systems</h2><ul>' + ''.join(f'<li>page {n["page"]}, system {n["system"]}: {e(str(n["note"]))}</li>' for n in notes) + '</ul>') if notes else '')
+        + ''.join(rows))
+    import collections
+    print(out, len(items), 'of', total, dict(collections.Counter(i['reason'] for i in items)), len(notes), 'system notes')
+
+
+if __name__ == '__main__':
+    main()

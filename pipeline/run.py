@@ -20,6 +20,7 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   7 let the local model settle the rest   pipeline/arbitrate.py     (Ollama; skipped with --no-model or when the
                                                                      server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
+  8b list the bars without good evidence pipeline/review.py        (out/review: review.html, review.json, images)
   9 print note names on the pages         pipeline/annotate.py      (one PDF per voice)
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
 """
@@ -89,6 +90,7 @@ def main():
     if a.soundfont:
         ex += ['--soundfont', a.soundfont]
     step('8 export', ex)
+    step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out])
     if a.names != 'none':
         voices = json.load(open(os.path.join(a.out, 'work', 'voices.json')))['voices']
         print('== 9 note names', flush=True)
