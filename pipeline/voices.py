@@ -66,17 +66,22 @@ def label_voices(text):
         return None
     out = []
     for raw in re.split(r'[\s/&,+]+|\band\b', text):
-        m = re.fullmatch(r'([SATB])([lIZz|])', raw.strip()) or \
+        m = re.fullmatch(r'([SATBsatb])([lIZz|!])', raw.strip()) or \
             re.fullmatch(r'([A-Za-zà-ÿ]+)\.?\s*([12])?\.?', raw.strip())
+        if not raw.strip():
+            continue
         if not m:
             if re.fullmatch(r'[12]\.?', raw.strip()) and out and not out[-1][-1].isdigit():
                 out[-1] += raw.strip()[0]              # 'Tenor 2' read as two words
-            continue
+                continue
+            return []
         t, num = clean(m.group(1)), m.group(2) or ''
-        num = {'l': '1', 'I': '1', '|': '1', 'Z': '2', 'z': '2'}.get(num, num)
+        num = {'l': '1', 'I': '1', '|': '1', '!': '1', 'Z': '2', 'z': '2'}.get(num, num)
         for pat, v in VOICE_NAMES:
             if re.match(pat, t):
                 out.append(v + num); break
+        else:
+            return []                                  # other text beside the staff: not a name
     return out
 
 
@@ -259,12 +264,21 @@ def assign(fused, info):
         lab = [label_voices(inf['staves'][k]['label']) for k in vst]
         vst, lab = [k for k, l in zip(vst, lab) if l is not None], [l for l in lab if l is not None]   # a named instrument is no voice
         per.append((vst, lab, [inf['staves'][k]['clef'] for k in vst]))
-    # names printed anywhere in the piece are the piece's voices (the system that names the most); without any, the
+    # A staff name the text reading missed on one system is taken from the systems laid out the same way (same
+    # number of voice staves), where most of them agree on it.
+    by_layout = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
+    for vst, lab, _ in per:
+        for k, l in enumerate(lab):
+            if l:
+                by_layout[len(vst)][k][tuple(l)] += 1
+    per = [(vst, [list(top_label(by_layout[len(vst)][k], l)) for k, l in enumerate(lab)], clefs) for vst, lab, clefs in per]
+    # names printed anywhere in the piece are the piece's voices (the system that names the most; a staff it leaves
+    # unnamed is the missing partner of a numbered name, or else named by its clef); without any, the
     # fullest system names them by clef and position
-    named = max((l for _, l, _ in per if l and all(l)), key=lambda l: len({x for vs in l for x in vs}), default=None)
+    named = max((x for x in per if any(x[1])), key=lambda x: (len({v for vs in x[1] for v in vs}), len(x[0])), default=None)
     piece = []
     if named:
-        piece = named
+        piece = complete_names(named[1], named[2])
     else:
         most = max((len(v) for v, _, _ in per), default=0)
         si = next((i for i, (v, _, _) in enumerate(per) if len(v) == most), None)
@@ -278,6 +292,8 @@ def assign(fused, info):
             cur = lab                                              # every voice staff is named in print
         elif len(vst) == len(piece):
             cur = piece                                            # the full layout
+        elif any(l in piece for l in lab) and align([l if l in piece else [] for l in lab], clefs, piece):
+            cur = align([l if l in piece else [] for l in lab], clefs, piece)   # some staves are named: the others follow in order
         else:
             cur = spread(flat, clefs)
             if vst:
@@ -292,6 +308,68 @@ def assign(fused, info):
                     dict(role=role[(si, k)] if role[(si, k)] != 'voice' else 'instrument', voices=[])
                     for k in range(len(s['staves']))])
     return out, names_seen, flags
+
+
+def top_label(counter, own):
+    """the name most systems read at this position when more than half of them agree, else the system's own reading"""
+    if counter:
+        name, n = counter.most_common(1)[0]
+        if not own or (n >= 2 and 2 * n > sum(counter.values())):
+            return name
+    return own or ()
+
+
+ORDER = ['S', 'Mz', 'A', 'T', 'Bar', 'B']
+
+
+def suits(voice, clef):
+    """0 = the voice is at home on a staff with this clef, 1 = it can be written there, None = it cannot"""
+    v, c = pool_of_voice(voice), pool_of_clef(clef)
+    return 0 if v == c else 1 if v == 'tenor' else None
+
+
+def complete_names(lab, clefs):
+    """names for the staves a partly named system leaves unnamed: the partner a numbered name lacks (S2 without S1,
+    T1 without T2) where its clef suits, else a name by clef"""
+    have = {v for l in lab for v in l}
+    partners = sorted({v[:-1] + ('2' if v[-1] == '1' else '1') for v in have if v[-1] in '12'} - have,
+                      key=lambda v: (ORDER.index(v[:-1]) if v[:-1] in ORDER else 9, v[-1]))
+    fallback = default_names(clefs)
+    out = []
+    for k, l in enumerate(lab):
+        if not l:
+            v = next((p for p in partners if suits(p, clefs[k]) is not None), None)
+            if v:
+                partners.remove(v)
+            else:
+                v = fallback[k]
+                while v in have:
+                    v += "'"
+            have.add(v); l = [v]
+        out.append(list(l))
+    return out
+
+
+def align(lab, clefs, piece):
+    """a system's staves are some of the piece's voices in the piece's order: the staves with a printed name fix
+    where, the others take the voices in between that their clef suits best. -> voices per staff, or None"""
+    import itertools
+    if len(lab) > len(piece):
+        return None
+    best = None
+    for pick in itertools.combinations(range(len(piece)), len(lab)):
+        cost = 0
+        for l, c, j in zip(lab, clefs, pick):
+            if l:
+                cost = None if list(l) != list(piece[j]) else cost
+            else:
+                k = suits(piece[j][0], c)
+                cost = None if k is None else cost + k
+            if cost is None:
+                break
+        if cost is not None and (best is None or cost < best[0]):
+            best = (cost, pick)
+    return [list(piece[j]) for j in best[1]] if best else None
 
 
 def pool_of_clef(c):
