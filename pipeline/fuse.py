@@ -311,8 +311,10 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             sp = staves[idx[0]]['spacing']
             gap = staves[idx[0]]['lines'][0] - staves[up[-1]]['lines'][4]
             inner = [staves[b]['lines'][0] - staves[a]['lines'][4] for g in (up, idx) for a, b in zip(g, g[1:])]
-            if e1 and e2 and len(e1) == len(e2) >= 3 and all(abs(a[0] - b[0]) <= 0.5 * sp for a, b in zip(e1, e2)) \
-                    and inner and gap <= 1.3 * max(inner):
+            # bar lines inside the line (the left edge is not one); one may be missed in either group
+            b1, b2 = sorted(([a for a, _ in e[1:]] for e in (e1 or [], e2 or [])), key=len)
+            same = sum(any(abs(x - y) <= 0.6 * sp for y in b2) for x in b1)
+            if len(b1) >= 3 and same == len(b1) and len(b2) - len(b1) <= 1 and inner and gap <= 1.3 * max(inner):
                 merged[-1] = up + idx; continue
         merged.append(list(idx))
     groups = merged
