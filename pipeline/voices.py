@@ -295,6 +295,8 @@ def assign(fused, info):
     flat = [x for vs in piece for x in vs]
     names_seen = list(dict.fromkeys(flat))
     for si, (s, (vst, lab, clefs)) in enumerate(zip(systems, per)):
+        # a name without a number in a piece whose voices of that name are numbered does not say which one it is
+        lab = [[] if len(l) == 1 and l[0] not in flat and any(v[:-1] == l[0] and v[-1].isdigit() for v in flat) else l for l in lab]
         if lab and all(lab):
             cur = lab                                              # every voice staff is named in print
         elif len(vst) == len(piece):
