@@ -8,8 +8,8 @@ writes: work/roman.json   per staff: y of the line to print, items [{x, text, pr
                           under their characters (annotate.py prints them)
 The local model romanises each distinct line, one syllable per character (a line is taken only when the count
 fits). Where the characters stand is found in the image: the row of large glyphs under the staff, cut into
-characters at its gaps. The syllables go under the characters when their number equals the number of characters
-found; otherwise the whole line is printed at the left end of the staff and marked as not placed. Lines with a
+characters with the line's own text as the guide. The syllables go under the characters when that fits well;
+otherwise the whole line is printed at the left end of the staff and marked as not placed. Lines with a
 printed romanisation are left alone, and so is a score that prints one for most of its lines (--all: romanise all).
 """
 import argparse, collections, json, os, re, sys, unicodedata
@@ -17,12 +17,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
 import guide
 
+FIT = 0.5        # mean misfit per token up to which a line counts as placed (see characters)
 SCHEMA = dict(type='object', required=['lines'], properties=dict(lines=dict(type='array', items=dict(
-    type='object', required=['text', 'syllables'], properties=dict(text=dict(type='string'), syllables=dict(type='array', items=dict(type='string')))))))
-PROMPT = '''These are lines of the lyrics of a choral piece. Language: {language}.
-For every line give "syllables": how each character is sung, one syllable per character in the same order, in the
-usual romanisation of that language with its tone marks (Tâi-lô for Taiwanese, pinyin for Mandarin, Hepburn for
-Japanese ...). Words already in Latin letters are copied as one item each. Punctuation gets no item.
+    type='array', items=dict(type='object', required=['c', 's'], properties=dict(c=dict(type='string'), s=dict(type='string')))))))
+PROMPT = '''These are lines of the lyrics of a choral piece, each given as the list of its characters and words.
+Language: {language}.
+For every line return the same list in the same order as pairs {"c": the item as given, "s": how it is sung}: one
+syllable for a character, in the usual romanisation of that language with its tone marks (Tâi-lô for Taiwanese,
+pinyin for Mandarin, Hepburn for Japanese ...), chosen for the word the character is part of. An item already in
+Latin letters is repeated unchanged.
 Lines:
 {lines}'''
 
@@ -44,37 +47,66 @@ def tokens(text):
     return out + ([word] if word else [])
 
 
-def characters(binimg, st, y1):
-    """the row of lyric characters under a staff -> (y under the row, [(xa, xb)] of the characters), or None.
+def characters(binimg, st, y1, toks):
+    """where the tokens of a lyric line stand under a staff -> (y under the row, [(xa, xb)] per token, cost), or None.
     Glyph parts are the ink pieces about as tall as a staff space or more; they are gathered into rows and the row
-    with the most large pieces is the one; pieces closer than a third of a space form one character."""
+    with the most large pieces is the lyric row. Its parts are then dealt out to the tokens in order so that a
+    character of a square script gets parts about as wide as the row is high and a word in Latin letters gets
+    parts without a wide gap; thin parts on the base line (extender lines) may be passed over. The cost says how
+    well that worked (per token; under about half a character's misfit is a good fit)."""
     import cv2
     sp = st['spacing']; y0 = int(st['bottom'] + 0.8 * sp); x0 = int(st['x0'])
-    if y1 - y0 < sp:
+    if y1 - y0 < sp or not toks:
         return None
     n, _, stats, cent = cv2.connectedComponentsWithStats((binimg[y0:y1, x0:] == 0).astype('uint8'), connectivity=8)
     parts = [(stats[i, 0], stats[i, 0] + stats[i, 2], stats[i, 1], stats[i, 1] + stats[i, 3]) for i in range(1, n)
-             if 0.25 * sp <= stats[i, 3] <= 2.4 * sp and stats[i, 2] <= 2.6 * sp and stats[i, 4] >= 0.03 * sp * sp]
+             if stats[i, 3] <= 2.4 * sp and stats[i, 2] <= 2.6 * sp and stats[i, 4] >= 0.03 * sp * sp]
+    big = [p for p in parts if p[3] - p[2] >= 1.1 * sp]
     rows = []
-    for p in sorted(parts, key=lambda p: (p[2] + p[3]) / 2):
-        yc = (p[2] + p[3]) / 2
-        if rows and yc - rows[-1]['yc'] < 0.7 * sp:
-            rows[-1]['parts'].append(p); rows[-1]['yc'] = sum((q[2] + q[3]) / 2 for q in rows[-1]['parts']) / len(rows[-1]['parts'])
+    for p in sorted(big, key=lambda p: (p[2] + p[3]) / 2):
+        if rows and (p[2] + p[3]) / 2 - rows[-1][-1] < 0.7 * sp:
+            rows[-1].append((p[2] + p[3]) / 2)
         else:
-            rows.append(dict(yc=yc, parts=[p]))
-    big = lambda r: sum(p[3] - p[2] >= 1.1 * sp for p in r['parts'])
-    rows = [r for r in rows if big(r) >= 2]
-    if not rows:
+            rows.append([(p[2] + p[3]) / 2])
+    if not rows or max(map(len, rows)) < 2:
         return None
-    row = max(rows, key=big)
-    top = min(p[2] for p in row['parts'] if p[3] - p[2] >= 1.1 * sp); bot = max(p[3] for p in row['parts'] if p[3] - p[2] >= 1.1 * sp)
-    chars = []
-    for p in sorted(q for q in row['parts'] if q[3] > top and q[2] < bot):
-        if chars and p[0] - chars[-1][1] < 0.33 * sp:
-            chars[-1][1] = max(chars[-1][1], p[1])
-        else:
-            chars.append([p[0], p[1]])
-    return y0 + bot, [(x0 + a, x0 + b) for a, b in chars]
+    yc = sorted(max(rows, key=len))[len(max(rows, key=len)) // 2]
+    inrow = [p for p in big if abs((p[2] + p[3]) / 2 - yc) < 0.7 * sp]
+    top = min(p[2] for p in inrow); bot = max(p[3] for p in inrow)
+    H = sorted(p[3] - p[2] for p in inrow)[len(inrow) // 2]
+    ps = sorted(p for p in parts if p[3] > top and p[2] < bot + 0.3 * H)
+    low = [p[3] - p[2] < 0.35 * H and p[2] > top + 0.6 * H for p in ps]       # thin and on the base line
+    m, k = len(ps), len(toks); INF = 1e9
+    f = [[INF] * (k + 1) for _ in range(m + 1)]; back = {}
+    f[0][0] = 0
+    for i in range(m + 1):
+        for j in range(k + 1):
+            if f[i][j] >= INF:
+                continue
+            if i < m:       # pass a part over
+                c = f[i][j] + (0.1 if low[i] else 1.5)
+                if c < f[i + 1][j]:
+                    f[i + 1][j] = c; back[i + 1, j] = (i, j, None)
+            if j < k:
+                word = latin(toks[j][0]); gap = 0
+                for e in range(i + 1, min(m, i + 14) + 1):
+                    if e - 1 > i:
+                        gap = max(gap, ps[e - 1][0] - max(q[1] for q in ps[i:e - 1]))
+                    w = max(q[1] for q in ps[i:e]) - ps[i][0]
+                    if w > (2.2 + 0.8 * len(toks[j])) * H:
+                        break
+                    c = 3 * max(0, gap) / H + 0.5 * abs(w - 0.5 * H * len(toks[j])) / H if word else 2 * abs(w - H) / H + max(0, gap) / H
+                    if f[i][j] + c < f[e][j + 1]:
+                        f[e][j + 1] = f[i][j] + c; back[e, j + 1] = (i, j, (ps[i][0], max(q[1] for q in ps[i:e])))
+    if f[m][k] >= INF:
+        return None
+    out, i, j = [], m, k
+    while (i, j) != (0, 0):
+        i2, j2, span = back[i, j]
+        if span:
+            out.append(span)
+        i, j = i2, j2
+    return y0 + bot, [(x0 + a, x0 + b) for a, b in reversed(out)], f[m][k] / k
 
 
 def main():
@@ -106,16 +138,16 @@ def main():
         pron = dict(want)
     elif want:
         lines = list(want)
-        for i in range(0, len(lines), 20):       # a screenful at a time keeps the answer short
-            part = lines[i:i + 20]
+        for i in range(0, len(lines), 10):       # a few at a time keeps the answer short
+            part = lines[i:i + 10]
             try:
-                ans = guide.ask(a.host, a.model, PROMPT.replace('{language}', language).replace('{lines}', '\n'.join(part)),
-                                a.timeout, SCHEMA, None, 3000)
+                ans = guide.ask(a.host, a.model, PROMPT.replace('{language}', language).replace(
+                    '{lines}', '\n'.join(json.dumps(want[t], ensure_ascii=False) for t in part)), a.timeout, SCHEMA, None, 6000)
             except (ValueError, OSError) as e:
                 print(f'lines {i}-{i + len(part)}: {type(e).__name__}'); continue
             for text, r in zip(part, ans['lines']):
-                if len(r['syllables']) == len(want[text]):
-                    pron[text] = r['syllables']
+                if [x['c'] for x in r] == want[text]:
+                    pron[text] = [x['s'] for x in r]
     out = {}; count = collections.Counter(); bins = {}
     for si, s in enumerate(fused['systems']):
         staves = read.get(f'p{s["page"]}.s{s["system"]}')
@@ -133,14 +165,14 @@ def main():
                 bins = {p: cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]}
             below = [x['top'] for x in s['staves'] if x['top'] > st['bottom']]
             y1 = int(min(below[0] - 1.2 * st['spacing'] if below else st['bottom'] + 9 * st['spacing'], bins[p].shape[0]))
-            found = characters(bins[p], st, y1)
             syl = pron[r['lyrics']]
-            placed = bool(found) and len(found[1]) == len(syl)
+            found = characters(bins[p], st, y1, want[r['lyrics']])
+            placed = bool(found) and found[2] <= FIT
             count['placed under the characters' if placed else 'printed as a line'] += 1
             y = found[0] if found else st['bottom'] + 5 * st['spacing']
             xs = [(xa + xb) / 2 for xa, xb in found[1]] if placed else [None] * len(syl)
             out[f'p{p}.s{s["system"]}.st{k}'] = dict(page=p, y=float(y), x0=st['x0'], spacing=st['spacing'], placed=placed,
-                                                    found=len(found[1]) if found else 0,
+                                                    fit=round(found[2], 2) if found else None,
                                                     items=[dict(x=x, text=t, pron=q) for x, t, q in zip(xs, want[r['lyrics']], syl)])
     json.dump(out, open(os.path.join(work, 'roman.json'), 'w'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(lines=len(want), romanised=len(pron), **count), ensure_ascii=False))
