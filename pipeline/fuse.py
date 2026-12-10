@@ -413,11 +413,11 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None,
                                  again=bool(r['a_bars'] and r['a']['again'][c])))
             ca, ch = (r['a'] or {}).get('clef'), (r['h'] or {}).get('clef')
-            # the engines name different clefs: homr's (its notes are the ones usually kept); the small 8 only Audiveris reads
-            clef = ch if ca and ch and ca[0] != ch[0] else ca or ch
+            clef = ca or ch
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
             key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
             sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars, key=key, a_oct=a_oct,
+                                         clef_h=ch if ca and ch and ca[0] != ch[0] else None,
                                          shift=shift,
                                          kind='keyboard' if 'keyboard' in kinds else 'single',
                                          engines=[n for n, x in (('audiveris', r['a_bars']), ('homr', r['h_bars'])) if x],
@@ -609,6 +609,21 @@ def to_json(o):
     raise TypeError(type(o))
 
 
+def settle_clefs(systems):
+    """Where the engines name different clefs for a staff, the clef that staff has in the other systems with the
+    same number of staves decides (there the engines agree); Audiveris' stays when they do not tell."""
+    votes = collections.defaultdict(collections.Counter)
+    for s in systems:
+        for k, st in enumerate(s['staves']):
+            if st['clef'] and not st['clef_h']:
+                votes[len(s['staves']), k][st['clef'][0]] += 1
+    for s in systems:
+        for k, st in enumerate(s['staves']):
+            top = votes[len(s['staves']), k].most_common(1)
+            if st['clef_h'] and top and top[0][0] == st['clef_h'][0]:
+                st['clef'] = st['clef_h']
+
+
 def run(job_path, pages=None):
     from common import load_job, wpath, parse_pages
     job = load_job(job_path)
@@ -623,6 +638,7 @@ def run(job_path, pages=None):
     for p in plist:
         first += fuse_page(work, p, staves[str(p)], None, None)
     import voices as V
+    settle_clefs(first)
     info = V.analyse(job_path, dict(systems=first))
     rows, names, flags = V.assign(dict(systems=first), info)
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
@@ -646,6 +662,7 @@ def run(job_path, pages=None):
     for p in plist:
         for s in fuse_page(work, p, staves[str(p)], None, shifts):
             decide(s); systems.append(s)
+    settle_clefs(systems)
     for s, inf in zip(systems, info):
         for st, rec in zip(s['staves'], inf['staves']):
             st['lyric_x'] = rec.get('lyric_x', [])        # where the words under the staff begin (see tidy)
