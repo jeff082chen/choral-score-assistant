@@ -496,25 +496,44 @@ def tidy(system):
             if evs and all(e['rest'] for e in evs) and b.get('L') and (len(evs) > 1 or F(evs[0]['dur']) != F(b['L'])):
                 keep = next((e for e in evs if e.get('fermata')), evs[0])
                 b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
-    # where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
-    # sees far more often than it invents one
+    # Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
+    # sees far more often than it invents one. The exception is a run of ties that only Audiveris sees on
+    # successive notes of one pitch, which is a slur over repeated notes.
     def flags(evs):
         return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
                 for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
     for st in system['staves']:
+        seq = []                                      # notes of the comparable bars in order: [bar, event, pitch, a, h]
         for b in st['bars']:
-            if not (b.get('a') and b.get('h') and b.get('events')):
+            fa, fh, fe = (flags(b.get(k) or []) for k in ('a', 'h', 'events'))
+            if not (b.get('a') and b.get('h') and b.get('events')) or not (set(fa) == set(fh) == set(fe)):
+                seq.append(None); continue
+            for i in sorted(range(len(b['events'])), key=lambda i: F(b['events'][i]['onset'])):
+                e = b['events'][i]
+                for k, pch in enumerate([] if e['rest'] else e['pitches']):
+                    key = (F(e['onset']), F(e['dur']), tuple(pch))
+                    seq.append([b, i, k, fa[key], fh[key]])
+        # events (a chord is one) in order, each with the pitches only Audiveris ties in it
+        evs = []
+        for x in seq:
+            ident = (id(x[0]), x[1]) if x else None
+            if not evs or ident is None or evs[-1][0] != ident:
+                evs.append([ident, set()])
+            if x and x[3] and not x[4]:
+                evs[-1][1].add(tuple(x[0]['events'][x[1]]['pitches'][x[2]]))
+        in_run = {(ev[0], p) for q, ev in enumerate(evs) if ev[0] for p in ev[1]
+                  if (q and p in evs[q - 1][1]) or (q + 1 < len(evs) and p in evs[q + 1][1])}
+        for x in seq:
+            if not x:
                 continue
-            fa, fh, fe = flags(b['a']), flags(b['h']), flags(b['events'])
-            if not (set(fa) == set(fh) == set(fe)):
-                continue
-            for i, e in enumerate(b['events']):
-                if e['rest']:
-                    continue
-                ties = [bool(t) or fa[k] or fh[k] for t, k in zip(e.get('ties') or [False] * len(e['pitches']),
-                                                                  ((F(e['onset']), F(e['dur']), tuple(p)) for p in e['pitches']))]
-                if ties != [bool(t) for t in e.get('ties') or []]:
-                    b['events'][i] = dict(e, ties=ties); n['tie from the other engine'] += 1
+            b, i, k, a, h = x
+            run = a and not h and ((id(b), i), tuple(b['events'][i]['pitches'][k])) in in_run
+            want = h or (a and not run)
+            e = b['events'][i]
+            ties = list(e.get('ties') or [False] * len(e['pitches']))
+            if bool(ties[k]) != want:
+                ties[k] = want
+                b['events'][i] = dict(e, ties=ties); n['tie from the other engine' if want else 'slur taken for ties dropped'] += 1
     # a chord tied to the same chord: the engines often give the tie on one of its notes only
     for st in system['staves']:
         prev = {}                                     # voice -> (bar, index of its last event, its end on the system's timeline)
