@@ -231,11 +231,17 @@ def homr_bars(events, extents, own=False):
     homr measure, else rebuilt by adding durations per voice"""
     cols = [[] for _ in extents]
     ids = sorted({e['bar'] for e in events})
-    if own and len(ids) == len(extents):
-        # the bar lines are homr's own: its measures are the bars (a position near a bar line can fall either side)
-        for e in events:
-            cols[ids.index(e['bar'])].append(e)
-        return cols
+
+    def column(x):
+        return next((i for i, (xa, xb) in enumerate(extents) if xa <= x < xb), None)
+    if len(ids) == len(extents):
+        # homr counts the same bars: a note belongs to the measure homr put it in, and positions only say which
+        # column a measure is (one note's position can be far off, or fall on either side of a bar line)
+        xs = {i: sorted(e['pos'][0] for e in events if e['bar'] == i) for i in ids}
+        if own or all(column(xs[i][len(xs[i]) // 2]) == k for k, i in enumerate(ids)):
+            for e in events:
+                cols[ids.index(e['bar'])].append(e)
+            return cols
     for e in events:
         for i, (xa, xb) in enumerate(extents):
             if xa <= e['pos'][0] < xb:
@@ -533,8 +539,8 @@ def run(job_path, pages=None):
     info = V.analyse(job_path, dict(systems=first))
     rows, names, flags = V.assign(dict(systems=first), info)
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
-    # is decided once per voice: by what Audiveris read on most of that voice's staves, and a tenor on a treble
-    # staff sounds an octave lower by convention when there is no reading at all.
+    # is decided once per voice. A tenor on a treble staff sounds an octave lower whether or not the 8 is printed
+    # (or was read); any other voice goes by what Audiveris read on most of its staves.
     votes = collections.defaultdict(collections.Counter)
     for s, r in zip(first, rows):
         for st, role in zip(s['staves'], r):
@@ -543,7 +549,7 @@ def run(job_path, pages=None):
     voice_shift = {}
     for v in names:
         c = votes.get(v)
-        voice_shift[v] = c.most_common(1)[0][0] if c else (-1 if v.startswith('T') else 0)
+        voice_shift[v] = -1 if v.startswith('T') else c.most_common(1)[0][0] if c else 0
     shifts = {}
     for s, r in zip(first, rows):
         for st, role in zip(s['staves'], r):
