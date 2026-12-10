@@ -3,6 +3,10 @@
 add to the two engines of the pipeline. Prints counts only.
 
 usage: eval_page_engine.py JOB_DIR REFERENCE.musicxml ENGINE_DIR --map "S=Soprano,A=Alto" [--pattern "p-{page:03d}.musicxml"]
+                           [--per-system "p-{page:03d}.s{k}.musicxml"]
+
+With --per-system the engine wrote one file per system (k counts the systems of a page from 1, top to bottom); the
+unit of matching is then the system instead of the page, which is more generous still.
 
 JOB_DIR is a finished pipeline job (work/fused.json, work/voices.json): it tells which bars are on which page and
 how the pipeline decided each of them. ENGINE_DIR holds the engine's file for every page.
@@ -28,7 +32,7 @@ def shifted(ns, k):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job_dir'); ap.add_argument('reference'); ap.add_argument('engine_dir'); ap.add_argument('--map', required=True)
-    ap.add_argument('--pattern', default='p-{page:03d}.musicxml')
+    ap.add_argument('--pattern', default='p-{page:03d}.musicxml'); ap.add_argument('--per-system')
     a = ap.parse_args()
     fused = json.load(open(os.path.join(a.job_dir, 'work', 'fused.json')))
     vj = json.load(open(os.path.join(a.job_dir, 'work', 'voices.json')))
@@ -36,9 +40,13 @@ def main():
     pmap = dict(kv.split('=') for kv in a.map.split(','))
     # bars of every page, and the pipeline's own result per (voice, bar)
     page_bars = collections.OrderedDict(); pipe = {}
-    bar0 = 0
+    bar0 = 0; kpage = collections.Counter()
     for si, s in enumerate(fused['systems']):
-        page_bars.setdefault(s['page'], []).extend(range(bar0, bar0 + s['ncol']))
+        if a.per_system:
+            kpage[s['page']] += 1
+            page_bars[(s['page'], kpage[s['page']])] = list(range(bar0, bar0 + s['ncol']))
+        else:
+            page_bars.setdefault(s['page'], []).extend(range(bar0, bar0 + s['ncol']))
         for k, st in enumerate(s['staves']):
             vs = vj['systems'][si]['staves'][k]['voices']
             if vj['systems'][si]['staves'][k]['role'] == 'voice' and len(vs) == 1 and vs[0] in pmap:
@@ -50,7 +58,10 @@ def main():
         bar0 += s['ncol']
     tot = collections.Counter(); pages = []
     for page, bars in page_bars.items():
-        path = os.path.join(a.engine_dir, a.pattern.format(page=page))
+        if a.per_system:
+            path = os.path.join(a.engine_dir, a.per_system.format(page=page[0], k=page[1])); page = f'{page[0]}.s{page[1]}'
+        else:
+            path = os.path.join(a.engine_dir, a.pattern.format(page=page))
         parts = None
         if os.path.exists(path):
             try:
@@ -81,7 +92,7 @@ def main():
                 tot['engine_ok_where_both_engines_wrong'] += ok and not pipe[cell]['either']
                 tot['pipeline_wrong'] += not pipe[cell]['ok']; tot['both_engines_wrong'] += not pipe[cell]['either']
                 tot['engine_wrong_where_pipeline_ok'] += (not ok) and pipe[cell]['ok']
-    print(json.dumps(dict(total=dict(tot), pages=len(page_bars), page_notes=pages), ensure_ascii=False))
+    print(json.dumps(dict(total=dict(tot), units=len(page_bars), unit_notes=pages), ensure_ascii=False))
 
 
 if __name__ == '__main__':
