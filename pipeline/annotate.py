@@ -54,6 +54,10 @@ def main():
     want = set(a.voices.split(','))
     font_path = next((p for p in ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Helvetica.ttc',
                                   '/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/Library/Fonts/Arial.ttf') if os.path.exists(p)), None)
+    rpath = os.path.join(work, 'roman.json')         # romanisation of lyrics in another script (pipeline/roman.py)
+    roman = json.load(open(rpath)) if os.path.exists(rpath) else {}
+    roman_font = next((p for p in ('/System/Library/Fonts/Supplemental/Arial Unicode.ttf', '/Library/Fonts/Arial Unicode.ttf',
+                                   '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf') if os.path.exists(p)), font_path)
     pages, counts = [], dict(measured=0, estimated=0)
     for p in fused['pages']:
         img = Image.open(os.path.join(work, 'pages', f'p-{p:03d}.png')).convert('RGB')
@@ -67,6 +71,17 @@ def main():
                     continue
                 sp = st['spacing']
                 font = ImageFont.truetype(font_path, int(1.5 * sp)) if font_path else ImageFont.load_default()
+                rm = roman.get(f'p{p}.s{s["system"]}.st{k}')
+                if rm:      # under each character; a line that could not be placed starts at the left end, in grey
+                    rf = ImageFont.truetype(roman_font, int(0.95 * sp)) if roman_font else ImageFont.load_default()
+                    if rm['placed']:
+                        for it in rm['items']:
+                            w = dr.textlength(it['pron'], font=rf)
+                            dr.text((it['x'] - w / 2, rm['y'] + 0.15 * sp), it['pron'], fill=(170, 0, 90), font=rf,
+                                    stroke_width=max(1, int(sp / 12)), stroke_fill=(255, 255, 255))
+                    else:
+                        dr.text((rm['x0'] + 2 * sp, rm['y'] + 0.15 * sp), ' '.join(it['pron'] for it in rm['items']),
+                                fill=(120, 120, 120), font=rf, stroke_width=max(1, int(sp / 12)), stroke_fill=(255, 255, 255))
                 last_x = -1e9; row = 0
                 for c, b in enumerate(st['bars']):
                     xa, xb = s['extents'][c]; L = F(b['L']) or F(4)
