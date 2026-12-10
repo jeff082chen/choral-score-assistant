@@ -26,6 +26,7 @@ OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/re
 import argparse, collections, json, os, shutil, subprocess, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 SK = os.path.join(HERE, '..', 'skill', 'scripts')
+sys.path.insert(0, SK)
 
 
 def step(name, cmd, env=None, ok_codes=(0,)):
@@ -62,9 +63,15 @@ def main():
     pg = ['--pages', a.pages] if a.pages else []
     step('1 render', [py, os.path.join(SK, 'render.py'), job] + pg)
     step('2 staves', [py, os.path.join(SK, 'staves.py'), job, '--no-overview'] + pg)
-    # a page an engine cannot read is reported by exit code 1; the other engine still covers it
+    # a page an engine cannot read is reported by exit code 1; the other engine still covers it.
     step('3 audiveris', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'audiveris', '--jobs', str(a.jobs)] + pg,
          env, ok_codes=(0, 1))
+    # Bent pages (photo, book scan: staves.py wrote work/rect/p-NNN.png for them) are read by Audiveris a second
+    # time straightened; fuse.py takes, bar by bar, the reading that homr or a rule confirms. homr straightens
+    # pages itself and reads only the page as it is.
+    if any(f.endswith('.png') for f in os.listdir(os.path.join(a.out, 'work', 'rect'))) if os.path.isdir(os.path.join(a.out, 'work', 'rect')) else False:
+        step('3b audiveris on the straightened pages', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'audiveris',
+             '--source', 'rect', '--jobs', str(a.jobs)] + pg, env, ok_codes=(0, 1))
     step('4 homr', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1))
     step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
     step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])

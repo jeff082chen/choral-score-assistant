@@ -102,10 +102,53 @@ def fill_of(events):
     return max([e['onset'] + e['dur'] for e in events], default=F(0))
 
 
+AUD_VARIANT = 'orig'      # which Audiveris reading fuse_page uses: 'orig' (page as it is) or 'rect' (straightened page)
+
+
+def aud_dir(job_work, page):
+    """Audiveris may have read a page twice: as it is (omr/audiveris) and straightened (omr/audiveris-rect, only
+    for pages staves.py found bent). AUD_VARIANT says which one this pass uses; a page read only once uses that."""
+    d = {v: os.path.join(job_work, 'omr', 'audiveris' + ('-rect' if v == 'rect' else ''), f'p-{page:03d}') for v in ('orig', 'rect')}
+    other = 'rect' if AUD_VARIANT == 'orig' else 'orig'
+    return d[AUD_VARIANT] if glob.glob(os.path.join(d[AUD_VARIANT], '*.mxl')) or not glob.glob(os.path.join(d[other], '*.mxl')) else d[other]
+
+
+RANK = {'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
+
+
+def merge(main, alt):
+    """Two fusions of the same pages that differ only in which Audiveris reading was used. Audiveris reads bent
+    pages better when they are straightened and flat pages better as they are, and no measure of the bend
+    separates the two cases reliably, so both readings are made and each bar takes the fusion in which it was
+    decided on better evidence (both engines agree > a rule decided > one engine only > fixed preference). The
+    second Audiveris reading therefore counts only where it is confirmed by homr or by a rule; ties keep `main`.
+    A page whose systems or bar columns differ between the two is taken whole from the fusion with more agreeing bars."""
+    by_page = collections.defaultdict(lambda: ([], []))
+    for k, f in enumerate((main, alt)):
+        for s in f['systems']:
+            by_page[s['page']][k].append(s)
+    out = []; note = collections.Counter()
+    for page in sorted(by_page):
+        m, a = by_page[page]
+        same = len(m) == len(a) and all(x['ncol'] == y['ncol'] and len(x['staves']) == len(y['staves']) for x, y in zip(m, a))
+        if not same:
+            agree = [sum(b['status'] == 'agree' for s in f for st in s['staves'] for b in st['bars']) for f in (m, a)]
+            out += a if agree[1] > agree[0] else m
+            note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
+            continue
+        for x, y in zip(m, a):
+            for sx, sy in zip(x['staves'], y['staves']):
+                for i, (bx, by) in enumerate(zip(sx['bars'], sy['bars'])):
+                    if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9):
+                        sx['bars'][i] = dict(by, audiveris_page='alt'); note['bars_from_alt'] += 1
+            out.append(x)
+    return dict(main, systems=out, merge=dict(note))
+
+
 def read_audiveris(job_work, page, staves):
     """-> {staff index: dict(clef, system_key, bars=[events], extents=[(xa, xb)] | None, kind)}"""
     import omr
-    d = os.path.join(job_work, 'omr', 'audiveris', f'p-{page:03d}')
+    d = aud_dir(job_work, page)
     mx = sorted(glob.glob(os.path.join(d, '*.mxl'))); om = glob.glob(os.path.join(d, '*.omr'))
     if not mx or not om:
         return {}
@@ -209,7 +252,7 @@ def own_extents(events, st):
 def audiveris_staves(job_work, page):
     """the staves Audiveris found, as staves.json records (to add a staff the image detector missed)"""
     import omr
-    om = glob.glob(os.path.join(job_work, 'omr', 'audiveris', f'p-{page:03d}', '*.omr'))
+    om = glob.glob(os.path.join(aud_dir(job_work, page), '*.omr'))
     if not om:
         return []
     try:
@@ -450,9 +493,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--pages'); ap.add_argument('--out')
     a = ap.parse_args()
-    res = run(a.job, a.pages)
     from common import load_job, wpath
-    out = a.out or os.path.join(wpath(load_job(a.job)), 'fused.json')
+    global AUD_VARIANT
+    work = wpath(load_job(a.job))
+    both = glob.glob(os.path.join(work, 'omr', 'audiveris-rect', 'p-*', '*.mxl')) and \
+        glob.glob(os.path.join(work, 'omr', 'audiveris', 'p-*', '*.mxl'))
+    AUD_VARIANT = 'rect' if both else 'orig'
+    res = run(a.job, a.pages)
+    if both:
+        AUD_VARIANT = 'orig'
+        res = merge(res, run(a.job, a.pages))
+        print('two Audiveris readings merged:', res['merge'])
+    out = a.out or os.path.join(work, 'fused.json')
     json.dump(res, open(out, 'w'), default=to_json, ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '
