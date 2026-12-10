@@ -41,12 +41,14 @@ voices often sing the same words at different times, and some sing only vocables
 Answer in JSON:
 - "language": the language of the lyrics.
 - "work": title and author of the text if you recognise it with confidence, else "".
-- "lines": the whole sung text restored line by line, every line once (leave none out), in the order of the
-  poem (verse 1 before verse 2). Use only what the text below supports; where you had to guess a word set "unsure" to true. For each line give "romanisation"
+- "lines": the whole sung text as the lines of the poem, in the order of the poem (verse 1 before verse 2).
+  The text below is cut where a system of the score ends, not where a line of the poem ends, and voices repeat
+  words: join the pieces, cut them into the poem's lines, and list every line once only, leaving none out; vocables
+  and sighs (Ah, Doo, Woo) get one line at most. Use only what the text below supports; where you had to guess a word set "unsure" to true. For each line give "romanisation"
   (how it is pronounced, in the usual romanisation of that language: pinyin for Mandarin, Tâi-lô for Taiwanese,
   Hepburn for Japanese ...; "" when the lyrics are already in Latin letters) and "translation" into {target}.
-- "analysis": in {target}, 150 to 300 characters: what the text says, its images and mood. Name a poet or
-  a source only if "work" is filled.
+- "analysis": in {target}, 150 to 300 characters: what the text says, its images and mood. Do not name a poet,
+  composer or source there.
 - "singing": in {target}, up to 150 characters: what follows for the singers (diction, stress, colour).
 
 Text read from the score:
@@ -79,7 +81,7 @@ def read_systems(work, host, model, timeout):
     fused = json.load(open(os.path.join(work, 'fused.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
     path = os.path.join(work, 'guide_read.json')
     done = json.load(open(path)) if os.path.exists(path) else {}
-    out = collections.defaultdict(list); imgs = {}
+    out = collections.defaultdict(list); imgs = {}; failed = []
     for si, s in enumerate(fused['systems']):
         vs = [(st, '+'.join(r['voices'])) for st, r in zip(s['staves'], vj['systems'][si]['staves']) if r['role'] == 'voice' and r['voices']]
         if not vs:
@@ -97,18 +99,22 @@ def read_systems(work, host, model, timeout):
             k = min(1.0, 1800 / crop.shape[1])
             crop = cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else crop
             b64 = base64.b64encode(cv2.imencode('.png', crop)[1].tobytes()).decode()
-            ans = ask(host, model, READ_PROMPT.replace('{voices}', ', '.join(v for _, v in vs)), timeout, READ_SCHEMA, [b64])
+            try:        # a system the model cannot finish (it runs on in repeated syllables) is left out and named
+                ans = ask(host, model, READ_PROMPT.replace('{voices}', ', '.join(v for _, v in vs)), 300, READ_SCHEMA, [b64], 1200)
+            except (ValueError, OSError) as e:
+                ans = dict(staves=[]); failed.append(f'{key}: {type(e).__name__}')
             done[key] = [dict(voice=v, lyrics=(r.get('lyrics') or '').strip(), romanisation=(r.get('romanisation') or '').strip())
                          for (_, v), r in zip(vs, ans['staves'])]
-            json.dump(done, open(path, 'w'), ensure_ascii=False, indent=1)
+            json.dump({k: v for k, v in done.items() if not any(f.startswith(k + ':') for f in failed)}, open(path, 'w'),
+                      ensure_ascii=False, indent=1)       # a failed system is tried again by the next run
         for r in done[key]:
             if r['lyrics']:
                 out[r['voice']].append((s['page'], r['lyrics'], r['romanisation']))
-    return out
+    return out, failed
 
 
-def ask(host, model, prompt, timeout, schema=SCHEMA, images=None):
-    body = dict(model=model, stream=False, think=False, format=schema, options=dict(temperature=0, num_ctx=16384, num_predict=6000),
+def ask(host, model, prompt, timeout, schema=SCHEMA, images=None, num_predict=6000):
+    body = dict(model=model, stream=False, think=False, format=schema, options=dict(temperature=0, num_ctx=16384, num_predict=num_predict),
                 messages=[dict(role='user', content=prompt, **(dict(images=images) if images else {}))])
     req = urllib.request.Request(host.rstrip('/') + '/api/chat', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     return json.loads(json.load(urllib.request.urlopen(req, timeout=timeout))['message']['content'])
@@ -199,10 +205,10 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    g = err = None; texts = {}
+    g = err = None; texts = {}; unread = []
     if not a.no_model:
         try:
-            texts = read_systems(work, a.host, a.model, a.timeout)
+            texts, unread = read_systems(work, a.host, a.model, a.timeout)
         except Exception as e:
             err = f'reading the words: {type(e).__name__}: {e}'
     if err or a.no_model:
@@ -216,12 +222,14 @@ def main():
     json.dump(dict(model=a.model if g else None, error=err, answer=g, read={v: l for v, l in texts.items()}),
               open(os.path.join(work, 'guide.json'), 'w'), ensure_ascii=False, indent=1)
     md = markdown(g, texts, a.model)
+    if unread:
+        md += '\n## 沒有讀出歌詞的系統\n\n' + '\n'.join(f'- {u}' for u in unread) + '\n'
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     os.makedirs(out, exist_ok=True)
     open(os.path.join(out, 'lyrics_guide.md'), 'w').write(md)
     pg = pages(md, os.path.join(work, 'guide'))
     print(json.dumps(dict(voices=len(texts), lines=len(g['lines']) if g else 0, unsure=sum(l.get('unsure', False) for l in g['lines']) if g else 0,
-                          model=bool(g), error=err, pages=len(pg)), ensure_ascii=False))
+                          model=bool(g), error=err, unread=unread, pages=len(pg)), ensure_ascii=False))
 
 
 if __name__ == '__main__':
