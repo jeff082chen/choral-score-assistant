@@ -524,7 +524,8 @@ def tidy(system):
                 keep = next((e for e in evs if e.get('fermata')), evs[0])
                 b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
     # Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
-    # sees far more often than it invents one.
+    # sees far more often than it invents one. A tied note is not sung anew, though: where only Audiveris sees the
+    # tie and a word begins under the note it leads to, the curve is a slur.
     def flags(evs):
         return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
                 for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
@@ -543,6 +544,16 @@ def tidy(system):
             if not x:
                 continue
             b, i, k, a, h = x
+            if a and not h and st.get('lyric_x'):
+                e = b['events'][i]
+                end = F(e['onset']) + F(e['dur'])
+                c = st['bars'].index(b)
+                src = b if end < F(b['L']) else st['bars'][c + 1] if c + 1 < len(st['bars']) else None
+                at = end if end < F(b['L']) else F(0)
+                tx = next((q['pos'][0] for q in (src.get('h') or [] if src else []) if q.get('pos') and not q['rest']
+                           and F(q['onset']) == at), None)
+                if tx is not None and any(abs(wx - tx) <= 1.5 * st['spacing'] for wx in st['lyric_x']):
+                    a = False; n['slur with a new word, not a tie'] += 1
             want = h or a
             e = b['events'][i]
             ties = list(e.get('ties') or [False] * len(e['pitches']))
@@ -635,6 +646,9 @@ def run(job_path, pages=None):
     for p in plist:
         for s in fuse_page(work, p, staves[str(p)], None, shifts):
             decide(s); systems.append(s)
+    for s, inf in zip(systems, info):
+        for st, rec in zip(s['staves'], inf['staves']):
+            st['lyric_x'] = rec.get('lyric_x', [])        # where the words under the staff begin (see tidy)
     return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems)
 
 

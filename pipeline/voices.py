@@ -203,7 +203,8 @@ def analyse(job_path, fused, lang='eng'):
                    and clean(w[0]).rstrip('.') not in {e.rstrip('.') for e in EXPRESSION}]
             lab = [w for w in W if w[4] < st['x0'] and st['top'] - 1.5 * sp < (w[3] + w[5]) / 2 < st['bottom'] + 1.5 * sp]
             label = ' '.join(w[0] for w in sorted(lab, key=lambda w: w[2]))
-            rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind']))
+            rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'],
+                            lyric_x=sorted(round(w[2]) for w in lyr)))
         top = s['staves'][0]
         above = [w for w in W if top['top'] - 9 * top['spacing'] < (w[3] + w[5]) / 2 < top['top'] - 1 * top['spacing']]
         # tempo: metronome marks found by shape, tempo words from the text; each at the bar it stands over
