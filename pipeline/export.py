@@ -72,7 +72,9 @@ def build(fused, voices, default_tempo):
             need = max(2, 0.25 * 2 * n)
             ending = None
             bars.append(dict(L=F(s['lengths'][c]), repeat_start=rs >= need, repeat_end=re_ >= need, ending=ending,
-                             page=s['page'], system=s['system']))
+                             page=s['page'], system=s['system'],
+                             ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
+                                          if e.get('fermata')})))   # also the ones over rests: the pause is the same
             for name, want in (('piano', 'keyboard'), ('instrument', 'instrument')):
                 evs = []
                 for st, role in zip(s['staves'], vs['staves']):
@@ -213,6 +215,9 @@ def main():
     for v, bar_events in per_voice.items():
         notes, ferm, total = flatten(bars, order, bar_events)
         parts[v] = notes; ferms += ferm
+    t = F(0)
+    for i in order:
+        ferms += [(t + on, t + on + du) for on, du in bars[i]['ferm']]; t += bars[i]['L']
     # tempo map on the played timeline: metronome marks at their bars, fermatas slowed
     tmap = {F(0): base}
     t = F(0); cur = base
@@ -261,7 +266,8 @@ def main():
                tempo=base, tempo_source=tempo_source, tempo_marks={str(k): v for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
                accompaniment={n: len(x) for n, x in acc.items()}, midi_files=len(files),
-               audio_files=rendered, soundfont=sf, minutes=round(float(sum(bars[i]['L'] for i in order)) / base, 2))
+               audio_files=rendered, soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
+                                 zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
     json.dump(rep, open(os.path.join(out, 'export_report.json'), 'w'), indent=1)
     print(json.dumps(rep))
 

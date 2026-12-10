@@ -469,13 +469,13 @@ def tidy(system):
     """after the readings are chosen: drop marks that cannot be right, complete ties the engines give in part.
     -> counts of what was changed"""
     n = collections.Counter()
-    # a fermata stops every part, so it stands on every staff that sounds there: one that fewer than half of them show
+    # a fermata stops every part, so it stands on every staff, over notes and rests alike: one that fewer than half of them show
     # is an accent, a tenuto dash or a dynamic the engine took for one (the same vote of the staves as for bar length
     # and key)
     for c in range(system['ncol']):
-        sounding = [st for st in system['staves'] if any(not e['rest'] for e in st['bars'][c].get('events') or [])]
-        have = [st for st in sounding if any(e.get('fermata') for e in st['bars'][c]['events'])]
-        if have and len(have) * 2 < len(sounding):
+        read = [st for st in system['staves'] if st['bars'][c].get('events')]
+        have = [st for st in read if any(e.get('fermata') for e in st['bars'][c]['events'])]
+        if have and len(have) * 2 < len(read):
             for st in have:
                 b = st['bars'][c]
                 b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
