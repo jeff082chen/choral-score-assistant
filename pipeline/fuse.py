@@ -462,6 +462,40 @@ def decide(system):
         b.update(events=ea if PREFER == 'audiveris' else eh, status='prior', source=PREFER, uncertain=True)
 
 
+def tidy(system):
+    """after the readings are chosen: drop marks that cannot be right, complete ties the engines give in part.
+    -> counts of what was changed"""
+    n = collections.Counter()
+    # a fermata stops every part, so it is printed on every staff at that place. One standing on fewer than a third of the
+    # staves of a system (or on one alone) is an accent, a tenuto dash or a dynamic the engine took for one.
+    for c in range(system['ncol']):
+        have = [st for st in system['staves'] if any(e.get('fermata') for e in st['bars'][c].get('events') or [])]
+        if have and len(system['staves']) >= 3 and len(have) < max(2, len(system['staves']) / 3):
+            for st in have:
+                b = st['bars'][c]
+                b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
+    # a chord tied to the same chord: the engines often give the tie on one of its notes only
+    for st in system['staves']:
+        prev = {}                                     # voice -> (bar, index of its last event, its end on the system's timeline)
+        t0 = F(0)
+        for c, b in enumerate(st['bars']):
+            evs = b.get('events') or []
+            for i in sorted(range(len(evs)), key=lambda i: F(evs[i]['onset'])):
+                e = evs[i]
+                if e['rest']:
+                    prev.pop(e.get('voice'), None); continue
+                on = t0 + F(e['onset'])
+                p = prev.get(e.get('voice'))
+                if p and p[2] == on:
+                    q = p[0]['events'][p[1]]
+                    if (len(q['pitches']) > 1 and sorted(map(tuple, q['pitches'])) == sorted(map(tuple, e['pitches']))
+                            and any(q.get('ties') or []) and not all(q['ties'])):
+                        p[0]['events'][p[1]] = dict(q, ties=[True] * len(q['pitches'])); n['chord tie completed'] += 1
+                prev[e.get('voice')] = (b, i, on + F(e['dur']))
+            t0 += F(b['L']) if b.get('L') else F(0)
+    return n
+
+
 def to_json(o):
     if isinstance(o, F):
         return str(o)
@@ -525,6 +559,8 @@ def main():
         AUD_VARIANT = 'orig'
         res = merge(res, run(a.job, a.pages))
         print('two Audiveris readings merged:', res['merge'])
+    tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
+    print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     json.dump(res, open(out, 'w'), default=to_json, ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])

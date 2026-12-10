@@ -112,6 +112,9 @@ def main():
                         b.update(events=b['h'] if src == 'homr' else b['a'], source=src, status='model', decided_from=b['status'])
                     elif choice == 'NEITHER':
                         b['model_says_neither'] = True
+    import fuse
+    for s in fused['systems']:
+        fuse.tidy(s)                 # a reading taken over from an engine brings its own marks and ties
     json.dump(fused, open(path, 'w'), ensure_ascii=False)
     print(f'{n} bars sent or reused, {changed} readings changed')
 

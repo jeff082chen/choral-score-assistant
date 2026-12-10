@@ -71,6 +71,11 @@ def label_voices(text):
     return out
 
 
+import numpy as np
+import cv2
+from fractions import Fraction as F
+
+
 def tempo_from_words(words):
     """a metronome mark printed as '= 96' or '= c. 96': the number stands right after the equals sign on the same
     line (a bar number that merely sits near an equals sign does not count)"""
@@ -78,7 +83,7 @@ def tempo_from_words(words):
     for i, w in enumerate(ws):
         m = re.search(r'=\s*(?:c\.?|ca\.?|circa)?\s*(\d{2,3})\)?[.,]?$', w[0])
         if m and 30 <= int(m.group(1)) <= 240:
-            return int(m.group(1))
+            return int(m.group(1)), (w[2], w[3], w[4], w[5])
         if not w[0].rstrip().endswith('=') and not re.search(r'=\s*(c\.?|ca\.?)$', w[0]):
             continue
         h = max(1.0, w[5] - w[3])
@@ -90,15 +95,65 @@ def tempo_from_words(words):
                 continue
             m = re.fullmatch(r'\(?(\d{2,3})\)?[.,]?', v[0])
             if m and 30 <= int(m.group(1)) <= 240:
-                return int(m.group(1))
+                return int(m.group(1)), (w[2], v[3], v[4], v[5])
             break
-    return None
+    return None, None
+
+
+def tempo_unit(gray, x_lo, x_hi, y0, y1):
+    """The note value of a metronome mark, in quarter notes, from the glyph left of the equals sign.
+    gray: page image; the mark's text (equals sign and number) lies in x_lo..x_hi, y0..y1 (the digits' box).
+    -> Fraction, or None when no equals sign with a note in front of it is found."""
+    h = max(6, int(y1 - y0))
+    X0, Y0 = int(max(0, x_lo - 5 * h)), int(max(0, y0 - 2.2 * h))
+    roi = gray[Y0:int(y1 + 0.8 * h), X0:int(x_hi)]
+    if roi.size == 0:
+        return None
+    k = 48.0 / h                                    # work at a digit height of 48 px
+    roi = cv2.resize(roi, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
+    _, bw = cv2.threshold(roi, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    n, lab, stats, cent = cv2.connectedComponentsWithStats(bw, 8)
+    comps = [dict(i=i, x=s[0], y=s[1], w=s[2], h=s[3], a=s[4]) for i, s in enumerate(stats) if i and s[4] >= 12]
+    # the equals sign: two flat bars of about the same width, one over the other
+    bars = [c for c in comps if c['w'] >= 2.2 * c['h'] and 14 <= c['w'] <= 80 and c['h'] <= 16]
+    eq = None
+    for a in bars:
+        for b in bars:
+            if a is not b and a['y'] < b['y'] and abs(a['x'] - b['x']) <= 6 and abs(a['w'] - b['w']) <= 8 and b['y'] - a['y'] <= 30:
+                if eq is None or a['x'] > eq[0]['x']:
+                    eq = (a, b)
+    if eq is None:
+        return None
+    ex = eq[0]['x']; ey = (eq[0]['y'] + eq[1]['y'] + eq[1]['h']) / 2
+    # the note: the tall component nearest to the left of the equals sign
+    notes = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and c['h'] >= 40]
+    if not notes:
+        return None
+    nt = max(notes, key=lambda c: c['x'])
+    mask = (lab[nt['y']:nt['y'] + nt['h'], nt['x']:nt['x'] + nt['w']] == nt['i']).astype(np.uint8)
+    rows = mask.sum(1)
+    stem_up = rows[:len(rows) // 2].mean() < rows[len(rows) // 2:].mean()
+    head = mask[-int(0.42 * nt['h']):] if stem_up else mask[:int(0.42 * nt['h'])]
+    # hollow head: background enclosed by ink
+    pad = cv2.copyMakeBorder(head, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+    ff = pad.copy(); cv2.floodFill(ff, None, (0, 0), 1)
+    hole = int((ff == 0).sum())
+    hollow = hole >= 0.06 * head.sum() and hole >= 12
+    # flag: ink to the right of the stem in the half away from the head
+    far = mask[:int(0.45 * nt['h'])] if stem_up else mask[-int(0.45 * nt['h']):]
+    flag = far.any(0).sum() >= 0.55 * nt['w'] and nt['w'] >= 18 and not hollow
+    # dot: a small round component between the note and the equals sign, at the height of the head
+    hy0 = nt['y'] + (nt['h'] * 0.5 if stem_up else 0); hy1 = hy0 + nt['h'] * 0.5 + 6
+    dot = any(c for c in comps if c is not nt and nt['x'] + nt['w'] - 4 <= c['x'] and c['x'] + c['w'] <= ex
+              and c['w'] <= 16 and c['h'] <= 16 and 0.6 <= c['w'] / c['h'] <= 1.7 and hy0 <= c['y'] + c['h'] / 2 <= hy1)
+    unit = F(2) if hollow else F(1, 2) if flag else F(1)
+    return unit * F(3, 2) if dot else unit
 
 
 def analyse(job_path, fused, lang='eng'):
     from common import load_job, wpath
     job = load_job(job_path); work = wpath(job)
-    words_by_page = {}
+    words_by_page = {}; gray_by_page = {}
     systems = fused['systems']
     info = []
     for s in systems:
@@ -120,7 +175,19 @@ def analyse(job_path, fused, lang='eng'):
             rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind']))
         top = s['staves'][0]
         above = [w for w in W if top['top'] - 9 * top['spacing'] < (w[3] + w[5]) / 2 < top['top'] - 1 * top['spacing']]
-        info.append(dict(staves=rec, tempo=tempo_from_words(above),
+        tempo, box = tempo_from_words(above)
+        unit = None
+        if tempo:
+            # the note value in front of the equals sign (a dotted half = 60 is three times a quarter = 60)
+            src = rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png')
+            if p not in gray_by_page:
+                import cv2
+                gray_by_page[p] = cv2.imread(src, 0)
+            try:
+                unit = tempo_unit(gray_by_page[p], box[0], box[2], box[1], box[3]) if gray_by_page[p] is not None else None
+            except Exception as e:                     # a mark that cannot be measured keeps the old behaviour
+                print(f'tempo unit not read on page {p}: {type(e).__name__}')
+        info.append(dict(staves=rec, tempo=tempo, tempo_unit=str(unit) if unit else None,
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     return info
 

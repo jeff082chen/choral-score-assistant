@@ -64,6 +64,8 @@ def build(fused, voices, default_tempo):
             # the mark's note value is not read; in compound time (6/8, 9/8, 12/8) the beat is a dotted quarter
             ts = s.get('time') or next((x.get('time') for x in reversed(systems[:si]) if x.get('time')), None)
             k = 1.5 if ts and ts[1] == 8 and ts[0] in (6, 9, 12) else 1.0
+            if vs['evidence'].get('tempo_unit'):
+                k = float(F(vs['evidence']['tempo_unit']))       # the mark's note value, measured on the page
             tempo_marks[len(bars)] = vs['evidence']['tempo'] * k
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
