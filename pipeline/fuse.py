@@ -496,6 +496,25 @@ def tidy(system):
             if evs and all(e['rest'] for e in evs) and b.get('L') and (len(evs) > 1 or F(evs[0]['dur']) != F(b['L'])):
                 keep = next((e for e in evs if e.get('fermata')), evs[0])
                 b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
+    # where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
+    # sees far more often than it invents one
+    def flags(evs):
+        return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
+                for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
+    for st in system['staves']:
+        for b in st['bars']:
+            if not (b.get('a') and b.get('h') and b.get('events')):
+                continue
+            fa, fh, fe = flags(b['a']), flags(b['h']), flags(b['events'])
+            if not (set(fa) == set(fh) == set(fe)):
+                continue
+            for i, e in enumerate(b['events']):
+                if e['rest']:
+                    continue
+                ties = [bool(t) or fa[k] or fh[k] for t, k in zip(e.get('ties') or [False] * len(e['pitches']),
+                                                                  ((F(e['onset']), F(e['dur']), tuple(p)) for p in e['pitches']))]
+                if ties != [bool(t) for t in e.get('ties') or []]:
+                    b['events'][i] = dict(e, ties=ties); n['tie from the other engine'] += 1
     # a chord tied to the same chord: the engines often give the tie on one of its notes only
     for st in system['staves']:
         prev = {}                                     # voice -> (bar, index of its last event, its end on the system's timeline)
