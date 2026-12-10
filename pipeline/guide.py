@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """Lyric guide: the sung text, its romanisation where the script is not Latin, a translation and notes for the
-singers, written by the local model from the OCR draft of the lyric lines. Appended to the note-name PDFs.
+singers, written by the local model from the words it reads in the score. Appended to the note-name PDFs.
 
 usage: guide.py JOB.json [--model qwen3.8:27b-q4_K_M] [--host http://localhost:11434] [--target 繁體中文（台灣用語）]
-needs: work/lyrics.json and work/lyric_notes.json (pipeline/lyrics.py)
-writes: work/guide.json        what the model answered and the OCR text it was given
+needs: work/fused.json, work/voices.json; work/lyrics.json and work/lyric_notes.json (pipeline/lyrics.py) when no model reads
+writes: work/guide_read.json   the words the model read from the image of every system (kept: a second run reads
+                               only what is missing)
+        work/guide.json        what the model answered and the text it was given
         out/lyrics_guide.md    the guide as text
         work/guide/g-NN.png    the same as pages (annotate.py appends them to its PDFs)
-The guide is a draft and says so on every page: the model sees OCR text only, not the score. The OCR text of
-every voice is printed after the guide, with page numbers, so that each line can be checked against the print.
-Without a model (no server) the guide holds the OCR text only.
+The words are read by the model from the picture of each system (tesseract cannot read Chinese lyric lines between
+staves well enough); the guide is then written from that reading. It is a draft and says so on every page. The
+words as read are printed after the guide, voice by voice with page numbers, so that each line can be checked
+against the print. Without a model (no server) the guide holds the tesseract draft of the words only.
 """
-import argparse, collections, json, os, re, sys, urllib.request
+import argparse, base64, collections, json, os, re, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'skill', 'scripts'))
 
@@ -21,21 +24,32 @@ SCHEMA = dict(type='object', required=['language', 'lines', 'analysis'], propert
         text=dict(type='string'), romanisation=dict(type='string'), translation=dict(type='string'), unsure=dict(type='boolean')))),
     analysis=dict(type='string'), singing=dict(type='string')))
 
-PROMPT = '''The text below was read by OCR from the lyric lines of a choral score, voice by voice, in score order.
-OCR makes mistakes: wrong letters, stray symbols, lost or split words; word parts joined by "-" belong together;
+READ_SCHEMA = dict(type='object', required=['staves'], properties=dict(staves=dict(type='array', items=dict(
+    type='object', required=['voice', 'lyrics', 'romanisation'], properties=dict(
+        voice=dict(type='string'), lyrics=dict(type='string'), romanisation=dict(type='string'))))))
+
+READ_PROMPT = '''This is one system of a choral score. Its voice staves from top to bottom are: {voices}.
+For each of these staves, copy the words printed under it exactly, in their own script, left to right; join the
+syllables of a word that are split by hyphens. If a romanisation is printed together with the words, copy it to
+"romanisation", else "". A staff without words gets "". Do not translate and do not complete from memory:
+write □ for a character you cannot read. Tempo and expression marks (Adagio, rit., mf, dolce) are not words.'''
+
+PROMPT = '''The text below was read from the lyric lines of a choral score, voice by voice, in score order.
+The reading makes mistakes: wrong letters or characters, lost or split words; word parts joined by "-" belong together;
 voices often sing the same words at different times, and some sing only vocables (doo, ah, la).
 
 Answer in JSON:
 - "language": the language of the lyrics.
 - "work": title and author of the text if you recognise it with confidence, else "".
-- "lines": the sung text restored line by line, each line once, in the order it is first sung. Use only what the
-  OCR text supports; where you had to guess a word set "unsure" to true. For each line give "romanisation"
+- "lines": the whole sung text restored line by line, every line once (leave none out), in the order of the
+  poem (verse 1 before verse 2). Use only what the text below supports; where you had to guess a word set "unsure" to true. For each line give "romanisation"
   (how it is pronounced, in the usual romanisation of that language: pinyin for Mandarin, Tâi-lô for Taiwanese,
   Hepburn for Japanese ...; "" when the lyrics are already in Latin letters) and "translation" into {target}.
-- "analysis": in {target}, 150 to 300 characters: what the text says, its images and mood.
+- "analysis": in {target}, 150 to 300 characters: what the text says, its images and mood. Name a poet or
+  a source only if "work" is filled.
 - "singing": in {target}, up to 150 characters: what follows for the singers (diction, stress, colour).
 
-OCR text:
+Text read from the score:
 {text}'''
 
 
@@ -58,18 +72,53 @@ def voice_text(work):
     return out
 
 
-def ask(host, model, prompt, timeout):
-    body = dict(model=model, stream=False, think=False, format=SCHEMA, options=dict(temperature=0, num_ctx=16384, num_predict=6000),
-                messages=[dict(role='user', content=prompt)])
+def read_systems(work, host, model, timeout):
+    """the words under every voice staff, read by the model from the picture of each system
+    -> {voice: [(page, words, printed romanisation)]}"""
+    import cv2
+    fused = json.load(open(os.path.join(work, 'fused.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
+    path = os.path.join(work, 'guide_read.json')
+    done = json.load(open(path)) if os.path.exists(path) else {}
+    out = collections.defaultdict(list); imgs = {}
+    for si, s in enumerate(fused['systems']):
+        vs = [(st, '+'.join(r['voices'])) for st, r in zip(s['staves'], vj['systems'][si]['staves']) if r['role'] == 'voice' and r['voices']]
+        if not vs:
+            continue
+        key = f'p{s["page"]}.s{s["system"]}'
+        if key not in done:
+            p = s['page']
+            if p not in imgs:
+                imgs = {p: cv2.imread(os.path.join(work, 'pages', f'p-{p:03d}.png'))}
+            sp = vs[0][0]['spacing']; img = imgs[p]
+            # the voice staves with the room for words under the last one (down to the next staff when there is one)
+            below = [st['top'] for st in s['staves'] if st['top'] > vs[-1][0]['bottom']]
+            y0 = max(0, int(vs[0][0]['top'] - 4 * sp)); y1 = int(min(below[0] - sp if below else vs[-1][0]['bottom'] + 8 * sp, img.shape[0]))
+            crop = img[y0:y1]
+            k = min(1.0, 1800 / crop.shape[1])
+            crop = cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else crop
+            b64 = base64.b64encode(cv2.imencode('.png', crop)[1].tobytes()).decode()
+            ans = ask(host, model, READ_PROMPT.replace('{voices}', ', '.join(v for _, v in vs)), timeout, READ_SCHEMA, [b64])
+            done[key] = [dict(voice=v, lyrics=(r.get('lyrics') or '').strip(), romanisation=(r.get('romanisation') or '').strip())
+                         for (_, v), r in zip(vs, ans['staves'])]
+            json.dump(done, open(path, 'w'), ensure_ascii=False, indent=1)
+        for r in done[key]:
+            if r['lyrics']:
+                out[r['voice']].append((s['page'], r['lyrics'], r['romanisation']))
+    return out
+
+
+def ask(host, model, prompt, timeout, schema=SCHEMA, images=None):
+    body = dict(model=model, stream=False, think=False, format=schema, options=dict(temperature=0, num_ctx=16384, num_predict=6000),
+                messages=[dict(role='user', content=prompt, **(dict(images=images) if images else {}))])
     req = urllib.request.Request(host.rstrip('/') + '/api/chat', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     return json.loads(json.load(urllib.request.urlopen(req, timeout=timeout))['message']['content'])
 
 
 def markdown(g, texts, model):
     L = ['# 歌詞導讀（草稿）', '',
-         f'> 本頁由本地模型 {model} 依歌詞 OCR 草稿產生，模型沒有看譜面，內容未經人工核對。' if g else
-         '> 沒有可用的本地模型，以下只有歌詞 OCR 草稿。',
-         '> 每一行請對照文末「OCR 原始歌詞」與譜面確認；標「？」的行是模型自己猜字的地方。', '']
+         f'> 本頁由本地模型 {model} 從譜面圖片讀出歌詞後產生，內容未經人工核對。' if g else
+         '> 沒有可用的本地模型，以下只有歌詞的 OCR 草稿。',
+         '> 每一行請對照文末「讀到的歌詞」與譜面確認；標「？」的行是模型自己猜字的地方。', '']
     if g:
         L += [f'- 語言：{g["language"]}'] + ([f'- 出處：{g["work"]}'] if g.get('work') else []) + ['', '## 歌詞、拼音與翻譯', '']
         for i, ln in enumerate(g['lines'], 1):
@@ -80,10 +129,10 @@ def markdown(g, texts, model):
         L += ['## 解析', '', g['analysis'], '']
         if g.get('singing'):
             L += ['## 演唱提示', '', g['singing'], '']
-    L += ['## OCR 原始歌詞（核對依據）', '']
+    L += ['## 讀到的歌詞（核對依據）', '']
     for v, lines in texts.items():
         L.append(f'### {v}')
-        L += [f'- 第 {p} 頁：{t}' for p, t in lines] + ['']
+        L += [f'- 第 {ln[0]} 頁：{ln[1]}' + (f'　〔{ln[2]}〕' if len(ln) > 2 and ln[2] else '') for ln in lines] + ['']
     return '\n'.join(L) + '\n'
 
 
@@ -150,15 +199,21 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    texts = voice_text(work)
-    g = err = None
-    if texts and not a.no_model:
-        text = '\n'.join(f'[{v}]\n' + '\n'.join(t for _, t in lines) for v, lines in texts.items())
+    g = err = None; texts = {}
+    if not a.no_model:
+        try:
+            texts = read_systems(work, a.host, a.model, a.timeout)
+        except Exception as e:
+            err = f'reading the words: {type(e).__name__}: {e}'
+    if err or a.no_model:
+        texts = voice_text(work) if os.path.exists(os.path.join(work, 'lyrics.json')) else {}
+    elif texts:
+        text = '\n'.join(f'[{v}]\n' + '\n'.join(ln[1] + (f'  ({ln[2]})' if ln[2] else '') for ln in lines) for v, lines in texts.items())
         try:
             g = ask(a.host, a.model, PROMPT.replace('{target}', a.target).replace('{text}', text), a.timeout)
         except Exception as e:
             err = f'{type(e).__name__}: {e}'
-    json.dump(dict(model=a.model if g else None, error=err, answer=g, ocr={v: l for v, l in texts.items()}),
+    json.dump(dict(model=a.model if g else None, error=err, answer=g, read={v: l for v, l in texts.items()}),
               open(os.path.join(work, 'guide.json'), 'w'), ensure_ascii=False, indent=1)
     md = markdown(g, texts, a.model)
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')

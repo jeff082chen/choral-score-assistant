@@ -97,7 +97,7 @@ def main():
     # the words: read under every voice staff (OCR draft), then the guide (text, romanisation, translation, notes)
     # by the local model; neither may stop the run, the music is already written
     step('9 lyrics', [py, os.path.join(HERE, 'lyrics.py'), job, '--lang', a.lang], ok_codes=range(256))
-    if os.path.exists(os.path.join(a.out, 'work', 'lyrics.json')):
+    if used_model or os.path.exists(os.path.join(a.out, 'work', 'lyrics.json')):
         step('10 lyric guide', [py, os.path.join(HERE, 'guide.py'), job, '--model', a.model, '--host', a.host]
              + ([] if used_model else ['--no-model']), ok_codes=range(256))
     if a.names != 'none':
