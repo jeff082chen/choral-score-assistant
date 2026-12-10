@@ -49,6 +49,7 @@ def bar_order(bars):
 
 RAMP = {'slower': 0.75, 'faster': 1.25}         # where a rit. / accel. arrives, as a share of the tempo it leaves
 STEP_CHANGE = {'meno mosso': 0.88, 'piu mosso': 1.12}
+ENDING_BARS = 4                                 # a first ending is at most this many bars long
 RAMP_BARS = 2                                   # a rit. / accel. with nothing after it is spread over this many bars
 
 
@@ -107,8 +108,8 @@ def build(fused, voices, default_tempo):
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
             need = max(2, 0.25 * 2 * n)
-            ending = None
-            bars.append(dict(L=F(s['lengths'][c]), repeat_start=rs >= need, repeat_end=re_ >= need, ending=ending,
+            bars.append(dict(L=F(s['lengths'][c]), repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
+                             ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
                                           if e.get('fermata')})))   # also the ones over rests: the pause is the same
@@ -136,6 +137,17 @@ def build(fused, voices, default_tempo):
                         evs.append(dict(onset=F(e['onset']), dur=F(e['dur']), notes=[(midi_pitch(p), t) for p, t in ps],
                                         fermata=e.get('fermata', False)))
                 per_voice[v].append(evs)
+    # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
+    # anywhere else is not one (the engines take other lines for brackets).
+    for i, b in enumerate(bars):
+        if b['repeat_end']:
+            for j in range(i, max(-1, i - ENDING_BARS), -1):
+                if j < i and (bars[j]['repeat_end'] or bars[j + 1]['repeat_start']):
+                    break
+                if '1' in bars[j]['ending_starts']:
+                    for x in bars[j:i + 1]:
+                        x['ending'] = 1
+                    break
     return bars, per_voice, tempo_marks, accomp
 
 
@@ -297,6 +309,7 @@ def main():
         for f in files:
             rendered += render(os.path.join(out, 'midi', f + '.mid'), os.path.join(out, 'audio', f + '.mp3'), sf)
     rep = dict(bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
+               first_endings=[i for i, b in enumerate(bars) if b['ending'] == 1],
                tempo=base, tempo_source=tempo_source, tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
                accompaniment={n: len(x) for n, x in acc.items()}, midi_files=len(files),

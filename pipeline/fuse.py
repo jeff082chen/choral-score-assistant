@@ -208,7 +208,7 @@ def read_homr(job_work, page, staves):
             for e in m['events']:
                 if e['pos'] is None:
                     continue
-                e = dict(e, bar=(pi, mi), clef=m['clefs'].get(e['staff']), repeat=(m['repeat_start'], m['repeat_end']), key=m['key'],
+                e = dict(e, bar=(pi, mi), clef=m['clefs'].get(e['staff']), repeat=(m['repeat_start'], m['repeat_end']), endings=m['endings'], key=m['key'],
                          mlen=m['length'])
                 segs = lines[e['staff']]
                 if not segs or e['pos'][0] < max(x['pos'][0] for x in segs[-1]) - 0.2 * (staves[0]['x1'] - staves[0]['x0']):
@@ -340,7 +340,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             h_bars = homr_bars(h['events'], ext, own) if h else None
             slot = (page, si, pos)
             rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars))
-        sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], repeats=[], conflicts=[])
+        sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], repeats=[], endings=[], conflicts=[])
         if conflict:
             sysrec['conflicts'].append(conflict)
         # What belongs to the whole system (the length of a bar, the key, a fermata) is decided by the staves
@@ -365,6 +365,10 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 if r['h_bars'] and r['h_bars'][c]:
                     rs += r['h_bars'][c][0]['repeat'][0]; re_ += r['h_bars'][c][-1]['repeat'][1]
             sysrec['repeats'].append((rs, re_))
+            # endings (volta brackets) that an engine sees starting over this bar, by number
+            ends = {n for r in rows if r['a'] and r['a_bars'] for n, t in r['a']['repeats'][c][2] if t == 'start'} | \
+                   {n for r in rows if r['h_bars'] and r['h_bars'][c] for e in r['h_bars'][c] for n, t in e.get('endings', ()) if t == 'start'}
+            sysrec['endings'].append(sorted(ends))
         for r in rows:
             shift = shifts.get(r['slot'], 0) if shifts is not None else 0
             a_oct = r['a']['clef'][2] if r['a'] and r['a']['clef'] else None
