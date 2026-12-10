@@ -89,6 +89,18 @@ def image_barlines(binimg, sts):
     return list(zip(cuts[:-1], cuts[1:]))
 
 
+def staff_vote(per_staff):
+    """per_staff: one set of values per staff -> Counter(value -> number of staves showing it)"""
+    return collections.Counter(v for vals in per_staff for v in set(vals))
+
+
+def top(votes, prefer):
+    """the value most staves show; among equals the preferred one, then the largest"""
+    best = max(votes.values())
+    tied = [v for v, k in votes.items() if k == best]
+    return prefer if prefer in tied else max(tied)
+
+
 def nearest_staff(staves, y, tol=3.0):
     j = min(range(len(staves)), key=lambda k: abs(mid_y(staves[k]) - y))
     return j if abs(mid_y(staves[j]) - y) <= tol * staves[j]['spacing'] else None
@@ -325,34 +337,20 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
         sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], repeats=[], conflicts=[])
         if conflict:
             sysrec['conflicts'].append(conflict)
-        # bar length: the system's usual length (an engine that misses notes leaves a bar short, so a column's own
-        # majority can be wrong), unless hardly any reading of the column has it (metre change, pickup bar)
-        col_fills, col_h, h_fills = [], [], collections.Counter()
-        for c in range(ncol):
-            fills = collections.Counter(); hf = collections.Counter()
-            for r in rows:
-                for eng, bars in (('a', r['a_bars']), ('h', r['h_bars'])):
-                    if bars and bars[c] and notes_of(bars[c]):
-                        fills[fill_of(bars[c])] += 1
-                        if eng == 'h':
-                            h_fills[fill_of(bars[c])] += 1; hf[fill_of(bars[c])] += 1
-            col_fills.append(fills); col_h.append(hf)
-        # homr reads each staff whole, Audiveris drops what it is unsure of: homr's bars say the usual length better
-        usual = (h_fills or sum(col_fills, collections.Counter())).most_common(1)
+        # What belongs to the whole system (the length of a bar, the key, a fermata) is decided by the staves
+        # together: each staff gives one vote to every value one of its readings shows, the value most staves show
+        # wins (staff_vote). One engine's mistake repeated on several staves then counts once per staff, and a staff
+        # where either engine is right supports the right value.
+        col_votes = [staff_vote([{fill_of(bars[c]) for bars in (r['a_bars'], r['h_bars']) if bars and bars[c] and notes_of(bars[c])}
+                                 for r in rows]) for c in range(ncol)]
+        usual = collections.Counter(top(v, None) for v in col_votes if v).most_common(1)
         usual = usual[0][0] if usual else F(0)
         for c in range(ncol):
-            fills = col_fills[c]; n = sum(fills.values())
-            if n and (fills[usual] >= 2 or fills[usual] >= 0.3 * n):
-                L = usual
-            else:
-                # missing notes shorten a bar, so among lengths two readings share take the longest
-                shared = [f for f, k in fills.items() if k >= 2]
-                L = max(shared) if shared else (fills.most_common(1)[0][0] if fills else usual)
-                # a length most of homr's staves give for this column outweighs a longer one: Audiveris, missing a
-                # change of metre, moves notes of the neighbouring bar into this one on several staves at once
-                hm = col_h[c].most_common(1)
-                if hm and hm[0][1] >= 2 and hm[0][1] > sum(col_h[c].values()) / 2:
-                    L = hm[0][0]
+            # the prevailing bar length holds wherever two staves show it (an engine that drops or adds a note does so
+            # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
+            # length (change of metre, pickup) and the staves vote
+            v = col_votes[c]
+            L = usual if not v or v[usual] >= 2 else top(v, None)
             sysrec['lengths'].append(L)
             rs = re_ = 0
             for r in rows:
@@ -382,18 +380,6 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             clef = (r['a'] or {}).get('clef') or (r['h'] or {}).get('clef')
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
             key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
-            # a key signature that changes inside the line: Audiveris keeps the key of the line's start, homr reports the
-            # change. From the first bar where homr's key leaves the staff's key, to the end of the line, the bar carries
-            # homr's key (seen in at least two bars, or in the last bar of the line, so one odd bar does not count)
-            hks = [b['hkey'] for b in bars]
-            for c in range(ncol):
-                rest_ = [k for k in hks[c:] if k is not None]
-                if hks[c] is not None and hks[c] != key and all(k == hks[c] for k in rest_) and (len(rest_) >= 2 or c == ncol - 1):
-                    for b in bars[c:]:
-                        b['key'] = hks[c]
-                    break
-            for b in bars:
-                del b['hkey']
             sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars, key=key, a_oct=a_oct,
                                          shift=shift,
                                          kind='keyboard' if 'keyboard' in kinds else 'single',
@@ -401,6 +387,23 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                                          y=mid_y(staves[r['staff']]), x0=staves[r['staff']]['x0'],
                                          spacing=staves[r['staff']]['spacing'],
                                          top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4]))
+        # a key signature that changes inside the line: Audiveris keeps the key of the line's start, homr reports the
+        # change on each staff. From the first bar where most staves show another key up to the end of the line, every
+        # staff carries that key.
+        line_key = top(staff_vote([{st['key']} for st in sysrec['staves']]), None)
+        keys = [staff_vote([{st['bars'][c]['hkey']} for st in sysrec['staves'] if st['bars'][c]['hkey'] is not None])
+                for c in range(ncol)]
+        keys = [top(v, line_key) if v and max(v.values()) * 2 > sum(v.values()) else None for v in keys]
+        for c in range(ncol):
+            later = [k for k in keys[c:] if k is not None]
+            if keys[c] is not None and keys[c] != line_key and all(k == keys[c] for k in later):
+                for st in sysrec['staves']:
+                    for b in st['bars'][c:]:
+                        b['key'] = keys[c]
+                break
+        for st in sysrec['staves']:
+            for b in st['bars']:
+                del b['hkey']
         sysrec['extents'] = ext
         times = collections.Counter(tuple(t) for r in rows if r['a'] and r['a_bars'] for t in r['a']['time'] if t)
         sysrec['time'] = list(times.most_common(1)[0][0]) if times else None
@@ -466,11 +469,13 @@ def tidy(system):
     """after the readings are chosen: drop marks that cannot be right, complete ties the engines give in part.
     -> counts of what was changed"""
     n = collections.Counter()
-    # a fermata stops every part, so it is printed on every staff at that place. One standing on fewer than a third of the
-    # staves of a system (or on one alone) is an accent, a tenuto dash or a dynamic the engine took for one.
+    # a fermata stops every part, so it stands on every staff that sounds there: one that fewer than half of them show
+    # is an accent, a tenuto dash or a dynamic the engine took for one (the same vote of the staves as for bar length
+    # and key)
     for c in range(system['ncol']):
-        have = [st for st in system['staves'] if any(e.get('fermata') for e in st['bars'][c].get('events') or [])]
-        if have and len(system['staves']) >= 3 and len(have) < max(2, len(system['staves']) / 3):
+        sounding = [st for st in system['staves'] if any(not e['rest'] for e in st['bars'][c].get('events') or [])]
+        have = [st for st in sounding if any(e.get('fermata') for e in st['bars'][c]['events'])]
+        if have and len(have) * 2 < len(sounding):
             for st in have:
                 b = st['bars'][c]
                 b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
