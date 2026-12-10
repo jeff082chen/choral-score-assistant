@@ -82,8 +82,12 @@ def read_systems(work, host, model, timeout):
     path = os.path.join(work, 'guide_read.json')
     done = json.load(open(path)) if os.path.exists(path) else {}
     out = collections.defaultdict(list); imgs = {}; failed = []
+    lpath = os.path.join(work, 'lyrics.json'); draft = {}
+    if os.path.exists(lpath):
+        draft = {sid: ' '.join(t['text'] + ('-' if t.get('hy') else '') for t in rec.get('syllables', []))
+                 for sid, rec in json.load(open(lpath)).items() if not sid.startswith('_')}
     for si, s in enumerate(fused['systems']):
-        vs = [(st, '+'.join(r['voices'])) for st, r in zip(s['staves'], vj['systems'][si]['staves']) if r['role'] == 'voice' and r['voices']]
+        vs = [(k, '+'.join(r['voices'])) for k, r in enumerate(vj['systems'][si]['staves']) if r['role'] == 'voice' and r['voices']]
         if not vs:
             continue
         key = f'p{s["page"]}.s{s["system"]}'
@@ -91,18 +95,20 @@ def read_systems(work, host, model, timeout):
             p = s['page']
             if p not in imgs:
                 imgs = {p: cv2.imread(os.path.join(work, 'pages', f'p-{p:03d}.png'))}
-            sp = vs[0][0]['spacing']; img = imgs[p]
+            first, last = s['staves'][vs[0][0]], s['staves'][vs[-1][0]]
+            sp = first['spacing']; img = imgs[p]
             # the voice staves with the room for words under the last one (down to the next staff when there is one)
-            below = [st['top'] for st in s['staves'] if st['top'] > vs[-1][0]['bottom']]
-            y0 = max(0, int(vs[0][0]['top'] - 4 * sp)); y1 = int(min(below[0] - sp if below else vs[-1][0]['bottom'] + 8 * sp, img.shape[0]))
+            below = [st['top'] for st in s['staves'] if st['top'] > last['bottom']]
+            y0 = max(0, int(first['top'] - 4 * sp)); y1 = int(min(below[0] - sp if below else last['bottom'] + 8 * sp, img.shape[0]))
             crop = img[y0:y1]
             k = min(1.0, 1800 / crop.shape[1])
             crop = cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else crop
             b64 = base64.b64encode(cv2.imencode('.png', crop)[1].tobytes()).decode()
             try:        # a system the model cannot finish (it runs on in repeated syllables) is left out and named
                 ans = ask(host, model, READ_PROMPT.replace('{voices}', ', '.join(v for _, v in vs)), 300, READ_SCHEMA, [b64], 1200)
-            except (ValueError, OSError) as e:
-                ans = dict(staves=[]); failed.append(f'{key}: {type(e).__name__}')
+            except (ValueError, OSError) as e:      # then the tesseract draft of these staves stands in, where there is one
+                failed.append(f'{key}: {type(e).__name__}')
+                ans = dict(staves=[dict(lyrics=draft.get(f'{key}.st{k}', ''), romanisation='') for k, _ in vs])
             done[key] = [dict(voice=v, lyrics=(r.get('lyrics') or '').strip(), romanisation=(r.get('romanisation') or '').strip())
                          for (_, v), r in zip(vs, ans['staves'])]
             json.dump({k: v for k, v in done.items() if not any(f.startswith(k + ':') for f in failed)}, open(path, 'w'),
@@ -223,7 +229,7 @@ def main():
               open(os.path.join(work, 'guide.json'), 'w'), ensure_ascii=False, indent=1)
     md = markdown(g, texts, a.model)
     if unread:
-        md += '\n## 沒有讀出歌詞的系統\n\n' + '\n'.join(f'- {u}' for u in unread) + '\n'
+        md += '\n## 模型沒有讀完的系統（這幾處用的是 OCR 草稿）\n\n' + '\n'.join(f'- {u}' for u in unread) + '\n'
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     os.makedirs(out, exist_ok=True)
     open(os.path.join(out, 'lyrics_guide.md'), 'w').write(md)
