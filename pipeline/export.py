@@ -47,6 +47,48 @@ def bar_order(bars):
     return order
 
 
+RAMP = {'slower': 0.75, 'faster': 1.25}         # where a rit. / accel. arrives, as a share of the tempo it leaves
+STEP_CHANGE = {'meno mosso': 0.88, 'piu mosso': 1.12}
+RAMP_BARS = 2                                   # a rit. / accel. with nothing after it is spread over this many bars
+
+
+def tempo_profile(bars, marks, fixed):
+    """the written tempo, bar by bar: -> ([[(offset in the bar, bpm)] per bar], first tempo, where it comes from).
+    A metronome mark sets the tempo; rit. and accel. change it gradually up to the next tempo direction; a tempo
+    returns to the last mark; meno / piu mosso step it."""
+    printed = [e['bpm'] for i in sorted(marks) for e in marks[i] if e['kind'] == 'mark']
+    base = fixed or (printed[0] if printed else 90)
+    source = 'option --tempo' if fixed else 'printed metronome mark' if printed else 'default (no mark found)'
+    scale = fixed / printed[0] if fixed and printed else 1.0      # a chosen tempo keeps the printed proportions
+    cur = ref = base
+    profile = [[] for _ in bars]
+    ramp = None                                  # (first bar, last bar, from, to)
+    at = sorted(marks)
+    for i in range(len(bars)):
+        for e in marks.get(i, []):
+            ramp = None
+            if e['kind'] == 'mark':
+                cur = ref = e['bpm'] * scale
+            elif e['kind'] == 'a tempo':
+                cur = ref
+            elif e['kind'] in STEP_CHANGE:
+                cur = cur * STEP_CHANGE[e['kind']]
+            elif e['kind'] in RAMP:
+                nxt = next((j for j in at if j > i), len(bars))
+                ramp = (i, min(nxt, i + RAMP_BARS, len(bars)) - 1, cur, cur * RAMP[e['kind']])
+        if ramp and ramp[0] <= i <= ramp[1]:
+            span = sum((bars[j]['L'] for j in range(ramp[0], ramp[1] + 1)), F(0))
+            before = sum((bars[j]['L'] for j in range(ramp[0], i)), F(0))
+            q = F(0)
+            while q < bars[i]['L']:
+                profile[i].append((q, ramp[2] + (ramp[3] - ramp[2]) * float((before + q) / span)))
+                q += 1
+            cur = ramp[3] if i == ramp[1] else cur
+        else:
+            profile[i].append((F(0), cur))
+    return profile, base, source
+
+
 def build(fused, voices, default_tempo):
     systems = fused['systems']
     bars = []           # global bar list
@@ -60,13 +102,8 @@ def build(fused, voices, default_tempo):
         for st, role in zip(s['staves'], vs['staves']):
             for k, v in enumerate(role['voices']):
                 carried[v].append((st, k, len(role['voices'])))
-        if vs['evidence'].get('tempo'):
-            # the mark's note value is not read; in compound time (6/8, 9/8, 12/8) the beat is a dotted quarter
-            ts = s.get('time') or next((x.get('time') for x in reversed(systems[:si]) if x.get('time')), None)
-            k = 1.5 if ts and ts[1] == 8 and ts[0] in (6, 9, 12) else 1.0
-            if vs['evidence'].get('tempo_unit'):
-                k = float(F(vs['evidence']['tempo_unit']))       # the mark's note value, measured on the page
-            tempo_marks[len(bars)] = vs['evidence']['tempo'] * k
+        for e in vs['evidence'].get('tempo') or []:
+            tempo_marks.setdefault(len(bars) + min(e['col'], s['ncol'] - 1), []).append(e)
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
             need = max(2, 0.25 * 2 * n)
@@ -208,9 +245,7 @@ def main():
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     bars, per_voice, marks, accomp = build(fused, voices, a.tempo)
     order = bar_order(bars)
-    first = a.tempo or marks.get(min(marks), None) if marks or a.tempo else None
-    tempo_source = 'option --tempo' if a.tempo else 'printed metronome mark' if marks else 'default (no mark found)'
-    base = a.tempo or (marks[min(marks)] if marks else 90)
+    profile, base, tempo_source = tempo_profile(bars, marks, a.tempo)
     parts, total, ferms = {}, F(0), []
     for v, bar_events in per_voice.items():
         notes, ferm, total = flatten(bars, order, bar_events)
@@ -218,14 +253,13 @@ def main():
     t = F(0)
     for i in order:
         ferms += [(t + on, t + on + du) for on, du in bars[i]['ferm']]; t += bars[i]['L']
-    # tempo map on the played timeline: metronome marks at their bars, fermatas slowed
-    tmap = {F(0): base}
-    t = F(0); cur = base
-    starts = {}
+    # tempo map on the played timeline: the written tempo of every bar, fermatas slowed
+    tmap = {}
+    t = F(0)
     for i in order:
-        if i in marks and not a.tempo and i not in starts:
-            tmap[t] = marks[i]
-        starts.setdefault(i, t); t += bars[i]['L']
+        for off, bpm in profile[i]:
+            tmap[t + off] = bpm
+        t += bars[i]['L']
     pts = sorted(tmap.items())
     def tempo_at(x):
         return [b for tt, b in pts if tt <= x][-1]
@@ -263,7 +297,7 @@ def main():
         for f in files:
             rendered += render(os.path.join(out, 'midi', f + '.mid'), os.path.join(out, 'audio', f + '.mp3'), sf)
     rep = dict(bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
-               tempo=base, tempo_source=tempo_source, tempo_marks={str(k): v for k, v in marks.items()},
+               tempo=base, tempo_source=tempo_source, tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
                accompaniment={n: len(x) for n, x in acc.items()}, midi_files=len(files),
                audio_files=rendered, soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in

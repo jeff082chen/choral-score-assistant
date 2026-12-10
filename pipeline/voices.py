@@ -76,60 +76,77 @@ import cv2
 from fractions import Fraction as F
 
 
-def tempo_from_words(words):
-    """a metronome mark printed as '= 96' or '= c. 96': the number stands right after the equals sign on the same
-    line (a bar number that merely sits near an equals sign does not count)"""
+TEMPO_WORDS = [   # (pattern on the cleaned words of a line, what it does to the tempo)
+    (r'\b(a tempo|tempo primo|tempo i)\b', 'a tempo'), (r'\b(rit|ritard|ritardando|rall|rallentando|riten|ritenuto|allarg|allargando)\b', 'slower'),
+    (r'\b(accel|accelerando|string|stringendo)\b', 'faster'), (r'\bmeno mosso\b', 'meno mosso'), (r'\bpi[uù] mosso\b', 'piu mosso')]
+
+
+def tempo_words(words):
+    """tempo directions among OCR words -> [(x, kind)]"""
+    out = []
     ws = sorted(words, key=lambda w: w[2])
     for i, w in enumerate(ws):
-        m = re.search(r'=\s*(?:c\.?|ca\.?|circa)?\s*(\d{2,3})\)?[.,]?$', w[0])
-        if m and 30 <= int(m.group(1)) <= 240:
-            return int(m.group(1)), (w[2], w[3], w[4], w[5])
-        if not w[0].rstrip().endswith('=') and not re.search(r'=\s*(c\.?|ca\.?)$', w[0]):
-            continue
         h = max(1.0, w[5] - w[3])
-        for v in ws[i + 1:i + 4]:
-            same_line = abs((v[3] + v[5]) / 2 - (w[3] + w[5]) / 2) < 1.2 * max(h, v[5] - v[3])
-            if not same_line or v[2] - w[4] > 6 * max(h, v[5] - v[3]) or v[2] < w[4] - 2:
-                continue
-            if re.fullmatch(r'(c\.?|ca\.?|circa)', v[0].lower()):
-                continue
-            m = re.fullmatch(r'\(?(\d{2,3})\)?[.,]?', v[0])
-            if m and 30 <= int(m.group(1)) <= 240:
-                return int(m.group(1)), (w[2], v[3], v[4], v[5])
-            break
-    return None, None
+        nxt = next((v for v in ws[i + 1:i + 4] if abs((v[3] + v[5]) / 2 - (w[3] + w[5]) / 2) < h and 0 <= v[2] - w[4] < 3 * h), None)
+        one, two = clean(w[0]).rstrip('.'), None
+        if nxt:
+            two = one + ' ' + clean(nxt[0]).rstrip('.')
+        for pat, kind in TEMPO_WORDS:
+            if (two and re.fullmatch(pat, two)) or re.fullmatch(pat, one):
+                out.append((w[2], kind)); break
+    return out
 
 
-def tempo_unit(gray, x_lo, x_hi, y0, y1):
-    """The note value of a metronome mark, in quarter notes, from the glyph left of the equals sign.
-    gray: page image; the mark's text (equals sign and number) lies in x_lo..x_hi, y0..y1 (the digits' box).
-    -> Fraction, or None when no equals sign with a note in front of it is found."""
-    h = max(6, int(y1 - y0))
-    X0, Y0 = int(max(0, x_lo - 5 * h)), int(max(0, y0 - 2.2 * h))
-    roi = gray[Y0:int(y1 + 0.8 * h), X0:int(x_hi)]
-    if roi.size == 0:
-        return None
-    k = 48.0 / h                                    # work at a digit height of 48 px
+def metronome_marks(gray, x0, x1, y0, y1, sp):
+    """Metronome marks ('note = number') in a region of the page, found by shape: an equals sign (two flat bars,
+    one over the other) with a note standing in front of it; the number behind it is then read on its own.
+    -> [(x on the page, beats per minute, note value in quarters)]"""
+    X0, Y0 = int(max(0, x0)), int(max(0, y0))
+    roi = gray[Y0:int(max(Y0, y1)), X0:int(x1)]
+    if roi.size == 0 or min(roi.shape) < 8:
+        return []
+    k = 27.0 / sp                                   # work at a staff space of 27 px (text about 48 px high)
     roi = cv2.resize(roi, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
     _, bw = cv2.threshold(roi, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     n, lab, stats, cent = cv2.connectedComponentsWithStats(bw, 8)
     comps = [dict(i=i, x=s[0], y=s[1], w=s[2], h=s[3], a=s[4]) for i, s in enumerate(stats) if i and s[4] >= 12]
-    # the equals sign: two flat bars of about the same width, one over the other
     bars = [c for c in comps if c['w'] >= 2.2 * c['h'] and 14 <= c['w'] <= 80 and c['h'] <= 16]
-    eq = None
+    out = []
     for a in bars:
         for b in bars:
-            if a is not b and a['y'] < b['y'] and abs(a['x'] - b['x']) <= 6 and abs(a['w'] - b['w']) <= 8 and b['y'] - a['y'] <= 30:
-                if eq is None or a['x'] > eq[0]['x']:
-                    eq = (a, b)
-    if eq is None:
-        return None
-    ex = eq[0]['x']; ey = (eq[0]['y'] + eq[1]['y'] + eq[1]['h']) / 2
-    # the note: the tall component nearest to the left of the equals sign
-    notes = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and c['h'] >= 40]
-    if not notes:
-        return None
-    nt = max(notes, key=lambda c: c['x'])
+            if not (a is not b and a['y'] < b['y'] and abs(a['x'] - b['x']) <= 6 and abs(a['w'] - b['w']) <= 8
+                    and b['y'] - a['y'] <= 30):
+                continue
+            ex = a['x']; ey = (a['y'] + b['y'] + b['h']) / 2
+            # the note: the tall component nearest to the left of the equals sign
+            notes = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and c['h'] >= 40
+                     and c['y'] - 20 <= ey <= c['y'] + c['h'] + 20]
+            if not notes:
+                continue
+            nt = max(notes, key=lambda c: c['x'])
+            # the number: read alone, on the line of the equals sign
+            xa = a['x'] + a['w'] + 2
+            crop = roi[max(0, int(ey - 45)):int(ey + 45), xa:xa + 260]
+            if crop.size == 0:
+                continue
+            crop = cv2.copyMakeBorder(crop, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
+            r = subprocess.run(['tesseract', 'stdin', 'stdout', '--psm', '7'], input=cv2.imencode('.png', crop)[1].tobytes(),
+                               capture_output=True)
+            m = re.match(r'\s*\(?(?:c\.?|ca\.?|circa)?\s*(\d{2,3})(?!\d)', r.stdout.decode('utf-8', 'replace'))
+            if not m or not 30 <= int(m.group(1)) <= 240:
+                continue
+            # the indication starts where its line of text starts ('Adagio, note = 56' belongs to the bar under the A)
+            left = nt['x']
+            for c in sorted(comps, key=lambda c: -(c['x'] + c['w'])):
+                if c['x'] < left and 0 <= left - (c['x'] + c['w']) <= 70 and c['h'] <= 110 \
+                        and c['y'] + c['h'] >= ey - 40 and c['y'] <= ey + 40:
+                    left = c['x']
+            out.append((X0 + left / k, int(m.group(1)), note_value(nt, comps, lab, ex)))
+    return sorted(set(out))
+
+
+def note_value(nt, comps, lab, ex):
+    """the value in quarters of a printed note glyph (component nt) standing left of x = ex"""
     mask = (lab[nt['y']:nt['y'] + nt['h'], nt['x']:nt['x'] + nt['w']] == nt['i']).astype(np.uint8)
     rows = mask.sum(1)
     stem_up = rows[:len(rows) // 2].mean() < rows[len(rows) // 2:].mean()
@@ -175,19 +192,22 @@ def analyse(job_path, fused, lang='eng'):
             rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind']))
         top = s['staves'][0]
         above = [w for w in W if top['top'] - 9 * top['spacing'] < (w[3] + w[5]) / 2 < top['top'] - 1 * top['spacing']]
-        tempo, box = tempo_from_words(above)
-        unit = None
-        if tempo:
-            # the note value in front of the equals sign (a dotted half = 60 is three times a quarter = 60)
-            src = rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png')
-            if p not in gray_by_page:
-                import cv2
-                gray_by_page[p] = cv2.imread(src, 0)
-            try:
-                unit = tempo_unit(gray_by_page[p], box[0], box[2], box[1], box[3]) if gray_by_page[p] is not None else None
-            except Exception as e:                     # a mark that cannot be measured keeps the old behaviour
-                print(f'tempo unit not read on page {p}: {type(e).__name__}')
-        info.append(dict(staves=rec, tempo=tempo, tempo_unit=str(unit) if unit else None,
+        # tempo: metronome marks found by shape, tempo words from the text; each at the bar it stands over
+        src = rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png')
+        if p not in gray_by_page:
+            gray_by_page[p] = cv2.imread(src, 0)
+        sp = top['spacing']
+        events = []
+        if gray_by_page[p] is not None:
+            right = s['extents'][-1][1] if s.get('extents') else gray_by_page[p].shape[1]
+            for x, bpm, unit in metronome_marks(gray_by_page[p], top['x0'] - 6 * sp, right, top['top'] - 9 * sp, top['top'] - 1 * sp, sp):
+                events.append(dict(x=x, kind='mark', bpm=float(bpm * unit), printed=bpm, unit=str(unit)))
+        events += [dict(x=x, kind=kind) for x, kind in tempo_words(above)]
+        ext = s.get('extents') or [(top['x0'], top['x1'])]
+        for e in events:
+            e['col'] = max([c for c, (xa, xb) in enumerate(ext) if xa <= e['x'] + sp] or [0])
+        events.sort(key=lambda e: e['x'])
+        info.append(dict(staves=rec, tempo=events,
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     return info
 
@@ -341,7 +361,7 @@ def main():
     fused = json.load(open(a.fused or os.path.join(work, 'fused.json')))
     info = analyse(a.job, fused, a.lang)
     rows, names, flags = assign(fused, info)
-    tempos = [(s['page'], s['system'], i['tempo']) for s, i in zip(fused['systems'], info) if i['tempo']]
+    tempos = [(s['page'], s['system'], e['col'], e.get('printed', e['kind'])) for s, i in zip(fused['systems'], info) for e in i['tempo']]
     res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i)
                                       for s, r, i in zip(fused['systems'], rows, info)], flags=flags, tempos=tempos)
     json.dump(res, open(a.out or os.path.join(work, 'voices.json'), 'w'), ensure_ascii=False, indent=1)
