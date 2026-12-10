@@ -4,7 +4,8 @@
 usage: roman.py JOB.json [--model qwen3.8:27b-q4_K_M] [--host http://localhost:11434] [--all]
 needs: work/guide_read.json (the words of every system as the local model read them, pipeline/guide.py),
        work/guide.json (the language), work/fused.json, work/voices.json
-writes: work/roman.json   per staff: y of the line to print, items [{x, text, pron}] and whether they are placed
+writes: work/roman_lines.json  the model's syllables per line
+        work/roman.json   per staff: y of the line to print, items [{x, text, pron}] and whether they are placed
                           under their characters (annotate.py prints them)
 The local model romanises each distinct line, one syllable per character (a line is taken only when the count
 fits). Where the characters stand is found in the image: the row of large glyphs under the staff, cut into
@@ -106,7 +107,7 @@ def characters(binimg, st, y1, toks):
         if span:
             out.append(span)
         i, j = i2, j2
-    return y0 + bot, [(x0 + a, x0 + b) for a, b in reversed(out)], f[m][k] / k
+    return int(y0 + bot), [(int(x0 + a), int(x0 + b)) for a, b in reversed(out)], float(f[m][k] / k)
 
 
 def main():
@@ -133,11 +134,13 @@ def main():
                     want[r['lyrics']] = tk
     if not a.all and printed > len(want):       # the score prints its own romanisation: the few lines without are sighs
         want.clear()
-    pron = {}
+    ppath = os.path.join(work, 'roman_lines.json')       # the model's answers are kept: a second run asks only for new lines
+    kept = json.load(open(ppath)) if os.path.exists(ppath) else {}
+    pron = {t: kept[t] for t in want if t in kept}
     if a.copy_text:
         pron = dict(want)
     elif want:
-        lines = list(want)
+        lines = [t for t in want if t not in pron]
         for i in range(0, len(lines), 10):       # a few at a time keeps the answer short
             part = lines[i:i + 10]
             try:
@@ -148,6 +151,7 @@ def main():
             for text, r in zip(part, ans['lines']):
                 if [x['c'] for x in r] == want[text]:
                     pron[text] = [x['s'] for x in r]
+            json.dump(pron, open(ppath, 'w'), ensure_ascii=False, indent=1)
     out = {}; count = collections.Counter(); bins = {}
     for si, s in enumerate(fused['systems']):
         staves = read.get(f'p{s["page"]}.s{s["system"]}')
@@ -167,14 +171,15 @@ def main():
             y1 = int(min(below[0] - 1.2 * st['spacing'] if below else st['bottom'] + 9 * st['spacing'], bins[p].shape[0]))
             syl = pron[r['lyrics']]
             found = characters(bins[p], st, y1, want[r['lyrics']])
-            placed = bool(found) and found[2] <= FIT
+            placed = bool(found and found[2] <= FIT)
             count['placed under the characters' if placed else 'printed as a line'] += 1
             y = found[0] if found else st['bottom'] + 5 * st['spacing']
             xs = [(xa + xb) / 2 for xa, xb in found[1]] if placed else [None] * len(syl)
             out[f'p{p}.s{s["system"]}.st{k}'] = dict(page=p, y=float(y), x0=st['x0'], spacing=st['spacing'], placed=placed,
-                                                    fit=round(found[2], 2) if found else None,
+                                                    fit=round(float(found[2]), 2) if found else None,
                                                     items=[dict(x=x, text=t, pron=q) for x, t, q in zip(xs, want[r['lyrics']], syl)])
-    json.dump(out, open(os.path.join(work, 'roman.json'), 'w'), ensure_ascii=False, indent=1)
+    tmp = os.path.join(work, 'roman.json.tmp')
+    json.dump(out, open(tmp, 'w'), ensure_ascii=False, indent=1); os.replace(tmp, os.path.join(work, 'roman.json'))
     print(json.dumps(dict(lines=len(want), romanised=len(pron), **count), ensure_ascii=False))
 
 
