@@ -479,6 +479,13 @@ def tidy(system):
             for st in have:
                 b = st['bars'][c]
                 b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
+    # a bar with nothing but rests is silent for its whole length, whatever lengths the engines gave the rests
+    for st in system['staves']:
+        for b in st['bars']:
+            evs = b.get('events') or []
+            if evs and all(e['rest'] for e in evs) and b.get('L') and (len(evs) > 1 or F(evs[0]['dur']) != F(b['L'])):
+                keep = next((e for e in evs if e.get('fermata')), evs[0])
+                b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
     # a chord tied to the same chord: the engines often give the tie on one of its notes only
     for st in system['staves']:
         prev = {}                                     # voice -> (bar, index of its last event, its end on the system's timeline)

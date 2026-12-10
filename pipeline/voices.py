@@ -219,44 +219,48 @@ def assign(fused, info):
                 role[(si, k)] = 'voice' if sung_anywhere else 'instrument'
             else:
                 role[(si, k)] = 'voice' if (r['lyrics'] >= 2 or any_lyrics or (si and role.get((si - 1, k)) == 'voice')) else 'instrument'
+    # The voices are a property of the piece, not of its first system: they are read off the fullest system (the
+    # most voice staves; printed names if it has them, else names by clef and position). Every system then places
+    # those voices on the voice staves it has, on its own, so a system without voices (an introduction for the
+    # keyboard alone) or with fewer staves changes nothing for the systems after it.
     out, flags = [], []
-    known = None           # voices of the previous system, per voice staff: list of voice lists
-    names_seen = []
+    per = []
     for si, (s, inf) in enumerate(zip(systems, info)):
-        n = len(s['staves'])
-        vstaves = [k for k in range(n) if role[(si, k)] == 'voice']
-        labels = [label_voices(inf['staves'][k]['label']) for k in vstaves]
-        # a staff whose label names an instrument is not a voice in this system
-        vstaves = [k for k, l in zip(vstaves, labels) if l is not None]
-        labels = [l for l in labels if l is not None]
-        if labels and all(labels):
-            cur = labels                                           # every voice staff is named in print
-        elif known is not None and len(known) == len(vstaves):
-            cur = known                                            # same layout as the system before
-        elif known is None:
-            order = default_names([inf['staves'][k]['clef'] for k in vstaves])
-            cur = [[v] for v in order]
-            # clefs refine the default: e.g. three staves treble, treble8, bass are S/A? T B - keep order, flag it
-            flags.append(dict(system=si, page=s['page'], note=f'no staff names printed: assumed {order} by position'))
+        vst = [k for k in range(len(s['staves'])) if role[(si, k)] == 'voice']
+        lab = [label_voices(inf['staves'][k]['label']) for k in vst]
+        vst, lab = [k for k, l in zip(vst, lab) if l is not None], [l for l in lab if l is not None]   # a named instrument is no voice
+        per.append((vst, lab, [inf['staves'][k]['clef'] for k in vst]))
+    most = max((len(v) for v, _, _ in per), default=0)
+    full = next(((si, v, l, c) for si, (v, l, c) in enumerate(per) if len(v) == most and l and all(l)), None) \
+        or next(((si, v, l, c) for si, (v, l, c) in enumerate(per) if len(v) == most), None)
+    piece = []
+    if full and most:
+        si, v, l, c = full
+        if l and all(l):
+            piece = l
         else:
-            # the number of voice staves changed and nothing is printed: spread the known voices over the staves
-            flat = [v for vs in known for v in vs]
-            cur = spread(flat, [inf['staves'][k]['clef'] for k in vstaves])
-            flags.append(dict(system=si, page=s['page'], uncertain=True,
-                              note=f'{len(known)} voice staves became {len(vstaves)} without printed names: assumed {cur}'))
-        known = cur
+            piece = [[x] for x in default_names(c)]
+            flags.append(dict(system=si, page=systems[si]['page'], note=f'no staff names printed: assumed {[x[0] for x in piece]} by position'))
+    flat = [x for vs in piece for x in vs]
+    names_seen = list(dict.fromkeys(flat))
+    for si, (s, (vst, lab, clefs)) in enumerate(zip(systems, per)):
+        if lab and all(lab):
+            cur = lab                                              # every voice staff is named in print
+        elif len(vst) == len(piece):
+            cur = piece                                            # the full layout
+        else:
+            cur = spread(flat, clefs)
+            if vst:
+                flags.append(dict(system=si, page=s['page'], uncertain=True,
+                                  note=f'{len(vst)} voice staves of {len(piece)} without printed names: assumed {cur}'))
         for vs in cur:
-            for v in vs:
-                if v not in names_seen:
-                    names_seen.append(v)
-        row = []
+            for x in vs:
+                if x not in names_seen:
+                    names_seen.append(x)
         it = iter(cur)
-        for k in range(n):
-            if k in vstaves:
-                row.append(dict(role='voice', voices=next(it)))
-            else:
-                row.append(dict(role=role[(si, k)] if role[(si, k)] != 'voice' else 'instrument', voices=[]))
-        out.append(row)
+        out.append([dict(role='voice', voices=next(it)) if k in vst else
+                    dict(role=role[(si, k)] if role[(si, k)] != 'voice' else 'instrument', voices=[])
+                    for k in range(len(s['staves']))])
     return out, names_seen, flags
 
 
@@ -294,7 +298,7 @@ def default_names(clefs):
 
 def spread(voices, clefs):
     """known voices (top to bottom) onto a different number of staves: a voice goes to a staff whose clef suits it
-    (S A to treble, T to treble-8, Bar B to bass; a pool with no staff joins its neighbour), and the voices of a
+    (S A to treble, T to treble-8 or else to bass, Bar B to bass; voices with no staff of their clef rest), and the voices of a
     pool share its staves evenly in order"""
     pools = [pool_of_clef(c) for c in clefs]
     if 'tenor' not in pools and any(pool_of_voice(v) == 'tenor' for v in voices):
@@ -305,9 +309,9 @@ def spread(voices, clefs):
     want = collections.defaultdict(list)
     for v in voices:
         p = pool_of_voice(v)
-        if p not in pools:
-            p = 'low' if p == 'tenor' and 'low' in pools else 'high' if 'high' in pools else pools[-1] if pools else p
-        want[p].append(v)
+        if p == 'tenor' and p not in pools and 'low' in pools:
+            p = 'low'                    # a condensed score writes the tenor on the bass staff
+        want[p].append(v)                # voices whose clef has no staff in this system rest
     out = []
     for p in dict.fromkeys(pools):
         idx = [i for i, q in enumerate(pools) if q == p]
