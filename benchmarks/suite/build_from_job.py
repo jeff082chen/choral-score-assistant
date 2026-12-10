@@ -9,6 +9,8 @@ The items are cut exactly as the pipeline cuts them when it asks a model, so the
 pipeline really poses. Written under OUT_DIR:
   arb_NAME/    kind arbitrate: every bar of a single-voice staff where the two engines differ; the reference says
                which reading is right (A, B or NEITHER). Order of A and B from a hash of the item id.
+  lyr_NAME/    kind lyrics (only when the reference carries lyrics): one image per single-voice staff of a system,
+               from above the staff down to the next staff, with the reference syllables of those bars in order.
   bars_NAME/   a random sample of single-voice bars with the reference reading, for the tasks transcribe (image ->
                events) and verify (image + candidate with or without one planted error -> verdict).
 Bars are matched by index (bar i of the job = measure i of the reference), so the job must have found every bar:
@@ -68,6 +70,19 @@ def main():
         bar0 += s['ncol']
     random.Random(a.seed).shuffle(bars)
     bars = bars[:a.bars]
+    lyr = []
+    bar0 = 0
+    for si, s in enumerate(fused['systems']):
+        for k, st in enumerate(s['staves']):
+            vs = vj['systems'][si]['staves'][k]['voices']
+            if vj['systems'][si]['staves'][k]['role'] != 'voice' or len(vs) != 1 or vs[0] not in pmap:
+                continue
+            syl = [e['lyric'] for m in ref[pmap[vs[0]]][bar0:bar0 + s['ncol']] for e in m['events'] if e.get('lyric')]
+            if syl:
+                nxt = s['staves'][k + 1]['top'] if k + 1 < len(s['staves']) else st['bottom'] + 9 * st['spacing']
+                lyr.append(dict(id=f'{a.name}.p{s["page"]}.s{s["system"]}.st{k}', part=vs[0], page=s['page'], clef='',
+                                syllables=syl, box=(si, k, float(nxt))))
+        bar0 += s['ncol']
 
     def write(kind, items, sub):
         d = os.path.join(a.out, f'{sub}_{a.name}'); os.makedirs(os.path.join(d, 'images'), exist_ok=True)
@@ -90,6 +105,22 @@ def main():
         json.dump(data, open(os.path.join(d, 'items.json'), 'w'), ensure_ascii=False)
         return d
 
+    if lyr:
+        d = os.path.join(a.out, f'lyr_{a.name}'); os.makedirs(os.path.join(d, 'images'), exist_ok=True)
+        for it in lyr:
+            si, k, nxt = it.pop('box')
+            s = fused['systems'][si]; st = s['staves'][k]; sp = st['spacing']
+            if s['page'] not in pages:
+                pages[s['page']] = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'), 0)
+            g = pages[s['page']]
+            crop = g[int(max(0, st['top'] - 2 * sp)):int(nxt - 0.5 * sp), int(max(0, st['x0'] - 2 * sp)):int(s['extents'][-1][1] + sp)]
+            kk = 2000 / max(crop.shape)
+            if kk < 1:
+                crop = cv2.resize(crop, None, fx=kk, fy=kk, interpolation=cv2.INTER_AREA)
+            it['image'] = f'images/{it["id"]}.png'
+            cv2.imwrite(os.path.join(d, it['image']), crop)
+        json.dump(dict(items=lyr, source=a.name, kind='lyrics'), open(os.path.join(d, 'items.json'), 'w'), ensure_ascii=False)
+        print(d, len(lyr), sum(len(i['syllables']) for i in lyr), 'syllables')
     import collections
     print(write('arbitrate', arb, 'arb'), len(arb), dict(collections.Counter(i['answer'] for i in arb)))
     print(write(None, bars, 'bars'), len(bars))

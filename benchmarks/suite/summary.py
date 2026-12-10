@@ -6,6 +6,7 @@ Columns (the same definitions for every model):
               structure: kinds of all staves and clefs of the voice staves right (treble8 counted as treble)
               transcribe: every event of the bar right (pitch with octave, duration, dots, triplet)
               verify: MATCH for an untouched reference, MISMATCH for one with a planted error
+              lyrics: the whole syllable sequence of the staff right (see the per-syllable table below)
   abstained   the model used the answer the task offers for "cannot tell": NEITHER (arbitrate), UNSURE (verify)
   abstained rightly   of the items where abstaining is the right answer (arbitrate: reference NEITHER), how many
   valid       the answer is JSON that satisfies the task's schema (required keys, types, allowed values)
@@ -20,7 +21,7 @@ import probe_lib as C
 import run_probe as RP
 
 SCHEMAS = dict(arbitrate=RP.ARBITRATE_SCHEMA, structure=RP.STRUCTURE_SCHEMA, transcribe=C.TRANSCRIBE_SCHEMA,
-               verify=C.VERIFY_SCHEMA)
+               verify=C.VERIFY_SCHEMA, lyrics=RP.LYRICS_SCHEMA)
 TYPES = dict(object=dict, array=list, string=str, boolean=bool, integer=int, number=(int, float))
 
 
@@ -56,10 +57,25 @@ def score(r):
         return ([x.get('kind') for x in s if isinstance(x, dict)] == [x['kind'] for x in g] and sv == gv), False, False
     if t == 'transcribe':
         return bool(C.compare(r['reference'], a.get('events') or [])['exact']), False, False
+    if t == 'lyrics':
+        return lyr_match(r['reference_syllables'], a.get('syllables') or [])[0] == len(r['reference_syllables']) == len(a.get('syllables') or []), False, False
     if t == 'verify':
         v = a.get('verdict')
         return v == ('MISMATCH' if r.get('planted') else 'MATCH'), v == 'UNSURE', False
     return False, False, False
+
+
+def lyr_norm(t):
+    import re, unicodedata
+    return re.sub(r"[^\w']", '', unicodedata.normalize('NFC', str(t)).lower().replace('’', "'")).replace('_', '')
+
+
+def lyr_match(ref, got):
+    """(reference syllables matched in order, reference syllables, answered syllables)"""
+    import difflib
+    a = [lyr_norm(x) for x in ref]; b = [x for x in (lyr_norm(y) for y in got) if x]
+    m = sum(blk.size for blk in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks())
+    return m, len(a), len(b)
 
 
 def pct(a, b):
@@ -99,6 +115,19 @@ def main():
     print('| task | model | think | items | correct | valid | mean s |'); print('|---|---|---|---|---|---|---|')
     for (task, model, think), t in sorted(tot.items()):
         print(f'| {task} | {model} | {think} | {t["n"]} | {pct(t["c"], t["n"])} | {pct(t["v"], t["n"])} | {t["s"] / max(1, t["n"]):.0f} |')
+    ly = {k: v for k, v in groups.items() if k[0] == 'lyrics'}
+    if ly:
+        print('\n## Lyrics, per syllable\n')
+        print('A reference syllable counts as read when the same text appears at the matching place of the answered '
+              'sequence (longest common subsequence after normalising case and punctuation).\n')
+        print('| item set | model | think | reference syllables | read | answered syllables | of which not in the reference |')
+        print('|---|---|---|---|---|---|---|')
+        for (task, name, model, think), rs in sorted(ly.items()):
+            m = n = g = 0
+            for r in rs.values():
+                x = lyr_match(r['reference_syllables'], (r.get('answer') or {}).get('syllables') or [] if isinstance(r.get('answer'), dict) else [])
+                m += x[0]; n += x[1]; g += x[2]
+            print(f'| {name} | {model} | {think} | {n} | {pct(m, n)} | {g} | {pct(g - m, g)} |')
     if models:
         print('\n## Models\n')
         print('| model | parameters | quantisation | memory while loaded (GB) | of which on GPU (GB) |'); print('|---|---|---|---|---|')

@@ -11,6 +11,7 @@ Tasks:
   position    (single-note items of build_note_items.py) enlarged image of one marked notehead -> the line or
               space it sits on; chosen automatically for such items
   arbitrate   (items of ../omr_compare/build_arbitration_items.py) image + two readings -> A / B / NEITHER
+  lyrics      (lyr_* items of ../suite/build_from_job.py) image of one staff with its text -> the sung syllables
   structure   (items of ../omr_compare/build_structure_items.py) image of one system -> its staves, top to bottom
   verify      image + a candidate reading (the reference, or the reference with ONE planted error, 50/50)
               ->  MATCH / MISMATCH / UNSURE, and where the error is
@@ -91,6 +92,20 @@ def prompt_arbitrate(it):
             + C.describe(it['candidates']['B']) + '\n\nLook at where the two readings differ and check those '
             'places against the printed bar. Which reading matches the print in pitches and durations? Ignore '
             'ties. Answer as JSON: {"choice": "A" | "B" | "NEITHER"}.')
+
+
+LYRICS_SCHEMA = {'type': 'object', 'properties': {'syllables': {'type': 'array', 'items': {'type': 'string'}}},
+                 'required': ['syllables']}
+
+
+def prompt_lyrics(it):
+    return ('The image shows ONE staff of a choral score with the text that is sung printed under it. Write the '
+            'sung syllables from left to right, one list entry per printed syllable. A word that is split by '
+            'hyphens gives one entry per part, without the hyphens. Copy every letter and every accent mark exactly '
+            'as printed; do not translate, correct or complete anything. If the text is printed twice, once in '
+            'Chinese characters and once in Latin letters, give only the line in Latin letters. Leave out dynamics '
+            '(p, mf, cresc.), tempo words, bar numbers and extension lines. If nothing is sung, give an empty list. '
+            'Answer as JSON: {"syllables": ["...", "..."]}.')
 
 
 STRUCTURE_SCHEMA = {
@@ -221,7 +236,7 @@ def main():
     items = list(data['items'])
     if data.get('kind') == 'notes':
         a.tasks = 'position'                      # single-note items carry only this task
-    if data.get('kind') in ('arbitrate', 'structure'):
+    if data.get('kind') in ('arbitrate', 'structure', 'lyrics'):
         a.tasks = data['kind']
     random.Random(a.seed).shuffle(items)          # the same first N for every configuration
     items = items[:a.limit]
@@ -242,13 +257,16 @@ def main():
         for k, (it, task, lv) in enumerate(todo):
             img = os.path.join(a.items, it['image'])
             rec = dict(id=it['id'], part=it['part'], clef=it['clef'], task=task, think=str(lv), model=a.model)
-            if task in ('position', 'arbitrate', 'structure'):
+            if task in ('position', 'arbitrate', 'structure', 'lyrics'):
                 if task == 'position':
                     rec.update(reference_steps=it['reference_steps'])
                     r = ask(a.host, a.model, prompt_position(it), img, POSITION_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
                 elif task == 'arbitrate':
                     rec.update(reference_choice=it['answer'], engines=it['engines'])
                     r = ask(a.host, a.model, prompt_arbitrate(it), img, ARBITRATE_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
+                elif task == 'lyrics':
+                    rec.update(reference_syllables=it['syllables'])
+                    r = ask(a.host, a.model, prompt_lyrics(it), img, LYRICS_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
                 else:
                     rec.update(reference_staves=it['staves'])
                     r = ask(a.host, a.model, prompt_structure(it), img, STRUCTURE_SCHEMA, lv, a.num_ctx, a.timeout, a.num_predict)
