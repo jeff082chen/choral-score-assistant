@@ -22,13 +22,12 @@ def as_probe_events(events, octave_up):
     """pipeline events -> the event format the benchmark prompt was measured with (rests between notes included)"""
     out = []
     for e in sorted(events, key=lambda e: F(e['onset'])):
-        d = F(e['dur']); typ, dots, trip = None, 0, False
-        for base, name in TYPES.items():
-            for dd, mul in ((0, F(1)), (1, F(3, 2)), (2, F(7, 4))):
-                if d == base * mul:
-                    typ, dots = name, dd
-                elif d == base * mul * F(2, 3):
-                    typ, dots, trip = name, dd, True
+        d = F(e['dur'])
+        # the plainest spelling of the length: no triplet before a triplet, fewer dots before more
+        # (a quarter is also "a dotted quarter under a triplet": 3/2 x 2/3)
+        cands = [(trip, dd, name) for base, name in TYPES.items() for dd, mul in ((0, F(1)), (1, F(3, 2)), (2, F(7, 4)))
+                 for trip, k in ((False, F(1)), (True, F(2, 3))) if d == base * mul * k]
+        trip, dots, typ = min(cands) if cands else (False, 0, None)
         out.append(dict(rest=bool(e['rest']), type=typ or 'quarter', dots=dots, triplet=trip,
                         pitches=[f'{s}{ACC.get(int(a), "")}{int(o) + octave_up}' for s, a, o in e['pitches']],
                         tie=any(e['ties']) if e['ties'] else False))
