@@ -233,6 +233,21 @@ def assign(fused, info):
     # keyboard, so every single staff above the first keyboard staff is a voice (also one that rests through the
     # system and so has no words under it); a single staff below the keyboard is a voice only with words under it.
     sung_anywhere = any(r['lyrics'] >= 2 for inf in info for r in inf['staves'])
+    # A brace the engine missed on one system: systems with the same staves (number and clefs) mostly agree on
+    # which of them are the keyboard, and a staff with words under it is never one.
+    shape = lambda inf: tuple((r['clef'] or ['?'])[0] for r in inf['staves'])
+    kb_votes = collections.defaultdict(collections.Counter)
+    for inf in info:
+        if any(r['kind'] == 'keyboard' for r in inf['staves']):
+            kb_votes[shape(inf)][tuple(r['kind'] == 'keyboard' for r in inf['staves'])] += 1
+    for inf in info:
+        cnt = kb_votes.get(shape(inf))
+        if cnt and not any(r['kind'] == 'keyboard' for r in inf['staves']):
+            where, n = cnt.most_common(1)[0]
+            if n >= 2 and all(r['lyrics'] < 2 for r, kb in zip(inf['staves'], where) if kb):
+                for r, kb in zip(inf['staves'], where):
+                    if kb:
+                        r['kind'] = 'keyboard'
     role = {}
     for si, inf in enumerate(info):
         kinds = [r['kind'] for r in inf['staves']]

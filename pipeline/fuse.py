@@ -300,6 +300,22 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
     H = read_homr(job_work, page, staves)
     systems = []
     groups, binimg = group_systems(img, staves)
+    # Some scores draw no line down the left edge between the voices and the keyboard. Two neighbouring groups
+    # are still one system when their bar lines stand at the same places and they are no further apart than
+    # staves inside a system are.
+    merged = []
+    for idx in groups:
+        if merged:
+            up = merged[-1]
+            e1 = image_barlines(binimg, [staves[j] for j in up]); e2 = image_barlines(binimg, [staves[j] for j in idx])
+            sp = staves[idx[0]]['spacing']
+            gap = staves[idx[0]]['lines'][0] - staves[up[-1]]['lines'][4]
+            inner = [staves[b]['lines'][0] - staves[a]['lines'][4] for g in (up, idx) for a, b in zip(g, g[1:])]
+            if e1 and e2 and len(e1) == len(e2) >= 3 and all(abs(a[0] - b[0]) <= 0.5 * sp for a, b in zip(e1, e2)) \
+                    and inner and gap <= 1.3 * max(inner):
+                merged[-1] = up + idx; continue
+        merged.append(list(idx))
+    groups = merged
     for si, idx in enumerate(groups):
         # bar columns of the system
         ext = None; conflict = None; own = False
