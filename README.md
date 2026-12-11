@@ -8,16 +8,20 @@
 
 | 部分 | 狀態 |
 | --- | --- |
-| `skill/` | choral-score-annotator 3.0.1 的原始內容。一組由 LLM agent 逐一呼叫的 Python CLI 工具，在高能力雲端模型上可完成交付。 |
-| 本地模型執行 | 尚未實作。以 agent 方式直接讓本地模型操作 `skill/` 的兩次嘗試都沒有完成交付，分析見 `docs/`。 |
-| 重構 | 規劃中。方向是由程式控制流程，模型只負責局部的讀譜與語意判斷，見 `docs/refactor-requirements.zh-TW.md`。 |
+| `pipeline/` | 由程式控制的本地流程：`python pipeline/run.py SCORE.pdf OUT_DIR` 從 PDF 做到各聲部的練習 MIDI、音檔、標了音名的 PDF 與歌詞導讀。讀譜用 Audiveris 與 homr 兩個引擎，逐小節依規則融合；規則決定不了的小節才交給本地模型（Ollama 上的 `qwen3.8:27b-q4_K_M`），沒有好證據的小節列在 `out/review`。步驟說明在 `pipeline/run.py` 開頭。 |
+| `skill/` | choral-score-annotator 3.0.1 的原始內容。`pipeline/` 沿用其中的 `scripts/`（頁面影像、五線譜定位、OMR 呼叫）。 |
+| 正確率 | 尚未達到完成定義（`docs/definition-of-done.zh-TW.md`）。已知缺口：8va 記號、裝飾音、力度、小節內換譜號、部分延長記號。量測紀錄見 `docs/results-2026-12-10.zh-TW.md`。 |
+
+流程在預設情況下會先顯示它對聲部與樂器的判讀（`out/questions.md`）並停下，以 `--answer "…"` 用自己的話回答或加 `--go` 後繼續。叉形符頭（唸白、拍手、打擊）的小節由影像判定，自動以打擊音色輸出，不需要另外指定。
 
 ## 目錄
 
+- `pipeline/`：本地流程（`run.py` 為入口，`fuse.py` 融合兩個引擎的讀譜，`voices.py` 找出聲部，`export.py` 輸出 MIDI 與音檔）。
 - `skill/`：3.0.1 skill（`SKILL.md`、`scripts/`、`references/`、`tests/`）。歷史版本以 tag `skill-v2.3.0` 到 `skill-v3.0.1` 保存。
+- `docs/definition-of-done.zh-TW.md`：完成定義。`docs/roadmap.zh-TW.md`：進度。
 - `docs/refactor-requirements.zh-TW.md`：3.0.1 的問題、根因與重構方向。
 - `docs/field-reports/`：不同模型實際執行 3.0.1 的報告。
-- `requirements.txt`：`skill/scripts` 的 Python 依賴。
+- `requirements.txt`：Python 依賴。
 
 ## 執行測試
 
