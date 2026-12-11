@@ -38,8 +38,9 @@ Return JSON:
   answer does not speak about, copy its kind, group, bars and timbre from the settings so far unchanged (or
   "not mentioned" if it has none); a group name in the new answer means all voices of that group. "kind": "sung" (ordinary singing), "voice imitating an
   instrument" (sung on pitch, no words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument",
-  or "not mentioned" when the answer says nothing that covers this voice. "group": the name of the group the user
-  puts it in (use the user's own words, e.g. "upper", "lower"), "" if none. "bars": "9-40" only if the user limits
+  or "not mentioned" when the answer says nothing that covers this voice. "group": only if the user speaks of groups of voices
+  by a name ("the upper group", "choir 2") or asks for a separate mix of several voices together: that name, in
+  the user's own words. Voices merely listed together ("S2, A2 and B2 are ...") are not a group: "". "bars": "9-40" only if the user limits
   it to certain bars, else "". "timbre": the General MIDI instrument its practice audio is to sound as, only if
   the user names one for this voice or for all ("piano" is "acoustic grand piano"), else "". A wish for separate
   audio files of the groups is expressed by "group" and needs nothing more. "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
@@ -80,6 +81,8 @@ def main():
     out = questions.load_answers(a.job)
     state = '\n'.join(f'- {n}: kind "{v["kind"]}", group "{v.get("group", "")}", bars "{v.get("bars", "")}", timbre "{v.get("timbre", "")}"'
                       for n, v in (out.get('voices') or {}).items()) or '(none)'
+    for v in (out.get('voices') or {}).values():       # the same form as what is stored below
+        v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     before = json.dumps([out.get('voices'), out.get('layouts')], sort_keys=True)
     ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', a.said),
                     a.timeout, SCHEMA, None, 2000)
