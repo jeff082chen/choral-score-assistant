@@ -80,27 +80,39 @@ def main():
     pg = ['--pages', a.pages] if a.pages else []
     step('1 render', [py, os.path.join(SK, 'render.py'), job] + pg)
     step('2 staves', [py, os.path.join(SK, 'staves.py'), job, '--no-overview'] + pg)
-    # a page an engine cannot read is reported by exit code 1; the other engine still covers it.
-    step('3 audiveris', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'audiveris', '--jobs', str(a.jobs)] + pg,
-         env, ok_codes=(0, 1))
-    # Bent pages (photo, book scan: staves.py wrote work/rect/p-NNN.png for them) are read by Audiveris a second
-    # time straightened; fuse.py takes, bar by bar, the reading that homr or a rule confirms. homr straightens
-    # pages itself and reads only the page as it is.
-    if any(f.endswith('.png') for f in os.listdir(os.path.join(a.out, 'work', 'rect'))) if os.path.isdir(os.path.join(a.out, 'work', 'rect')) else False:
-        step('3b audiveris on the straightened pages', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'audiveris',
-             '--source', 'rect', '--jobs', str(a.jobs)] + pg, env, ok_codes=(0, 1))
-    step('4 homr', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1))
-    step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
-    step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang])
-    step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
+    apath = os.path.join(a.out, 'answers.json')
+
+    def options():      # kinds of notation Audiveris reads only when told to: answers.json "reading_options"
+        return sorted((json.load(open(apath)) if os.path.exists(apath) else {}).get('reading_options') or [])
+
+    def read():
+        sw = ['--switches', ','.join(options())]
+        # a page an engine cannot read is reported by exit code 1; the other engine still covers it.
+        step('3 audiveris', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'audiveris', '--jobs', str(a.jobs)] + sw + pg,
+             env, ok_codes=(0, 1))
+        # Bent pages (photo, book scan: staves.py wrote work/rect/p-NNN.png for them) are read by Audiveris a second
+        # time straightened; fuse.py takes, bar by bar, the reading that homr or a rule confirms. homr straightens
+        # pages itself and reads only the page as it is.
+        if any(f.endswith('.png') for f in os.listdir(os.path.join(a.out, 'work', 'rect'))) if os.path.isdir(os.path.join(a.out, 'work', 'rect')) else False:
+            step('3b audiveris on the straightened pages', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'audiveris',
+                 '--source', 'rect', '--jobs', str(a.jobs)] + sw + pg, env, ok_codes=(0, 1))
+        step('4 homr', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1))
+        step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
+        step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang])
+        step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
+
+    read()
     # The reading of the score (voices, layouts, what is not settled) is shown and the run waits: scores have many
     # exceptions, so the user confirms or corrects in answers.json before the long steps. --go, or "confirmed": true
     # in answers.json, lets the run pass.
     if a.answer:        # the user's answer in their own words: the local model turns it into answers.json and says what it understood
+        before = options()
         step('6a answer', [py, os.path.join(HERE, 'answer.py'), job, a.answer, '--model', a.model, '--host', a.host])
-        step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
+        if options() != before:     # the answer names notation that was not looked for: the pages are read again
+            read()
+        else:
+            step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
     step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3))
-    apath = os.path.join(a.out, 'answers.json')
     if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):
         print(open(os.path.join(a.out, 'out', 'questions.md')).read())
         print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '

@@ -7,21 +7,23 @@ writes: answers.json next to JOB.json (merged into what is there; the user's wor
 
 The model is given the reading of the score (voices top to bottom in every layout, pages, the open questions) and
 the user's words, and returns for each voice what it is (sung, a voice imitating an instrument, rhythm without pitch,
-an instrument), the group it belongs to if the user named groups, the timbre of its audio if the user named one, corrections of names, and anything it could not
+an instrument), kinds of notation the pages are to be read for besides the usual ("reading_options": omr.py SWITCHES; run.py
+reads the pages again when they change), the group it belongs to if the user named groups, the timbre of its audio if the user named one, corrections of names, and anything it could not
 place ("unclear"). Only what the schema can express is taken over; the rest is listed back to the user, as is the
 whole interpretation, so that a wrong reading of the answer is seen before the run goes on.
 """
 import argparse, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
-import gm, guide, questions
+import gm, guide, omr, questions
 
-SCHEMA = dict(type='object', required=['voices', 'renames', 'confirmed', 'unclear'], properties=dict(
+SCHEMA = dict(type='object', required=['voices', 'renames', 'reading_options', 'confirmed', 'unclear'], properties=dict(
     voices=dict(type='array', items=dict(type='object', required=['voice', 'kind', 'group'], properties=dict(
         voice=dict(type='string'), kind=dict(type='string', enum=['sung', 'voice imitating an instrument', 'rhythm without pitch', 'instrument', 'not mentioned']),
         bars=dict(type='string'), group=dict(type='string'), timbre=dict(type='string', enum=[''] + gm.NAMES)))),
     renames=dict(type='array', items=dict(type='object', required=['layout', 'names'], properties=dict(
         layout=dict(type='string'), names=dict(type='array', items=dict(type='string'))))),
+    reading_options=dict(type='array', items=dict(type='string', enum=list(omr.SWITCHES))),
     confirmed=dict(type='boolean'), unclear=dict(type='array', items=dict(type='string'))))
 PROMPT = '''A program has read a choral score and shows its reading to the user, who answers in their own words.
 Turn the answer into settings. Reading of the score:
@@ -46,6 +48,10 @@ Return JSON:
   audio files of the groups is expressed by "group" and needs nothing more. "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
 - "renames": only if the user says the names of the staves are wrong: the layout as written above and the right
   names, one per staff ("piano" and "instrument" are allowed names).
+- "reading_options": kinds of notation the program does not look for unless told to. List the ones on so far and
+  add one only if the new answer says the score has that notation (or that it was missed); leave one out if the
+  user says to turn it off. On so far: {options}. Known:
+{known}
 - "confirmed": true if the user says the reading is right or tells you to go on.
 - "unclear": every part of the answer you could not turn into one of the settings above, quoted.'''
 
@@ -83,8 +89,11 @@ def main():
                       for n, v in (out.get('voices') or {}).items()) or '(none)'
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
-    before = json.dumps([out.get('voices'), out.get('layouts')], sort_keys=True)
-    ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', a.said),
+    out['reading_options'] = sorted(out.get('reading_options') or [])
+    before = json.dumps([out.get('voices'), out.get('layouts'), out['reading_options']], sort_keys=True)
+    ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', a.said)
+                    .replace('{options}', ', '.join(out['reading_options']) or 'none')
+                    .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
                     a.timeout, SCHEMA, None, 2000)
     out.setdefault('said', []).append(a.said)
     kinds = out.setdefault('voices', {}); groups = collections.defaultdict(list); unp = []
@@ -102,8 +111,9 @@ def main():
     for r in ans['renames']:
         if len(r['names']) == len(r['layout'].split()):
             out.setdefault('layouts', {})[r['layout']] = ' '.join(r['names'])
+    out['reading_options'] = sorted(set(ans['reading_options']) & set(omr.SWITCHES))
     # an answer that changes settings is shown back before the run goes on: only a bare "yes" confirms
-    changed = json.dumps([out.get('voices'), out.get('layouts')], sort_keys=True) != before
+    changed = json.dumps([out.get('voices'), out.get('layouts'), out['reading_options']], sort_keys=True) != before
     out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed
     out['unclear'] = ans['unclear']
     json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), 'w'), ensure_ascii=False, indent=1)
@@ -115,6 +125,8 @@ def main():
                                if v else 'as read (not mentioned)'))
     for k, n in (out.get('layouts') or {}).items():
         print(f'  layout "{k}" -> {n}')
+    for w in out['reading_options']:
+        print(f'  also looked for when reading the pages: {omr.SWITCHES[w]} ({w})')
     for u in ans['unclear']:
         print(f'  NOT understood: {u}')
     print('  confirmed: go on' if out['confirmed'] else '  settings changed: check the lines above, then run with --go, or answer again' if changed

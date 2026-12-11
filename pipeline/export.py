@@ -369,13 +369,15 @@ def main():
                    {**{n: 0 for n in acc}, **prog})
         files.append('all_with_accompaniment')
     # groups the user named (answers.json "groups": {"choir 1": ["A1", "T1", "B1"], ...}): one mix of each
-    for old in glob.glob(os.path.join(out, '*', 'group_*.m??')):      # mixes of groups of an earlier answer
-        os.remove(old)
     for g, vs in (answers.get('groups') or {}).items():
         vs = [v for v in vs if v in parts]
         if vs:
             write_midi(os.path.join(out, 'midi', f'group_{g}.mid'), [(v, parts[v], 90) for v in vs], tempo_map, total, prog)
             files.append(f'group_{g}')
+    # files of an earlier run that this one does not write (a group of an earlier answer, a staff read under another name)
+    for old in glob.glob(os.path.join(out, 'midi', '*.mid')) + glob.glob(os.path.join(out, 'audio', '*.mp3')):
+        if os.path.splitext(os.path.basename(old))[0] not in files:
+            os.remove(old)
     rendered = 0
     sf = find_soundfont(a.soundfont)
     if not a.no_audio and shutil.which('fluidsynth') and shutil.which('ffmpeg') and sf:

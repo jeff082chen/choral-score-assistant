@@ -21,6 +21,7 @@ An answered question is not asked again.
 import argparse, glob, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+import omr
 
 
 def layout_key(row):
@@ -164,6 +165,9 @@ def main():
             L += [f'Taken as: {q["layout"]}. If that is wrong: "layouts": {{"{q["layout"]}": "S A T B piano piano"}} (your names, one per staff).', '']
     if not qs:
         L += ['Nothing to ask.', '']
+    on = set(load_answers(a.job).get('reading_options') or [])
+    L += ['Notation the pages are read for only when you say the score has it (in your answer, or "reading_options" in answers.json):', '']
+    L += [f'- {d} ({"ON" if w in on else "off"}: {w})' for w, d in omr.SWITCHES.items()] + ['']
     L += ['Corrections go into answers.json next to job.json; then run the same command with --go.']
     open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
     json.dump(qs, open(os.path.join(work, 'questions.json'), 'w'), ensure_ascii=False, indent=1)
