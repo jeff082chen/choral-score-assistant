@@ -157,7 +157,9 @@ def cmd_run(a):
         die(f'{a.engine} is not installed - see references/omr.md (install) or use the CV route (detect.py)',
             EXIT_DEPENDENCY)
     todo = []
-    vdir = variant_dir(a.engine, a.source)
+    # --tag NAME: one more reading of every page (straightened where staves.py made such an image), kept beside
+    # the usual ones in work/omr/<engine>-NAME; fuse.py weighs it against them bar by bar
+    vdir = f'{a.engine}-{a.tag}' if a.tag else variant_dir(a.engine, a.source)
     sw = sorted(w for w in a.switches.split(',') if w) if a.engine == 'audiveris' else []
     if set(sw) - set(SWITCHES):
         die(f'unknown reading option {sorted(set(sw) - set(SWITCHES))}: known are {", ".join(SWITCHES)}')
@@ -165,8 +167,10 @@ def cmd_run(a):
     st = json.load(open(status_path)) if os.path.exists(status_path) else {}
     sj = wpath(job, 'staves.json')
     staves = json.load(open(sj)) if os.path.exists(sj) else {}
+    src = {}
     for p in pages:
-        img = os.path.join(wpath(job, 'pages' if a.source == 'orig' else 'rect'), f'p-{p:03d}.png')
+        src[p] = 'rect' if a.tag and os.path.exists(os.path.join(wpath(job, 'rect'), f'p-{p:03d}.png')) else 'orig' if a.tag else a.source
+        img = os.path.join(wpath(job, 'pages' if src[p] == 'orig' else 'rect'), f'p-{p:03d}.png')
         if not os.path.exists(img):
             if a.source == 'rect':
                 print(f'page {p}: no straightened image (staves.py found the page straight) - skipped')
@@ -179,7 +183,7 @@ def cmd_run(a):
             continue
         if os.path.isdir(out):
             shutil.rmtree(out)
-        todo.append((p, img, out, staves.get(str(p)) if a.source == 'orig' else None))
+        todo.append((p, img, out, staves.get(str(p)) if src[p] == 'orig' else None))
     with ThreadPoolExecutor(max_workers=a.jobs) as ex:
         res = list(ex.map(lambda t: (t[0], run_page(a.engine, exe, t[1], t[2], a.timeout, sw, t[3])), todo))
     # v2.2: failed pages are retried one at a time (seen on a real run: Audiveris instances in parallel threw
@@ -197,8 +201,8 @@ def cmd_run(a):
         if not ok:
             failed.append(p)
     for p, r in res:
-        st[str(p)] = dict(code=r['code'], musicxml=r['musicxml'], omr=r['omr'], source=a.source, switches=sw,
-                          image_sha=file_hash(os.path.join(wpath(job, 'pages' if a.source == 'orig' else 'rect'),
+        st[str(p)] = dict(code=r['code'], musicxml=r['musicxml'], omr=r['omr'], source=src[p], switches=sw,
+                          image_sha=file_hash(os.path.join(wpath(job, 'pages' if src[p] == 'orig' else 'rect'),
                                                            f'p-{p:03d}.png')))
     write_json_atomic(status_path, st, indent=1)
     if failed:
@@ -715,6 +719,7 @@ def main():
     p.add_argument('--timeout', type=int, default=900); p.add_argument('--force', action='store_true')
     p.add_argument('--retries', type=int, default=1, help='re-run failed pages one at a time')
     p.add_argument('--switches', default='', help='kinds of notation Audiveris is to look for besides the usual: ' + ', '.join(SWITCHES))
+    p.add_argument('--tag', default='', help='keep this reading beside the usual ones, as work/omr/<engine>-TAG')
     p.add_argument('--source', default='orig', choices=['orig', 'rect'],
                    help='rect = the straightened page from staves.py (photos, skewed scans); boxes are mapped back')
     p = sp.add_parser('import'); p.add_argument('job'); p.add_argument('--parts', default=''); p.add_argument('--pages', default='')

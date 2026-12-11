@@ -134,7 +134,10 @@ def build(fused, voices, default_tempo):
                             # a single note is sung by all of them
                             idx = min(k, len(ps) - 1) if k < of - 1 else len(ps) - 1
                             ps = [ps[idx]] if len(ps) > 1 else ps
-                        evs.append(dict(onset=F(e['onset']), dur=F(e['dur']), notes=[(midi_pitch(p), t) for p, t in ps],
+                        if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
+                            ps = [(None, any(t for _, t in ps))]
+                        evs.append(dict(onset=F(e['onset']), dur=F(e['dur']),
+                                        notes=[(UNPITCHED if p is None else midi_pitch(p), t) for p, t in ps],
                                         fermata=e.get('fermata', False)))
                 per_voice[v].append(evs)
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen

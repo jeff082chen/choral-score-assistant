@@ -98,6 +98,17 @@ def main():
                  '--source', 'rect', '--jobs', str(a.jobs)] + sw + pg, env, ok_codes=(0, 1))
         step('4 homr', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1))
         step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
+        # Noteheads drawn as crosses (spoken rhythm, claps, percussion on a five-line staff): fuse.py sees them in
+        # the image. Audiveris reads the rhythm of such bars far better when told to look for crosses, but that
+        # changes a few bars of ordinary pages, so only the pages that have them are read once more that way and
+        # fuse.py takes from that reading the bars of crosses and whatever else homr or a rule confirms.
+        fused = json.load(open(os.path.join(a.out, 'work', 'fused.json')))
+        crosses = sorted({s['page'] for s in fused['systems'] for st in s['staves'] for b in st['bars'] if b.get('unpitched')})
+        if crosses and 'crossHeads' not in options():
+            step('5a audiveris looking for cross noteheads', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'audiveris',
+                 '--tag', 'heads', '--jobs', str(a.jobs), '--switches', ','.join(options() + ['crossHeads']),
+                 '--pages', ','.join(map(str, crosses))], env, ok_codes=(0, 1))
+            step('5 fuse again', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
         step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang])
         step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
 

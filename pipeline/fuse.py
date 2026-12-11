@@ -89,6 +89,51 @@ def image_barlines(binimg, sts):
     return list(zip(cuts[:-1], cuts[1:]))
 
 
+def cross_head(gray, x, y, sp):
+    """Is the notehead near (x, y) drawn as a cross (a sound without pitch)? Neither engine tells reliably, the
+    image does: with the staff lines and the stem taken away, a cross has ink in each of the four corners of the head's
+    box and little in the middle of its sides, a round head the other way round, and a cross encloses no white.
+    -> True | False | None (nothing to judge there)"""
+    import cv2, numpy as np
+    r = int(round(1.6 * sp)); x, y = int(round(x)), int(round(y))
+    if y - r < 0 or x - r < 0 or y + r > gray.shape[0] or x + r > gray.shape[1]:
+        return None
+    raw = (gray[y - r:y + r, x - r:x + r] < 140).astype(np.uint8)
+    ink = raw.copy()
+    rows = ink.mean(axis=1) > 0.75                       # staff lines: rows inked across the window
+    ink[rows | np.roll(rows, 1) | np.roll(rows, -1)] = 0
+    runs = np.zeros(ink.shape, int)                      # stems: columns of ink taller than a head
+    for i in range(ink.shape[0]):
+        runs[i] = (runs[i - 1] + 1) * ink[i] if i else ink[i]
+    ink[:, runs.max(axis=0) > 1.6 * sp] = 0
+    cx = cy = float(r)
+    for _ in range(3):                                   # the engine's place is rough: centre on the ink
+        h, w = 0.7 * sp, 0.8 * sp
+        win = ink[int(cy - h):int(cy + h) + 1, int(cx - w):int(cx + w) + 1]
+        if win.sum() < 0.1 * sp * sp:
+            return None
+        ys, xs = np.nonzero(win)
+        cx, cy = int(cx - w) + xs.mean(), int(cy - h) + ys.mean()
+    hw, hh = 0.6 * sp, 0.5 * sp
+
+    def cell(i, j):                                      # share of ink in a cell of the 3 x 3 grid over the head
+        a = ink[int(round(cy - hh + i * 2 * hh / 3)):int(round(cy - hh + (i + 1) * 2 * hh / 3)),
+                int(round(cx - hw + j * 2 * hw / 3)):int(round(cx - hw + (j + 1) * 2 * hw / 3))]
+        return a.mean() if a.size else 0
+    corners = [cell(0, 0), cell(0, 2), cell(2, 0), cell(2, 2)]
+    sides = max(np.mean([cell(0, 1), cell(2, 1)]), np.mean([cell(1, 0), cell(1, 2)]))
+    if np.mean(corners) - sides <= 0.15 or min(corners) <= 0.3:
+        return False
+    # white shut in by ink (the inside of a hollow head, whole or in the halves a staff line cuts it into)
+    n, lab, stats, cen = cv2.connectedComponentsWithStats(1 - raw, connectivity=4)
+    for k in range(1, n):
+        bx, by, bw, bh, area = stats[k]
+        if bx > 0 and by > 0 and bx + bw < raw.shape[1] and by + bh < raw.shape[0] and area >= (0.3 * sp) ** 2 \
+                and abs(cen[k][0] - cx) < 0.5 * sp and abs(cen[k][1] - cy) < 0.5 * sp:
+            return False
+    return True
+
+
 def repeat_glyph(gray, top, bottom, xa, xb, sp):
     """True when the bar holds nothing but the sign 'repeat the bar before': one slanted stroke with a dot on
     either side, in the middle of the staff"""
@@ -153,26 +198,41 @@ def fill_of(events):
     return max([e['onset'] + e['dur'] for e in events], default=F(0))
 
 
-AUD_VARIANT = 'orig'      # which Audiveris reading fuse_page uses: 'orig' (page as it is) or 'rect' (straightened page)
+AUD_VARIANT = ''      # which Audiveris reading fuse_page uses: the directory work/omr/audiveris<AUD_VARIANT>
 
 
 def aud_dir(job_work, page):
-    """Audiveris may have read a page twice: as it is (omr/audiveris) and straightened (omr/audiveris-rect, only
-    for pages staves.py found bent). AUD_VARIANT says which one this pass uses; a page read only once uses that."""
-    d = {v: os.path.join(job_work, 'omr', 'audiveris' + ('-rect' if v == 'rect' else ''), f'p-{page:03d}') for v in ('orig', 'rect')}
-    other = 'rect' if AUD_VARIANT == 'orig' else 'orig'
-    return d[AUD_VARIANT] if glob.glob(os.path.join(d[AUD_VARIANT], '*.mxl')) or not glob.glob(os.path.join(d[other], '*.mxl')) else d[other]
+    """Audiveris may have read a page several times: as it is (omr/audiveris), straightened (omr/audiveris-rect,
+    only for pages staves.py found bent) and looking for cross noteheads (omr/audiveris-heads). AUD_VARIANT says
+    which one this pass uses; a page that reading does not have is taken from the usual ones."""
+    for v in (AUD_VARIANT, '', '-rect'):
+        d = os.path.join(job_work, 'omr', 'audiveris' + v, f'p-{page:03d}')
+        if glob.glob(os.path.join(d, '*.mxl')):
+            break
+    return d
 
 
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-key': 1, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
-def merge(main, alt):
+def cross(staff):
+    """-> per bar of a staff in one system: are its notes sounds without pitch, drawn with crosses for heads
+    (cross_head)? Two such heads that are half the bar's notes or more say so; a bar with fewer notes to judge
+    (a single stroke, a 'repeat the bar before' sign) goes with the bar before it."""
+    out = []
+    for b in staff['bars']:
+        k, m = b.get('heads') or (0, 0)
+        out.append(k >= 2 and k * 2 >= m if m >= 2 else bool(k == m and out and out[-1]))
+    return out
+
+
+def merge(main, alt, heads=False):
     """Two fusions of the same pages that differ only in which Audiveris reading was used. Audiveris reads bent
     pages better when they are straightened and flat pages better as they are, and no measure of the bend
     separates the two cases reliably, so both readings are made and each bar takes the fusion in which it was
     decided on better evidence (both engines agree > a rule decided > one engine only > fixed preference). The
     second Audiveris reading therefore counts only where it is confirmed by homr or by a rule; ties keep `main`.
+    `heads`: the second reading looked for cross noteheads; in a bar of such notes it knows more and also wins a tie.
     A page whose systems or bar columns differ between the two is taken whole from the fusion with more agreeing bars."""
     by_page = collections.defaultdict(lambda: ([], []))
     for k, f in enumerate((main, alt)):
@@ -189,8 +249,8 @@ def merge(main, alt):
             continue
         for x, y in zip(m, a):
             for sx, sy in zip(x['staves'], y['staves']):
-                for i, (bx, by) in enumerate(zip(sx['bars'], sy['bars'])):
-                    if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9):
+                for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
+                    if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
                         sx['bars'][i] = dict(by, audiveris_page='alt'); note['bars_from_alt'] += 1
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
@@ -460,7 +520,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 if eh is not None and not eh and ea:
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 hk = collections.Counter(e['key'] for e in eh if e.get('key') is not None).most_common(1) if eh else None
-                bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None,
+                heads = [x for x in (cross_head(img, e['pos'][0], e['pos'][1], staves[r['staff']]['spacing'])
+                                     for e in eh or [] if not e['rest'] and e.get('pos')) if x is not None]
+                bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None, heads=(sum(heads), len(heads)),
                                  again=bool(r['sign'][c] or r['a_bars'] and r['a']['again'][c]), sign=r['sign'][c]))
             ca, ch = (r['a'] or {}).get('clef'), (r['h'] or {}).get('clef')
             clef = ca or ch
@@ -578,6 +640,17 @@ def tidy(system):
             if evs and all(e['rest'] for e in evs) and b.get('L') and (len(evs) > 1 or F(evs[0]['dur']) != F(b['L'])):
                 keep = next((e for e in evs if e.get('fermata')), evs[0])
                 b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
+    # A bar whose noteheads are crosses has no pitch (spoken rhythm, claps, percussion). Such a sound
+    # is not held over, and the accents and slurs drawn over these notes are taken for ties by one engine or the
+    # other: there a tie stands only where both engines read it.
+    for st in system['staves']:
+        for b, x in zip(st['bars'], cross(st)):
+            if x:
+                b['unpitched'] = True
+                both = [{(F(e['onset']), F(e['dur'])) for e in b.get(k) or [] if not e['rest'] and any(e.get('ties') or [])} for k in 'ah']
+                for i, e in enumerate(b.get('events') or []):
+                    if not e['rest'] and any(e.get('ties') or []) and (F(e['onset']), F(e['dur'])) not in both[0] & both[1]:
+                        b['events'][i] = dict(e, ties=[False] * len(e['pitches'])); n['tie over cross heads dropped'] += 1
     # Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
     # sees far more often than it invents one. A tied note is not sung anew, though: where only Audiveris sees the
     # tie and a word begins under the note it leads to, the curve is a slur.
@@ -609,7 +682,7 @@ def tidy(system):
                            and F(q['onset']) == at), None)
                 if tx is not None and any(abs(wx - tx) <= 1.5 * st['spacing'] for wx in st['lyric_x']):
                     a = False; n['slur with a new word, not a tie'] += 1
-            want = h or a
+            want = (h and a) if b.get('unpitched') else (h or a)
             e = b['events'][i]
             ties = list(e.get('ties') or [False] * len(e['pitches']))
             if bool(ties[k]) != want:
@@ -649,7 +722,8 @@ def repeat_signs(systems):
             for b in st['bars']:
                 if b.get('again') and before and (b.get('status') == 'repeat-sign' or not notes_of(b.get('events') or [])) and notes_of(before.get('events') or []) \
                         and (b.get('sign') or F(before['L']) == F(b['L'])):
-                    b.update(events=[dict(e) for e in before['events']], status='repeat-sign', source=before.get('source'))
+                    b.update(events=[dict(e) for e in before['events']], status='repeat-sign', source=before.get('source'),
+                             unpitched=bool(before.get('unpitched')))
                     n += 1
                 before = b
         prev_sys = s
@@ -731,14 +805,13 @@ def main():
     from common import load_job, wpath
     global AUD_VARIANT
     work = wpath(load_job(a.job))
-    both = glob.glob(os.path.join(work, 'omr', 'audiveris-rect', 'p-*', '*.mxl')) and \
-        glob.glob(os.path.join(work, 'omr', 'audiveris', 'p-*', '*.mxl'))
-    AUD_VARIANT = 'rect' if both else 'orig'
+    have = [v for v in ('-rect', '', '-heads') if glob.glob(os.path.join(work, 'omr', 'audiveris' + v, 'p-*', '*.mxl'))] or ['']
+    AUD_VARIANT = have[0]
     res = run(a.job, a.pages)
-    if both:
-        AUD_VARIANT = 'orig'
-        res = merge(res, run(a.job, a.pages))
-        print('two Audiveris readings merged:', res['merge'])
+    for v in have[1:]:
+        AUD_VARIANT = v
+        res = merge(res, run(a.job, a.pages), v == '-heads')
+        print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
     tidied['bar repeated by sign'] = repeat_signs(res['systems'])
     print('tidied:', dict(tidied))
