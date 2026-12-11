@@ -40,6 +40,9 @@ sys.path.insert(0, SK)
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
+# tesseract starts one thread per core for every small crop and the threads then wait on each other: on a machine
+# with few cores, or with two runs side by side, a step of seconds took minutes. One thread per call is never slower.
+os.environ.setdefault('OMP_THREAD_LIMIT', '1')
 
 
 def step(name, cmd, env=None, ok_codes=(0,)):
