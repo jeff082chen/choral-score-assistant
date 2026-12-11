@@ -24,7 +24,7 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   9 read the words under the voices       pipeline/lyrics.py        (tesseract; OCR draft)
  10 lyric guide                           pipeline/guide.py         (local model: text, romanisation, translation
                                                                      and notes; a draft, with the OCR text to check it)
- 10b romanisation under lyrics that are    pipeline/roman.py         (only with --romanise; local model, one syllable under each character
+ 10b romanisation under lyrics that are    pipeline/roman.py         (with --romanise or CSA_TWBLG=dict-twblg.json; one syllable under each character
      not in Latin letters                                            where the characters are found in the image)
  11 print note names on the pages         pipeline/annotate.py      (one PDF per voice, the guide at the end)
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
@@ -103,8 +103,8 @@ def main():
     if used_model or os.path.exists(os.path.join(a.out, 'work', 'lyrics.json')):
         step('10 lyric guide', [py, os.path.join(HERE, 'guide.py'), job, '--model', a.model, '--host', a.host]
              + ([] if used_model else ['--no-model']), ok_codes=range(256))
-    # off unless asked for: measured on two Taiwanese scores the model's syllables were wrong for most characters
-    if a.romanise and os.path.exists(os.path.join(a.out, 'work', 'guide_read.json')):
+    # the local model alone was wrong for most Taiwanese characters when measured: on by request, or with the dictionary
+    if (a.romanise or os.environ.get('CSA_TWBLG')) and os.path.exists(os.path.join(a.out, 'work', 'guide_read.json')):
         step('10b romanisation under the lyrics', [py, os.path.join(HERE, 'roman.py'), job, '--model', a.model, '--host', a.host],
              ok_codes=range(256))
     if a.names != 'none':

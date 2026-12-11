@@ -76,11 +76,12 @@ def main():
                     rf = ImageFont.truetype(roman_font, int(0.95 * sp)) if roman_font else ImageFont.load_default()
                     if rm['placed']:
                         for it in rm['items']:
-                            w = dr.textlength(it['pron'], font=rf)
-                            dr.text((it['x'] - w / 2, rm['y'] + 0.15 * sp), it['pron'], fill=(170, 0, 90), font=rf,
+                            txt = it['pron'] + ('?' if it.get('unsure') else '')       # a choice among readings, or a guess
+                            w = dr.textlength(txt, font=rf)
+                            dr.text((it['x'] - w / 2, rm['y'] + 0.15 * sp), txt, fill=(70, 110, 160) if it.get('unsure') else (170, 0, 90), font=rf,
                                     stroke_width=max(1, int(sp / 12)), stroke_fill=(255, 255, 255))
                     else:
-                        dr.text((rm['x0'] + 2 * sp, rm['y'] + 0.15 * sp), ' '.join(it['pron'] for it in rm['items']),
+                        dr.text((rm['x0'] + 2 * sp, rm['y'] + 0.15 * sp), ' '.join(it['pron'] + ('?' if it.get('unsure') else '') for it in rm['items']),
                                 fill=(120, 120, 120), font=rf, stroke_width=max(1, int(sp / 12)), stroke_fill=(255, 255, 255))
                 last_x = -1e9; row = 0
                 for c, b in enumerate(st['bars']):

@@ -7,8 +7,14 @@ needs: work/guide_read.json (the words of every system as the local model read t
 writes: work/roman_lines.json  the model's syllables per line
         work/roman.json   per staff: y of the line to print, items [{x, text, pron}] and whether they are placed
                           under their characters (annotate.py prints them)
-The local model romanises each distinct line, one syllable per character (a line is taken only when the count
-fits). Where the characters stand is found in the image: the row of large glyphs under the staff, cut into
+Taiwanese (--tailo-dict or CSA_TWBLG: dict-twblg.json of the Ministry of Education dictionary as published by
+g0v/moedict-data-twblg; the data is not part of this repository): each line is cut into the longest dictionary
+words, whose Tâi-lô is taken as printed there; a single character with several readings is given to the local
+model with those readings to choose from, and stays marked as unsure (printed in grey-blue with a question mark),
+as does a character the dictionary does not have. Measured on ten lines of printed Tâi-lô, the dictionary alone
+was wrong on about one syllable in six, the local model alone on two in three.
+Other languages: the local model romanises each distinct line, one syllable per character (a line is taken only
+when the count fits). Where the characters stand is found in the image: the row of large glyphs under the staff, cut into
 characters with the line's own text as the guide. The syllables go under the characters when that fits well;
 otherwise the whole line is printed at the left end of the staff and marked as not placed. Lines with a
 printed romanisation are left alone, and so is a score that prints one for most of its lines (--all: romanise all).
@@ -29,6 +35,48 @@ pinyin for Mandarin, Hepburn for Japanese ...), chosen for the word the characte
 Latin letters is repeated unchanged.
 Lines:
 {lines}'''
+
+
+TAIWANESE = re.compile(r'hokkien|taiwan|min.?nan|台語|臺語|閩南', re.I)
+PICK_SCHEMA = dict(type='object', required=['picks'], properties=dict(picks=dict(type='array', items=dict(
+    type='object', required=['n', 'reading'], properties=dict(n=dict(type='integer'), reading=dict(type='string'))))))
+PICK_PROMPT = '''Lines of Taiwanese (Hokkien) lyrics. For some characters the dictionary gives several readings, or none.
+For each numbered question choose the reading that fits the word and the line (colloquial readings are usual in
+songs); where no readings are listed give the Tâi-lô yourself. Answer with {"n": the question number, "reading": ...}.
+{questions}'''
+
+
+def load_tailo(path):
+    """-> (words {text: [syllables]}, chars {char: [readings, literary ones last]}) from dict-twblg.json"""
+    words, chars = {}, {}
+    for e in json.load(open(path)):
+        t = e['title']; hs = [h for h in e['heteronyms'] if h.get('trs')]
+        if not hs:
+            continue
+        if len(t) == 1:
+            hs = sorted(hs, key=lambda h: h.get('reading') == '文')
+            chars[t] = list(dict.fromkeys(v.strip().lstrip('-') for h in hs for v in h['trs'].split('/')))
+        else:
+            syl = re.split(r'[-\s]+', hs[0]['trs'].split('/')[0].strip())
+            if len(syl) == len(t):
+                words[t] = syl
+    return words, chars
+
+
+def tailo(toks, words, chars):
+    """-> [(syllable or None, the readings to choose from, [] when it is sure)] per token; longest dictionary word first"""
+    out, i = [], 0
+    while i < len(toks):
+        if latin(toks[i][0]):
+            out.append((toks[i], [])); i += 1; continue
+        for n in range(min(8, len(toks) - i), 1, -1):
+            w = ''.join(toks[i:i + n])
+            if all(len(t) == 1 for t in toks[i:i + n]) and w in words:
+                out += [(s_, []) for s_ in words[w]]; i += n; break
+        else:
+            r = chars.get(toks[i], [])
+            out.append((r[0], []) if len(r) == 1 else (r[0] if r else None, r or ['?'])); i += 1
+    return out
 
 
 def latin(ch):
@@ -114,6 +162,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M'); ap.add_argument('--host', default='http://localhost:11434')
     ap.add_argument('--all', action='store_true'); ap.add_argument('--timeout', type=int, default=900)
+    ap.add_argument('--tailo-dict', default=os.environ.get('CSA_TWBLG'))
     ap.add_argument('--copy-text', action='store_true', help='for testing the placement: print each character under itself, no model')
     a = ap.parse_args()
     import cv2
@@ -137,8 +186,33 @@ def main():
     ppath = os.path.join(work, 'roman_lines.json')       # the model's answers are kept: a second run asks only for new lines
     kept = json.load(open(ppath)) if os.path.exists(ppath) else {}
     pron = {t: kept[t] for t in want if t in kept}
+    unsure = {t: kept.get('?' + t, []) for t in want}      # positions in the line whose syllable was a choice or a guess
     if a.copy_text:
         pron = dict(want)
+    elif want and a.tailo_dict and TAIWANESE.search(language):
+        words, chars = load_tailo(a.tailo_dict)
+        lines = [t for t in want if t not in pron]
+        got = {t: tailo(want[t], words, chars) for t in lines}
+        asks = [(t, k) for t in lines for k, (_, opts) in enumerate(got[t]) if opts]
+        picks = {}
+        for i in range(0, len(asks), 40):
+            qs = '\n'.join(f'{n}. line "{t}", character {want[t][k]} (number {k + 1} in the line): '
+                           + ('readings ' + ', '.join(got[t][k][1]) if got[t][k][1] != ['?'] else 'no reading listed')
+                           for n, (t, k) in enumerate(asks[i:i + 40], i))
+            try:
+                ans = guide.ask(a.host, a.model, PICK_PROMPT.replace('{questions}', qs), a.timeout, PICK_SCHEMA, None, 3000)
+                picks.update({int(x['n']): x['reading'].strip() for x in ans['picks']})
+            except (ValueError, OSError, KeyError) as e:
+                print(f'questions {i}-{i + 40}: {type(e).__name__}')
+        for t in lines:
+            syl = [s_ or '?' for s_, _ in got[t]]
+            for n, (t2, k) in enumerate(asks):
+                if t2 == t:
+                    opts = got[t][k][1]
+                    if picks.get(n) and (opts == ['?'] or picks[n] in opts):
+                        syl[k] = picks[n]
+            pron[t] = syl; unsure[t] = [k for k, (_, opts) in enumerate(got[t]) if opts]
+        json.dump(dict(pron, **{'?' + t: u for t, u in unsure.items() if t in pron}), open(ppath, 'w'), ensure_ascii=False, indent=1)
     elif want:
         lines = [t for t in want if t not in pron]
         for i in range(0, len(lines), 10):       # a few at a time keeps the answer short
@@ -151,7 +225,7 @@ def main():
             for text, r in zip(part, ans['lines']):
                 if [x['c'] for x in r] == want[text]:
                     pron[text] = [x['s'] for x in r]
-            json.dump(pron, open(ppath, 'w'), ensure_ascii=False, indent=1)
+            json.dump(dict(pron, **{'?' + t: u for t, u in unsure.items() if t in pron and u}), open(ppath, 'w'), ensure_ascii=False, indent=1)
     out = {}; count = collections.Counter(); bins = {}
     for si, s in enumerate(fused['systems']):
         staves = read.get(f'p{s["page"]}.s{s["system"]}')
@@ -177,10 +251,12 @@ def main():
             xs = [(xa + xb) / 2 for xa, xb in found[1]] if placed else [None] * len(syl)
             out[f'p{p}.s{s["system"]}.st{k}'] = dict(page=p, y=float(y), x0=st['x0'], spacing=st['spacing'], placed=placed,
                                                     fit=round(float(found[2]), 2) if found else None,
-                                                    items=[dict(x=x, text=t, pron=q) for x, t, q in zip(xs, want[r['lyrics']], syl)])
+                                                    items=[dict(x=x, text=t, pron=q, unsure=k in unsure.get(r['lyrics'], []))
+                                                           for k, (x, t, q) in enumerate(zip(xs, want[r['lyrics']], syl))])
     tmp = os.path.join(work, 'roman.json.tmp')
     json.dump(out, open(tmp, 'w'), ensure_ascii=False, indent=1); os.replace(tmp, os.path.join(work, 'roman.json'))
-    print(json.dumps(dict(lines=len(want), romanised=len(pron), **count), ensure_ascii=False))
+    print(json.dumps(dict(lines=len(want), romanised=len(pron), syllables=sum(len(v) for v in pron.values()),
+                          unsure=sum(len(unsure.get(t, [])) for t in pron), **count), ensure_ascii=False))
 
 
 if __name__ == '__main__':
