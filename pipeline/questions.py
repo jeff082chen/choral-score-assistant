@@ -115,6 +115,8 @@ def percussion_questions(work, systems):
             qs.append(dict(kind='percussion', system=c['system'], page=c['page'], above=True,
                            note=f'{i["name"]}: bar {c["from_bar"] + d["first_bar_number"]} is repeated up to bar {c["printed_number"]}'
                                 + (f', beat {c["beat"]}' if c['beat'] else ' (not including it)') + f', as printed: "{c["text"]}"'))
+    for name, pages in (d.get('second_voice_not_read') or {}).items():
+        lines.append(f'- {name}: a second voice written under or over the line on page(s) {", ".join(map(str, pages))} is NOT read')
     for u in d['unsolved']:
         qs.append(dict(kind='percussion', system=u['system'], page=u['page'], above=True,
                        note=f'{u["staff"]}, bar {u["bar"] + d["first_bar_number"]}: left silent, {u["note"]}'))

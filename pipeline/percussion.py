@@ -41,6 +41,11 @@ def marks(omr):
     def box(e):
         b = e.find('bounds')
         return [int(b.get(k)) for k in 'xywh'] if b is not None else None
+    ends = collections.defaultdict(dict)             # slur -> {LEFT: head, RIGHT: head}
+    for x in r.iter('relation'):
+        if len(x) and x[0].tag == 'slur-head':
+            ends[x.get('source')][x[0].get('side')] = x.get('target')
+    tied_to = {e['RIGHT']: e['LEFT'] for e in ends.values() if 'LEFT' in e and 'RIGHT' in e}
     out = []
     for st in r.iter('one-line-staff'):
         sid = st.get('id'); items = []
@@ -51,27 +56,44 @@ def marks(omr):
                 n = sum(1 for s in stems for k, t in rel[s] if k in ('beam-stem', 'flag-stem'))
                 shape = h.get('shape') or ''
                 top = F(4) if 'WHOLE' in shape else F(2) if 'VOID' in shape else F(1) / 2 ** n
-                items.append(dict(x=x + w / 2, y=y + hh / 2, rest=False, top=top, place=-int(round(float(h.get('pitch') or 0))),
+                items.append(dict(x=x + w / 2, y=y + hh / 2, rest=False, top=top, place=-int(round(float(h.get('pitch') or 0))), id=h.get('id'),
                                   dot=any(k == 'augmentation' for k, t in rel[h.get('id')])))
         for e in r.iter('rest'):
             if e.get('staff') == sid and e.get('shape') in REST and box(e):
                 x, y, w, hh = box(e)
                 items.append(dict(x=x + w / 2, y=y + hh / 2, rest=True, dur=REST[e.get('shape')]))
+        items.sort(key=lambda i: i['x'])
+        notes = [i for i in items if not i['rest']]
+        for a_, b_ in zip(notes, notes[1:]):         # a slur from one stroke to the next is a tie: no new stroke
+            b_['tied'] = tied_to.get(b_['id']) == a_['id']
         ys = [p[1] for p in pts] or [i['y'] for i in items]
         if ys:
             out.append(dict(y=sorted(ys)[len(ys) // 2], left=float(st.get('left') or 0), items=sorted(items, key=lambda i: i['x'])))
-    return sorted(out, key=lambda s: s['y'])
+    one = {st.get('id') for st in r.iter('one-line-staff')}
+    heads = [(b[0] + b[2] / 2, b[1] + b[3] / 2) for h in r.iter('head') if h.get('staff') not in one for b in [box(h)] if b]
+    return sorted(out, key=lambda s: s['y']), heads
 
 
-def anchors(system, col):
-    """(place, time) of the voice notes of one bar that both engines agree on, in order, then the bar's end; its length"""
+def anchors(system, col, heads):
+    """(place, time) pairs of one bar, in order, then the bar's end; and its length. The places are Audiveris' note
+    heads on the voice staves (homr's places are too rough); a staff's bar is used when it has as many columns of
+    heads as its settled reading has different onsets, so that each column is one onset; bars the engines read
+    alike come first, the others only where there are none."""
     xa, xb = system['extents'][col]; got = collections.defaultdict(list); L = F(system['lengths'][col])
-    for st in system['staves']:
-        b = st['bars'][col]
-        final = {(e['onset'], e['dur'], str(e['pitches'])) for e in b.get('events') or []}
-        for e in b.get('h') or []:
-            if e.get('pos') and not e['rest'] and (e['onset'], e['dur'], str(e['pitches'])) in final and F(e['onset']) < L:
-                got[F(e['onset'])].append(e['pos'][0])
+    sure = [st for st in system['staves'] if st['bars'][col].get('status') == 'agree']    # read alike by both engines
+    for st in sure or system['staves']:
+        sp = st['spacing']
+        onsets = sorted({F(e['onset']) for e in st['bars'][col].get('events') or [] if not e['rest'] and F(e['onset']) < L})
+        xs = sorted(x for x, y in heads if xa <= x < xb and st['top'] - 4 * sp < y < st['bottom'] + 4 * sp)
+        cols = []
+        for x in xs:
+            if cols and x - cols[-1][-1] < 1.6 * sp:
+                cols[-1].append(x)
+            else:
+                cols.append([x])
+        if onsets and len(cols) == len(onsets):
+            for t, c in zip(onsets, cols):
+                got[t].append(min(c))               # in a chord with a second the left head is the one on the stem side
     A = []
     for t, v in sorted(got.items()):
         x = sorted(v)[len(v) // 2]
@@ -125,16 +147,23 @@ def read_text(gray, x0, y0, x1, y1, lang, psm='6'):
 
 
 def staff_name(text):
-    """'ry Djembe | =.' -> 'Djembe'; 'Hand claps - (all voices)' -> 'Hand claps'; '' if no name is read"""
-    m = re.search(r"(?<![A-Za-z])([A-Z][a-z]{2,})((?: [a-z]{3,}){0,2})", text)
-    if not m:
-        return ''
-    more = []
-    for w in m.group(2).split():
-        if w in DIRECTIONS:
-            break
-        more.append(w)
-    return ' '.join([m.group(1)] + more)
+    """the name printed at the start of a staff: 'Djembe ad lib (pattern 2)' -> 'Djembe', 'Hand Claps (second clap,
+    ...)' -> 'Hand Claps', 'Hand claps - (all voices)' -> 'Hand claps'. A name is a short heading: a line of more
+    than three words before any bracket is an instruction ('Keep clapping previous rhythm'), not a name."""
+    for line in text.splitlines():
+        head = re.split(r'\s[-–—]\s|\(|,|;', line.strip())[0].split()
+        while head and not re.fullmatch(r"[A-Z][a-z]{2,}", head[0]) and (len(head[0]) <= 2 or head[0].isdigit()):
+            head = head[1:]                      # the bar number, or a scrap of the bracket, read before the name
+        if not head or not re.fullmatch(r"[A-Z][a-z]{2,}", head[0]) or len(head) > 3:
+            continue
+        keep = [head[0]]
+        for w in head[1:]:
+            if w.lower() in DIRECTIONS or not re.fullmatch(r"[A-Za-z][a-z]{2,}", w):
+                break
+            keep.append(w)
+        if len(keep) == len(head) or head[len(keep)].lower() in DIRECTIONS:
+            return ' '.join(keep)
+    return ''
 
 
 def main():
@@ -145,16 +174,16 @@ def main():
     from common import load_job, wpath
     work = wpath(load_job(a.job))
     fused = json.load(open(os.path.join(work, 'fused.json')))
-    by_page = {}; first_bar = 0; rows = []; unsolved = []; numbers = []
+    by_page = {}; first_bar = 0; rows = []; unsolved = []; numbers = []; unread = {}
     prev_page, prev_bottom, last = None, 0, []
     for si, s in enumerate(fused['systems']):
         p = s['page']
         if p not in by_page:
             books = glob.glob(os.path.join(work, 'omr', 'audiveris', f'p-{p:03d}', '*.omr'))
             rect = os.path.join(work, 'rect', f'p-{p:03d}.png')
-            by_page[p] = (marks(books[0]) if books else [],
+            by_page[p] = (marks(books[0]) if books else ([], []),
                           cv2.imread(rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png'), 0))
-        lines, gray = by_page[p]
+        (lines, heads), gray = by_page[p]
         if p != prev_page:
             prev_page, prev_bottom = p, 0
         top = s['staves'][0]['top']; sp = s['staves'][0]['spacing']
@@ -180,26 +209,41 @@ def main():
                      for m in re.finditer(r'((?:continue|repeat|same)[^|]{0,40}?)?until\s+(?:m+|bar|measure)\.?\s*(\d+)(?:\s*,?\s*beat\s*(\d+))?', ' '.join(t.split()), re.I)]
             for col, (xa, xb) in enumerate(s['extents']):
                 its = [i for i in l['items'] if xa <= i['x'] < xb]
+                far = [i for i in its if abs(i['y'] - l['y']) > 1.5 * sp]
+                if far and len(far) < len(its):      # a second voice written away from the line: not read
+                    its = [i for i in its if i not in far]
+                    unread.setdefault(name, set()).add(p)
                 if not its:
                     continue
-                A, L = anchors(s, col)
+                A, L = anchors(s, col, heads)
                 r = solve(its, A, L)
                 if r is None:
                     unsolved.append(dict(page=p, system=si, staff=name, bar=first_bar + col,
                                          note=f'{sum(not i["rest"] for i in its)} notes and {sum(i["rest"] for i in its)} rests found do not fill a bar of {L} quarters'))
                     continue
-                places = [i['place'] for i in its if not i['rest']]
-                rows.append(dict(name=name, bar=first_bar + col, page=p,
-                                 strokes=[[str(t), str(d), pl] for (t, d, _), pl in zip([x for x in r if not x[2]], places)]))
+                struck = [i for i in its if not i['rest']]
+                rows.append(dict(name=name, bar=first_bar + col, page=p, slot=from_bottom,
+                                 strokes=[[str(t), str(d), i['place']] for (t, d, _), i in zip([x for x in r if not x[2]], struck) if not i.get('tied')]))
             for c, n, beat, said in until:
-                rows.append(dict(name=name, until=(n, beat), after=first_bar + c, page=p, system=si, text=said))
+                rows.append(dict(name=name, until=(n, beat), after=first_bar + c, page=p, system=si, text=said, slot=from_bottom))
             named[k] = (name, text)
         if mine:
             last = [(len(mine) - 1 - k, n) for k, (n, _) in enumerate(named)]
         prev_bottom = s['staves'][-1]['bottom']; first_bar += s['ncol']
     total = first_bar
+    # a staff that is named only further on (its first bars are rests) has that name from its first bar
+    later = {}
+    for r in rows:
+        if not r['name'].startswith('Percussion ') and r.get('slot') is not None:
+            later.setdefault(r['slot'], r['name'])
+    for r in rows:
+        if r['name'].startswith('Percussion ') and r.get('slot') in later:
+            r['name'] = later[r['slot']]
     off = sorted(numbers)[len(numbers) // 2] if numbers else 1          # printed number of bar index 0
     inst = collections.OrderedDict()
+    spelled = {}
+    for r in rows:
+        r['name'] = spelled.setdefault(r['name'].lower(), r['name'])      # 'Hand claps' and 'Hand Claps' are one staff
     for r in rows:
         i = inst.setdefault(r['name'], dict(name=r['name'], bars={}, printed=[], continued=[]))
         if 'bar' in r:
@@ -216,7 +260,7 @@ def main():
                 i['bars'].setdefault(stop, [x for x in i['bars'][src] if F(x[0]) < beat])
             i['continued'].append(dict(from_bar=src, to_bar=stop, printed_number=n, beat=beat, page=r['page'], system=r['system'], text=r['text']))
     out = dict(instruments=[dict(i, bars={str(k): v for k, v in sorted(i['bars'].items())}) for i in inst.values()],
-               unsolved=unsolved, first_bar_number=off)
+               unsolved=unsolved, first_bar_number=off, second_voice_not_read={k: sorted(v) for k, v in unread.items()})
     json.dump(out, open(os.path.join(work, 'percussion.json'), 'w'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(staves={i['name']: dict(printed=len(i['printed']), bars=len(i['bars']), continued=[(c['from_bar'], c['to_bar']) for c in i['continued']])
                                   for i in inst.values()}, unsolved=len(unsolved), first_bar_number=off), ensure_ascii=False))

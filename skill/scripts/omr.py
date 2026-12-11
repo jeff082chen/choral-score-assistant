@@ -63,8 +63,8 @@ AUDIVERIS_MAX_PIXELS = 20_000_000      # Audiveris 5.x default of LoadStep.maxPi
 
 
 def lone_lines(img):
-    """how many long horizontal lines of the page stand alone, not one of the five of a staff, and reach as far to
-    the right as the staves do (a rule under a title or a line after a word does not)"""
+    """how many long horizontal lines of the page stand alone, not one of the five of a staff, and begin and end where
+    a staff of the page does (a rule under a title or a line after a word does not)"""
     try:
         import cv2
         g = cv2.imread(img, 0)
@@ -78,12 +78,10 @@ def lone_lines(img):
     if len(gaps) < 4:
         return 0
     sp = gaps[len(gaps) // 4]                     # staff lines are the many that stand close: their distance
-    end = [int(long[y].nonzero()[0].max()) for y in ys]
+    ends = [(int(long[y].nonzero()[0].min()), int(long[y].nonzero()[0].max())) for y in ys]
     alone = [(i == 0 or y - ys[i - 1] > 2.5 * sp) and (i + 1 == len(ys) or ys[i + 1] - y > 2.5 * sp) for i, y in enumerate(ys)]
-    right = sorted(e for e, a in zip(end, alone) if not a)
-    if not right:
-        return 0
-    return sum(1 for e, a in zip(end, alone) if a and abs(e - right[len(right) // 2]) <= 0.5 * sp)
+    staff = [e for e, a in zip(ends, alone) if not a]
+    return sum(1 for e, a in zip(ends, alone) if a and any(abs(e[0] - s[0]) <= sp and abs(e[1] - s[1]) <= sp for s in staff))
 
 
 def image_pixels(img):
