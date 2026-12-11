@@ -9,7 +9,7 @@ loud, the others soft), piano.mid (the keyboard staves), instrument.mid (other s
 all_with_accompaniment.mid, and the same names as .mp3 under OUT/audio when fluidsynth and ffmpeg are installed.
 A voice whose staff holds two notes at once (divisi) also gets <voice>-upper and <voice>-lower.
 """
-import argparse, collections, json, os, shutil, subprocess, sys
+import argparse, collections, glob, json, os, shutil, subprocess, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
@@ -341,6 +341,8 @@ def main():
                    {**{n: 0 for n in acc}, **prog})
         files.append('all_with_accompaniment')
     # groups the user named (answers.json "groups": {"choir 1": ["A1", "T1", "B1"], ...}): one mix of each
+    for old in glob.glob(os.path.join(out, '*', 'group_*.m??')):      # mixes of groups of an earlier answer
+        os.remove(old)
     for g, vs in (answers.get('groups') or {}).items():
         vs = [v for v in vs if v in parts]
         if vs:

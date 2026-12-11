@@ -27,11 +27,16 @@ PROMPT = '''A program has read a choral score and shows its reading to the user,
 Turn the answer into settings. Reading of the score:
 {reading}
 
-The user's answer:
+Settings so far (from earlier answers of the user; empty if none):
+{state}
+
+The user's new answer:
 "{said}"
 
 Return JSON:
-- "voices": one entry for EVERY voice listed above, with "kind": "sung" (ordinary singing), "voice imitating an
+- "voices": one entry for EVERY voice listed above. The new answer CHANGES the settings so far: for a voice the new
+  answer does not speak about, copy its kind, group, bars and timbre from the settings so far unchanged (or
+  "not mentioned" if it has none); a group name in the new answer means all voices of that group. "kind": "sung" (ordinary singing), "voice imitating an
   instrument" (sung on pitch, no words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument",
   or "not mentioned" when the answer says nothing that covers this voice. "group": the name of the group the user
   puts it in (use the user's own words, e.g. "upper", "lower"), "" if none. "bars": "9-40" only if the user limits
@@ -71,26 +76,32 @@ def main():
     fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
     qp = os.path.join(work, 'questions.json')
     text = reading(fused, voices, json.load(open(qp)) if os.path.exists(qp) else [])
-    ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{said}', a.said), a.timeout, SCHEMA, None, 2000)
     known = set(voices['voices'])
     out = questions.load_answers(a.job)
+    state = '\n'.join(f'- {n}: kind "{v["kind"]}", group "{v.get("group", "")}", bars "{v.get("bars", "")}", timbre "{v.get("timbre", "")}"'
+                      for n, v in (out.get('voices') or {}).items()) or '(none)'
+    before = json.dumps([out.get('voices'), out.get('layouts')], sort_keys=True)
+    ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', a.said),
+                    a.timeout, SCHEMA, None, 2000)
     out.setdefault('said', []).append(a.said)
     kinds = out.setdefault('voices', {}); groups = collections.defaultdict(list); unp = []
     for v in ans['voices']:
         if v['voice'] not in known or v['kind'] == 'not mentioned':
             continue
-        kinds[v['voice']] = dict(kind=v['kind'], group=v.get('group') or '', bars=v.get('bars') or '', timbre=v.get('timbre') or '')
+        kinds[v['voice']] = dict(kind=v['kind'], group=v.get('group') or '', bars=v.get('bars') or '', timbre='' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or '')
     for name, v in kinds.items():
         if v.get('group'):
             groups[v['group']].append(name)
         if v['kind'] == 'rhythm without pitch':
             unp.append(name + (':' + v['bars'] if v['bars'] else ''))
     out['groups'] = dict(groups); out['unpitched'] = ','.join(unp)
-    out['timbres'] = {**(out.get('timbres') or {}), **{n: v['timbre'] for n, v in kinds.items() if v.get('timbre')}}
+    out['timbres'] = {**{k: t for k, t in (out.get('timbres') or {}).items() if k not in kinds}, **{n: v['timbre'] for n, v in kinds.items() if v.get('timbre')}}
     for r in ans['renames']:
         if len(r['names']) == len(r['layout'].split()):
             out.setdefault('layouts', {})[r['layout']] = ' '.join(r['names'])
-    out['confirmed'] = bool(ans['confirmed']) and not ans['unclear']
+    # an answer that changes settings is shown back before the run goes on: only a bare "yes" confirms
+    changed = json.dumps([out.get('voices'), out.get('layouts')], sort_keys=True) != before
+    out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed
     out['unclear'] = ans['unclear']
     json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), 'w'), ensure_ascii=False, indent=1)
     print('Understood from your answer:')
@@ -103,7 +114,8 @@ def main():
         print(f'  layout "{k}" -> {n}')
     for u in ans['unclear']:
         print(f'  NOT understood: {u}')
-    print('  confirmed: go on' if out['confirmed'] else '  not confirmed yet: run with --go when this is right, or answer again')
+    print('  confirmed: go on' if out['confirmed'] else '  settings changed: check the lines above, then run with --go, or answer again' if changed
+          else '  not confirmed yet: run with --go when this is right, or answer again')
 
 
 if __name__ == '__main__':

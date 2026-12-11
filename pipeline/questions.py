@@ -18,7 +18,7 @@ The answers go into answers.json next to JOB.json (voices.py and export.py read 
    "confirmed": true}                                               the reading is right as it now stands: run.py goes on
 An answered question is not asked again.
 """
-import argparse, collections, json, os, sys
+import argparse, glob, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
 
@@ -106,6 +106,8 @@ def main():
     fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
+    for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions
+        os.remove(old)
     qs = find(fused, voices, load_answers(a.job))
     lay = collections.OrderedDict()
     for s, v in zip(fused['systems'], voices['systems']):
