@@ -17,4 +17,4 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: pip install -r requirements-dev.txt
       # Tests that need MuseScore skip themselves; Audiveris and the local model are not used by the suite.
-      - run: python -m pytest -q skill/tests
+      - run: python -m pytest -q skill/tests tests

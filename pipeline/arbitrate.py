@@ -112,10 +112,11 @@ def main():
                         b.update(events=b['h'] if src == 'homr' else b['a'], source=src, status='model', decided_from=b['status'])
                     elif choice == 'NEITHER':
                         b['model_says_neither'] = True
-    import fuse
+    import corrections, fuse
     for s in fused['systems']:
-        fuse.tidy(s)                 # a reading taken over from an engine brings its own marks and ties
-    fuse.repeat_signs(fused['systems'])
+        corrections.tidy(s)                 # a reading taken over from an engine brings its own marks and ties
+    corrections.sung_anew(fused['systems'])
+    corrections.repeat_signs(fused['systems'])
     tmp = path + '.tmp'                   # written beside and moved, so a failure cannot leave half a file
     json.dump(fused, open(tmp, 'w'), ensure_ascii=False, default=fuse.to_json)
     os.replace(tmp, path)

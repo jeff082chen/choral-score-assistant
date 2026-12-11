@@ -12,6 +12,7 @@ Evidence, all from the page image through OCR (tesseract) and from the layout:
   voice staves changes and nothing is printed, voices are matched in order by clef, and the system is flagged.
 """
 import argparse, collections, csv, io, json, os, re, subprocess, sys
+os.environ.setdefault('OMP_THREAD_LIMIT', '1')      # see run.py: one thread per tesseract call
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
 

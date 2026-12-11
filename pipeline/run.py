@@ -40,6 +40,9 @@ sys.path.insert(0, SK)
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
+# tesseract starts one thread per core for every small crop and the threads then wait on each other: on a machine
+# with few cores, or with two runs side by side, a step of seconds took minutes. One thread per call is never slower.
+os.environ.setdefault('OMP_THREAD_LIMIT', '1')
 
 
 def step(name, cmd, env=None, ok_codes=(0,)):
@@ -124,7 +127,9 @@ def main():
         step('6a answer', [py, os.path.join(HERE, 'answer.py'), job, a.answer, '--model', a.model, '--host', a.host])
         if options() != before:     # the answer names notation that was not looked for: the pages are read again
             read()
-        else:
+        else:                       # the lines of music follow the staves as the user names them (corrections.name_lines)
+            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
+            step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang])
             step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
     step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3))
     if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):

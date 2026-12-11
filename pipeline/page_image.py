@@ -1,0 +1,283 @@
+"""What the page image itself shows, asked where the engines do not tell or do not agree: which staves stand in
+one system, where the bar lines are, whether a notehead is a cross, whether a dot follows it, whether a bar holds
+only the sign 'repeat the bar before', whether a curve arrives at a note from the page before.
+
+Nothing here knows of the engines' readings: every function takes the image and a place on it."""
+
+THR = 0.95
+
+
+def group_systems(img, staves):
+    """indices of staves per system: neighbours are joined when ink runs down the left edge between them"""
+    import cv2
+    _, binimg = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    systems, cur = [], [0] if staves else []
+    for j in range(len(staves) - 1):
+        a, b = staves[j], staves[j + 1]
+        sp = a['spacing']
+        y0, y1 = int(a['lines'][4] + sp), int(b['lines'][0] - sp)
+        joined = False
+        if y1 > y0:
+            # a vertical line that runs through the whole gap, at or left of where the two staves begin
+            xa = max(0, int(min(s['x0'] for s in staves) - 3 * sp)); xb = int(max(a['x0'], b['x0']) + 3 * sp)
+            win = (binimg[y0:y1, xa:xb] == 0).astype('uint8')
+            if win.size:
+                k = max(3, int(sp / 4))
+                cols = cv2.blur(win.mean(axis=0).reshape(1, -1).astype('float32'), (1, 1))[0]
+                run = cv2.dilate(win, cv2.getStructuringElement(cv2.MORPH_RECT, (k, 1))).mean(axis=0)
+                joined = float(run.max()) > 0.9
+        if joined:
+            cur.append(j + 1)
+        else:
+            systems.append(cur); cur = [j + 1]
+    if cur:
+        systems.append(cur)
+    return systems, binimg
+
+
+def image_barlines(binimg, sts):
+    """x of the bar lines of one system, from the image: a bar line crosses every staff from its top line to its
+    bottom line at the same x (a stem does that on one staff at most). -> extents [(xa, xb)] of the bars"""
+    import numpy as np
+    x0 = int(min(s['x0'] for s in sts)); x1 = int(max(s['x1'] for s in sts))
+    sp = sts[0]['spacing']
+    votes = np.zeros(x1 - x0 + 1)
+    for s in sts:
+        top, bot = int(round(s['lines'][0])), int(round(s['lines'][4]))
+        col = (binimg[top:bot + 1, x0:x1 + 1] == 0).mean(axis=0) >= THR
+        k = max(1, int(sp * 0.3))
+        votes += np.convolve(col, np.ones(2 * k + 1), 'same') > 0
+    hit = np.where(votes >= max(2, 0.7 * len(sts)) if len(sts) > 1 else votes >= 1)[0]
+    xs = []
+    for x in hit:
+        if xs and x - xs[-1][-1] <= 1.2 * sp:
+            xs[-1].append(x)
+        else:
+            xs.append([x])
+    bl = [x0 + (g[0] + g[-1]) / 2 for g in xs]
+    bl = [x for x in bl if x - x0 > 3 * sp]
+    if not bl:
+        return None
+    cuts = [x0] + bl
+    if x1 - bl[-1] > 3 * sp:
+        cuts.append(x1 + 1)
+    return list(zip(cuts[:-1], cuts[1:]))
+
+
+def cross_head(gray, x, y, sp):
+    """Is the notehead near (x, y) drawn as a cross (a sound without pitch)? Neither engine tells reliably, the
+    image does: with the staff lines and the stem taken away, a cross has ink in each of the four corners of the head's
+    box and little in the middle of its sides, a round head the other way round, and a cross encloses no white.
+    -> True | False | None (nothing to judge there)"""
+    import cv2, numpy as np
+    r = int(round(1.6 * sp)); x, y = int(round(x)), int(round(y))
+    if y - r < 0 or x - r < 0 or y + r > gray.shape[0] or x + r > gray.shape[1]:
+        return None
+    raw = (gray[y - r:y + r, x - r:x + r] < 140).astype(np.uint8)
+    ink = raw.copy()
+    rows = ink.mean(axis=1) > 0.75                       # staff lines: rows inked across the window
+    ink[rows | np.roll(rows, 1) | np.roll(rows, -1)] = 0
+    runs = np.zeros(ink.shape, int)                      # stems: columns of ink taller than a head
+    for i in range(ink.shape[0]):
+        runs[i] = (runs[i - 1] + 1) * ink[i] if i else ink[i]
+    ink[:, runs.max(axis=0) > 1.6 * sp] = 0
+    cx = cy = float(r)
+    for _ in range(3):                                   # the engine's place is rough: centre on the ink
+        h, w = 0.7 * sp, 0.8 * sp
+        win = ink[int(cy - h):int(cy + h) + 1, int(cx - w):int(cx + w) + 1]
+        if win.sum() < 0.1 * sp * sp:
+            return None
+        ys, xs = np.nonzero(win)
+        cx, cy = int(cx - w) + xs.mean(), int(cy - h) + ys.mean()
+    hw, hh = 0.6 * sp, 0.5 * sp
+
+    def cell(i, j):                                      # share of ink in a cell of the 3 x 3 grid over the head
+        a = ink[int(round(cy - hh + i * 2 * hh / 3)):int(round(cy - hh + (i + 1) * 2 * hh / 3)),
+                int(round(cx - hw + j * 2 * hw / 3)):int(round(cx - hw + (j + 1) * 2 * hw / 3))]
+        return a.mean() if a.size else 0
+    corners = [cell(0, 0), cell(0, 2), cell(2, 0), cell(2, 2)]
+    sides = max(np.mean([cell(0, 1), cell(2, 1)]), np.mean([cell(1, 0), cell(1, 2)]))
+    if np.mean(corners) - sides <= 0.15 or min(corners) <= 0.3:
+        return False
+    # white shut in by ink (the inside of a hollow head, whole or in the halves a staff line cuts it into)
+    n, lab, stats, cen = cv2.connectedComponentsWithStats(1 - raw, connectivity=4)
+    for k in range(1, n):
+        bx, by, bw, bh, area = stats[k]
+        if bx > 0 and by > 0 and bx + bw < raw.shape[1] and by + bh < raw.shape[0] and area >= (0.3 * sp) ** 2 \
+                and abs(cen[k][0] - cx) < 0.5 * sp and abs(cen[k][1] - cy) < 0.5 * sp:
+            return False
+    return True
+
+
+def dot_seen(gray, x, y, sp):
+    """Does a dot stand right of the notehead at (x, y): a small round blob of ink, free of the staff lines?
+    -> True | False | None (off the page)"""
+    import cv2, numpy as np
+    x0, x1, y0, y1 = int(x + 0.6 * sp), int(x + 2.0 * sp), int(y - 0.8 * sp), int(y + 0.8 * sp)
+    if y0 < 0 or x1 > gray.shape[1] or y1 > gray.shape[0]:
+        return None
+    ink = (gray[y0:y1, x0:x1] < 140).astype(np.uint8)
+    rows = (gray[y0:y1, max(0, int(x - 3 * sp)):int(x + 3 * sp)] < 140).mean(axis=1) > 0.75
+    ink[rows | np.roll(rows, 1) | np.roll(rows, -1)] = 0
+    n, lab, stats, cen = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    return any(0.15 * sp <= bw <= 0.55 * sp and 0.12 * sp <= bh <= 0.55 * sp and area >= 0.5 * bw * bh and 0 < bx and bx + bw < ink.shape[1]
+               for bx, by, bw, bh, area in stats[1:])
+
+
+def repeat_glyph(gray, top, bottom, xa, xb, sp):
+    """True when the bar holds nothing but the sign 'repeat the bar before': one slanted stroke with a dot on
+    either side, in the middle of the staff"""
+    import cv2, numpy as np
+    pad = int(0.6 * sp)
+    box = gray[int(top - sp):int(bottom + sp) + 1, int(xa + pad):int(xb - pad)]
+    if box.size == 0 or box.shape[1] < 3 * sp:
+        return False
+    ink = (box < 140).astype('uint8')
+    # staff lines out: rows that are ink over much of the width, and the row on either side of them
+    rows = ink.mean(axis=1) > 0.3
+    rows = rows | np.roll(rows, 1) | np.roll(rows, -1)
+    thick = max((len(r) for r in ''.join('x' if v else ' ' for v in rows).split()), default=1)
+    ink[rows] = 0
+    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((thick + 2, 3), np.uint8))   # what a line cut is joined again
+    n, lab, stats, cent = cv2.connectedComponentsWithStats(ink, 8)
+    W = ink.shape[1]; edge = max(2 * sp, 0.12 * W)
+    comps = [(stats[i], cent[i], i) for i in range(1, n) if stats[i][4] >= (0.15 * sp) ** 2 and stats[i][3] > 0.2 * sp
+             and not (stats[i][2] <= 0.4 * sp and stats[i][3] >= 3 * sp)                       # a bar line inside the box
+             and not (stats[i][0] + stats[i][2] <= edge or stats[i][0] >= W - edge)]   # what hangs on a bar line, or over it from the next bar
+    strokes = [c for c in comps if 1.2 * sp <= c[0][3] <= 3.2 * sp and 0.8 * sp <= c[0][2] <= 3.0 * sp]
+    if len(strokes) != 1:
+        return False
+    s, sc, si = strokes[0]
+    if not W / 3 <= sc[0] <= 2 * W / 3:          # the sign stands in the middle of its bar
+        return False
+    rest = [c for c in comps if c[2] != si]
+    dots = [c for c in rest if c[0][2] <= 0.8 * sp and c[0][3] <= 0.8 * sp]
+    if len(rest) != len(dots) or not 1 <= len(dots) <= 3:
+        return False
+    # the stroke rises to the right: most of its ink lies along that diagonal of its box (a dot may have run into it)
+    x, y, w, h, area = s
+    ys, xs = np.nonzero(lab == si)
+    along = np.abs((xs - x) / w + (ys - y) / h - 1) < 0.35
+    if area > 0.5 * w * h or along.mean() < 0.65:
+        return False
+    return any(c[1][0] < sc[0] and c[1][1] < sc[1] for c in dots) or any(c[1][0] > sc[0] and c[1][1] > sc[1] for c in dots)
+
+
+def tie_arrives(gray, x, y, sp, x_from, onward=False, reach=0):
+    """Does a curve arrive at the notehead at (x, y) from the left, with nothing before it on the staff (x_from:
+    where the system's first bar begins), and end there? A thin flat arc left of the head, staff lines taken out,
+    and none like it leaving the head to the right: a slur that began on the page before runs on over the note
+    (onward: the note is known to be tied to the next one, so a curve does leave it; reach: how far a chord
+    spans from y, its ties lie above and below it)."""
+    import cv2, numpy as np
+    xa, xb, y0, y1 = int(max(x_from, x - 6 * sp)), int(x + 3 * sp), int(y - 2 * sp - reach), int(y + 2 * sp + reach)
+    if y0 < 0 or y1 > gray.shape[0] or xb > gray.shape[1] or x - xa < 2 * sp:
+        return False
+    ink = (gray[y0:y1, xa:xb] < 140).astype(np.uint8)
+    rows = (gray[y0:y1, max(0, int(x - 6 * sp)):int(x + 6 * sp)] < 140).mean(axis=1) > 0.6
+    rows = rows | np.roll(rows, 1) | np.roll(rows, -1)
+    thick = max((len(r) for r in ''.join('x' if v else ' ' for v in rows).split()), default=1)
+    ink[rows] = 0
+    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((thick + 2, 1), np.uint8))   # what a line cut is joined again
+    ha, hb = int(x - 0.7 * sp) - xa, int(x + 0.9 * sp) - xa                             # the head and its stem
+    ink[:, ha:hb] = 0
+    n, lab, stats, cen = cv2.connectedComponentsWithStats(ink, 8)
+    flat = [(bx, by, bw, bh, area) for bx, by, bw, bh, area in stats[1:] if bw >= sp and bh <= sp]
+    left = [c for c in flat if c[2] >= 1.2 * sp and c[4] <= 0.62 * c[2] * c[3] and ha - 0.8 * sp <= c[0] + c[2] <= ha]
+    right = [c for c in flat if hb <= c[0] <= hb + 0.5 * sp]
+    return any(onward or not any(r[1] < l[1] + l[3] + 0.5 * sp and l[1] < r[1] + r[3] + 0.5 * sp for r in right) for l in left)
+
+
+def ottava_marks(gray, spacing, staff_rows):
+    """The 8 of an '8va' / '8vb', found by its shape: outside the staves, one stroke around two upright holes that
+    stand one above the other and fill its height, nothing else on it, and after it small raised letters (joined to
+    it or not) or the dashes of its line. A mark whose letters stand on the line of the 8 is not found. Neither engine reads the mark when it stands without a line.
+    staff_rows: [(top, bottom)] of the page's staves. -> [(x0, y0, x1, y1, x_end)]: the mark, and where its dashed
+    line ends (x1 where there is none)"""
+    import cv2, numpy as np
+    sp = spacing
+    ink = (gray < 185).astype(np.uint8)
+    cs, hier = cv2.findContours(ink, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    out = []
+    for i, c in enumerate(cs if hier is not None else ()):
+        x, y, w, h = cv2.boundingRect(c)
+        if hier[0][i][3] != -1 or not (1.5 * sp < h < 2.6 * sp and 0.55 * h < w < 2.6 * h):
+            continue
+        if any(t - 0.5 * sp < y + h / 2 < b + 0.5 * sp for t, b in staff_rows):
+            continue
+        holes = []; j = hier[0][i][2]
+        while j != -1:
+            if cv2.contourArea(cs[j]) > (0.12 * sp) ** 2:
+                holes.append(cv2.boundingRect(cs[j]))
+            j = hier[0][j][0]
+        two = sorted(sorted(holes)[:2], key=lambda r: r[1])       # the holes of the 8; letters joined to it come after
+        if len(two) != 2 or len(holes) > 4:
+            continue
+        (ax, ay, aw, ah), (bx, by, bw, bh) = two
+        w8 = min(w, int(0.8 * h))
+        if by < ay + ah - 2 or abs((ax + aw / 2) - (bx + bw / 2)) > 0.45 * h or max(ax + aw, bx + bw) - x > w8 or by + bh - ay < 0.55 * h:
+            continue
+        if ah < 0.9 * aw or bh < 0.9 * bw:
+            continue                                                # a flat loop: a letter g, not an 8
+        body = np.zeros((h, w8), np.uint8)
+        cv2.drawContours(body, [c], -1, 1, -1, offset=(-x, -y))    # the shape with its holes filled
+        pts = cv2.findNonZero(body)
+        if pts is None or body.sum() < 0.8 * cv2.contourArea(cv2.convexHull(pts)):
+            continue                                                # strokes that stick out: a letter, a character, an &
+        first = body.argmax(axis=1)[body.any(axis=1)]              # where each row of the shape begins
+        after = ink[y + int(0.72 * h): y + h, x + w8 + 1: x + w8 + int(2.2 * sp)]
+        if (first <= 0.12 * w8).mean() > 0.75 or after.any():
+            continue                                                # a straight back: a B; or what follows is not raised: a word
+        # after it: smaller letters, or dashes; the line runs on while short strokes follow each other
+        band = ink[y: y + int(0.7 * h), :]
+        cols = band.any(axis=0)
+        end, run, gap, small = x + w, 0, 0, w > 0.95 * h
+        for xx in range(x + w8, min(len(cols), x + w + int(60 * sp))):
+            if cols[xx]:
+                run += 1; gap = 0
+                if run > 1.6 * sp:
+                    end -= run - 1; break                           # something long: not a dash
+                end = xx
+            else:
+                small = small or 0 < run <= 1.2 * sp
+                run = 0; gap += 1
+                if gap > 1.8 * sp:
+                    break
+        if small:                                                   # the letters alone are no line
+            out.append((x, y, x + w, y + h, max(end, x + w) if end - (x + w8) > 2.4 * sp else x + w))
+    return out
+
+
+def fermata_marks(gray, spacing, staff_rows):
+    """Fermatas, found by their shape: outside the staves, a thin arc with a dot at its middle, inside its span (under
+    the arc, or over it when the fermata hangs below the staff). The engines miss some and read none that stands
+    over a bar line. -> [(x, y)]: the dot of each"""
+    import cv2, numpy as np
+    sp = spacing
+    ink = (gray < 150).astype(np.uint8)
+    n, lab, stats, cen = cv2.connectedComponentsWithStats(ink, 8)
+    dots = [(cx, cy) for (x, y, w, h, a), (cx, cy) in zip(stats[1:], cen[1:])
+            if 0.2 * sp <= w <= 0.65 * sp and 0.2 * sp <= h <= 0.65 * sp and a >= 0.6 * w * h and abs(w - h) <= 0.2 * sp]
+    out = []
+    for i, (x, y, w, h, a) in enumerate(stats[1:], 1):
+        if not (1.3 * sp <= w <= 3.5 * sp and 0.5 * sp <= h <= 1.8 * sp and w >= 1.4 * h and a <= 0.5 * w * h):
+            continue
+        if any(t - 0.3 * sp < y + h / 2 < b + 0.3 * sp for t, b in staff_rows):
+            continue
+        inside = [(cx, cy) for cx, cy in dots if abs(cx - (x + w / 2)) <= 0.2 * w and y - 0.2 * sp <= cy <= y + h + 0.2 * sp]
+        if len(inside) != 1:
+            continue
+        # the arc bends away from the dot, and the two stand alone: strokes of a written character do neither
+        arc = lab[y: y + h, x: x + w] == i
+        ends, mid = arc[:, : max(1, w // 6)].any(axis=1) | arc[:, -max(1, w // 6):].any(axis=1), arc[:, w // 2 - 1: w // 2 + 2].any(axis=1)
+        if not ends.any() or not mid.any():
+            continue
+        under = inside[0][1] > y + h / 2                            # the dot under the arc: the arc's middle is its top
+        bends = np.argmax(mid) < np.argmax(ends) if under else len(mid) - np.argmax(mid[::-1]) > len(ends) - np.argmax(ends[::-1])
+        m = int(0.3 * sp)
+        box = lab[max(0, y - m): y + h + m, max(0, x - m): x + w + m]
+        dot = lab[int(inside[0][1]), int(inside[0][0])]
+        if bends and not ((box != 0) & (box != i) & (box != dot)).any():
+            out.append((float(inside[0][0]), float(inside[0][1])))
+    return out
+

@@ -1,0 +1,85 @@
+# 使用說明
+
+## 一、需要的工具
+
+| 工具 | 用途 | 備註 |
+| --- | --- | --- |
+| Python 3.11 以上 | 流程本身 | `pip install -r requirements.txt` |
+| poppler（`pdftoppm`） | 把 PDF 轉成頁面影像 | |
+| Audiveris 5.x | 第一個讀譜引擎 | 放進 PATH，macOS 也會找 `/Applications/Audiveris.app` |
+| homr 0.7.x | 第二個讀譜引擎 | 需要 Python 3.11 或 3.12，建議裝在獨立的虛擬環境，以 `--homr` 或環境變數 `CSA_HOMR` 指定執行檔 |
+| tesseract | 讀譜表名稱、速度記號、歌詞草稿 | 至少 `eng`；漢字歌詞另需 `chi_tra` |
+| fluidsynth、ffmpeg、一個 GM soundfont | 產生 mp3 | 沒有時只輸出 MIDI；soundfont 會在常見位置尋找，也可用 `--soundfont` 指定 |
+| Ollama 與 `qwen3.8:27b-q4_K_M` | 仲裁、歌詞導讀、理解使用者的回答 | 沒有時加 `--no-model`，或改用雲端工作階段（見 `cloud-session.zh-TW.md`） |
+| 教育部辭典資料（選用） | 台語、客語歌詞的拼音 | 見第五節 |
+
+`python skill/scripts/doctor.py` 可以檢查前幾項是否備妥。
+
+## 二、執行
+
+```bash
+python pipeline/run.py SCORE.pdf OUT_DIR                 # 整份 PDF，自動分曲
+python pipeline/run.py SCORE.pdf OUT_DIR --pages 3-12    # 指定頁碼，當成一首
+```
+
+不給 `--pages` 時，沒有樂譜的頁面（封面、前言）會略過，曲目或樂章的起訖頁由版面找出，每一首輸出到 `OUT_DIR/NN-標題/`，`OUT_DIR/pieces.md` 列出切分結果。已經完成的步驟在重跑時會略過，所以中斷後用同一道指令接著跑即可。同一台機器一次跑一份樂譜：兩個讀譜引擎已經會用滿處理器，同時跑兩份只會更慢。
+
+常用選項：
+
+| 選項 | 作用 |
+| --- | --- |
+| `--lang eng` | 歌詞與聲部名稱的 tesseract 語言（漢字歌詞用 `chi_tra`）。只影響聲部名稱與歌詞草稿，不影響讀譜 |
+| `--names letter\|fixed\|movable\|jianpu\|none` | 印在譜上的音名樣式：字母、固定唱名、首調唱名、簡譜、不印 |
+| `--tempo 96` | 不用譜上印的速度時指定每分鐘拍數 |
+| `--romanise` | 沒有辭典時也在漢字歌詞下方加拼音（由模型判斷，可靠度較低） |
+| `--programs T2=cello,S=52` | 個別聲部的音色 |
+| `--unpitched T2,B2:1-8` | 沒有音高的聲部與小節（唸白、拍手）；叉形符頭通常會自動判定，不需要指定 |
+| `--no-model` | 不使用模型：規則決定不了的小節採預設讀法並標為未確認，沒有歌詞導讀 |
+| `--model`、`--host` | 模型名稱與 Ollama 的位址 |
+| `--go`、`--answer "…"` | 見下一節 |
+
+## 三、流程中的提問
+
+讀完譜、找出聲部之後，流程會把它的判讀寫在 `out/questions.md`（附圖）：有哪些聲部、每個系統的譜表各是誰、哪些地方不確定，以及目前的設定值。接著流程停下，結束碼是 3（不是錯誤，代表在等你）。此時有三種做法：
+
+1. 判讀沒問題：同一道指令加 `--go`。
+2. 要更正或更改設定：同一道指令加 `--answer "用自己的話寫"`，例如 `--answer "第二行是男高音不是女低音，歌詞是客語，用海陸腔，速度 80"`。模型會把這段話轉成設定並說明它理解成什麼；之後譜會依新的聲部重新融合，再顯示一次判讀。確認無誤後加 `--go`。若回答本身表示「這樣就對了」，流程會直接往下做，不需要再加 `--go`。
+3. 直接編輯 `OUT_DIR/answers.json`（格式寫在 `pipeline/questions.py` 開頭），把 `confirmed` 設為 `true`。
+
+可以在回答裡更改的設定：歌詞語言、客語腔調（預設四縣，可改海陸、大埔、饒平、詔安、南四縣）、是否加拼音、音名樣式、速度。譜上已經印了拼音的歌詞一律照譜，不另外加。
+
+## 四、輸出
+
+每一首的 `out/` 內：
+
+| 檔案 | 內容 |
+| --- | --- |
+| `midi/`、`audio/` | `all`（全體）、`<聲部>`（單獨）、`<聲部>_guide`（該聲部大聲、其他小聲）；同一行有 divisi 的聲部另有 `-upper`、`-lower`；有伴奏時有 `piano`、`instrument`、`all_with_accompaniment` |
+| `report.md` | 讀譜摘要：每種決定方式的小節數、用了什麼速度、需要確認的地方 |
+| `review/` | 證據不足的小節，每筆附原因、兩個引擎各自的讀法、模型的回答與該小節的截圖（`review.html` 給人看，`review.json` 給程式） |
+| `lyrics_guide.md` | 歌詞導讀草稿：歌詞原文、拼讀、翻譯與解析 |
+| `<聲部>` 的音名 PDF | 在原譜上印該聲部的音名，導讀附在最後；有辭典或要求時，漢字歌詞下方印拼音 |
+| `questions.md` | 流程對聲部的判讀與提問 |
+
+`report.md` 與 `review/` 列出的地方是流程自己知道沒有把握的小節，使用前請看過。兩個引擎一致但都讀錯的小節，流程無法發現。
+
+## 五、歌詞的語言與拼音
+
+漢字歌詞而譜上沒有印拼音時，流程可以在每個字下方印拼音。台語與客語用教育部辭典逐詞查讀音，多音字由模型在辭典列出的讀音中挑選並標為不確定。辭典資料需自行下載，以環境變數指定：
+
+- 台語：`CSA_TWBLG=/path/to/dict-twblg.json`（[g0v/moedict-data-twblg](https://github.com/g0v/moedict-data-twblg)），拼音為臺羅。
+- 客語：`CSA_HAKKA=/path/to/dict-hakka.json`（[g0v/moedict-data-hakka](https://github.com/g0v/moedict-data-hakka)），拼音為客語拼音加調值。
+
+台語與客語由歌詞用到的辭典詞彙分辨。沒有辭典時，要加 `--romanise` 或在回答中要求才會加拼音，此時讀音完全由模型判斷。
+
+## 六、修改程式之後的回測
+
+```bash
+python -m pytest -q tests                                   # 關鍵行為，數秒
+python dev/regress.py BASELINES JOB.json ... --update        # 修改前：記下目前的讀法（BASELINES 是 repo 之外的資料夾）
+python dev/regress.py BASELINES JOB.json ...                 # 修改後：列出讀法改變的小節
+python dev/ablate.py OUTDIR JOB.json ...                     # 逐條關閉規則，數每條規則改變幾個小節
+CSA_SKIP_RULES=doubling,undot python pipeline/fuse.py JOB.json --out /tmp/without.json
+```
+
+`tests/` 檢查的是在程式畫出來的小節上必須成立的行為；`regress.py` 回答「這次修改在真實樂譜上改了哪些小節」，改變的小節仍要對照譜面看是變對還是變錯。`JOB.json` 是 `run.py` 留在輸出資料夾裡的 `job.json`，只要 `work/` 還在，重新融合一首約一到兩分鐘，不需要重跑讀譜引擎。

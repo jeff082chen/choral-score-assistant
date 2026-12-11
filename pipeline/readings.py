@@ -1,0 +1,191 @@
+"""The two engines' readings of a page, placed on the staves the image shows (fuse.py puts them side by side).
+
+- read_audiveris, read_homr: one engine's notes per staff, by position, so a staff one engine missed shifts nothing;
+- homr_bars, own_extents: homr's notes sorted into the bar columns of the system;
+- undot: a homr bar that overfills by the dots the image does not show;
+- notes_of, fill_of: what two readings of a bar are compared by."""
+import collections, glob, os, sys
+from fractions import Fraction as F
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.join(HERE, '..', 'skill', 'scripts')
+sys.path[:0] = [HERE, SCRIPTS]
+import mxl
+import rules
+from page_image import dot_seen
+
+
+def mid_y(st):
+    return st['lines'][2]
+
+
+def nearest_staff(staves, y, tol=3.0):
+    j = min(range(len(staves)), key=lambda k: abs(mid_y(staves[k]) - y))
+    return j if abs(mid_y(staves[j]) - y) <= tol * staves[j]['spacing'] else None
+
+
+def notes_of(events, shift=0):
+    return frozenset((e['onset'], e['dur'], s, a, o + shift) for e in events if not e['rest'] for s, a, o in e['pitches'])
+
+
+def fill_of(events):
+    return max([e['onset'] + e['dur'] for e in events], default=F(0))
+
+
+AUD_VARIANT = ''      # which Audiveris reading fuse_page uses: the directory work/omr/audiveris<AUD_VARIANT>
+
+
+def aud_dir(job_work, page):
+    """Audiveris may have read a page several times: as it is (omr/audiveris), straightened (omr/audiveris-rect,
+    only for pages staves.py found bent) and looking for cross noteheads (omr/audiveris-heads). AUD_VARIANT says
+    which one this pass uses; a page that reading does not have is taken from the usual ones."""
+    for v in (AUD_VARIANT, '', '-rect'):
+        d = os.path.join(job_work, 'omr', 'audiveris' + v, f'p-{page:03d}')
+        if glob.glob(os.path.join(d, '*.mxl')):
+            break
+    return d
+
+
+def read_audiveris(job_work, page, staves):
+    """-> {staff index: dict(clef, system_key, bars=[events], extents=[(xa, xb)] | None, kind)}"""
+    import omr
+    d = aud_dir(job_work, page)
+    mx = sorted(glob.glob(os.path.join(d, '*.mxl'))); om = glob.glob(os.path.join(d, '*.omr'))
+    if not mx or not om:
+        return {}
+    parts = mxl.read(mx[0])
+    sheet = omr.read_omr_sheet(om[0])
+    out = {}
+    per_sys = []                      # per part: measures split at system breaks
+    for p in parts:
+        runs, cur = [], []
+        for m in p['measures']:
+            if m['new_system'] and cur:
+                runs.append(cur); cur = []
+            cur.append(m)
+        runs.append(cur); per_sys.append(runs)
+    for sid, st in sheet['staves'].items():
+        xm = (st['left'] + st['right']) / 2
+        ys = omr.staff_line_y(st['lines'], xm)
+        j = nearest_staff(staves, ys[2], 1.5)
+        pi = st['logical'] - 1
+        if j is None or pi >= len(parts) or st['system'] >= len(per_sys[pi]):
+            continue
+        ms = per_sys[pi][st['system']]
+        stacks = sheet['stacks'][st['system']]
+        k = str(st['staff'])
+        bars = [[e for e in m['events'] if e['staff'] == k] for m in ms]
+        clef = ms[0]['clefs'].get(k)
+        out[j] = dict(clef=clef, bars=bars, lengths=[m['length'] for m in ms], system=st['system'],
+                      extents=[(s['left'], s['right']) for s in stacks] if len(stacks) == len(ms) else None,
+                      kind='keyboard' if parts[pi]['staves'] > 1 else 'single',
+                      repeats=[(m['repeat_start'], m['repeat_end'], m['endings']) for m in ms],
+                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms], key=ms[0]['key'],
+                      again=[m['again'] for m in ms])
+    return out
+
+
+def read_homr(job_work, page, staves):
+    """-> {staff index: dict(clef, events=[event with pos, bar id], kind)}"""
+    d = os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}')
+    mx = sorted(glob.glob(os.path.join(d, '*.musicxml')))
+    if not mx:
+        return {}
+    out = {}
+    for pi, p in enumerate(mxl.read(mx[0])):
+        lines = collections.defaultdict(list)            # staff number -> segments
+        for mi, m in enumerate(p['measures']):
+            for e in m['events']:
+                if e['pos'] is None:
+                    continue
+                e = dict(e, bar=(pi, mi), clef=m['clefs'].get(e['staff']), repeat=(m['repeat_start'], m['repeat_end']), endings=m['endings'], key=m['key'],
+                         mlen=m['length'])
+                segs = lines[e['staff']]
+                if not segs or e['pos'][0] < max(x['pos'][0] for x in segs[-1]) - 0.2 * (staves[0]['x1'] - staves[0]['x0']):
+                    segs.append([])
+                segs[-1].append(e)
+        for k, segs in lines.items():
+            for seg in segs:
+                ys = sorted(e['pos'][1] for e in seg)
+                j = nearest_staff(staves, ys[len(ys) // 2], 4.5)
+                if j is None:
+                    continue
+                o = out.setdefault(j, dict(events=[], clef=None, kind=None))
+                o['events'] += seg
+                o['clef'] = o['clef'] or seg[0]['clef']
+    return out
+
+
+def homr_bars(events, extents, own=False):
+    """events of one staff -> one list per bar column, by x; onsets are homr's own when the column holds exactly one
+    homr measure, else rebuilt by adding durations per voice"""
+    cols = [[] for _ in extents]
+    ids = sorted({e['bar'] for e in events})
+
+    def column(x):
+        return next((i for i, (xa, xb) in enumerate(extents) if xa <= x < xb), None)
+    if len(ids) == len(extents):
+        # homr counts the same bars: a note belongs to the measure homr put it in, and positions only say which
+        # column a measure is (one note's position can be far off, or fall on either side of a bar line)
+        # The positions decide against the count only through measures with three notes or more: homr's place for a
+        # single long note can be a whole bar off, and one or two such places are no evidence against an equal count.
+        xs = {i: sorted(e['pos'][0] for e in events if e['bar'] == i) for i in ids}
+        if own or all(column(xs[i][len(xs[i]) // 2]) == k for k, i in enumerate(ids) if len(xs[i]) >= 3):
+            for e in events:
+                cols[ids.index(e['bar'])].append(e)
+            return cols
+    for e in events:
+        for i, (xa, xb) in enumerate(extents):
+            if xa <= e['pos'][0] < xb:
+                cols[i].append(e); break
+    out = []
+    for evs in cols:
+        if len({e['bar'] for e in evs}) > 1:
+            t = collections.defaultdict(F); fixed = []
+            for e in sorted(evs, key=lambda e: e['pos'][0]):
+                fixed.append(dict(e, onset=t[e['voice']])); t[e['voice']] += e['dur']
+            evs = fixed
+        out.append(evs)
+    return out
+
+
+def own_extents(events, st):
+    """bar extents from homr's own measures (used when Audiveris gives none for the system)"""
+    by = collections.OrderedDict()
+    for e in sorted(events, key=lambda e: e['pos'][0]):
+        by.setdefault(e['bar'], []).append(e['pos'][0])
+    xs = list(by.values())
+    cuts = [st['x0']] + [(max(xs[i]) + min(xs[i + 1])) / 2 for i in range(len(xs) - 1)] + [st['x1'] + 1]
+    return list(zip(cuts[:-1], cuts[1:]))
+
+
+def audiveris_staves(job_work, page):
+    """the staves Audiveris found, as staves.json records (to add a staff the image detector missed)"""
+    import omr
+    om = glob.glob(os.path.join(aud_dir(job_work, page), '*.omr'))
+    if not om:
+        return []
+    try:
+        sheet = omr.read_omr_sheet(om[0])
+    except Exception:
+        return []
+    out = []
+    for st in sheet['staves'].values():
+        ys = omr.staff_line_y(st['lines'], (st['left'] + st['right']) / 2)
+        out.append(dict(lines=ys, x0=st['left'], x1=st['right'], spacing=(ys[4] - ys[0]) / 4, added_from='audiveris'))
+    return out
+
+
+def undot(gray, events, L, sp):
+    """A reading that overfills its bar and fills it exactly once the dots the image does not show are taken off
+    is read without them (homr gives a dot to some notes that have none, cross noteheads above all).
+    -> the events, changed or as they were"""
+    if not events or len({e.get('voice') for e in events}) > 1 or sum(e['dur'] for e in events) <= L:
+        return events
+    out, t = [], F(0)
+    for e in sorted(events, key=lambda e: e['onset']):
+        d = e['dur']
+        if not e['rest'] and e.get('pos') and d.numerator == 3 and d.denominator & (d.denominator - 1) == 0 \
+                and dot_seen(gray, e['pos'][0], e['pos'][1], sp) is False:
+            d = d * 2 / 3
+        out.append(dict(e, onset=t, dur=d)); t += d
+    return out if t == L else events
