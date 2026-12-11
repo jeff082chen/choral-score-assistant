@@ -275,6 +275,9 @@ def main():
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     bars, per_voice, marks, accomp = build(fused, voices, a.tempo)
     order = bar_order(bars)
+    if not a.unpitched:       # or as answered in answers.json (pipeline/questions.py)
+        import questions
+        a.unpitched = questions.load_answers(a.job).get('unpitched')
     for v, idx in unpitched_bars(a.unpitched, len(bars)).items():
         if v not in per_voice:
             sys.exit(f'--unpitched: no voice {v} (voices: {", ".join(per_voice)})')

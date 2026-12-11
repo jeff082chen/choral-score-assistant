@@ -477,6 +477,10 @@ def main():
     fused = json.load(open(a.fused or os.path.join(work, 'fused.json')))
     info = analyse(a.job, fused, a.lang)
     rows, names, flags = assign(fused, info)
+    import questions                # what the user answered about staves and layouts replaces what was found
+    if questions.apply_answers(rows, fused['systems'], questions.load_answers(a.job)):
+        names = list(dict.fromkeys(names + [v for r in rows for x in r for v in x['voices']]))
+        names = [v for v in names if any(v in x['voices'] for r in rows for x in r)]
     tempos = [(s['page'], s['system'], e['col'], e.get('printed', e['kind'])) for s, i in zip(fused['systems'], info) for e in i['tempo']]
     res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i)
                                       for s, r, i in zip(fused['systems'], rows, info)], flags=flags, tempos=tempos)

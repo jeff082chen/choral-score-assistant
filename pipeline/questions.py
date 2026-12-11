@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""What the run is not sure of about voices and instruments, put to the user before the long steps.
+
+usage: questions.py JOB.json [--out OUT_DIR]
+needs: work/fused.json, work/voices.json
+writes: OUT/questions.md, OUT/questions/qN.png (the system each question is about), work/questions.json
+exit code 0: nothing to ask; 3: there are questions.
+
+A question is raised where the evidence on the page does not settle who plays a staff:
+  names     no staff names are printed and the voices were named by clef and position
+  layout    a system whose staves could not be matched to the voices by printed names (flagged by voices.py)
+  no words  a voice staff with notes but no words while other voices have words (cross noteheads: spoken or
+            percussive lines carry no pitch; or an instrument that was taken for a voice)
+The answers go into answers.json next to JOB.json (voices.py and export.py read it):
+  {"staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A"), "piano", "instrument"
+   "layouts":  {"v:S v:A v:T v:B k: k:": "S A T B piano piano"},    every system with this layout
+   "unpitched": "T2:9-40,B2:1-8"}                                   voices without pitch, with written bars
+An answered question is not asked again.
+"""
+import argparse, collections, json, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+
+
+def layout_key(row):
+    return ' '.join((x['role'][0] + ':' + '+'.join(x['voices'])) if x['voices'] else x['role'][0] + ':' for x in row)
+
+
+def load_answers(job_path):
+    p = os.path.join(os.path.dirname(os.path.abspath(job_path)), 'answers.json')
+    return json.load(open(p)) if os.path.exists(p) else {}
+
+
+def role_of(text):
+    t = text.strip()
+    if t in ('piano', 'keyboard'):
+        return dict(role='keyboard', voices=[])
+    if t in ('instrument', 'skip', '-'):
+        return dict(role='instrument', voices=[])
+    return dict(role='voice', voices=t.split('+'))
+
+
+def apply_answers(rows, systems, answers):
+    """the user's assignments replace the ones found; -> number of staves changed"""
+    n = 0
+    for s, row in zip(systems, rows):
+        new = (answers.get('layouts') or {}).get(layout_key(row))
+        if new and len(new.split()) == len(row):
+            for x, t in zip(row, new.split()):
+                x.update(role_of(t), answered=True); n += 1
+        for k, x in enumerate(row):
+            t = (answers.get('staves') or {}).get(f'p{s["page"]}.s{s["system"]}.st{k}')
+            if t:
+                x.update(role_of(t), answered=True); n += 1
+    return n
+
+
+def find(fused, voices, answers):
+    qs = []; systems = fused['systems']; vs = voices['systems']
+    answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
+    for f in voices.get('flags', []):
+        si = f.get('system')
+        if si is None or answered(si):
+            continue
+        qs.append(dict(kind='layout' if f.get('uncertain') else 'names', system=si, page=f['page'], note=f['note'],
+                       layout=layout_key(vs[si]['staves'])))
+    unp = {i.partition(':')[0] for i in (answers.get('unpitched') or '').split(',') if i}
+    spans = collections.defaultdict(list); bar0 = 0
+    for si, s in enumerate(systems):
+        ev = (vs[si].get('evidence') or {}).get('staves') or []
+        worded = any(e.get('lyrics', 0) >= 2 for e in ev)
+        for k, x in enumerate(s['staves']):
+            role = vs[si]['staves'][k]
+            if (role['role'] == 'voice' and len(role['voices']) == 1 and worded and k < len(ev) and not ev[k].get('lyrics')
+                    and not role.get('answered') and role['voices'][0] not in unp
+                    and sum(not e['rest'] for b in x['bars'] for e in b.get('events') or []) >= 4):
+                r = spans[role['voices'][0]]
+                if r and r[-1][1] == bar0:
+                    r[-1][1] = bar0 + s['ncol']
+                else:
+                    r.append([bar0, bar0 + s['ncol'], si, k])
+        bar0 += s['ncol']
+    for v, r in spans.items():
+        qs.append(dict(kind='no words', voice=v, system=r[0][2], page=systems[r[0][2]]['page'], staff=r[0][3],
+                       bars=[[a + 1, b] for a, b, _, _ in r],
+                       note=f'{v} has notes but no words in bars {", ".join(f"{a + 1}-{b}" for a, b, _, _ in r)}'))
+    return qs
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('job'); ap.add_argument('--out')
+    a = ap.parse_args()
+    from common import load_job, wpath
+    work = wpath(load_job(a.job))
+    fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
+    out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
+    os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
+    qs = find(fused, voices, load_answers(a.job))
+    lay = collections.OrderedDict()
+    for s, v in zip(fused['systems'], voices['systems']):
+        lay.setdefault(layout_key(v['staves']), []).append(s['page'])
+    L = ['# Questions before the run goes on', '', f'Voices found: {", ".join(voices["voices"])}', '',
+         '| layout (v: voice, k: keyboard, i: instrument) | systems | pages |', '|---|---|---|']
+    L += [f'| {k} | {len(p)} | {min(p)}-{max(p)} |' for k, p in lay.items()] + ['']
+    import cv2
+    for n, q in enumerate(qs, 1):
+        s = fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
+        img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
+        crop = img[max(0, int(s['staves'][0]['top'] - 4 * sp)):int(s['staves'][-1]['bottom'] + 5 * sp)]
+        k = min(1.0, 1600 / crop.shape[1])
+        q['image'] = f'questions/q{n}.png'
+        cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
+        L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', q['note'], '', f'![]({q["image"]})', '']
+        if q['kind'] == 'no words':
+            spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
+            L += [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
+                  f'"staves": {{"p{s["page"]}.s{s["system"]}.st{q["staff"]}": "instrument"}}. If it is sung on pitch without words, '
+                  'no answer is needed.', '']
+        else:
+            L += [f'Taken as: {q["layout"]}. If that is wrong: "layouts": {{"{q["layout"]}": "S A T B piano piano"}} (your names, one per staff).', '']
+    if not qs:
+        L += ['Nothing to ask.', '']
+    L += ['Answers go into answers.json next to job.json; then run the same command again.']
+    open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
+    json.dump(qs, open(os.path.join(work, 'questions.json'), 'w'), ensure_ascii=False, indent=1)
+    print(json.dumps(dict(questions=len(qs), kinds=dict(collections.Counter(q['kind'] for q in qs)))))
+    sys.exit(3 if qs else 0)
+
+
+if __name__ == '__main__':
+    main()

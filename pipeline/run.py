@@ -2,7 +2,7 @@
 """From a PDF to practice MIDI and mp3 for every voice, with local tools only.
 
 usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --no-model] [--tempo 96]
-              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise]
+              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--ask] [--unpitched T2,B2:1-8]
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
 the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
@@ -17,6 +17,8 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   4 read the pages with homr              skill/scripts/omr.py run --engine homr
   5 fuse the two readings by rule         pipeline/fuse.py
   6 find and name the voices              pipeline/voices.py        (tesseract)
+  6b questions about voices, instruments  pipeline/questions.py     (out/questions.md; --ask stops here until
+                                                                     answers.json next to job.json answers them)
   7 let the local model settle the rest   pipeline/arbitrate.py     (Ollama; skipped with --no-model or when the
                                                                      server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
@@ -50,7 +52,7 @@ def main():
     ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--tempo', type=float)
     ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', type=int, default=0)
     ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--soundfont')
-    ap.add_argument('--romanise', action='store_true')
+    ap.add_argument('--romanise', action='store_true'); ap.add_argument('--ask', action='store_true')
     ap.add_argument('--unpitched', help='voices whose notes have no pitch (cross noteheads): T2,B2:1-8 (see export.py)')
     ap.add_argument('--names', default='letter', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     a = ap.parse_args()
@@ -83,6 +85,11 @@ def main():
     step('4 homr', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1))
     step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
     step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
+    # what is not settled about voices and instruments is put to the user: listed in out/questions.md, and with
+    # --ask the run stops here until answers.json has the answers
+    if step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3)) == 3 and a.ask:
+        sys.exit(f'questions for you in {os.path.join(a.out, "out", "questions.md")}: answer in '
+                 f'{os.path.join(a.out, "answers.json")} and run again (or run without --ask to go on as assumed)')
     used_model = False
     if not a.no_model:
         try:
@@ -145,6 +152,8 @@ def whole(a):
                '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs), '--names', a.names]
         if a.romanise:
             cmd.append('--romanise')
+        if a.ask:
+            cmd.append('--ask')
         for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched)):
             if val:
                 cmd += [flag, str(val)]
@@ -192,26 +201,9 @@ def report(out, used_model, model):
         L.append(f'| {names.get(k, k)} | {v} | {100 * v / n:.1f}% |')
     L += ['', f'Local model: {model if used_model else "not used"}.', '', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
-    # a voice staff with notes but no words, where other voices have words: the engines do not tell whether its
-    # noteheads are crosses (spoken or percussive), so the question goes to the user, with the bars
-    ask = collections.defaultdict(list); bar0 = 0
-    for si, s in enumerate(fused['systems']):
-        ev = (voices['systems'][si].get('evidence') or {}).get('staves') or []
-        worded = any(e.get('lyrics', 0) >= 2 for e in ev)
-        for k, x in enumerate(s['staves']):
-            role = voices['systems'][si]['staves'][k]
-            if (role['role'] == 'voice' and len(role['voices']) == 1 and worded and k < len(ev) and not ev[k].get('lyrics')
-                    and sum(not e['rest'] for b in x['bars'] for e in b.get('events') or []) >= 4):
-                r = ask[role['voices'][0]]
-                if r and r[-1][1] == bar0:
-                    r[-1][1] = bar0 + s['ncol']
-                else:
-                    r.append([bar0, bar0 + s['ncol']])
-        bar0 += s['ncol']
-    L += ['', '## Questions', '']
-    L += [f'- {v} has notes but no words in bars {", ".join(f"{a_ + 1}-{b_}" for a_, b_ in r)}. If these are cross noteheads '
-          f'(spoken or percussive, no pitch), run again with --unpitched {",".join(f"{v}:{a_ + 1}-{b_}" for a_, b_ in r)}'
-          for v, r in ask.items()] or ['- none']
+    qpath = os.path.join(out, 'work', 'questions.json')
+    qs = json.load(open(qpath)) if os.path.exists(qpath) else []
+    L += ['', '## Questions (out/questions.md shows each with its system)', ''] + [f'- page {q["page"]}: {q["note"]}' for q in qs] or ['- none']
     L += ['', '## Layout notes', ''] + [f'- page {f["page"]}: {f["note"]}' for f in voices['flags']] or ['- none']
     L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' for s in fused['systems'] for c in s['conflicts']]
     open(os.path.join(out, 'out', 'report.md'), 'w').write('\n'.join(L) + '\n')
