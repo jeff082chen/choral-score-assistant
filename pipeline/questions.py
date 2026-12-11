@@ -14,7 +14,8 @@ A question is raised where the evidence on the page does not settle who plays a 
 The answers go into answers.json next to JOB.json (voices.py and export.py read it):
   {"staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A"), "piano", "instrument"
    "layouts":  {"v:S v:A v:T v:B k: k:": "S A T B piano piano"},    every system with this layout
-   "unpitched": "T2:9-40,B2:1-8"}                                   voices without pitch, with written bars
+   "unpitched": "T2:9-40,B2:1-8",                                   voices without pitch, with written bars
+   "confirmed": true}                                               the reading is right as it now stands: run.py goes on
 An answered question is not asked again.
 """
 import argparse, collections, json, os, sys
@@ -121,7 +122,7 @@ def main():
             L += [f'Taken as: {q["layout"]}. If that is wrong: "layouts": {{"{q["layout"]}": "S A T B piano piano"}} (your names, one per staff).', '']
     if not qs:
         L += ['Nothing to ask.', '']
-    L += ['Answers go into answers.json next to job.json; then run the same command again.']
+    L += ['Corrections go into answers.json next to job.json; then run the same command with --go.']
     open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
     json.dump(qs, open(os.path.join(work, 'questions.json'), 'w'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(questions=len(qs), kinds=dict(collections.Counter(q['kind'] for q in qs)))))

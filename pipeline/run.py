@@ -2,7 +2,7 @@
 """From a PDF to practice MIDI and mp3 for every voice, with local tools only.
 
 usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --no-model] [--tempo 96]
-              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--ask] [--unpitched T2,B2:1-8]
+              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--go] [--unpitched T2,B2:1-8]
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
 the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
@@ -17,8 +17,8 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   4 read the pages with homr              skill/scripts/omr.py run --engine homr
   5 fuse the two readings by rule         pipeline/fuse.py
   6 find and name the voices              pipeline/voices.py        (tesseract)
-  6b questions about voices, instruments  pipeline/questions.py     (out/questions.md; --ask stops here until
-                                                                     answers.json next to job.json answers them)
+  6b questions about voices, instruments  pipeline/questions.py     (out/questions.md is shown and the run waits;
+                                                                     corrections in answers.json, then --go)
   7 let the local model settle the rest   pipeline/arbitrate.py     (Ollama; skipped with --no-model or when the
                                                                      server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
@@ -37,6 +37,9 @@ SK = os.path.join(HERE, '..', 'skill', 'scripts')
 sys.path.insert(0, SK)
 
 
+WAITING = 3      # exit code: the reading is shown, the run waits for the user
+
+
 def step(name, cmd, env=None, ok_codes=(0,)):
     print(f'== {name}', flush=True)
     r = subprocess.run(cmd, env=env)
@@ -52,7 +55,7 @@ def main():
     ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--tempo', type=float)
     ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', type=int, default=0)
     ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--soundfont')
-    ap.add_argument('--romanise', action='store_true'); ap.add_argument('--ask', action='store_true')
+    ap.add_argument('--romanise', action='store_true'); ap.add_argument('--go', action='store_true')
     ap.add_argument('--unpitched', help='voices whose notes have no pitch (cross noteheads): T2,B2:1-8 (see export.py)')
     ap.add_argument('--names', default='letter', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     a = ap.parse_args()
@@ -85,11 +88,16 @@ def main():
     step('4 homr', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1))
     step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
     step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
-    # what is not settled about voices and instruments is put to the user: listed in out/questions.md, and with
-    # --ask the run stops here until answers.json has the answers
-    if step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3)) == 3 and a.ask:
-        sys.exit(f'questions for you in {os.path.join(a.out, "out", "questions.md")}: answer in '
-                 f'{os.path.join(a.out, "answers.json")} and run again (or run without --ask to go on as assumed)')
+    # The reading of the score (voices, layouts, what is not settled) is shown and the run waits: scores have many
+    # exceptions, so the user confirms or corrects in answers.json before the long steps. --go, or "confirmed": true
+    # in answers.json, lets the run pass.
+    step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3))
+    apath = os.path.join(a.out, 'answers.json')
+    if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):
+        print(open(os.path.join(a.out, 'out', 'questions.md')).read())
+        print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '
+              f'Put corrections into {apath}, then run the same command with --go (or set "confirmed": true there).')
+        sys.exit(WAITING)
     used_model = False
     if not a.no_model:
         try:
@@ -152,8 +160,8 @@ def whole(a):
                '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs), '--names', a.names]
         if a.romanise:
             cmd.append('--romanise')
-        if a.ask:
-            cmd.append('--ask')
+        if a.go:
+            cmd.append('--go')
         for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched)):
             if val:
                 cmd += [flag, str(val)]
@@ -161,9 +169,9 @@ def whole(a):
             cmd.append('--no-model')
         print(f'#### piece {pc["index"]}: pages {pc["first"]}-{pc["last"]} -> {out}', flush=True)
         rc = subprocess.run(cmd).returncode
-        failed += rc != 0
+        failed += rc not in (0, WAITING)
         L.append(f'| {pc["index"]} | {pc["first"]}-{pc["last"]} | {pc["title"] or ""} | {pc["slug"]} | '
-                 f'{"ok" if rc == 0 else "failed"} |')
+                 f'{"ok" if rc == 0 else "waiting for you: out/questions.md" if rc == WAITING else "failed"} |')
     L += [''] + [f'- {n}' for n in seg['notes']]
     open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
     print('pieces:', os.path.join(a.out, 'pieces.md'))
