@@ -35,6 +35,17 @@ def fermata_vote(system, n):
                 b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
 
 
+def grace_both(system, n):
+    """A grace note stands where both engines read one before the same note: each of them takes other small signs
+    for grace notes (homr whole passages of cross noteheads, Audiveris a clef inside the bar)."""
+    for st in system['staves']:
+        for b in st['bars']:
+            both = [{F(e['onset']) for e in b.get(k) or [] if e.get('grace')} for k in 'ah']
+            for i, e in enumerate(b.get('events') or []):
+                if e.get('grace') and F(e['onset']) not in both[0] & both[1]:
+                    b['events'][i] = {k: v for k, v in e.items() if k != 'grace'}; n['grace note of one engine dropped'] += 1
+
+
 def silent_bar(system, n):
     """A bar with nothing but rests is silent for its whole length, whatever lengths the engines gave the rests"""
     for st in system['staves']:
@@ -107,7 +118,7 @@ def chord_tie(system, n):
             t0 += F(b['L']) if b.get('L') else F(0)
 
 
-TIDY = (('fermata-vote', fermata_vote), ('silent-bar', silent_bar), ('tie-union', tie_union),
+TIDY = (('fermata-vote', fermata_vote), ('grace-both', grace_both), ('silent-bar', silent_bar), ('tie-union', tie_union),
         ('chord-tie', chord_tie))
 
 
@@ -274,6 +285,8 @@ def ottavas(job_work, systems):
                         b['uncertain'] = True; b['ottava_near'] = up
                     elif lo <= x <= hi:
                         b['events'][i] = dict(e, pitches=[(p[0], p[1], p[2] + up) for p in e['pitches']], ottava=up); n += 1
+                        if e.get('grace'):
+                            b['events'][i]['grace'] = [(p[0], p[1], p[2] + up) for p in e['grace']]
     return n
 
 

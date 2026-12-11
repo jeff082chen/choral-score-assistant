@@ -242,3 +242,28 @@ def test_ties_are_joined_into_one_note_and_repeats_are_played_out():
     notes, ferm, total = export.flatten(bars, [0, 1, 0, 1], [[ev((60, True))], [ev((60, False), fermata=True)]])
     assert notes == [(F(0), F(8), 60), (F(8), F(8), 60)]
     assert total == 16 and ferm == [(F(4), F(8)), (F(12), F(16))]
+
+
+# ----------------------------------------------------------------------------- grace notes
+def test_grace_note_stands_only_where_both_engines_read_it():
+    g = lambda: dict(note(0, 4, 'D4'), grace=[('C', 0, 4)])
+    s = system([staff([dict(bar([g()]), a=[g()], h=[g()]), dict(bar([g()]), a=[g()], h=[note(0, 4, 'D4')])])])
+    corrections.tidy(s)
+    first, second = s['staves'][0]['bars']
+    assert first['events'][0].get('grace') and not second['events'][0].get('grace')
+
+
+def test_grace_note_is_short_and_takes_its_time_from_the_note():
+    assert export.sounded(dict(note(1, 2, 'D4'), grace=[('C', 0, 4)])) == \
+        [(F(1), F(1, 8), [('C', 0, 4)], [False]), (F(9, 8), F(15, 8), [('D', 0, 4)], [False])]
+
+
+def test_reader_keeps_grace_notes_for_the_note_after(tmp_path):
+    import mxl
+    n = lambda step, extra: f'<note>{extra}<pitch><step>{step}</step><octave>4</octave></pitch><voice>1</voice></note>'
+    xml = ('<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1">'
+           '<attributes><divisions>1</divisions></attributes>' + n('C', '<grace/>') + n('D', '<duration>4</duration>')
+           + '</measure></part></score-partwise>')
+    p = tmp_path / 'x.musicxml'; p.write_text(xml)
+    events = [e for part in mxl.read(str(p)) for m in part['measures'] for e in m['events']]
+    assert len(events) == 1 and events[0]['grace'] == [('C', 0, 4)]

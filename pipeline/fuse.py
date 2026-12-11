@@ -35,6 +35,12 @@ from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_p
 PREFER = 'homr'          # fixed preference when no rule decides
 
 
+def octaves(e, n):
+    """the event n octaves higher, its grace notes with it"""
+    up = lambda ps: [(s, al, o + n) for s, al, o in ps]
+    return dict(e, pitches=up(e['pitches']), **({'grace': up(e['grace'])} if e.get('grace') else {}))
+
+
 def staff_vote(per_staff):
     """per_staff: one set of values per staff -> Counter(value -> number of staves showing it)"""
     return collections.Counter(v for vals in per_staff for v in set(vals))
@@ -211,12 +217,12 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 ea = r['a_bars'][c] if r['a_bars'] else None
                 eh = r['h_bars'][c] if r['h_bars'] else None
                 if eh is not None and shift:
-                    eh = [dict(e, pitches=[(s, al, o + shift) for s, al, o in e['pitches']]) for e in eh]
+                    eh = [octaves(e, shift) for e in eh]
                 # Audiveris misses the small 8 of an octave clef on some pages, or the whole clef (its notes are then
                 # at written pitch): bring those to the slot's usual reading
                 da = shift - (a_oct or 0) if shifts is not None and r['slot'] in shifts else 0
                 if ea is not None and da:
-                    ea = [dict(e, pitches=[(s, al, o + da) for s, al, o in e['pitches']]) for e in ea]
+                    ea = [octaves(e, da) for e in ea]
                 if eh is not None and not eh and ea and rules.on('homr-silent'):
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 if eh and rules.on('undot'):

@@ -20,6 +20,7 @@ def read(path):
     measure = dict(new_system, events, length, repeat_start, repeat_end, endings, time, key, clefs, tempo,
                    again: the bar holds a 'repeat the bar before' sign)
     event = dict(onset, dur, pitches [(step, alter, octave)], rest, ties [bool per pitch], fermata, staff, voice,
+            grace [pitches of the grace notes before it, when there are any],
                  pos (x, y) | None, whole_rest)"""
     root = load(path)
     names = {sp.get('id'): (sp.findtext('part-name') or '') for sp in root.iter('score-part')}
@@ -37,6 +38,7 @@ def read(path):
             mm = dict(new_system=pr is not None and (pr.get('new-system') == 'yes' or pr.get('new-page') == 'yes'),
                       events=[], repeat_start=False, repeat_end=False, endings=[], tempo=None, number=m.get('number'))
             t = F(0); last_onset = F(0); tmax = F(0)
+            grace = []
             for el in m:
                 tag = el.tag
                 if tag is ET.Comment:
@@ -75,7 +77,10 @@ def read(path):
                     if pm is not None and re.match(r'\d+', pm.text or ''):
                         mm['tempo'] = float(re.match(r'\d+', pm.text).group())
                 elif tag == 'note':
-                    if el.find('grace') is not None:
+                    if el.find('grace') is not None:       # a grace note has no time of its own: kept for the note after it
+                        g = el.find('pitch')
+                        if g is not None:
+                            grace.append((g.findtext('step'), int(float(g.findtext('alter') or 0)), int(g.findtext('octave'))))
                         continue
                     d = F(int(el.findtext('duration') or 0), div)
                     chord = el.find('chord') is not None
@@ -104,6 +109,10 @@ def read(path):
                         ev['ties'].append(tie)
                     elif rest is None:
                         continue          # unpitched
+                    if grace:
+                        if p is not None:
+                            ev['grace'] = grace
+                        grace = []
                     mm['events'].append(ev)
                     last_onset = t
                     t += d; tmax = max(tmax, t)

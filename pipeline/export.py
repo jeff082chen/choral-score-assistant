@@ -90,6 +90,16 @@ def tempo_profile(bars, marks, fixed):
     return profile, base, source
 
 
+def sounded(e):
+    """the event as it is played -> [(onset, dur, pitches, ties)]: grace notes before a note are short and take
+    their time from its beginning"""
+    g = e.get('grace') or []
+    on, dur = F(e['onset']), F(e['dur'])
+    step = min(F(1, 8), dur / (2 * len(g))) if g else F(0)
+    return [(on + k * step, step, [p], [False]) for k, p in enumerate(g)] + \
+           [(on + len(g) * step, dur - len(g) * step, e['pitches'], e['ties'])]
+
+
 def build(fused, voices, default_tempo):
     systems = fused['systems']
     bars = []           # global bar list
@@ -118,17 +128,16 @@ def build(fused, voices, default_tempo):
                 for st, role in zip(s['staves'], vs['staves']):
                     if role['role'] == want:
                         for e in st['bars'][c]['events']:
-                            if not e['rest'] and e['pitches']:
-                                evs.append(dict(onset=F(e['onset']), dur=F(e['dur']), fermata=e.get('fermata', False),
-                                                notes=[(midi_pitch(p), t) for p, t in zip(e['pitches'], e['ties'])]))
+                            for on, dur, pitches, ties in sounded(e) if not e['rest'] and e['pitches'] else ():
+                                evs.append(dict(onset=on, dur=dur, fermata=e.get('fermata', False),
+                                                notes=[(midi_pitch(p), t) for p, t in zip(pitches, ties)]))
                 accomp[name].append(evs)
             for v in names:
                 evs = []
                 for st, k, of in carried.get(v, []):
-                    for e in st['bars'][c]['events']:
-                        if e['rest'] or not e['pitches']:
-                            continue
-                        ps = sorted(zip(e['pitches'], e['ties']), key=lambda x: -midi_pitch(x[0]))
+                    for e, (on, dur, pitches, ties) in ((e, x) for e in st['bars'][c]['events']
+                                                        if not e['rest'] and e['pitches'] for x in sounded(e)):
+                        ps = sorted(zip(pitches, ties), key=lambda x: -midi_pitch(x[0]))
                         if of > 1:
                             # a staff shared by several voices: top note to the first, bottom to the last;
                             # a single note is sung by all of them
@@ -136,7 +145,7 @@ def build(fused, voices, default_tempo):
                             ps = [ps[idx]] if len(ps) > 1 else ps
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(None, any(t for _, t in ps))]
-                        evs.append(dict(onset=F(e['onset']), dur=F(e['dur']),
+                        evs.append(dict(onset=on, dur=dur,
                                         notes=[(UNPITCHED if p is None else midi_pitch(p), t) for p, t in ps],
                                         fermata=e.get('fermata', False)))
                 per_voice[v].append(evs)
