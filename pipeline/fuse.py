@@ -30,7 +30,7 @@ import readings, rules
 from page_image import group_systems, image_barlines, cross_head, repeat_glyph
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
-from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas
+from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
 
 PREFER = 'homr'          # fixed preference when no rule decides
 
@@ -393,6 +393,8 @@ def main():
     seen = fermatas(work, res['systems']) if rules.on('fermata-image') else 0
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
     tidied['fermata the image shows'] = seen
+    if rules.on('slur-new-word'):
+        tidied['slur with a new word, not a tie'] = sung_anew(res['systems'])
     tidied['bar repeated by sign'] = repeat_signs(res['systems'])
     if rules.on('page-tie'):
         tidied['tie over a page break'] = page_ties(work, res['systems'])

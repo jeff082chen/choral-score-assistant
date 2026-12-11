@@ -59,8 +59,7 @@ def silent_bar(system, n):
 
 def tie_union(system, n):
     """Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
-    sees far more often than it invents one. A tied note is not sung anew, though: where only Audiveris sees the tie
-    and a word begins under the note it leads to, the curve is a slur."""
+    sees far more often than it invents one (a curve that is a slur: see ties_by_the_page)."""
     def flags(evs):
         return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
                 for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
@@ -79,16 +78,6 @@ def tie_union(system, n):
             if not x:
                 continue
             b, i, k, a, h = x
-            if a and not h and st.get('lyric_x') and rules.on('slur-new-word'):
-                e = b['events'][i]
-                end = F(e['onset']) + F(e['dur'])
-                c = st['bars'].index(b)
-                src = b if end < F(b['L']) else st['bars'][c + 1] if c + 1 < len(st['bars']) else None
-                at = end if end < F(b['L']) else F(0)
-                tx = next((q['pos'][0] for q in (src.get('h') or [] if src else []) if q.get('pos') and not q['rest']
-                           and F(q['onset']) == at), None)
-                if tx is not None and any(abs(wx - tx) <= 1.5 * st['spacing'] for wx in st['lyric_x']):
-                    a = False; n['slur with a new word, not a tie'] += 1
             want = (h and a) if b.get('unpitched') else (h or a)
             e = b['events'][i]
             ties = list(e.get('ties') or [False] * len(e['pitches']))
@@ -337,3 +326,33 @@ def fermatas(job_work, systems):
                 n += not evs[i].get('fermata')
                 b['events'][i] = dict(evs[i], fermata='seen')
     return n
+
+
+def sung_anew(systems):
+    """A tied note is not sung anew: where a word begins under the note a tie leads to (notes placed by homr's
+    positions, each word given to the note it begins nearest to), the curve is a slur and the tie is dropped.
+    -> number of ties dropped"""
+    dropped = 0
+    for s in systems:
+        for st in s['staves']:
+            sp = st['spacing']
+            seq = []                                    # the notes of the line in order: (bar, event index, x, y)
+            for b in st['bars']:
+                where = {F(e['onset']): e['pos'] for e in b.get('h') or [] if e.get('pos') and not e['rest']}
+                seq += [(b, i, *where.get(F(e['onset']), (None, None))) for i, e in
+                        sorted(enumerate(b.get('events') or []), key=lambda t: F(t[1]['onset'])) if not e['rest']]
+            xs = [x for _, _, x, _ in seq if x is not None]
+            sung = {min(xs, key=lambda x: abs(x - 0.5 * sp - w)) for w in st.get('lyric_x') or [] if xs}   # notes a word begins under
+            for (b0, i, x0, y0), (b1, j, x1, y1) in zip(seq, seq[1:]):
+                e, f = b0['events'][i], b1['events'][j]
+                follows = F(e['onset']) + F(e['dur']) == (F(f['onset']) if b0 is b1 else F(b0['L'])) and (b0 is b1 or F(f['onset']) == 0)
+                both = {(p[0], p[2]) for p in e['pitches']} & {(p[0], p[2]) for p in f['pitches']}
+                if not follows or not both or x0 is None or x1 is None or x1 <= x0 or b0.get('unpitched') or b1.get('unpitched'):
+                    continue
+                ties = list(e.get('ties') or [False] * len(e['pitches']))
+                tied = [k for k, p in enumerate(e['pitches']) if (p[0], p[2]) in both and ties[k]]
+                if tied and x1 in sung:
+                    for k in tied:
+                        ties[k] = False
+                    b0['events'][i] = dict(e, ties=ties); dropped += 1
+    return dropped

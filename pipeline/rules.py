@@ -28,7 +28,7 @@ RULES = {
     'fermata-vote': 'a fermata fewer than half the staves show is dropped',
     'silent-bar': 'a bar of rests only is one rest of the whole bar',
     'tie-union': 'where both engines read the same notes, a tie either saw is kept',
-    'slur-new-word': 'a tie only Audiveris saw, leading to a note with a new word under it, is a slur',
+    'slur-new-word': 'a tie leading to a note with a new word under it is a slur',
     'chord-tie': 'a chord tied in part to the same chord is tied whole',
     'page-tie': 'a curve arriving at the first note of a page from the same pitch before it is a tie',
     'voice-lines': 'what reaches over a line break follows the voice, not the position of the staff (off: by position)',

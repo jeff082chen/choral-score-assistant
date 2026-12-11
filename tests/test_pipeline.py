@@ -269,3 +269,14 @@ def test_reader_keeps_grace_notes_for_the_note_after(tmp_path):
     p = tmp_path / 'x.musicxml'; p.write_text(xml)
     events = [e for part in mxl.read(str(p)) for m in part['measures'] for e in m['events']]
     assert len(events) == 1 and events[0]['grace'] == [('C', 0, 4)]
+
+
+def test_tie_to_a_note_with_a_new_word_is_a_slur():
+    evs = [note(0, 2, 'D4', ties=[True]), note(2, 2, 'D4', ties=[True]), ]
+    nxt = [note(0, 4, 'D4')]
+    pos = lambda es, xs: [dict(e, pos=(x, 120)) for e, x in zip(es, xs)]
+    s = system([staff([bar([dict(e) for e in evs], h=pos(evs, (100, 200))), bar([dict(e) for e in nxt], h=pos(nxt, (300,)))],
+                      lyric_x=[95, 198])])           # words under the first two notes, none under the third
+    assert corrections.sung_anew([s]) == 1
+    first = s['staves'][0]['bars'][0]['events']
+    assert first[0]['ties'] == [False] and first[1]['ties'] == [True]

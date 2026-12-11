@@ -280,3 +280,4 @@ def fermata_marks(gray, spacing, staff_rows):
         if bends and not ((box != 0) & (box != i) & (box != dot)).any():
             out.append((float(inside[0][0]), float(inside[0][1])))
     return out
+
