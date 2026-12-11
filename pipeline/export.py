@@ -192,7 +192,7 @@ def split_divisi(notes):
     return up, lo
 
 
-UNPITCHED, WOOD_BLOCK = -1, 38      # sounds as a snare drum (General MIDI key 38)
+UNPITCHED = -38      # a pitch below zero is a key of the percussion channel: -38 the snare drum, -39 a hand clap
 
 
 def unpitched_bars(spec, n):
@@ -228,9 +228,9 @@ def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
             evs.append((int(round(s * tpb)), 1, p)); evs.append((int(round((s + d) * tpb)) - 1, 0, p))
         last = 0
         for tick, on, p in sorted(evs, key=lambda e: (e[0], e[1])):
-            # a note without pitch (see --unpitched) sounds as a drum on the percussion channel
-            tr.append(mido.Message('note_on' if on else 'note_off', channel=9 if p == UNPITCHED else ch % 16,
-                                   note=WOOD_BLOCK if p == UNPITCHED else max(0, min(127, p)),
+            # a note without pitch (--unpitched, a percussion staff) sounds as a drum on the percussion channel
+            tr.append(mido.Message('note_on' if on else 'note_off', channel=9 if p < 0 else ch % 16,
+                                   note=-p if p < 0 else min(127, p),
                                    velocity=vel if on else 0, time=max(0, tick - last)))
             last = max(last, tick)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -283,7 +283,10 @@ def main():
     a.unpitched = a.unpitched or answers.get('unpitched')
     # timbres: piano unless said otherwise; a group's timbre goes to its voices, a voice's own setting wins
     prog = {'': gm.program(a.program)}
-    said = {**{k: gm.program(v) for k, v in (answers.get('timbres') or {}).items()}, **gm.programs(a.programs)}
+    pp = os.path.join(work, 'percussion.json')
+    percussion = json.load(open(pp))['instruments'] if os.path.exists(pp) else []
+    wished = {**(answers.get('timbres') or {}), **gm.programs(a.programs)}      # a percussion staff's is a drum, below
+    said = {k: gm.program(v) for k, v in wished.items() if k not in {i['name'] for i in percussion}}
     for g, vs in (answers.get('groups') or {}).items():
         prog.update({v: said[g] for v in vs if g in said})
     prog.update(said)
@@ -328,11 +331,36 @@ def main():
         others = [(o, parts[o], 45) for o in names if o != v.split('-')[0]]
         write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, prog)
         files.append(f'{v}_guide')
+    # percussion staves (pipeline/percussion.py): each its own file, sounding as the drum its name stands for
+    perc = {}
+    for inst in percussion:
+        said_key = wished.get(inst['name'])
+        if said_key and not gm.drum(said_key):
+            sys.exit(f'no percussion sound "{said_key}" for {inst["name"]} (a key 35-81 or a name such as: hand clap, cowbell, low conga, cabasa, tambourine)')
+        ev = [[] for _ in bars]
+        for b, strokes in inst['bars'].items():
+            if int(b) < len(bars):
+                for on, du, place in strokes:
+                    key = gm.drum(said_key, place) if said_key else gm.drum(inst['name'], place)
+                    ev[int(b)].append(dict(onset=F(on), dur=F(du), fermata=False, notes=[(-(key or 38), False)]))
+        notes, _, _ = flatten(bars, order, ev)
+        if notes:
+            perc[inst['name']] = notes
     acc = {}
     for name, bar_events in accomp.items():
         notes, _, _ = flatten(bars, order, bar_events)
         if notes:
             acc[name] = notes
+    for name, notes in perc.items():
+        write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 100)], tempo_map, total, prog); files.append(name)
+    if perc:
+        write_midi(os.path.join(out, 'midi', 'all_with_percussion.mid'),
+                   [(v, parts[v], 90) for v in names] + [(n, x, 80) for n, x in perc.items()], tempo_map, total, prog)
+        files.append('all_with_percussion')
+        for v, notes in tracks.items():      # each voice against the percussion: the beat to sing to
+            write_midi(os.path.join(out, 'midi', f'{v}_with_percussion.mid'),
+                       [(v, notes, 105)] + [(n, x, 75) for n, x in perc.items()], tempo_map, total, prog)
+            files.append(f'{v}_with_percussion')
     for name, notes in acc.items():
         write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 90)], tempo_map, total, {**prog, '': 0}); files.append(name)
     if acc:
@@ -358,7 +386,7 @@ def main():
                tempo=base, tempo_source=tempo_source, tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
                timbres={v: gm.NAMES[prog.get(v, prog[''])] for v in names},
-               accompaniment={n: len(x) for n, x in acc.items()}, midi_files=len(files),
+               accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),
                audio_files=rendered, soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
     json.dump(rep, open(os.path.join(out, 'export_report.json'), 'w'), indent=1)

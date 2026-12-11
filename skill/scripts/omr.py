@@ -62,6 +62,30 @@ def tessdata():
 AUDIVERIS_MAX_PIXELS = 20_000_000      # Audiveris 5.x default of LoadStep.maxPixelCount
 
 
+def lone_lines(img):
+    """how many long horizontal lines of the page stand alone, not one of the five of a staff, and reach as far to
+    the right as the staves do (a rule under a title or a line after a word does not)"""
+    try:
+        import cv2
+        g = cv2.imread(img, 0)
+        ink = (g < 140).astype('uint8')
+        long = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (int(g.shape[1] * 0.4), 1)))
+        rows = long.any(axis=1)
+    except Exception:
+        return 0
+    ys = [y for y in range(1, len(rows)) if rows[y] and not rows[y - 1]]
+    gaps = sorted(b - a for a, b in zip(ys, ys[1:]))
+    if len(gaps) < 4:
+        return 0
+    sp = gaps[len(gaps) // 4]                     # staff lines are the many that stand close: their distance
+    end = [int(long[y].nonzero()[0].max()) for y in ys]
+    alone = [(i == 0 or y - ys[i - 1] > 2.5 * sp) and (i + 1 == len(ys) or ys[i + 1] - y > 2.5 * sp) for i, y in enumerate(ys)]
+    right = sorted(e for e, a in zip(end, alone) if not a)
+    if not right:
+        return 0
+    return sum(1 for e, a in zip(end, alone) if a and abs(e - right[len(right) // 2]) <= 0.5 * sp)
+
+
 def image_pixels(img):
     from PIL import Image
     with Image.open(img) as im:
@@ -79,6 +103,10 @@ def run_page(engine, exe, img, outdir, timeout):
         # it back for the export on some pages (UnmarshalException, "this.sequences" is null; seen on a real scan).
         # The .omr book is still written by this form.
         cmd = [exe, '-batch', '-transcribe', '-export', '-output', outdir]
+        # one-line percussion staves (drum, shaker, claps over the voices) are passed over unless switched on. The
+        # switch is given only for a page that has such a line, so that every other page is read exactly as before.
+        if lone_lines(img):
+            cmd += ['-constant', 'org.audiveris.omr.sheet.ProcessingSwitches.oneLineStaves=true']
         # 3.0: Audiveris refuses images over 20 Mpx (LoadStep.maxPixelCount: "Too large image ... Sheet ignored"),
         # which a 600 dpi A4 scan (render.py --dpi auto on a 630 ppi scan: 35 Mpx) exceeds. Raise the limit for
         # this page instead of downscaling, so the symbol geometry stays in page-image pixels.

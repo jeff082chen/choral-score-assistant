@@ -17,6 +17,7 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   4 read the pages with homr              skill/scripts/omr.py run --engine homr
   5 fuse the two readings by rule         pipeline/fuse.py
   6 find and name the voices              pipeline/voices.py        (tesseract)
+  5b one-line percussion staves           pipeline/percussion.py    (when each stroke falls; "continue until m. N")
   6b questions about voices, instruments  pipeline/questions.py     (out/questions.md is shown and the run waits;
                                                                      --answer "..." in your own words (local model) or
                                                                      answers.json, then --go)
@@ -90,6 +91,7 @@ def main():
              '--source', 'rect', '--jobs', str(a.jobs)] + pg, env, ok_codes=(0, 1))
     step('4 homr', [py, os.path.join(SK, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1))
     step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
+    step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang])
     step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
     # The reading of the score (voices, layouts, what is not settled) is shown and the run waits: scores have many
     # exceptions, so the user confirms or corrects in answers.json before the long steps. --go, or "confirmed": true

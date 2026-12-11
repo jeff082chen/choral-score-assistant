@@ -43,6 +43,18 @@ def features(staves, info):
     return out
 
 
+def line_above(image_path, y_limit, spacing):
+    """is there a line as long as a staff above y_limit? Then the room over the top staff is not room for a title:
+    a one-line percussion staff (drum, claps) stands there with its name."""
+    import cv2
+    img = cv2.imread(image_path, 0)
+    if img is None or y_limit < 3 * spacing:
+        return False
+    ink = (img[:int(y_limit - spacing)] < 140).astype('uint8')
+    long = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (int(img.shape[1] * 0.4), 1)))
+    return bool(long.any())
+
+
 def title_above(image_path, y_limit, spacing, lang):
     """(text, letter height in staff spaces) of the largest text line above y_limit, or (None, 0)"""
     import cv2
@@ -137,6 +149,9 @@ def run(job_path, lang='eng'):
             if f['top'] - med_top >= GAP or f['x0'] - med_x0 >= INDENT or p == min(music) or not feat.get(p - 1, {}).get('music'):
                 rect = os.path.join(work, 'rect', f'p-{p:03d}.png')
                 img = rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png')
+                if p != min(music) and line_above(img, f['top_px'], f['spacing']):
+                    f['top'] = med_top                 # staves all the way up: no start of a piece by the room above
+                    continue
                 titles[p] = title_above(img, f['top_px'], f['spacing'], lang)
     pieces, notes = segment(feat, titles)
     res = dict(pieces=pieces, notes=notes, pages={str(p): feat[p] for p in sorted(feat)})

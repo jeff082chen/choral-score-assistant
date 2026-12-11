@@ -99,6 +99,28 @@ def find(fused, voices, answers):
     return qs
 
 
+def percussion_questions(work, systems):
+    """what was done with the one-line percussion staves that the user should see: a pattern carried on by a printed
+    instruction (the bar number is read from print), bars whose marks did not fill the bar"""
+    pp = os.path.join(work, 'percussion.json')
+    if not os.path.exists(pp):
+        return [], []
+    import gm
+    d = json.load(open(pp)); qs = []; lines = []
+    for i in d['instruments']:
+        key = gm.drum(i['name'])
+        lines.append(f'- {i["name"]}: {len(i["printed"])} bars printed, {len(i["bars"])} bars played; sounds as '
+                     + (gm.DRUMS[key] if key else 'a snare drum (no sound known for this name: "timbres": {"%s": "cowbell"})' % i['name']))
+        for c in i['continued']:
+            qs.append(dict(kind='percussion', system=c['system'], page=c['page'], above=True,
+                           note=f'{i["name"]}: bar {c["from_bar"] + d["first_bar_number"]} is repeated up to bar {c["printed_number"]}'
+                                + (f', beat {c["beat"]}' if c['beat'] else ' (not including it)') + f', as printed: "{c["text"]}"'))
+    for u in d['unsolved']:
+        qs.append(dict(kind='percussion', system=u['system'], page=u['page'], above=True,
+                       note=f'{u["staff"]}, bar {u["bar"] + d["first_bar_number"]}: left silent, {u["note"]}'))
+    return qs, lines
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('--out')
@@ -111,22 +133,27 @@ def main():
     for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions
         os.remove(old)
     qs = find(fused, voices, load_answers(a.job))
+    pq, plines = percussion_questions(work, fused['systems'])
+    qs += [] if load_answers(a.job).get('confirmed') else pq
     lay = collections.OrderedDict()
     for s, v in zip(fused['systems'], voices['systems']):
         lay.setdefault(layout_key(v['staves']), []).append(s['page'])
     L = ['# Questions before the run goes on', '', f'Voices found: {", ".join(voices["voices"])}', '',
          '| layout (v: voice, k: keyboard, i: instrument) | systems | pages |', '|---|---|---|']
     L += [f'| {k} | {len(p)} | {min(p)}-{max(p)} |' for k, p in lay.items()] + ['']
+    L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):
         s = fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
         img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
-        crop = img[max(0, int(s['staves'][0]['top'] - 4 * sp)):int(s['staves'][-1]['bottom'] + 5 * sp)]
+        crop = img[max(0, int(s['staves'][0]['top'] - (34 if q.get('above') else 4) * sp)):int(s['staves'][-1 if not q.get('above') else 0]['bottom'] + 5 * sp)]
         k = min(1.0, 1600 / crop.shape[1])
         q['image'] = f'questions/q{n}.png'
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', q['note'], '', f'![]({q["image"]})', '']
-        if q['kind'] == 'no words':
+        if q['kind'] == 'percussion':
+            L += ['If this is right, no answer is needed.', '']
+        elif q['kind'] == 'no words':
             spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
             L += [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
                   f'"staves": {{"p{s["page"]}.s{s["system"]}.st{q["staff"]}": "instrument"}}. If it is sung on pitch without words, '
