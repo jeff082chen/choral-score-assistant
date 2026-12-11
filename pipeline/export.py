@@ -2,7 +2,7 @@
 """Write practice MIDI and audio from fused.json + voices.json: one track per voice, ties joined, repeats played
 out, fermatas held, tempo from the printed metronome mark.
 
-usage: export.py JOB.json [--out out] [--tempo 96] [--program 0] [--no-audio] [--soundfont FILE]
+usage: export.py JOB.json [--out out] [--tempo 96] [--program 0] [--no-audio] [--soundfont FILE] [--unpitched T2,B2:1-8]
 
 Files: OUT/midi/all.mid (voices), OUT/midi/<voice>.mid (that voice alone), OUT/midi/<voice>_guide.mid (that voice
 loud, the others soft), piano.mid (the keyboard staves), instrument.mid (other staves without words),
@@ -192,6 +192,21 @@ def split_divisi(notes):
     return up, lo
 
 
+UNPITCHED, WOOD_BLOCK = -1, 76
+
+
+def unpitched_bars(spec, n):
+    """'T2,B2:1-8,B2:33-40' -> {voice: set of bar indexes}: voices (whole piece, or the written bars named) whose
+    notes have no pitch, e.g. spoken rhythm or percussion written with cross noteheads. The engines do not tell the
+    shape of a notehead, so this is the user's to say."""
+    out = {}
+    for item in filter(None, (spec or '').split(',')):
+        v, _, rng = item.partition(':')
+        lo, _, hi = rng.partition('-')
+        out.setdefault(v.strip(), set()).update(range(int(lo) - 1, int(hi or lo)) if rng else range(n))
+    return out
+
+
 def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
     """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]"""
     import mido
@@ -211,7 +226,9 @@ def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
             evs.append((int(round(s * tpb)), 1, p)); evs.append((int(round((s + d) * tpb)) - 1, 0, p))
         last = 0
         for tick, on, p in sorted(evs, key=lambda e: (e[0], e[1])):
-            tr.append(mido.Message('note_on' if on else 'note_off', channel=ch % 16, note=max(0, min(127, p)),
+            # a note without pitch (see --unpitched) sounds as a wood block on the percussion channel
+            tr.append(mido.Message('note_on' if on else 'note_off', channel=9 if p == UNPITCHED else ch % 16,
+                                   note=WOOD_BLOCK if p == UNPITCHED else max(0, min(127, p)),
                                    velocity=vel if on else 0, time=max(0, tick - last)))
             last = max(last, tick)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -250,6 +267,7 @@ def main():
     ap.add_argument('job'); ap.add_argument('--out'); ap.add_argument('--tempo', type=float)
     ap.add_argument('--program', type=int, default=0, help='General MIDI program (0 piano, 52 choir aahs)')
     ap.add_argument('--no-audio', action='store_true'); ap.add_argument('--soundfont')
+    ap.add_argument('--unpitched', help='voices without pitch, with written bars if not the whole piece: T2,B2:1-8')
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
@@ -257,6 +275,12 @@ def main():
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     bars, per_voice, marks, accomp = build(fused, voices, a.tempo)
     order = bar_order(bars)
+    for v, idx in unpitched_bars(a.unpitched, len(bars)).items():
+        if v not in per_voice:
+            sys.exit(f'--unpitched: no voice {v} (voices: {", ".join(per_voice)})')
+        for i in idx & set(range(len(bars))):
+            for e in per_voice[v][i]:
+                e['notes'] = [(UNPITCHED, False)] if e['notes'] else []
     profile, base, tempo_source = tempo_profile(bars, marks, a.tempo)
     parts, total, ferms = {}, F(0), []
     for v, bar_events in per_voice.items():

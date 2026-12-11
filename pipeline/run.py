@@ -51,6 +51,7 @@ def main():
     ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', type=int, default=0)
     ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--soundfont')
     ap.add_argument('--romanise', action='store_true')
+    ap.add_argument('--unpitched', help='voices whose notes have no pitch (cross noteheads): T2,B2:1-8 (see export.py)')
     ap.add_argument('--names', default='letter', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -95,6 +96,8 @@ def main():
         ex += ['--tempo', str(a.tempo)]
     if a.soundfont:
         ex += ['--soundfont', a.soundfont]
+    if a.unpitched:
+        ex += ['--unpitched', a.unpitched]
     step('8 export', ex)
     step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out])
     # the words: read under every voice staff (OCR draft), then the guide (text, romanisation, translation, notes)
@@ -142,7 +145,7 @@ def whole(a):
                '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs), '--names', a.names]
         if a.romanise:
             cmd.append('--romanise')
-        for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont)):
+        for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched)):
             if val:
                 cmd += [flag, str(val)]
         if a.no_model:
@@ -189,6 +192,26 @@ def report(out, used_model, model):
         L.append(f'| {names.get(k, k)} | {v} | {100 * v / n:.1f}% |')
     L += ['', f'Local model: {model if used_model else "not used"}.', '', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
+    # a voice staff with notes but no words, where other voices have words: the engines do not tell whether its
+    # noteheads are crosses (spoken or percussive), so the question goes to the user, with the bars
+    ask = collections.defaultdict(list); bar0 = 0
+    for si, s in enumerate(fused['systems']):
+        ev = (voices['systems'][si].get('evidence') or {}).get('staves') or []
+        worded = any(e.get('lyrics', 0) >= 2 for e in ev)
+        for k, x in enumerate(s['staves']):
+            role = voices['systems'][si]['staves'][k]
+            if (role['role'] == 'voice' and len(role['voices']) == 1 and worded and k < len(ev) and not ev[k].get('lyrics')
+                    and sum(not e['rest'] for b in x['bars'] for e in b.get('events') or []) >= 4):
+                r = ask[role['voices'][0]]
+                if r and r[-1][1] == bar0:
+                    r[-1][1] = bar0 + s['ncol']
+                else:
+                    r.append([bar0, bar0 + s['ncol']])
+        bar0 += s['ncol']
+    L += ['', '## Questions', '']
+    L += [f'- {v} has notes but no words in bars {", ".join(f"{a_ + 1}-{b_}" for a_, b_ in r)}. If these are cross noteheads '
+          f'(spoken or percussive, no pitch), run again with --unpitched {",".join(f"{v}:{a_ + 1}-{b_}" for a_, b_ in r)}'
+          for v, r in ask.items()] or ['- none']
     L += ['', '## Layout notes', ''] + [f'- page {f["page"]}: {f["note"]}' for f in voices['flags']] or ['- none']
     L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' for s in fused['systems'] for c in s['conflicts']]
     open(os.path.join(out, 'out', 'report.md'), 'w').write('\n'.join(L) + '\n')
