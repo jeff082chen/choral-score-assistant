@@ -201,10 +201,14 @@ def analyse(job_path, fused, lang='eng'):
             band = [w for w in W if st['bottom'] + 1.0 * sp < (w[3] + w[5]) / 2 < nxt - 1.0 * sp and w[2] > st['x0']]
             lyr = [w for w in band if w[1] >= 40 and len(re.sub(r'[^A-Za-zÀ-ÿ]', '', w[0])) >= 2
                    and clean(w[0]).rstrip('.') not in {e.rstrip('.') for e in EXPRESSION}]
+            # where words begin: every word on the text row of the sure lyric words, short and faint ones too
+            ys = sorted((w[3] + w[5]) / 2 for w in lyr)
+            row = [w for w in band if re.search(r'[A-Za-zÀ-ÿ]', w[0]) and abs((w[3] + w[5]) / 2 - ys[len(ys) // 2]) < 0.7 * sp
+                   and clean(w[0]).rstrip('.') not in {e.rstrip('.') for e in EXPRESSION}] if ys else []
             lab = [w for w in W if w[4] < st['x0'] and st['top'] - 1.5 * sp < (w[3] + w[5]) / 2 < st['bottom'] + 1.5 * sp]
             label = ' '.join(w[0] for w in sorted(lab, key=lambda w: w[2]))
             rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'],
-                            lyric_x=sorted(round(w[2]) for w in lyr)))
+                            lyric_x=sorted(round(w[2]) for w in row)))
         top = s['staves'][0]
         above = [w for w in W if top['top'] - 9 * top['spacing'] < (w[3] + w[5]) / 2 < top['top'] - 1 * top['spacing']]
         # tempo: metronome marks found by shape, tempo words from the text; each at the bar it stands over
