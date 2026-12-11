@@ -148,6 +148,11 @@ def build(fused, voices, default_tempo):
                     for x in bars[j:i + 1]:
                         x['ending'] = 1
                     break
+            else:
+                # no bracket 1 was read, but a bracket 2 begins right after the repeat sign: there is no second ending
+                # without a first, and the first ends at the sign. Its beginning is not known: the one bar is taken.
+                if i + 1 < len(bars) and '2' in bars[i + 1]['ending_starts']:
+                    b['ending'] = 1
     return bars, per_voice, tempo_marks, accomp
 
 
