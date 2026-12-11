@@ -166,15 +166,16 @@ def repeat_signs(systems):
 
 
 def page_ties(job_work, systems):
-    """The engines read page by page, so a tie that runs over a page break is lost. It is there when the first
-    note of the new page has the pitch the last note of the old page has (on the same line) and a curve arrives at
-    it from the left edge of its system: such a curve joining two notes of one pitch is a tie.
+    """A tie that runs over a line break is drawn in two halves, and over a page break the engines, reading page by
+    page, cannot see it at all. It is there when the first note of the new system has the pitch the last note of the
+    system before has (on the same line of music) and a curve arrives at it from the left edge of its system: such
+    a curve joining two notes of one pitch is a tie.
     -> number of ties set"""
     import cv2
     n = 0
     prev = None
     for s, came in zip(systems, before(systems)):
-        if prev and prev['page'] != s['page'] and s.get('extents'):
+        if prev and s.get('extents') and (prev['page'] != s['page'] or rules.on('line-tie')):
             rect = os.path.join(job_work, 'rect', f'p-{s["page"]:03d}.png')
             gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{s["page"]:03d}.png'), 0)
             for p, q in [(p, q) for q, ps in zip(s['staves'], came) for p in ps] if gray is not None else ():
@@ -183,7 +184,10 @@ def page_ties(job_work, systems):
                     continue
                 where = {(x[0], x[2]): e['pos'] for e in b1.get('h') or [] if not e['rest'] and e.get('pos') and F(e['onset']) == 0
                          for x in e['pitches']}
-                first = {(x[0], x[2]) for e in b1.get('events') or [] if not e['rest'] and F(e['onset']) == 0 for x in e['pitches']}
+                first = {(x[0], x[2]): t for e in b1.get('events') or [] if not e['rest'] and F(e['onset']) == 0
+                         for x, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
+                deg = sorted('CDEFGAB'.index(st_) + 7 * o for st_, o in first)
+                reach = (deg[-1] - deg[0]) * q['spacing'] / 2 if deg else 0       # a chord: its ties lie above and below it
                 for i, e in enumerate(b0.get('events') or []):
                     if e['rest'] or F(e['onset']) + F(e['dur']) != F(b0['L']):
                         continue
@@ -191,11 +195,26 @@ def page_ties(job_work, systems):
                     for k, x in enumerate(e['pitches']):
                         key = (x[0], x[2])
                         if not ties[k] and key in first and key in where and \
-                                tie_arrives(gray, where[key][0], where[key][1], q['spacing'], s['extents'][0][0]):
+                                tie_arrives(gray, where[key][0], where[key][1], q['spacing'], s['extents'][0][0], first[key], reach):
                             ties[k] = True; n += 1
                     b0['events'][i] = dict(e, ties=ties)
         prev = s
     return n
+
+
+def carry_on(events, i, keys):
+    """the notes of events[i] named by keys (step, octave) give their accidental to the notes their ties run on to
+    inside the bar"""
+    while True:
+        e = events[i]
+        on = {(p[0], p[2]): p[1] for p, t in zip(e['pitches'], e.get('ties') or []) if t and (p[0], p[2]) in keys}
+        end = F(e['onset']) + F(e['dur'])
+        j = next((j for j in range(i + 1, len(events)) if not events[j]['rest'] and F(events[j]['onset']) == end
+                  and any((p[0], p[2]) in on for p in events[j]['pitches'])), None)
+        if not on or j is None:
+            return i
+        events[j] = dict(events[j], pitches=[(p[0], on.get((p[0], p[2]), p[1]), p[2]) for p in events[j]['pitches']])
+        i, keys = j, set(on)
 
 
 def tied_pitch(systems):
@@ -214,6 +233,7 @@ def tied_pitch(systems):
                     if not e['rest'] and F(e['onset']) == 0 and any(held.get((p[0], p[2]), p[1]) != p[1] for p in e['pitches']):
                         b['events'][i] = dict(e, pitches=[(p[0], held.get((p[0], p[2]), p[1]), p[2]) for p in e['pitches']])
                         n += 1
+                        carry_on(b['events'], i, set(held))
                 befores = [b]
     return n
 

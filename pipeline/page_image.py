@@ -163,12 +163,14 @@ def repeat_glyph(gray, top, bottom, xa, xb, sp):
     return any(c[1][0] < sc[0] and c[1][1] < sc[1] for c in dots) or any(c[1][0] > sc[0] and c[1][1] > sc[1] for c in dots)
 
 
-def tie_arrives(gray, x, y, sp, x_from):
+def tie_arrives(gray, x, y, sp, x_from, onward=False, reach=0):
     """Does a curve arrive at the notehead at (x, y) from the left, with nothing before it on the staff (x_from:
     where the system's first bar begins), and end there? A thin flat arc left of the head, staff lines taken out,
-    and none like it leaving the head to the right: a slur that began on the page before runs on over the note."""
+    and none like it leaving the head to the right: a slur that began on the page before runs on over the note
+    (onward: the note is known to be tied to the next one, so a curve does leave it; reach: how far a chord
+    spans from y, its ties lie above and below it)."""
     import cv2, numpy as np
-    xa, xb, y0, y1 = int(max(x_from, x - 6 * sp)), int(x + 3 * sp), int(y - 2 * sp), int(y + 2 * sp)
+    xa, xb, y0, y1 = int(max(x_from, x - 6 * sp)), int(x + 3 * sp), int(y - 2 * sp - reach), int(y + 2 * sp + reach)
     if y0 < 0 or y1 > gray.shape[0] or xb > gray.shape[1] or x - xa < 2 * sp:
         return False
     ink = (gray[y0:y1, xa:xb] < 140).astype(np.uint8)
@@ -181,9 +183,9 @@ def tie_arrives(gray, x, y, sp, x_from):
     ink[:, ha:hb] = 0
     n, lab, stats, cen = cv2.connectedComponentsWithStats(ink, 8)
     flat = [(bx, by, bw, bh, area) for bx, by, bw, bh, area in stats[1:] if bw >= sp and bh <= sp]
-    left = [c for c in flat if c[2] >= 1.2 * sp and c[4] <= 0.45 * c[2] * c[3] and ha - 0.5 * sp <= c[0] + c[2] <= ha]
+    left = [c for c in flat if c[2] >= 1.2 * sp and c[4] <= 0.62 * c[2] * c[3] and ha - 0.8 * sp <= c[0] + c[2] <= ha]
     right = [c for c in flat if hb <= c[0] <= hb + 0.5 * sp]
-    return any(not any(r[1] < l[1] + l[3] + 0.5 * sp and l[1] < r[1] + r[3] + 0.5 * sp for r in right) for l in left)
+    return any(onward or not any(r[1] < l[1] + l[3] + 0.5 * sp and l[1] < r[1] + r[3] + 0.5 * sp for r in right) for l in left)
 
 
 def ottava_marks(gray, spacing, staff_rows):
