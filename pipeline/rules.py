@@ -34,6 +34,7 @@ RULES = {
     'voice-lines': 'what reaches over a line break follows the voice, not the position of the staff (off: by position)',
     'ottava': 'notes under an 8va mark the image shows sound an octave higher (lower for a mark below the staff)',
     'line-tie': 'a tie over a line break inside a page is found as one over a page break is (off: page breaks only)',
+    'fermata-image': 'a fermata the image shows and no engine read is set, also one over a bar line',
     'tied-pitch': 'a note a tie leads to over a bar line keeps the accidental of the note it comes from',
 }
 

@@ -30,7 +30,7 @@ import readings, rules
 from page_image import group_systems, image_barlines, cross_head, repeat_glyph
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
-from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas
+from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas
 
 PREFER = 'homr'          # fixed preference when no rule decides
 
@@ -384,7 +384,9 @@ def main():
         readings.AUD_VARIANT = v
         res = merge(res, run(a.job, a.pages), v == '-heads')
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
+    seen = fermatas(work, res['systems']) if rules.on('fermata-image') else 0
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
+    tidied['fermata the image shows'] = seen
     tidied['bar repeated by sign'] = repeat_signs(res['systems'])
     if rules.on('page-tie'):
         tidied['tie over a page break'] = page_ties(work, res['systems'])

@@ -7,7 +7,7 @@ what it is worth (dev/ablate.py)."""
 import collections, os
 from fractions import Fraction as F
 import rules
-from page_image import tie_arrives, ottava_marks
+from page_image import tie_arrives, ottava_marks, fermata_marks
 from readings import notes_of
 
 
@@ -249,8 +249,7 @@ def ottavas(job_work, systems):
     for s in systems:
         pages[s['page']].append(s)
     for page, on_page in pages.items():
-        rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
-        gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
+        gray = page_gray(job_work, page)
         staves = [(s, st) for s in on_page for st in s['staves']]
         if gray is None or not staves:
             continue
@@ -275,4 +274,50 @@ def ottavas(job_work, systems):
                         b['uncertain'] = True; b['ottava_near'] = up
                     elif lo <= x <= hi:
                         b['events'][i] = dict(e, pitches=[(p[0], p[1], p[2] + up) for p in e['pitches']], ottava=up); n += 1
+    return n
+
+
+def page_gray(job_work, page):
+    """the page as the staves were measured on it: straightened where staves.py did that"""
+    import cv2
+    rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
+    return cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
+
+
+def fermatas(job_work, systems):
+    """A fermata the image shows and no engine read is set on the note or rest it stands at (placed by homr's
+    positions); one that stands over a bar line holds the end of the bar before it, a pause between the bars.
+    fermata_vote then keeps what most staves show. -> number of fermatas set"""
+    n = 0
+    pages = collections.defaultdict(list)
+    for s in systems:
+        pages[s['page']].append(s)
+    for page, on_page in pages.items():
+        gray = page_gray(job_work, page)
+        staves = [(s, st) for s in on_page for st in s['staves']]
+        if gray is None or not staves:
+            continue
+        sp = sum(st['spacing'] for _, st in staves) / len(staves)
+        for x, y in set(fermata_marks(gray, sp, [(st['top'], st['bottom']) for _, st in staves])):
+            s, st = min(staves, key=lambda t: min(abs(y - t[1]['top']), abs(y - t[1]['bottom'])))
+            ext = s.get('extents') or []
+            c = next((c for c, (xa, xb) in enumerate(ext) if xa - 0.8 * sp <= x <= xb + 0.8 * sp), None)
+            if c is None or c >= len(st['bars']):
+                continue
+            if c and x - ext[c][0] <= 0.8 * sp:
+                c, at = c - 1, 'end'                    # over the bar line: the bar before is held
+            elif ext[c][1] - x <= 0.8 * sp:
+                at = 'end'
+            else:
+                at = 'note'
+            b = st['bars'][c]
+            evs = b.get('events') or []
+            if at == 'end':
+                i = max(range(len(evs)), key=lambda i: F(evs[i]['onset']) + F(evs[i]['dur']), default=None)
+            else:
+                near = [(abs(e['pos'][0] - x), F(e['onset'])) for e in b.get('h') or [] if e.get('pos')]
+                on = min(near)[1] if near and min(near)[0] <= 1.5 * sp else None
+                i = next((i for i, e in enumerate(evs) if F(e['onset']) == on), None)
+            if i is not None and not evs[i].get('fermata'):
+                b['events'][i] = dict(evs[i], fermata=True); n += 1
     return n
