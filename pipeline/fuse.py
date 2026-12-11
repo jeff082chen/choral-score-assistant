@@ -134,6 +134,37 @@ def cross_head(gray, x, y, sp):
     return True
 
 
+def dot_seen(gray, x, y, sp):
+    """Does a dot stand right of the notehead at (x, y): a small round blob of ink, free of the staff lines?
+    -> True | False | None (off the page)"""
+    import cv2, numpy as np
+    x0, x1, y0, y1 = int(x + 0.6 * sp), int(x + 2.0 * sp), int(y - 0.8 * sp), int(y + 0.8 * sp)
+    if y0 < 0 or x1 > gray.shape[1] or y1 > gray.shape[0]:
+        return None
+    ink = (gray[y0:y1, x0:x1] < 140).astype(np.uint8)
+    rows = (gray[y0:y1, max(0, int(x - 3 * sp)):int(x + 3 * sp)] < 140).mean(axis=1) > 0.75
+    ink[rows | np.roll(rows, 1) | np.roll(rows, -1)] = 0
+    n, lab, stats, cen = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    return any(0.15 * sp <= bw <= 0.55 * sp and 0.12 * sp <= bh <= 0.55 * sp and area >= 0.5 * bw * bh and 0 < bx and bx + bw < ink.shape[1]
+               for bx, by, bw, bh, area in stats[1:])
+
+
+def undot(gray, events, L, sp):
+    """A reading that overfills its bar and fills it exactly once the dots the image does not show are taken off
+    is read without them (homr gives a dot to some notes that have none, cross noteheads above all).
+    -> the events, changed or as they were"""
+    if not events or len({e.get('voice') for e in events}) > 1 or sum(e['dur'] for e in events) <= L:
+        return events
+    out, t = [], F(0)
+    for e in sorted(events, key=lambda e: e['onset']):
+        d = e['dur']
+        if not e['rest'] and e.get('pos') and d.numerator == 3 and d.denominator & (d.denominator - 1) == 0 \
+                and dot_seen(gray, e['pos'][0], e['pos'][1], sp) is False:
+            d = d * 2 / 3
+        out.append(dict(e, onset=t, dur=d)); t += d
+    return out if t == L else events
+
+
 def repeat_glyph(gray, top, bottom, xa, xb, sp):
     """True when the bar holds nothing but the sign 'repeat the bar before': one slanted stroke with a dot on
     either side, in the middle of the staff"""
@@ -444,6 +475,12 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 if (len(singles) >= 3 and len(set(singles)) == 1) or ni == len(ext_h):
                     ext = ext_h; own = True
                 conflict = note + f' -> kept {len(ext)}'
+        if own:
+            # homr gives no bar lines: own_extents puts them between its notes. Where the image shows as many bars,
+            # the bar lines measured there are the exact ones.
+            ext_i = image_barlines(binimg, [staves[j] for j in idx])
+            if ext_i and len(ext_i) == len(ext):
+                ext = ext_i
         if ext is None:
             # no engine read this system. Dropping it would shift every later bar number, so its bars are kept
             # as empty bars, counted from the bar lines in the image.
@@ -520,6 +557,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 if eh is not None and not eh and ea:
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 hk = collections.Counter(e['key'] for e in eh if e.get('key') is not None).most_common(1) if eh else None
+                if eh:
+                    eh = undot(img, eh, L, staves[r['staff']]['spacing'])
                 heads = [x for x in (cross_head(img, e['pos'][0], e['pos'][1], staves[r['staff']]['spacing'])
                                      for e in eh or [] if not e['rest'] and e.get('pos')) if x is not None]
                 bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None, heads=(sum(heads), len(heads)),
