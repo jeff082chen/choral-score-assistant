@@ -30,7 +30,7 @@ import readings, rules
 from page_image import group_systems, image_barlines, cross_head, repeat_glyph
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
-from corrections import cross, tidy, repeat_signs, page_ties, tied_pitch
+from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch
 
 PREFER = 'homr'          # fixed preference when no rule decides
 
@@ -357,6 +357,9 @@ def run(job_path, pages=None):
     settle_clefs(first)
     info = V.analyse(job_path, dict(systems=first))
     rows, names, flags = V.assign(dict(systems=first), info)
+    import questions                # what the user answered about the staves counts here as it does in voices.py
+    questions.apply_answers(rows, first, questions.load_answers(job_path))
+    names = list(dict.fromkeys(names + [v for r in rows for x in r for v in x['voices']]))
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
     # is decided once per voice. A tenor on a treble staff sounds an octave lower whether or not the 8 is printed
     # (or was read); any other voice goes by what Audiveris read on most of its staves.
@@ -379,6 +382,8 @@ def run(job_path, pages=None):
         for s in fuse_page(work, p, staves[str(p)], None, shifts):
             decide(s); systems.append(s)
     settle_clefs(systems)
+    if rules.on('voice-lines'):
+        name_lines(systems, rows)
     for s, inf in zip(systems, info):
         for st, rec in zip(s['staves'], inf['staves']):
             st['lyric_x'] = rec.get('lyric_x', [])        # where the words under the staff begin (see tidy)

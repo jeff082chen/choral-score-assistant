@@ -137,39 +137,60 @@ def tidy(system):
     return n
 
 
-def repeat_signs(systems):
-    """A bar that holds a 'repeat the bar before' sign and no notes plays the bar before it on the same staff
-    (also across a line break, when the next system has the same staves). -> number of bars filled"""
-    n = 0
-    prev_sys = None
+def name_lines(systems, rows):
+    """Every staff is told which lines of music it carries: st['line']. A line is one voice or one hand of the
+    keyboard through the whole piece, whatever staff of a system it stands on: a voice by its name (voices.assign),
+    a staff without one by its place among the staves of its kind in the system (keyboard 1 of 2). What reaches over
+    a line break (a tie, a kept accidental, a repeated bar) follows these lines and not the position of a staff."""
+    for s, row in zip(systems, rows):
+        count = collections.Counter(x['role'] for x in row); seen = collections.Counter()
+        for st, x in zip(s['staves'], row):
+            seen[x['role']] += 1
+            st['line'] = list(x['voices']) or [f"{x['role']} {seen[x['role']]} of {count[x['role']]}"]
+
+
+def before(systems):
+    """-> per system, per staff: the staves of the system before it that carry one of its lines (see name_lines).
+    Staves that were not told their lines go by position among the same number of staves."""
+    out, prev = [], None
     for s in systems:
-        for k, st in enumerate(s['staves']):
-            before = prev_sys['staves'][k]['bars'][-1] if prev_sys and len(prev_sys['staves']) == len(s['staves']) and \
-                prev_sys['staves'][k]['bars'] else None
+        line = lambda t, st, k: st.get('line') or [f"staff {k + 1} of {len(t['staves'])}"]
+        out.append([[p for j, p in enumerate(prev['staves']) if set(line(prev, p, j)) & set(line(s, st, k))] if prev else []
+                    for k, st in enumerate(s['staves'])])
+        prev = s
+    return out
+
+
+def repeat_signs(systems):
+    """A bar that holds a 'repeat the bar before' sign and no notes plays the bar before it on the same line
+    (also across a line break, when one staff carries that line there). -> number of bars filled"""
+    n = 0
+    for s, came in zip(systems, before(systems)):
+        for st, prev in zip(s['staves'], came):
+            before_bar = prev[0]['bars'][-1] if len(prev) == 1 and prev[0]['bars'] else None
             for b in st['bars']:
-                if b.get('again') and before and (b.get('status') == 'repeat-sign' or not notes_of(b.get('events') or [])) and notes_of(before.get('events') or []) \
-                        and (b.get('sign') or F(before['L']) == F(b['L'])):
-                    b.update(events=[dict(e) for e in before['events']], status='repeat-sign', source=before.get('source'),
-                             unpitched=bool(before.get('unpitched')))
+                if b.get('again') and before_bar and (b.get('status') == 'repeat-sign' or not notes_of(b.get('events') or [])) \
+                        and notes_of(before_bar.get('events') or []) and (b.get('sign') or F(before_bar['L']) == F(b['L'])):
+                    b.update(events=[dict(e) for e in before_bar['events']], status='repeat-sign', source=before_bar.get('source'),
+                             unpitched=bool(before_bar.get('unpitched')))
                     n += 1
-                before = b
-        prev_sys = s
+                before_bar = b
     return n
 
 
 def page_ties(job_work, systems):
     """The engines read page by page, so a tie that runs over a page break is lost. It is there when the first
-    note of the new page has the pitch the last note of the old page has (on the same staff) and a curve arrives at
+    note of the new page has the pitch the last note of the old page has (on the same line) and a curve arrives at
     it from the left edge of its system: such a curve joining two notes of one pitch is a tie.
     -> number of ties set"""
     import cv2
     n = 0
     prev = None
-    for s in systems:
-        if prev and prev['page'] != s['page'] and len(prev['staves']) == len(s['staves']) and s.get('extents'):
+    for s, came in zip(systems, before(systems)):
+        if prev and prev['page'] != s['page'] and s.get('extents'):
             rect = os.path.join(job_work, 'rect', f'p-{s["page"]:03d}.png')
             gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{s["page"]:03d}.png'), 0)
-            for p, q in zip(prev['staves'], s['staves']) if gray is not None else ():
+            for p, q in [(p, q) for q, ps in zip(s['staves'], came) for p in ps] if gray is not None else ():
                 b0, b1 = (p['bars'] or [None])[-1], (q['bars'] or [None])[0]
                 if not b0 or not b1 or not b0.get('L') or b0.get('unpitched') or b1.get('unpitched'):
                     continue
@@ -192,22 +213,19 @@ def page_ties(job_work, systems):
 
 def tied_pitch(systems):
     """A note that a tie leads to over a bar line is the note it comes from: the accidental is printed once, before
-    the first of the two, and the engines read the second by the key alone (also across a line break, when the next
-    system has the same staves). -> number of notes set right"""
+    the first of the two, and the engines read the second by the key alone (also across a line break, on the staves
+    that carry the same line). -> number of notes set right"""
     n = 0
-    prev_sys = None
-    for s in systems:
-        for k, st in enumerate(s['staves']):
-            before = prev_sys['staves'][k]['bars'][-1] if prev_sys and len(prev_sys['staves']) == len(s['staves']) and \
-                prev_sys['staves'][k]['bars'] else None
+    for s, came in zip(systems, before(systems)):
+        for st, prev in zip(s['staves'], came):
+            befores = [p['bars'][-1] for p in prev if p['bars']]
             for b in st['bars']:
-                held = {(p[0], p[2]): p[1] for e in (before.get('events') or [] if before and before.get('L') else [])
-                        if not e['rest'] and F(e['onset']) + F(e['dur']) == F(before['L'])
+                held = {(p[0], p[2]): p[1] for x in befores if x.get('L') for e in x.get('events') or []
+                        if not e['rest'] and F(e['onset']) + F(e['dur']) == F(x['L'])
                         for p, t in zip(e['pitches'], e.get('ties') or []) if t}
                 for i, e in enumerate(b.get('events') or [] if held else []):
                     if not e['rest'] and F(e['onset']) == 0 and any(held.get((p[0], p[2]), p[1]) != p[1] for p in e['pitches']):
                         b['events'][i] = dict(e, pitches=[(p[0], held.get((p[0], p[2]), p[1]), p[2]) for p in e['pitches']])
                         n += 1
-                before = b
-        prev_sys = s
+                befores = [b]
     return n
