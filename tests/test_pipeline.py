@@ -231,7 +231,9 @@ def test_fermata_over_a_bar_line_holds_the_end_of_the_bar_before(tmp_path):
     s = system([staff([bar(evs(), h=[]), bar(evs(), h=[])], top=200, spacing=20.0)], extents=[(60, 300), (300, 560)])
     assert corrections.fermatas(with_page(tmp_path, img), [s]) == 1
     first, second = s['staves'][0]['bars']
-    assert [e['fermata'] for e in first['events']] == [False, True]
+    assert [e['fermata'] for e in first['events']] == [False, 'seen']
+    corrections.tidy(system([s['staves'][0], staff([bar(evs()), bar(evs())]), staff([bar(evs()), bar(evs())])]))
+    assert first['events'][1]['fermata']                 # one staff of three, but seen in the image: it stands
     assert not any(e['fermata'] for e in second['events'])
 
 

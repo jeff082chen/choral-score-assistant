@@ -259,12 +259,24 @@ def fermata_marks(gray, spacing, staff_rows):
     dots = [(cx, cy) for (x, y, w, h, a), (cx, cy) in zip(stats[1:], cen[1:])
             if 0.2 * sp <= w <= 0.65 * sp and 0.2 * sp <= h <= 0.65 * sp and a >= 0.6 * w * h and abs(w - h) <= 0.2 * sp]
     out = []
-    for x, y, w, h, a in stats[1:]:
+    for i, (x, y, w, h, a) in enumerate(stats[1:], 1):
         if not (1.3 * sp <= w <= 3.5 * sp and 0.5 * sp <= h <= 1.8 * sp and w >= 1.4 * h and a <= 0.5 * w * h):
             continue
         if any(t - 0.3 * sp < y + h / 2 < b + 0.3 * sp for t, b in staff_rows):
             continue
         inside = [(cx, cy) for cx, cy in dots if abs(cx - (x + w / 2)) <= 0.2 * w and y - 0.2 * sp <= cy <= y + h + 0.2 * sp]
-        if len(inside) == 1:
+        if len(inside) != 1:
+            continue
+        # the arc bends away from the dot, and the two stand alone: strokes of a written character do neither
+        arc = lab[y: y + h, x: x + w] == i
+        ends, mid = arc[:, : max(1, w // 6)].any(axis=1) | arc[:, -max(1, w // 6):].any(axis=1), arc[:, w // 2 - 1: w // 2 + 2].any(axis=1)
+        if not ends.any() or not mid.any():
+            continue
+        under = inside[0][1] > y + h / 2                            # the dot under the arc: the arc's middle is its top
+        bends = np.argmax(mid) < np.argmax(ends) if under else len(mid) - np.argmax(mid[::-1]) > len(ends) - np.argmax(ends[::-1])
+        m = int(0.3 * sp)
+        box = lab[max(0, y - m): y + h + m, max(0, x - m): x + w + m]
+        dot = lab[int(inside[0][1]), int(inside[0][0])]
+        if bends and not ((box != 0) & (box != i) & (box != dot)).any():
             out.append((float(inside[0][0]), float(inside[0][1])))
     return out

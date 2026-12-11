@@ -25,14 +25,15 @@ def cross(staff):
 def fermata_vote(system, n):
     """A fermata stops every part, so it stands on every staff, over notes and rests alike: one that fewer than half
     of them show is an accent, a tenuto dash or a dynamic the engine took for one (the same vote of the staves as
-    for bar length and key)"""
+    for bar length and key). A fermata found in the image by its shape (fermatas) stands: 'seen'."""
     for c in range(system['ncol']):
         read = [st for st in system['staves'] if st['bars'][c].get('events')]
         have = [st for st in read if any(e.get('fermata') for e in st['bars'][c]['events'])]
         if have and len(have) * 2 < len(read):
             for st in have:
                 b = st['bars'][c]
-                b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
+                if not any(e.get('fermata') == 'seen' for e in b['events']):
+                    b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
 
 
 def grace_both(system, n):
@@ -300,7 +301,8 @@ def page_gray(job_work, page):
 def fermatas(job_work, systems):
     """A fermata the image shows and no engine read is set on the note or rest it stands at (placed by homr's
     positions); one that stands over a bar line holds the end of the bar before it, a pause between the bars.
-    fermata_vote then keeps what most staves show. -> number of fermatas set"""
+    Each is marked fermata='seen': the shape is not mistaken for an accent, so fermata_vote leaves it.
+    -> number of fermatas no engine had read"""
     n = 0
     pages = collections.defaultdict(list)
     for s in systems:
@@ -331,6 +333,7 @@ def fermatas(job_work, systems):
                 near = [(abs(e['pos'][0] - x), F(e['onset'])) for e in b.get('h') or [] if e.get('pos')]
                 on = min(near)[1] if near and min(near)[0] <= 1.5 * sp else None
                 i = next((i for i, e in enumerate(evs) if F(e['onset']) == on), None)
-            if i is not None and not evs[i].get('fermata'):
-                b['events'][i] = dict(evs[i], fermata=True); n += 1
+            if i is not None:
+                n += not evs[i].get('fermata')
+                b['events'][i] = dict(evs[i], fermata='seen')
     return n
