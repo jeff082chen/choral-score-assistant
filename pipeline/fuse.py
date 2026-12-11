@@ -30,7 +30,7 @@ import readings, rules
 from page_image import group_systems, image_barlines, cross_head, repeat_glyph
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
-from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch
+from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas
 
 PREFER = 'homr'          # fixed preference when no rule decides
 
@@ -390,6 +390,8 @@ def main():
         tidied['tie over a page break'] = page_ties(work, res['systems'])
     if rules.on('tied-pitch'):
         tidied['accidental kept over a tie'] = tied_pitch(res['systems'])
+    if rules.on('ottava'):
+        tidied['note under an 8va'] = ottavas(work, res['systems'])
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     json.dump(res, open(out + '.tmp', 'w'), default=to_json, ensure_ascii=False)

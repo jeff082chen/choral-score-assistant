@@ -184,3 +184,63 @@ def tie_arrives(gray, x, y, sp, x_from):
     left = [c for c in flat if c[2] >= 1.2 * sp and c[4] <= 0.45 * c[2] * c[3] and ha - 0.5 * sp <= c[0] + c[2] <= ha]
     right = [c for c in flat if hb <= c[0] <= hb + 0.5 * sp]
     return any(not any(r[1] < l[1] + l[3] + 0.5 * sp and l[1] < r[1] + r[3] + 0.5 * sp for r in right) for l in left)
+
+
+def ottava_marks(gray, spacing, staff_rows):
+    """The 8 of an '8va' / '8vb', found by its shape: outside the staves, one stroke around two upright holes that
+    stand one above the other and fill its height, nothing else on it, and after it small raised letters (joined to
+    it or not) or the dashes of its line. A mark whose letters stand on the line of the 8 is not found. Neither engine reads the mark when it stands without a line.
+    staff_rows: [(top, bottom)] of the page's staves. -> [(x0, y0, x1, y1, x_end)]: the mark, and where its dashed
+    line ends (x1 where there is none)"""
+    import cv2, numpy as np
+    sp = spacing
+    ink = (gray < 185).astype(np.uint8)
+    cs, hier = cv2.findContours(ink, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    out = []
+    for i, c in enumerate(cs if hier is not None else ()):
+        x, y, w, h = cv2.boundingRect(c)
+        if hier[0][i][3] != -1 or not (1.5 * sp < h < 2.6 * sp and 0.55 * h < w < 2.6 * h):
+            continue
+        if any(t - 0.5 * sp < y + h / 2 < b + 0.5 * sp for t, b in staff_rows):
+            continue
+        holes = []; j = hier[0][i][2]
+        while j != -1:
+            if cv2.contourArea(cs[j]) > (0.12 * sp) ** 2:
+                holes.append(cv2.boundingRect(cs[j]))
+            j = hier[0][j][0]
+        two = sorted(sorted(holes)[:2], key=lambda r: r[1])       # the holes of the 8; letters joined to it come after
+        if len(two) != 2 or len(holes) > 4:
+            continue
+        (ax, ay, aw, ah), (bx, by, bw, bh) = two
+        w8 = min(w, int(0.8 * h))
+        if by < ay + ah - 2 or abs((ax + aw / 2) - (bx + bw / 2)) > 0.45 * h or max(ax + aw, bx + bw) - x > w8 or by + bh - ay < 0.55 * h:
+            continue
+        if ah < 0.9 * aw or bh < 0.9 * bw:
+            continue                                                # a flat loop: a letter g, not an 8
+        body = np.zeros((h, w8), np.uint8)
+        cv2.drawContours(body, [c], -1, 1, -1, offset=(-x, -y))    # the shape with its holes filled
+        pts = cv2.findNonZero(body)
+        if pts is None or body.sum() < 0.8 * cv2.contourArea(cv2.convexHull(pts)):
+            continue                                                # strokes that stick out: a letter, a character, an &
+        first = body.argmax(axis=1)[body.any(axis=1)]              # where each row of the shape begins
+        after = ink[y + int(0.72 * h): y + h, x + w8 + 1: x + w8 + int(2.2 * sp)]
+        if (first <= 0.12 * w8).mean() > 0.75 or after.any():
+            continue                                                # a straight back: a B; or what follows is not raised: a word
+        # after it: smaller letters, or dashes; the line runs on while short strokes follow each other
+        band = ink[y: y + int(0.7 * h), :]
+        cols = band.any(axis=0)
+        end, run, gap, small = x + w, 0, 0, w > 0.95 * h
+        for xx in range(x + w8, min(len(cols), x + w + int(60 * sp))):
+            if cols[xx]:
+                run += 1; gap = 0
+                if run > 1.6 * sp:
+                    end -= run - 1; break                           # something long: not a dash
+                end = xx
+            else:
+                small = small or 0 < run <= 1.2 * sp
+                run = 0; gap += 1
+                if gap > 1.8 * sp:
+                    break
+        if small:
+            out.append((x, y, x + w, y + h, max(end, x + w)))
+    return out

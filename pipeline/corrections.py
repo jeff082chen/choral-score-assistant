@@ -7,7 +7,7 @@ what it is worth (dev/ablate.py)."""
 import collections, os
 from fractions import Fraction as F
 import rules
-from page_image import tie_arrives
+from page_image import tie_arrives, ottava_marks
 from readings import notes_of
 
 
@@ -215,4 +215,44 @@ def tied_pitch(systems):
                         b['events'][i] = dict(e, pitches=[(p[0], held.get((p[0], p[2]), p[1]), p[2]) for p in e['pitches']])
                         n += 1
                 befores = [b]
+    return n
+
+
+def ottavas(job_work, systems):
+    """Notes under an '8va' sound an octave higher than printed, notes over an '8vb' (or an 8va set below the staff)
+    an octave lower. The mark belongs to the staff under it, below the last staff of a system to that one; it holds for the notes under its dashed line,
+    or, without a line, for the notes right at it. Where a note stands on the page is known from homr; a bar homr did
+    not read cannot be placed and is marked unsure. -> number of notes moved"""
+    import cv2
+    n = 0
+    pages = collections.defaultdict(list)
+    for s in systems:
+        pages[s['page']].append(s)
+    for page, on_page in pages.items():
+        rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
+        gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
+        staves = [(s, st) for s in on_page for st in s['staves']]
+        if gray is None or not staves:
+            continue
+        sp = sum(st['spacing'] for _, st in staves) / len(staves)
+        for x0, y0, x1, y1, x_end in ottava_marks(gray, sp, [(st['top'], st['bottom']) for _, st in staves]):
+            y = (y0 + y1) / 2
+            s, st = min(staves, key=lambda t: min(abs(y - t[1]['top']), abs(y - t[1]['bottom'])))
+            under = [t for t in s['staves'] if t['top'] > y]
+            if y > st['bottom'] and under:          # between two staves of a system: an 8va stands over its staff
+                st = under[0]
+            up = 1 if y < st['top'] else -1
+            lo, hi = x0 - sp, (x_end if x_end > x1 else x1 + sp) + sp
+            for b, (xa, xb) in zip(st['bars'], s.get('extents') or []):
+                if xb < lo or xa > hi or not b.get('events') or b.get('unpitched'):
+                    continue
+                where = {F(e['onset']): e['pos'][0] for e in b.get('h') or [] if e.get('pos')}
+                for i, e in enumerate(b['events']):
+                    if e['rest'] or e.get('ottava'):
+                        continue
+                    x = where.get(F(e['onset']))
+                    if x is None:
+                        b['uncertain'] = True; b['ottava_near'] = up
+                    elif lo <= x <= hi:
+                        b['events'][i] = dict(e, pitches=[(p[0], p[1], p[2] + up) for p in e['pitches']], ottava=up); n += 1
     return n

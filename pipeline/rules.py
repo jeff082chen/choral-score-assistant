@@ -32,6 +32,7 @@ RULES = {
     'chord-tie': 'a chord tied in part to the same chord is tied whole',
     'page-tie': 'a curve arriving at the first note of a page from the same pitch before it is a tie',
     'voice-lines': 'what reaches over a line break follows the voice, not the position of the staff (off: by position)',
+    'ottava': 'notes under an 8va mark the image shows sound an octave higher (lower for a mark below the staff)',
     'tied-pitch': 'a note a tie leads to over a bar line keeps the accidental of the note it comes from',
 }
 
