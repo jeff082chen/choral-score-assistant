@@ -769,6 +769,62 @@ def repeat_signs(systems):
     return n
 
 
+def tie_arrives(gray, x, y, sp, x_from):
+    """Does a curve arrive at the notehead at (x, y) from the left, with nothing before it on the staff (x_from:
+    where the system's first bar begins), and end there? A thin flat arc left of the head, staff lines taken out,
+    and none like it leaving the head to the right: a slur that began on the page before runs on over the note."""
+    import cv2, numpy as np
+    xa, xb, y0, y1 = int(max(x_from, x - 6 * sp)), int(x + 3 * sp), int(y - 2 * sp), int(y + 2 * sp)
+    if y0 < 0 or y1 > gray.shape[0] or xb > gray.shape[1] or x - xa < 2 * sp:
+        return False
+    ink = (gray[y0:y1, xa:xb] < 140).astype(np.uint8)
+    rows = (gray[y0:y1, max(0, int(x - 6 * sp)):int(x + 6 * sp)] < 140).mean(axis=1) > 0.6
+    rows = rows | np.roll(rows, 1) | np.roll(rows, -1)
+    thick = max((len(r) for r in ''.join('x' if v else ' ' for v in rows).split()), default=1)
+    ink[rows] = 0
+    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((thick + 2, 1), np.uint8))   # what a line cut is joined again
+    ha, hb = int(x - 0.7 * sp) - xa, int(x + 0.9 * sp) - xa                             # the head and its stem
+    ink[:, ha:hb] = 0
+    n, lab, stats, cen = cv2.connectedComponentsWithStats(ink, 8)
+    flat = [(bx, by, bw, bh, area) for bx, by, bw, bh, area in stats[1:] if bw >= sp and bh <= sp]
+    left = [c for c in flat if c[2] >= 1.2 * sp and c[4] <= 0.45 * c[2] * c[3] and ha - 0.5 * sp <= c[0] + c[2] <= ha]
+    right = [c for c in flat if hb <= c[0] <= hb + 0.5 * sp]
+    return any(not any(r[1] < l[1] + l[3] + 0.5 * sp and l[1] < r[1] + r[3] + 0.5 * sp for r in right) for l in left)
+
+
+def page_ties(job_work, systems):
+    """The engines read page by page, so a tie that runs over a page break is lost. It is there when the first
+    note of the new page has the pitch the last note of the old page has (on the same staff) and a curve arrives at
+    it from the left edge of its system: such a curve joining two notes of one pitch is a tie.
+    -> number of ties set"""
+    import cv2
+    n = 0
+    prev = None
+    for s in systems:
+        if prev and prev['page'] != s['page'] and len(prev['staves']) == len(s['staves']) and s.get('extents'):
+            rect = os.path.join(job_work, 'rect', f'p-{s["page"]:03d}.png')
+            gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{s["page"]:03d}.png'), 0)
+            for p, q in zip(prev['staves'], s['staves']) if gray is not None else ():
+                b0, b1 = (p['bars'] or [None])[-1], (q['bars'] or [None])[0]
+                if not b0 or not b1 or not b0.get('L') or b0.get('unpitched') or b1.get('unpitched'):
+                    continue
+                where = {(x[0], x[2]): e['pos'] for e in b1.get('h') or [] if not e['rest'] and e.get('pos') and F(e['onset']) == 0
+                         for x in e['pitches']}
+                first = {(x[0], x[2]) for e in b1.get('events') or [] if not e['rest'] and F(e['onset']) == 0 for x in e['pitches']}
+                for i, e in enumerate(b0.get('events') or []):
+                    if e['rest'] or F(e['onset']) + F(e['dur']) != F(b0['L']):
+                        continue
+                    ties = list(e.get('ties') or [False] * len(e['pitches']))
+                    for k, x in enumerate(e['pitches']):
+                        key = (x[0], x[2])
+                        if not ties[k] and key in first and key in where and \
+                                tie_arrives(gray, where[key][0], where[key][1], q['spacing'], s['extents'][0][0]):
+                            ties[k] = True; n += 1
+                    b0['events'][i] = dict(e, ties=ties)
+        prev = s
+    return n
+
+
 def tied_pitch(systems):
     """A note that a tie leads to over a bar line is the note it comes from: the accidental is printed once, before
     the first of the two, and the engines read the second by the key alone (also across a line break, when the next
@@ -876,6 +932,7 @@ def main():
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
     tidied['bar repeated by sign'] = repeat_signs(res['systems'])
+    tidied['tie over a page break'] = page_ties(work, res['systems'])
     tidied['accidental kept over a tie'] = tied_pitch(res['systems'])
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
