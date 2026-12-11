@@ -330,7 +330,8 @@ def fermatas(job_work, systems):
 
 def sung_anew(systems):
     """A tied note is not sung anew: where a word begins under the note a tie leads to (notes placed by homr's
-    positions, each word given to the note it begins nearest to), the curve is a slur and the tie is dropped.
+    positions in the bars homr read as they stand, each word given to the note it begins nearest to and close
+    by), the curve is a slur and the tie is dropped.
     -> number of ties dropped"""
     dropped = 0
     for s in systems:
@@ -338,11 +339,14 @@ def sung_anew(systems):
             sp = st['spacing']
             seq = []                                    # the notes of the line in order: (bar, event index, x, y)
             for b in st['bars']:
-                where = {F(e['onset']): e['pos'] for e in b.get('h') or [] if e.get('pos') and not e['rest']}
+                # homr's positions place the notes only where homr read the notes that stand
+                same = notes_of(b.get('h') or []) == notes_of(b.get('events') or [])
+                where = {F(e['onset']): e['pos'] for e in (b.get('h') or [] if same else []) if e.get('pos') and not e['rest']}
                 seq += [(b, i, *where.get(F(e['onset']), (None, None))) for i, e in
                         sorted(enumerate(b.get('events') or []), key=lambda t: F(t[1]['onset'])) if not e['rest']]
             xs = [x for _, _, x, _ in seq if x is not None]
-            sung = {min(xs, key=lambda x: abs(x - 0.5 * sp - w)) for w in st.get('lyric_x') or [] if xs}   # notes a word begins under
+            sung = {min(xs, key=lambda x: abs(x - 0.5 * sp - w)) for w in st.get('lyric_x') or [] if xs
+                    and -1.5 * sp <= min(xs, key=lambda x: abs(x - 0.5 * sp - w)) - w <= 2.5 * sp}     # notes a word begins under
             for (b0, i, x0, y0), (b1, j, x1, y1) in zip(seq, seq[1:]):
                 e, f = b0['events'][i], b1['events'][j]
                 follows = F(e['onset']) + F(e['dur']) == (F(f['onset']) if b0 is b1 else F(b0['L'])) and (b0 is b1 or F(f['onset']) == 0)
