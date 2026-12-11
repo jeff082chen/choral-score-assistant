@@ -85,7 +85,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
     staves = sorted(staves_all, key=mid_y)
     for extra in audiveris_staves(job_work, page):
         # a five-line staff an engine measured where the image detector found none
-        if staves and all(abs(mid_y(extra) - mid_y(s)) > 2.5 * s['spacing'] for s in staves):
+        if rules.on('staff-from-engine') and staves and all(abs(mid_y(extra) - mid_y(s)) > 2.5 * s['spacing'] for s in staves):
             staves.append(extra)
     staves = sorted(staves, key=mid_y)
     # staves.json is measured on the straightened page when staves.py made one (x is the same in both)
@@ -100,7 +100,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
     # staves inside a system are.
     merged = []
     for idx in groups:
-        if merged:
+        if merged and rules.on('join-groups'):
             up = merged[-1]
             e1 = image_barlines(binimg, [staves[j] for j in up]); e2 = image_barlines(binimg, [staves[j] for j in idx])
             sp = staves[idx[0]]['spacing']
@@ -126,7 +126,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             ext_h = own_extents(H[ref]['events'], staves[ref])
             if ext is None:
                 ext = ext_h; own = True
-            elif len(ext_h) != len(ext):
+            elif len(ext_h) != len(ext) and rules.on('bar-count'):
                 # the engines count the bars of this system differently: count the bar lines in the image
                 ext_i = image_barlines(binimg, [staves[j] for j in idx])
                 ni = len(ext_i) if ext_i else None
@@ -142,12 +142,12 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             # homr gives no bar lines: own_extents puts them between its notes. Where the image shows as many bars,
             # the bar lines measured there are the exact ones.
             ext_i = image_barlines(binimg, [staves[j] for j in idx])
-            if ext_i and len(ext_i) == len(ext):
+            if ext_i and len(ext_i) == len(ext) and rules.on('image-bar-lines'):
                 ext = ext_i
         if ext is None:
             # no engine read this system. Dropping it would shift every later bar number, so its bars are kept
             # as empty bars, counted from the bar lines in the image.
-            ext = image_barlines(binimg, [staves[j] for j in idx])
+            ext = image_barlines(binimg, [staves[j] for j in idx]) if rules.on('unread-system') else None
             if not ext:
                 continue
             ext = [list(e) for e in ext]
@@ -163,7 +163,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             # engines make of the sign (nothing, a rest, made-up notes) is set aside, and the bar is filled from the
             # bar before it (repeat_signs)
             st = staves[j]
-            sign = [repeat_glyph(img, st['lines'][0], st['lines'][4], xa, xb, st['spacing']) for xa, xb in ext]
+            sign = [rules.on('repeat-sign') and repeat_glyph(img, st['lines'][0], st['lines'][4], xa, xb, st['spacing']) for xa, xb in ext]
             if any(sign):
                 a_bars = a_bars and [[] if g else b for b, g in zip(a_bars, sign)]
                 h_bars = h_bars and [[] if g else b for b, g in zip(h_bars, sign)]
@@ -189,7 +189,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
             # length (change of metre, pickup) and the staves vote
             v = col_votes[c]
-            L = usual if not v or v[usual] >= 2 else top(v, usual if v[usual] == max(v.values()) else h_len[c])
+            L = usual if not v or (v[usual] >= 2 and rules.on('usual-length')) else top(v, usual if v[usual] == max(v.values()) else h_len[c])
             sysrec['lengths'].append(L)
             rs = re_ = 0
             for r in rows:
@@ -217,10 +217,10 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                 da = shift - (a_oct or 0) if shifts is not None and r['slot'] in shifts else 0
                 if ea is not None and da:
                     ea = [dict(e, pitches=[(s, al, o + da) for s, al, o in e['pitches']]) for e in ea]
-                if eh is not None and not eh and ea:
+                if eh is not None and not eh and ea and rules.on('homr-silent'):
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 hk = collections.Counter(e['key'] for e in eh if e.get('key') is not None).most_common(1) if eh else None
-                if eh:
+                if eh and rules.on('undot'):
                     eh = undot(img, eh, L, staves[r['staff']]['spacing'])
                 heads = [x for x in (cross_head(img, e['pos'][0], e['pos'][1], staves[r['staff']]['spacing'])
                                      for e in eh or [] if not e['rest'] and e.get('pos')) if x is not None]
@@ -247,7 +247,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
         keys = [top(v, line_key) if v and max(v.values()) * 2 > sum(v.values()) else None for v in keys]
         for c in range(ncol):
             later = [k for k in keys[c:] if k is not None]
-            if keys[c] is not None and keys[c] != line_key and all(k == keys[c] for k in later):
+            if keys[c] is not None and keys[c] != line_key and all(k == keys[c] for k in later) and rules.on('key-change'):
                 for st in sysrec['staves']:
                     for b in st['bars'][c:]:
                         b['key'] = keys[c]
@@ -284,16 +284,16 @@ def decide(system):
             if na == nh:
                 src = 'audiveris' if valid(ea, L) or not valid(eh, L) else 'homr'
                 b.update(events=ea if src == 'audiveris' else eh, status='agree', source=src); continue
-            if b.get('key') is not None and {(t, d, s_, o) for t, d, s_, al, o in na} == {(t, d, s_, o) for t, d, s_, al, o in nh}:
+            if b.get('key') is not None and rules.on('key-spelling') and {(t, d, s_, o) for t, d, s_, al, o in na} == {(t, d, s_, o) for t, d, s_, al, o in nh}:
                 # same notes, other accidentals, in a bar after a key change only homr saw: Audiveris spelled the old key
                 b.update(events=eh, status='rule-key', source='homr'); continue
             va, vh = valid(ea, L) and bool(na), valid(eh, L) and bool(nh)
-            if va != vh:
+            if va != vh and rules.on('length'):
                 b.update(events=ea if va else eh, status='rule-length', source='audiveris' if va else 'homr'); continue
             # neither reading has notes that fill the bar: a whole-bar rest one engine saw stands against notes of the
             # other that do not add up (a rest sign taken for a note, notes made up on an empty staff)
             ra, rh = bool(ea) and not na, bool(eh) and not nh
-            if ra != rh and not (va or vh):
+            if ra != rh and not (va or vh) and rules.on('rest-or-notes'):
                 b.update(events=ea if ra else eh, status='rule-length', source='audiveris' if ra else 'homr'); continue
             pending.append((c, st))
     for c, st in pending:
@@ -311,7 +311,7 @@ def decide(system):
                 others.add((t, s_, al))
         sa = sum((t, s_, al) in others for t, d, s_, al, o in na - nh)
         sh = sum((t, s_, al) in others for t, d, s_, al, o in nh - na)
-        if sa != sh:
+        if sa != sh and rules.on('doubling'):
             b.update(events=ea if sa > sh else eh, status='rule-doubling', source='audiveris' if sa > sh else 'homr',
                      uncertain=True); continue
         b.update(events=ea if PREFER == 'audiveris' else eh, status='prior', source=PREFER, uncertain=True)
@@ -336,7 +336,7 @@ def settle_clefs(systems):
     for s in systems:
         for k, st in enumerate(s['staves']):
             top = votes[len(s['staves']), k].most_common(1)
-            if st['clef_h'] and top and top[0][0] == st['clef_h'][0]:
+            if st['clef_h'] and top and top[0][0] == st['clef_h'][0] and rules.on('clef-vote'):
                 st['clef'] = st['clef_h']
 
 
@@ -368,7 +368,7 @@ def run(job_path, pages=None):
     voice_shift = {}
     for v in names:
         c = votes.get(v)
-        voice_shift[v] = -1 if v.startswith('T') else c.most_common(1)[0][0] if c else 0
+        voice_shift[v] = -1 if v.startswith('T') and rules.on('tenor-octave') else c.most_common(1)[0][0] if c else 0
     shifts = {}
     for s, r in zip(first, rows):
         for st, role in zip(s['staves'], r):
@@ -392,6 +392,8 @@ def main():
     from common import load_job, wpath
     work = wpath(load_job(a.job))
     have = [v for v in ('-rect', '', '-heads') if glob.glob(os.path.join(work, 'omr', 'audiveris' + v, 'p-*', '*.mxl'))] or ['']
+    if not rules.on('second-reading'):
+        have = [v for v in have if v == ''] or have[:1]
     readings.AUD_VARIANT = have[0]
     res = run(a.job, a.pages)
     for v in have[1:]:
@@ -400,8 +402,10 @@ def main():
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
     tidied['bar repeated by sign'] = repeat_signs(res['systems'])
-    tidied['tie over a page break'] = page_ties(work, res['systems'])
-    tidied['accidental kept over a tie'] = tied_pitch(res['systems'])
+    if rules.on('page-tie'):
+        tidied['tie over a page break'] = page_ties(work, res['systems'])
+    if rules.on('tied-pitch'):
+        tidied['accidental kept over a tie'] = tied_pitch(res['systems'])
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     json.dump(res, open(out + '.tmp', 'w'), default=to_json, ensure_ascii=False)

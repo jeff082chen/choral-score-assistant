@@ -22,13 +22,10 @@ def cross(staff):
     return out
 
 
-def tidy(system):
-    """after the readings are chosen: drop marks that cannot be right, complete ties the engines give in part.
-    -> counts of what was changed"""
-    n = collections.Counter()
-    # a fermata stops every part, so it stands on every staff, over notes and rests alike: one that fewer than half of them show
-    # is an accent, a tenuto dash or a dynamic the engine took for one (the same vote of the staves as for bar length
-    # and key)
+def fermata_vote(system, n):
+    """A fermata stops every part, so it stands on every staff, over notes and rests alike: one that fewer than half
+    of them show is an accent, a tenuto dash or a dynamic the engine took for one (the same vote of the staves as
+    for bar length and key)"""
     for c in range(system['ncol']):
         read = [st for st in system['staves'] if st['bars'][c].get('events')]
         have = [st for st in read if any(e.get('fermata') for e in st['bars'][c]['events'])]
@@ -36,27 +33,35 @@ def tidy(system):
             for st in have:
                 b = st['bars'][c]
                 b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
-    # a bar with nothing but rests is silent for its whole length, whatever lengths the engines gave the rests
+
+
+def silent_bar(system, n):
+    """A bar with nothing but rests is silent for its whole length, whatever lengths the engines gave the rests"""
     for st in system['staves']:
         for b in st['bars']:
             evs = b.get('events') or []
             if evs and all(e['rest'] for e in evs) and b.get('L') and (len(evs) > 1 or F(evs[0]['dur']) != F(b['L'])):
                 keep = next((e for e in evs if e.get('fermata')), evs[0])
                 b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
-    # A bar whose noteheads are crosses has no pitch (spoken rhythm, claps, percussion). Such a sound
-    # is not held over, and the accents and slurs drawn over these notes are taken for ties by one engine or the
-    # other: there a tie stands only where both engines read it.
+
+
+def cross_ties(system, n):
+    """A bar whose noteheads are crosses has no pitch (spoken rhythm, claps, percussion). Such a sound is not held
+    over, and the accents and slurs drawn over these notes are taken for ties by one engine or the other: there a
+    tie stands only where both engines read it."""
     for st in system['staves']:
         for b, x in zip(st['bars'], cross(st)):
             if x:
-                b['unpitched'] = True
                 both = [{(F(e['onset']), F(e['dur'])) for e in b.get(k) or [] if not e['rest'] and any(e.get('ties') or [])} for k in 'ah']
                 for i, e in enumerate(b.get('events') or []):
                     if not e['rest'] and any(e.get('ties') or []) and (F(e['onset']), F(e['dur'])) not in both[0] & both[1]:
                         b['events'][i] = dict(e, ties=[False] * len(e['pitches'])); n['tie over cross heads dropped'] += 1
-    # Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
-    # sees far more often than it invents one. A tied note is not sung anew, though: where only Audiveris sees the
-    # tie and a word begins under the note it leads to, the curve is a slur.
+
+
+def tie_union(system, n):
+    """Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
+    sees far more often than it invents one. A tied note is not sung anew, though: where only Audiveris sees the tie
+    and a word begins under the note it leads to, the curve is a slur."""
     def flags(evs):
         return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
                 for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
@@ -75,7 +80,7 @@ def tidy(system):
             if not x:
                 continue
             b, i, k, a, h = x
-            if a and not h and st.get('lyric_x'):
+            if a and not h and st.get('lyric_x') and rules.on('slur-new-word'):
                 e = b['events'][i]
                 end = F(e['onset']) + F(e['dur'])
                 c = st['bars'].index(b)
@@ -91,7 +96,10 @@ def tidy(system):
             if bool(ties[k]) != want:
                 ties[k] = want
                 b['events'][i] = dict(e, ties=ties); n['tie from the other engine'] += 1
-    # a chord tied to the same chord: the engines often give the tie on one of its notes only
+
+
+def chord_tie(system, n):
+    """A chord tied to the same chord: the engines often give the tie on one of its notes only"""
     for st in system['staves']:
         prev = {}                                     # voice -> (bar, index of its last event, its end on the system's timeline)
         t0 = F(0)
@@ -110,6 +118,22 @@ def tidy(system):
                         p[0]['events'][p[1]] = dict(q, ties=[True] * len(q['pitches'])); n['chord tie completed'] += 1
                 prev[e.get('voice')] = (b, i, on + F(e['dur']))
             t0 += F(b['L']) if b.get('L') else F(0)
+
+
+TIDY = (('fermata-vote', fermata_vote), ('silent-bar', silent_bar), ('cross-ties', cross_ties), ('tie-union', tie_union),
+        ('chord-tie', chord_tie))
+
+
+def tidy(system):
+    """the rules that look at one system, in this order -> counts of what was changed"""
+    n = collections.Counter()
+    for st in system['staves']:
+        for b, x in zip(st['bars'], cross(st)):
+            if x:
+                b['unpitched'] = True
+    for name, rule in TIDY:
+        if rules.on(name):
+            rule(system, n)
     return n
 
 
