@@ -181,12 +181,43 @@ def note_value(nt, comps, lab, ex):
     return unit * F(3, 2) if dot else unit
 
 
+def text_row(gray, x0, x1, y0, y1, sp):
+    """the fullest row of letter-sized marks in a band of the page: how many stand on one base line. Lyrics in any
+    script are such a row; a slur, a hairpin, a line after a syllable or a stemmed note is not letter-sized."""
+    if gray is None or y1 - y0 < sp or x1 <= x0:
+        return 0
+    crop = gray[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)]
+    n, _, stats, _ = cv2.connectedComponentsWithStats((crop < 140).astype('uint8'), connectivity=8)
+    base = sorted(int(t + h) for x, t, w, h, a in stats[1:] if 0.5 * sp <= h <= 2.6 * sp and 0.25 * sp <= w <= 3 * sp)
+    best = j = 0
+    for i, b in enumerate(base):
+        while base[j] < b - 0.5 * sp:
+            j += 1
+        best = max(best, i - j + 1)
+    return best
+
+
+def margin_name(gray, st, lang='eng'):
+    """the text left of one staff, read on its own as one line: a single letter (S, A, T, B) before a staff is
+    passed over when the whole page is read"""
+    sp = st['spacing']
+    crop = gray[max(0, int(st['top'] - 0.5 * sp)):int(st['bottom'] + 0.5 * sp), max(0, int(st['x0'] - 9 * sp)):max(1, int(st['x0'] - 0.6 * sp))]
+    if crop.size == 0 or (crop < 140).mean() < 0.002:
+        return ''
+    k = 24 / sp
+    crop = cv2.copyMakeBorder(cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC), 10, 10, 10, 10, cv2.BORDER_CONSTANT, value=255)
+    r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', '7'], input=cv2.imencode('.png', crop)[1].tobytes(), capture_output=True)
+    return r.stdout.decode('utf-8', 'replace').strip()
+
+
 def analyse(job_path, fused, lang='eng'):
     from common import load_job, wpath
     job = load_job(job_path); work = wpath(job)
     words_by_page = {}; gray_by_page = {}
     systems = fused['systems']
     info = []
+    mpath = os.path.join(work, 'ocr', f'margins.{lang}.json')
+    margins = json.load(open(mpath)) if os.path.exists(mpath) else {}
     for s in systems:
         p = s['page']
         if p not in words_by_page:
@@ -194,6 +225,9 @@ def analyse(job_path, fused, lang='eng'):
             words_by_page[p] = ocr_words(rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png'), lang,
                                         cache=os.path.join(work, 'ocr', f'p-{p:03d}.{lang}.json'))
         W = words_by_page[p]
+        if p not in gray_by_page:
+            rect = os.path.join(work, 'rect', f'p-{p:03d}.png')
+            gray_by_page[p] = cv2.imread(rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png'), 0)
         rec = []
         for k, st in enumerate(s['staves']):
             sp = st['spacing']
@@ -207,7 +241,14 @@ def analyse(job_path, fused, lang='eng'):
                    and clean(w[0]).rstrip('.') not in {e.rstrip('.') for e in EXPRESSION}]
             lab = [w for w in W if w[4] < st['x0'] and st['top'] - 1.5 * sp < (w[3] + w[5]) / 2 < st['bottom'] + 1.5 * sp]
             label = ' '.join(w[0] for w in sorted(lab, key=lambda w: w[2]))
+            if label_voices(label) == [] and gray_by_page[p] is not None:      # no name read with the page: the margin alone
+                key = f'{p}.{s["system"]}.{k}'
+                if key not in margins:
+                    margins[key] = margin_name(gray_by_page[p], st, lang)
+                if label_voices(margins[key]):
+                    label = margins[key]
             rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'],
+                            ink=text_row(gray_by_page[p], st['x0'], s['extents'][-1][1] if s.get('extents') else 10 ** 6, st['bottom'] + 1.0 * sp, nxt - 1.0 * sp, sp),
                             lyric_x=sorted(round(w[2]) for w in row)))
         top = s['staves'][0]
         above = [w for w in W if top['top'] - 9 * top['spacing'] < (w[3] + w[5]) / 2 < top['top'] - 1 * top['spacing']]
@@ -228,6 +269,8 @@ def analyse(job_path, fused, lang='eng'):
         events.sort(key=lambda e: e['x'])
         info.append(dict(staves=rec, tempo=events,
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
+    os.makedirs(os.path.dirname(mpath), exist_ok=True)
+    json.dump(margins, open(mpath, 'w'), ensure_ascii=False)
     return info
 
 

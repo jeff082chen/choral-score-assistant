@@ -83,7 +83,9 @@ def find(fused, voices, answers):
             role = vs[si]['staves'][k]
             if (role['role'] == 'voice' and len(role['voices']) == 1 and worded and k < len(ev) and not ev[k].get('lyrics')
                     and not role.get('answered') and role['voices'][0] not in unp
-                    and sum(not e['rest'] for b in x['bars'] for e in b.get('events') or []) >= 4):
+                    and (n := sum(not e['rest'] for b in x['bars'] for e in b.get('events') or [])) >= 4
+                    # nor a row of letter-sized marks under it (words in a script the text reading does not know)
+                    and ev[k].get('ink', 0) < max(3, n / 2)):
                 r = spans[role['voices'][0]]
                 if r and r[-1][1] == bar0:
                     r[-1][1] = bar0 + s['ncol']
