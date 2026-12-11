@@ -769,6 +769,29 @@ def repeat_signs(systems):
     return n
 
 
+def tied_pitch(systems):
+    """A note that a tie leads to over a bar line is the note it comes from: the accidental is printed once, before
+    the first of the two, and the engines read the second by the key alone (also across a line break, when the next
+    system has the same staves). -> number of notes set right"""
+    n = 0
+    prev_sys = None
+    for s in systems:
+        for k, st in enumerate(s['staves']):
+            before = prev_sys['staves'][k]['bars'][-1] if prev_sys and len(prev_sys['staves']) == len(s['staves']) and \
+                prev_sys['staves'][k]['bars'] else None
+            for b in st['bars']:
+                held = {(p[0], p[2]): p[1] for e in (before.get('events') or [] if before and before.get('L') else [])
+                        if not e['rest'] and F(e['onset']) + F(e['dur']) == F(before['L'])
+                        for p, t in zip(e['pitches'], e.get('ties') or []) if t}
+                for i, e in enumerate(b.get('events') or [] if held else []):
+                    if not e['rest'] and F(e['onset']) == 0 and any(held.get((p[0], p[2]), p[1]) != p[1] for p in e['pitches']):
+                        b['events'][i] = dict(e, pitches=[(p[0], held.get((p[0], p[2]), p[1]), p[2]) for p in e['pitches']])
+                        n += 1
+                before = b
+        prev_sys = s
+    return n
+
+
 def to_json(o):
     if isinstance(o, F):
         return str(o)
@@ -853,6 +876,7 @@ def main():
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
     tidied['bar repeated by sign'] = repeat_signs(res['systems'])
+    tidied['accidental kept over a tie'] = tied_pitch(res['systems'])
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     json.dump(res, open(out + '.tmp', 'w'), default=to_json, ensure_ascii=False)
