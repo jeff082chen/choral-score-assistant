@@ -107,6 +107,60 @@ def cut(toks, words, chars):
     return out
 
 
+PICK_SCHEMA = dict(type='object', required=['picks'], properties=dict(picks=dict(type='array', items=dict(
+    type='object', required=['n', 'reading'], properties=dict(n=dict(type='integer'), reading=dict(type='string'))))))
+PICK_PROMPT = '''Lines of {name} lyrics. For some characters the dictionary gives several readings, or none.
+For each numbered question choose the reading that fits the word and the line (colloquial readings are usual in
+songs); where no readings are listed give the reading yourself in {roman}, written like the listed ones. Answer with {"n": the question number, "reading": ...}.
+{questions}'''
+
+
+def scheme(kind, accent, language):
+    """what a stored reading was made with: it is not reused for another language or accent"""
+    return kind + (':' + accent if kind == 'hakka' else '') if kind else 'model:' + str(language)
+
+
+def kept(work, scheme_, want):
+    """the readings of lyric lines stored by an earlier step or run (work/roman_lines.json), for the lines in want
+    -> (pron {line: [syllables]}, unsure {line: [positions that were a choice or a guess]}, the function that stores them)"""
+    path = os.path.join(work, 'roman_lines.json')
+    old = json.load(open(path)) if os.path.exists(path) else {}
+    old = old if old.get('#') == scheme_ else {}
+    pron = {t: old[t] for t in want if t in old}; unsure = {t: old.get('?' + t, []) for t in want}
+
+    def keep():
+        rest = {k: v for k, v in old.items() if k.lstrip('?') not in want}       # lines of the other step (guide, score)
+        json.dump(dict(rest, **pron, **{'?' + t: u for t, u in unsure.items() if t in pron and u}, **{'#': scheme_}),
+                  open(path, 'w'), ensure_ascii=False, indent=1)
+    return pron, unsure, keep
+
+
+def read(want, kind, data, pron, unsure, ask):
+    """the reading of every line of want ({line: tokens}) that pron does not have yet, from the dictionary; the
+    characters with several readings or none are put to the local model (ask(prompt, schema) -> answer) with the
+    readings to choose from, and stay marked in unsure. Without an answer the first reading stands."""
+    words, chars = data
+    lines = [t for t in want if t not in pron]
+    got = {t: cut(want[t], words, chars) for t in lines}
+    asks = [(t, k) for t in lines for k, (_, opts) in enumerate(got[t]) if opts]
+    picks = {}
+    for i in range(0, len(asks), 40):
+        qs = '\n'.join(f'{n}. line "{t}", character {want[t][k]} (number {k + 1} in the line): '
+                       + ('readings ' + ', '.join(got[t][k][1]) if got[t][k][1] != ['?'] else 'no reading listed')
+                       for n, (t, k) in enumerate(asks[i:i + 40], i))
+        try:
+            ans = ask(PICK_PROMPT.replace('{name}', KINDS[kind]['name']).replace('{roman}', KINDS[kind]['roman']).replace('{questions}', qs), PICK_SCHEMA)
+            picks.update({int(x['n']): x['reading'].strip() for x in ans['picks']})
+        except (ValueError, OSError, KeyError) as e:
+            print(f'questions {i}-{i + 40}: {type(e).__name__}')
+    for t in lines:
+        syl = [s_ or '?' for s_, _ in got[t]]
+        for n, (t2, k) in enumerate(asks):
+            if t2 == t and picks.get(n) and (got[t][k][1] == ['?'] or picks[n] in got[t][k][1]):
+                syl[k] = picks[n]
+        pron[t] = syl; unsure[t] = [k for k, (_, opts) in enumerate(got[t]) if opts]
+
+
 def explained(lines, words, other):
     """how many characters of the lines (lists of tokens) stand in a word of this dictionary that the other
     dictionary does not have: the words that tell the two languages apart"""

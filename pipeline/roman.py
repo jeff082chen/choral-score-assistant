@@ -40,14 +40,6 @@ Lines:
 {lines}'''
 
 
-PICK_SCHEMA = dict(type='object', required=['picks'], properties=dict(picks=dict(type='array', items=dict(
-    type='object', required=['n', 'reading'], properties=dict(n=dict(type='integer'), reading=dict(type='string'))))))
-PICK_PROMPT = '''Lines of {name} lyrics. For some characters the dictionary gives several readings, or none.
-For each numbered question choose the reading that fits the word and the line (colloquial readings are usual in
-songs); where no readings are listed give the reading yourself in {roman}, written like the listed ones. Answer with {"n": the question number, "reading": ...}.
-{questions}'''
-
-
 def characters(binimg, st, y1, toks):
     """where the tokens of a lyric line stand under a staff -> (y under the row, [(xa, xb)] per token, cost), or None.
     Glyph parts are the ink pieces about as tall as a staff space or more; they are gathered into rows and the row
@@ -142,44 +134,15 @@ def main():
     have = {k: p for k, p in (('taiwanese', a.tailo_dict), ('hakka', a.hakka_dict)) if p and os.path.exists(p)}
     kind, why, data = lexicon.decide(language, list(want.values()), a.language or questions.setting(ans_, 'lyrics_language'), accent, have) \
         if want else (None, '', None)
-    scheme = (kind + (':' + accent if kind == 'hakka' else '') if data else 'model:' + (a.language or language)) if want else ''
-    ppath = os.path.join(work, 'roman_lines.json')       # the model's answers are kept: a second run asks only for new lines
-    kept = json.load(open(ppath)) if os.path.exists(ppath) else {}
-    if kept.get('#') != scheme:      # made for another language or accent
-        kept = {}
-    pron = {t: kept[t] for t in want if t in kept}
-    unsure = {t: kept.get('?' + t, []) for t in want}      # positions in the line whose syllable was a choice or a guess
-    keep = lambda: json.dump(dict(pron, **{'?' + t: u for t, u in unsure.items() if t in pron and u}, **{'#': scheme}),
-                             open(ppath, 'w'), ensure_ascii=False, indent=1)
+    scheme = lexicon.scheme(kind if data else None, accent, a.language or language) if want else ''
+    pron, unsure, keep = lexicon.kept(work, scheme, want)
     if want:
         print(f'language: {lexicon.KINDS[kind]["name"] if kind else a.language or language} ({why})'
               + (f', accent {lexicon.ACCENT_NAMES[accent]}' if kind == 'hakka' else ''))
     if a.copy_text:
         pron = dict(want)
     elif want and data:
-        words, chars = data
-        lines = [t for t in want if t not in pron]
-        got = {t: lexicon.cut(want[t], words, chars) for t in lines}
-        asks = [(t, k) for t in lines for k, (_, opts) in enumerate(got[t]) if opts]
-        picks = {}
-        for i in range(0, len(asks), 40):
-            qs = '\n'.join(f'{n}. line "{t}", character {want[t][k]} (number {k + 1} in the line): '
-                           + ('readings ' + ', '.join(got[t][k][1]) if got[t][k][1] != ['?'] else 'no reading listed')
-                           for n, (t, k) in enumerate(asks[i:i + 40], i))
-            try:
-                ans = guide.ask(a.host, a.model, PICK_PROMPT.replace('{name}', lexicon.KINDS[kind]['name']).replace('{roman}', lexicon.KINDS[kind]['roman'])
-                                .replace('{questions}', qs), a.timeout, PICK_SCHEMA, None, 3000)
-                picks.update({int(x['n']): x['reading'].strip() for x in ans['picks']})
-            except (ValueError, OSError, KeyError) as e:
-                print(f'questions {i}-{i + 40}: {type(e).__name__}')
-        for t in lines:
-            syl = [s_ or '?' for s_, _ in got[t]]
-            for n, (t2, k) in enumerate(asks):
-                if t2 == t:
-                    opts = got[t][k][1]
-                    if picks.get(n) and (opts == ['?'] or picks[n] in opts):
-                        syl[k] = picks[n]
-            pron[t] = syl; unsure[t] = [k for k, (_, opts) in enumerate(got[t]) if opts]
+        lexicon.read(want, kind, data, pron, unsure, lambda prompt, schema: guide.ask(a.host, a.model, prompt, a.timeout, schema, None, 3000))
         keep()
     elif want:
         lines = [t for t in want if t not in pron]

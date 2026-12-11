@@ -238,10 +238,14 @@ def main():
                 g['language'] = lexicon.KINDS[kind]['name']
             printed = sum(bool(ln[2]) for lines in texts.values() for ln in lines)
             if data and 2 * printed < len(toks):       # the score prints no romanisation: the dictionary's, not the model's
-                for ln in g['lines']:
-                    ln['romanisation'] = ' '.join(s_ or '?' for s_, _ in lexicon.cut(lexicon.tokens(ln['text']), *data))
+                want = {ln['text']: lexicon.tokens(ln['text']) for ln in g['lines']}
+                pron, unsure, keep = lexicon.kept(work, lexicon.scheme(kind, accent, ''), want)
+                lexicon.read(want, kind, data, pron, unsure, lambda prompt, schema: ask(a.host, a.model, prompt, a.timeout, schema, None, 3000))
+                keep()
+                for ln in g['lines']:       # a reading the model chose among several, or gave itself, is followed by "?"
+                    ln['romanisation'] = ' '.join(s_ + ('?' if k in unsure[ln['text']] else '') for k, s_ in enumerate(pron[ln['text']]))
                 g['romanisation_from'] = ('教育部辭典' + (f'（{lexicon.ACCENT_NAMES[accent]}腔）' if kind == 'hakka' else '')
-                                          + '逐詞查得，多音字取第一個讀音，「?」為辭典未收的字')
+                                          + '逐詞查得；帶「?」的音節是多音字或辭典未單獨收錄的字，由本地模型從辭典列出的讀音中選出，請核對')
             if kind:
                 g['language_why'] = why
         except Exception as e:
