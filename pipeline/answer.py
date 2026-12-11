@@ -42,7 +42,8 @@ Return JSON:
   instrument" (sung on pitch, no words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument",
   or "not mentioned" when the answer says nothing that covers this voice. A kind is set only for a voice the answer
   names (or for all, if it says all): "some notes are ..." without a voice changes no voice and goes to "unclear"
-  (which voice?). A wish for a timbre alone does not change the kind: it stays as in the settings so far, or "not mentioned" with the timbre. "group": only if the user speaks of groups of voices
+  (which voice?). An instrument named for a voice with nothing said about how it is performed ("S as violin", "change S to cello")
+  is a wish for its timbre and not a kind: the kind stays as in the settings so far, or is "not mentioned" (with that timbre). "group": only if the user speaks of groups of voices
   by a name ("the upper group", "choir 2") or asks for a separate mix of several voices together: that name, in
   the user's own words. Voices merely listed together ("S2, A2 and B2 are ...") are not a group: "". "bars": "9-40" only if the user limits
   it to certain bars, else "". "timbre": the General MIDI instrument its practice audio is to sound as, only if
