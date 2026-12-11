@@ -254,10 +254,10 @@ def find_soundfont(explicit=None):
             return p
     import glob
     for pat in ('/opt/homebrew/Cellar/fluid-synth/*/share/fluid-synth/sf2/*.sf2', '/opt/homebrew/share/**/*.sf2',
-                '/usr/local/share/**/*.sf2', os.path.expanduser('~/Library/Audio/Sounds/Banks/*.sf2')):
+                '/usr/local/share/**/*.sf2', os.path.expanduser('~/soundfonts/*.sf2'), os.path.expanduser('~/Library/Audio/Sounds/Banks/*.sf2')):
         hit = glob.glob(pat, recursive=True)
-        if hit:
-            return hit[0]
+        if hit:      # the largest bank: the small ones are demonstration sets
+            return max(hit, key=os.path.getsize)
     return None
 
 
@@ -267,7 +267,9 @@ def render(mid, mp3, sf):
     r = subprocess.run(['fluidsynth', '-ni', '-g', '0.8', '-F', wav, '-r', '44100', sf, mid], capture_output=True)
     if r.returncode or not os.path.exists(wav):
         return False
-    r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-codec:a', 'libmp3lame', '-q:a', '4', mp3])
+    r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav,
+                        # one loudness for every file (EBU R128 -18 LUFS, peaks <= -1.5 dBTP): a single voice is as loud as the tutti
+                        '-af', 'loudnorm=I=-18:TP=-1.5:LRA=11', '-ar', '44100', '-codec:a', 'libmp3lame', '-q:a', '4', mp3])
     os.remove(wav)
     return r.returncode == 0
 
