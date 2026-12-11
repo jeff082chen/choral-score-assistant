@@ -243,8 +243,8 @@ def ottava_marks(gray, spacing, staff_rows):
                 run = 0; gap += 1
                 if gap > 1.8 * sp:
                     break
-        if small:
-            out.append((x, y, x + w, y + h, max(end, x + w)))
+        if small:                                                   # the letters alone are no line
+            out.append((x, y, x + w, y + h, max(end, x + w) if end - (x + w8) > 2.4 * sp else x + w))
     return out
 
 

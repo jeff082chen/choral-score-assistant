@@ -1,0 +1,244 @@
+"""Key behaviours of the local pipeline, on made-up bars and drawn images (no score, no engine, no model is needed).
+Run:  python -m pytest -q tests
+Each test names the behaviour it holds; when one fails after a change, that behaviour changed."""
+import os, sys
+from fractions import Fraction as F
+
+import cv2
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'pipeline'))
+import corrections, export, fuse, page_image, rules   # noqa: E402
+
+
+# ----------------------------------------------------------------------------- made-up bars
+def note(onset, dur, *pitches, ties=None, **more):
+    """pitches like 'C#5', 'Bb3', 'A4'"""
+    ps = [(p[0], {'#': 1, 'b': -1}.get(p[1:-1], 0), int(p[-1])) for p in pitches]
+    return dict(onset=F(onset), dur=F(dur), rest=False, pitches=ps, ties=list(ties or [False] * len(ps)), fermata=False, **more)
+
+
+def rest(onset, dur, **more):
+    return dict(onset=F(onset), dur=F(dur), rest=True, pitches=[], ties=[], fermata=False, **more)
+
+
+def bar(events, L=4, **more):
+    return dict(events=events, L=F(L), **more)
+
+
+def staff(bars, line=None, top=100, spacing=10.0, **more):
+    st = dict(bars=bars, top=top, bottom=top + 4 * spacing, spacing=spacing, **more)
+    if line:
+        st['line'] = line
+    return st
+
+
+def system(staves, page=1, extents=None):
+    return dict(staves=staves, page=page, ncol=len(staves[0]['bars']), extents=extents or [(0, 100)] * len(staves[0]['bars']))
+
+
+def two_readings(a, h, L=4):
+    return dict(a=a, h=h, L=F(L))
+
+
+# ----------------------------------------------------------------------------- which reading stands
+def test_engines_agree():
+    s = system([staff([two_readings([note(0, 4, 'C4')], [note(0, 4, 'C4')])])])
+    fuse.decide(s)
+    assert s['staves'][0]['bars'][0]['status'] == 'agree'
+
+
+def test_reading_that_fills_the_bar_wins():
+    s = system([staff([two_readings([note(0, 2, 'C4')], [note(0, 2, 'C4'), note(2, 2, 'D4')])])])
+    fuse.decide(s)
+    b = s['staves'][0]['bars'][0]
+    assert (b['status'], b['source']) == ('rule-length', 'homr')
+
+
+def test_one_engine_only_is_single_and_a_wrong_length_is_unsure():
+    s = system([staff([two_readings([note(0, 4, 'C4')], None), two_readings(None, [note(0, 1, 'C4')])])])
+    fuse.decide(s)
+    b0, b1 = s['staves'][0]['bars']
+    assert b0['status'] == 'single' and not b0['uncertain']
+    assert b1['status'] == 'single-invalid' and b1['uncertain']
+
+
+def test_note_doubled_on_another_staff_supports_its_reading():
+    same = [note(0, 2, 'E4'), note(2, 2, 'G4')]
+    s = system([staff([two_readings([note(0, 2, 'E4'), note(2, 2, 'F4')], [note(0, 2, 'E4'), note(2, 2, 'G4')])]),
+                staff([two_readings(same, [dict(e) for e in same])], top=300)])
+    fuse.decide(s)
+    b = s['staves'][0]['bars'][0]
+    assert (b['status'], b['source'], b['uncertain']) == ('rule-doubling', 'homr', True)
+
+
+def test_no_evidence_either_way_is_marked_unsure():
+    s = system([staff([two_readings([note(0, 4, 'C4')], [note(0, 4, 'D4')])])])
+    fuse.decide(s)
+    b = s['staves'][0]['bars'][0]
+    assert b['status'] == 'prior' and b['uncertain']
+
+
+def test_unread_bar_is_missing_not_silent():
+    s = system([staff([two_readings(None, None)])])
+    fuse.decide(s)
+    assert s['staves'][0]['bars'][0]['status'] == 'missing'
+
+
+# ----------------------------------------------------------------------------- rules can be left out
+def test_unknown_rule_name_is_refused():
+    with pytest.raises(AssertionError):
+        rules.on('no-such-rule')
+
+
+def test_rule_left_out(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'length'})
+    s = system([staff([two_readings([note(0, 2, 'C4')], [note(0, 2, 'C4'), note(2, 2, 'D4')])])])
+    fuse.decide(s)
+    assert s['staves'][0]['bars'][0]['status'] != 'rule-length'
+
+
+# ----------------------------------------------------------------------------- one system
+def test_fermata_on_a_minority_of_staves_is_dropped():
+    f = lambda on: staff([bar([dict(note(0, 4, 'C4'), fermata=on)])])
+    s = system([f(True), f(False), f(False)])
+    corrections.tidy(s)
+    assert not any(e['fermata'] for st in s['staves'] for e in st['bars'][0]['events'])
+    s = system([f(True), f(True), f(False)])
+    corrections.tidy(s)
+    assert s['staves'][0]['bars'][0]['events'][0]['fermata']
+
+
+def test_bar_of_rests_is_silent_for_its_whole_length():
+    s = system([staff([bar([rest(0, 1), rest(1, 1)], L=3)])])
+    corrections.tidy(s)
+    evs = s['staves'][0]['bars'][0]['events']
+    assert len(evs) == 1 and evs[0]['dur'] == 3
+
+
+# ----------------------------------------------------------------------------- over the line break: voice lines
+def two_systems(first_lines, second_lines, first_bars, second_bars, page2=1):
+    a = system([staff([b], line=l, top=100 + 100 * i) for i, (l, b) in enumerate(zip(first_lines, first_bars))])
+    b = system([staff([b], line=l, top=100 + 100 * i) for i, (l, b) in enumerate(zip(second_lines, second_bars))], page=page2)
+    return [a, b]
+
+
+def test_lines_follow_the_voice_when_the_staves_change():
+    rows = [[dict(role='voice', voices=['S']), dict(role='voice', voices=['A']), dict(role='keyboard', voices=[]), dict(role='keyboard', voices=[])],
+            [dict(role='voice', voices=['A']), dict(role='keyboard', voices=[]), dict(role='keyboard', voices=[])]]
+    systems = [system([staff([bar([])]) for _ in r]) for r in rows]
+    corrections.name_lines(systems, rows)
+    came = corrections.before(systems)
+    assert [st['line'] for st in systems[1]['staves']] == [['A'], ['keyboard 1 of 2'], ['keyboard 2 of 2']]
+    assert came[1][0] == [systems[0]['staves'][1]]            # the alto comes from the second staff, not the first
+    assert came[1][1] == [systems[0]['staves'][2]]
+
+
+def test_staves_without_names_go_by_position():
+    systems = [system([staff([bar([])]), staff([bar([])])]), system([staff([bar([])]), staff([bar([])])])]
+    came = corrections.before(systems)
+    assert came[1][1] == [systems[0]['staves'][1]]
+
+
+def test_accidental_is_kept_over_a_tie_across_systems_on_the_voice_line():
+    # the alto stands on staff 2, then on staff 1: its tied C#5 arrives read as C5; the tie runs on inside the bar
+    systems = two_systems([['S'], ['A']], [['A']],
+                          [bar([note(0, 4, 'G5')]), bar([note(0, 4, 'C#5', ties=[True])])],
+                          [bar([note(0, 1, 'C5', ties=[True]), note(1, 1, 'C5'), note(2, 2, 'C5')])])
+    assert corrections.tied_pitch(systems) == 1
+    alters = [e['pitches'][0][1] for e in systems[1]['staves'][0]['bars'][0]['events']]
+    assert alters == [1, 1, 0]
+
+
+def test_repeat_sign_plays_the_bar_before_on_its_line():
+    systems = two_systems([['S'], ['A']], [['A']],
+                          [bar([note(0, 4, 'G5')]), bar([note(0, 4, 'E4')])],
+                          [bar([], again=True, sign=True)])
+    assert corrections.repeat_signs(systems) == 1
+    assert systems[1]['staves'][0]['bars'][0]['events'][0]['pitches'][0][0] == 'E'
+
+
+# ----------------------------------------------------------------------------- what the image shows
+def blank(h=400, w=600):
+    return np.full((h, w), 255, np.uint8)
+
+
+def draw_8va(img, x, y, sp=20, dashes=0):
+    r = int(0.45 * sp)
+    cv2.circle(img, (x + r + 2, y + r + 2), r, 0, 4)
+    cv2.circle(img, (x + r + 2, y + 3 * r), r, 0, 4)
+    cv2.putText(img, 'va', (x + 2 * r + 12, y + r + 6), cv2.FONT_HERSHEY_SIMPLEX, 0.45, 0, 1)
+    for k in range(dashes):
+        cv2.line(img, (x + 3 * sp + 14 * k, y + 5), (x + 3 * sp + 14 * k + 7, y + 5), 0, 2)
+
+
+def test_8va_is_found_outside_the_staves_with_the_end_of_its_line():
+    img = blank(); draw_8va(img, 100, 100); draw_8va(img, 300, 100, dashes=8)
+    marks = sorted(page_image.ottava_marks(img, 20, [(200, 280)]))
+    assert len(marks) == 2
+    assert marks[0][4] == marks[0][2]                   # no line
+    assert marks[1][4] > marks[1][2] + 80               # the dashes
+    assert page_image.ottava_marks(img, 20, [(90, 170)]) == []      # the same shapes on a staff are noteheads
+
+
+def test_letters_are_not_an_8va():
+    img = blank()
+    cv2.putText(img, 'Bass good 8 88', (40, 130), cv2.FONT_HERSHEY_TRIPLEX, 1.3, 0, 2)
+    assert page_image.ottava_marks(img, 20, [(200, 280)]) == []
+
+
+def draw_fermata(img, x, y, sp=20):
+    cv2.ellipse(img, (x, y), (int(1.1 * sp), int(0.9 * sp)), 0, 180, 360, 0, 3)
+    cv2.circle(img, (x, y - 3), int(0.2 * sp), 0, -1)
+
+
+def test_fermata_is_an_arc_with_a_dot():
+    img = blank(); draw_fermata(img, 150, 100)
+    cv2.ellipse(img, (400, 100), (22, 18), 0, 180, 360, 0, 3)            # an arc without a dot: a slur
+    cv2.circle(img, (500, 100), 4, 0, -1)                               # a dot without an arc: staccato
+    marks = page_image.fermata_marks(img, 20, [(200, 280)])
+    assert len(marks) == 1 and abs(marks[0][0] - 150) < 3
+
+
+def with_page(tmp_path, img, page=1):
+    os.makedirs(tmp_path / 'pages', exist_ok=True)
+    cv2.imwrite(str(tmp_path / 'pages' / f'p-{page:03d}.png'), img)
+    return str(tmp_path)
+
+
+def test_notes_under_an_8va_sound_an_octave_higher(tmp_path):
+    img = blank(); draw_8va(img, 300, 140)
+    evs = [note(0, 2, 'C3'), note(2, 2, 'E4', 'G4')]
+    homr = [dict(e, pos=(x, 230)) for e, x in zip(evs, (120, 320))]
+    s = system([staff([bar([dict(e) for e in evs], h=homr)], top=200, spacing=20.0)], extents=[(60, 560)])
+    assert corrections.ottavas(with_page(tmp_path, img), [s]) == 1
+    got = [[p[2] for p in e['pitches']] for e in s['staves'][0]['bars'][0]['events']]
+    assert got == [[3], [5, 5]]
+
+
+def test_mark_between_two_staves_belongs_to_the_lower_one(tmp_path):
+    img = blank(); draw_8va(img, 300, 150)
+    mk = lambda top: staff([bar([note(0, 4, 'C4')], h=[dict(note(0, 4, 'C4'), pos=(320, top + 20))])], top=top, spacing=20.0)
+    s = system([mk(40), mk(230)], extents=[(60, 560)])
+    corrections.ottavas(with_page(tmp_path, img), [s])
+    assert [st['bars'][0]['events'][0]['pitches'][0][2] for st in s['staves']] == [4, 5]
+
+
+def test_fermata_over_a_bar_line_holds_the_end_of_the_bar_before(tmp_path):
+    img = blank(); draw_fermata(img, 300, 170)
+    evs = lambda: [note(0, 2, 'C4'), note(2, 2, 'D4')]
+    s = system([staff([bar(evs(), h=[]), bar(evs(), h=[])], top=200, spacing=20.0)], extents=[(60, 300), (300, 560)])
+    assert corrections.fermatas(with_page(tmp_path, img), [s]) == 1
+    first, second = s['staves'][0]['bars']
+    assert [e['fermata'] for e in first['events']] == [False, True]
+    assert not any(e['fermata'] for e in second['events'])
+
+
+# ----------------------------------------------------------------------------- the played notes
+def test_ties_are_joined_into_one_note_and_repeats_are_played_out():
+    ev = lambda *notes, fermata=False: dict(onset=F(0), dur=F(4), fermata=fermata, notes=list(notes))
+    bars = [dict(L=F(4)), dict(L=F(4))]
+    notes, ferm, total = export.flatten(bars, [0, 1, 0, 1], [[ev((60, True))], [ev((60, False), fermata=True)]])
+    assert notes == [(F(0), F(8), 60), (F(8), F(8), 60)]
+    assert total == 16 and ferm == [(F(4), F(8)), (F(12), F(16))]
