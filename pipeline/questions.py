@@ -10,7 +10,8 @@ A question is raised where the evidence on the page does not settle who plays a 
   names     no staff names are printed and the voices were named by clef and position
   layout    a system whose staves could not be matched to the voices by printed names (flagged by voices.py)
   no words  a voice staff with notes but no words while other voices have words (cross noteheads: spoken or
-            percussive lines carry no pitch; or an instrument that was taken for a voice)
+            percussive lines carry no pitch; or an instrument that was taken for a voice); not for a voice that
+            has words in a good part of its other systems (a held vowel, a vocalise)
 The answers go into answers.json next to JOB.json (voices.py and export.py read it):
   {"staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A"), "piano", "instrument"
    "layouts":  {"v:S v:A v:T v:B k: k:": "S A T B piano piano"},    every system with this layout
@@ -76,6 +77,17 @@ def find(fused, voices, answers):
         q['note'] += f' (the same in {q["systems"]} systems)' if q['systems'] > 1 else ''
     # a voice the user has spoken about (answer.py: sung, imitating an instrument, without pitch) is not asked about
     unp = {i.partition(':')[0] for i in (answers.get('unpitched') or '').split(',') if i} | {n for n, v in (answers.get('voices') or {}).items() if v.get('kind') != 'as read'}
+    # A voice that has words under it in a good part of its systems sings: a stretch without words is then a held
+    # vowel or a vocalise ("Ah" with a line after it, humming), not a line without pitch or an instrument.
+    sung = collections.Counter(); busy = collections.Counter()
+    for si, s in enumerate(systems):
+        ev = (vs[si].get('evidence') or {}).get('staves') or []
+        for k, x in enumerate(s['staves']):
+            role = vs[si]['staves'][k]
+            if role['role'] == 'voice' and len(role['voices']) == 1 and k < len(ev) \
+                    and sum(not e['rest'] for b in x['bars'] for e in b.get('events') or []) >= 4:
+                busy[role['voices'][0]] += 1; sung[role['voices'][0]] += ev[k].get('lyrics', 0) >= 2
+    sings = {v for v in busy if sung[v] >= 2 and sung[v] * 4 >= busy[v]}
     spans = collections.defaultdict(list); bar0 = 0
     for si, s in enumerate(systems):
         ev = (vs[si].get('evidence') or {}).get('staves') or []
@@ -83,8 +95,10 @@ def find(fused, voices, answers):
         for k, x in enumerate(s['staves']):
             role = vs[si]['staves'][k]
             if (role['role'] == 'voice' and len(role['voices']) == 1 and worded and k < len(ev) and not ev[k].get('lyrics')
-                    and not role.get('answered') and role['voices'][0] not in unp
+                    and not role.get('answered') and role['voices'][0] not in unp and role['voices'][0] not in sings
                     and (n := sum(not e['rest'] for b in x['bars'] for e in b.get('events') or [])) >= 4
+                    # nor where the noteheads are crosses: the image has settled that the line has no pitch (fuse.py)
+                    and not all(b.get('unpitched') for b in x['bars'] if any(not e['rest'] for e in b.get('events') or []))
                     # nor a row of letter-sized marks under it (words in a script the text reading does not know)
                     and ev[k].get('ink', 0) < max(3, n / 2)):
                 r = spans[role['voices'][0]]
