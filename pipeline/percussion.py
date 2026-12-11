@@ -260,7 +260,7 @@ def main():
                 i['bars'].setdefault(stop, [x for x in i['bars'][src] if F(x[0]) < beat])
             i['continued'].append(dict(from_bar=src, to_bar=stop, printed_number=n, beat=beat, page=r['page'], system=r['system'], text=r['text']))
     out = dict(instruments=[dict(i, bars={str(k): v for k, v in sorted(i['bars'].items())}) for i in inst.values()],
-               unsolved=unsolved, first_bar_number=off, second_voice_not_read={k: sorted(v) for k, v in unread.items()})
+               unsolved=unsolved, first_bar_number=off, second_voice_not_read={spelled.get(k.lower(), k): sorted(v) for k, v in unread.items()})
     json.dump(out, open(os.path.join(work, 'percussion.json'), 'w'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(staves={i['name']: dict(printed=len(i['printed']), bars=len(i['bars']), continued=[(c['from_bar'], c['to_bar']) for c in i['continued']])
                                   for i in inst.values()}, unsolved=len(unsolved), first_bar_number=off), ensure_ascii=False))
