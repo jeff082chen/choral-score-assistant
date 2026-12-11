@@ -89,6 +89,45 @@ def image_barlines(binimg, sts):
     return list(zip(cuts[:-1], cuts[1:]))
 
 
+def repeat_glyph(gray, top, bottom, xa, xb, sp):
+    """True when the bar holds nothing but the sign 'repeat the bar before': one slanted stroke with a dot on
+    either side, in the middle of the staff"""
+    import cv2, numpy as np
+    pad = int(0.6 * sp)
+    box = gray[int(top - sp):int(bottom + sp) + 1, int(xa + pad):int(xb - pad)]
+    if box.size == 0 or box.shape[1] < 3 * sp:
+        return False
+    ink = (box < 140).astype('uint8')
+    # staff lines out: rows that are ink over much of the width, and the row on either side of them
+    rows = ink.mean(axis=1) > 0.3
+    rows = rows | np.roll(rows, 1) | np.roll(rows, -1)
+    thick = max((len(r) for r in ''.join('x' if v else ' ' for v in rows).split()), default=1)
+    ink[rows] = 0
+    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((thick + 2, 3), np.uint8))   # what a line cut is joined again
+    n, lab, stats, cent = cv2.connectedComponentsWithStats(ink, 8)
+    W = ink.shape[1]; edge = max(2 * sp, 0.12 * W)
+    comps = [(stats[i], cent[i], i) for i in range(1, n) if stats[i][4] >= (0.15 * sp) ** 2 and stats[i][3] > 0.2 * sp
+             and not (stats[i][2] <= 0.4 * sp and stats[i][3] >= 3 * sp)                       # a bar line inside the box
+             and not (stats[i][0] + stats[i][2] <= edge or stats[i][0] >= W - edge)]   # what hangs on a bar line, or over it from the next bar
+    strokes = [c for c in comps if 1.2 * sp <= c[0][3] <= 3.2 * sp and 0.8 * sp <= c[0][2] <= 3.0 * sp]
+    if len(strokes) != 1:
+        return False
+    s, sc, si = strokes[0]
+    if not W / 3 <= sc[0] <= 2 * W / 3:          # the sign stands in the middle of its bar
+        return False
+    rest = [c for c in comps if c[2] != si]
+    dots = [c for c in rest if c[0][2] <= 0.8 * sp and c[0][3] <= 0.8 * sp]
+    if len(rest) != len(dots) or not 1 <= len(dots) <= 3:
+        return False
+    # the stroke rises to the right: most of its ink lies along that diagonal of its box (a dot may have run into it)
+    x, y, w, h, area = s
+    ys, xs = np.nonzero(lab == si)
+    along = np.abs((xs - x) / w + (ys - y) / h - 1) < 0.35
+    if area > 0.5 * w * h or along.mean() < 0.65:
+        return False
+    return any(c[1][0] < sc[0] and c[1][1] < sc[1] for c in dots) or any(c[1][0] > sc[0] and c[1][1] > sc[1] for c in dots)
+
+
 def staff_vote(per_staff):
     """per_staff: one set of values per staff -> Counter(value -> number of staves showing it)"""
     return collections.Counter(v for vals in per_staff for v in set(vals))
@@ -360,7 +399,15 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             a_bars = a['bars'] if a and len(a['bars']) == ncol else None
             h_bars = homr_bars(h['events'], ext, own) if h else None
             slot = (page, si, pos)
-            rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars))
+            # a bar the image shows to hold only the sign 'repeat the bar before' has no reading of its own: what the
+            # engines make of the sign (nothing, a rest, made-up notes) is set aside, and the bar is filled from the
+            # bar before it (repeat_signs)
+            st = staves[j]
+            sign = [repeat_glyph(img, st['lines'][0], st['lines'][4], xa, xb, st['spacing']) for xa, xb in ext]
+            if any(sign):
+                a_bars = a_bars and [[] if g else b for b, g in zip(a_bars, sign)]
+                h_bars = h_bars and [[] if g else b for b, g in zip(h_bars, sign)]
+            rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars, sign=sign))
         sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], repeats=[], endings=[], conflicts=[])
         if conflict:
             sysrec['conflicts'].append(conflict)
@@ -414,7 +461,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 hk = collections.Counter(e['key'] for e in eh if e.get('key') is not None).most_common(1) if eh else None
                 bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None,
-                                 again=bool(r['a_bars'] and r['a']['again'][c])))
+                                 again=bool(r['sign'][c] or r['a_bars'] and r['a']['again'][c]), sign=r['sign'][c]))
             ca, ch = (r['a'] or {}).get('clef'), (r['h'] or {}).get('clef')
             clef = ca or ch
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
@@ -601,7 +648,7 @@ def repeat_signs(systems):
                 prev_sys['staves'][k]['bars'] else None
             for b in st['bars']:
                 if b.get('again') and before and (b.get('status') == 'repeat-sign' or not notes_of(b.get('events') or [])) and notes_of(before.get('events') or []) \
-                        and F(before['L']) == F(b['L']):
+                        and (b.get('sign') or F(before['L']) == F(b['L'])):
                     b.update(events=[dict(e) for e in before['events']], status='repeat-sign', source=before.get('source'))
                     n += 1
                 before = b
