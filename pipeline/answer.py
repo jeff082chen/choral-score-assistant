@@ -36,19 +36,21 @@ The user's new answer:
 "{said}"
 
 Return JSON:
-- "voices": one entry for EVERY voice listed above. The new answer CHANGES the settings so far: for a voice the new
-  answer does not speak about, copy its kind, group, bars and timbre from the settings so far unchanged (or
-  "not mentioned" if it has none); a group name in the new answer means all voices of that group. "kind": "sung" (ordinary singing), "voice imitating an
-  instrument" (sung on pitch, no words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument",
-  or "not mentioned" when the answer says nothing that covers this voice. A kind is set only for a voice the answer
-  names (or for all, if it says all): "some notes are ..." without a voice changes no voice and goes to "unclear"
-  (which voice?). An instrument named for a voice with nothing said about how it is performed ("S as violin", "change S to cello")
-  is a wish for its timbre and not a kind: the kind stays as in the settings so far, or is "not mentioned" (with that timbre). "group": only if the user speaks of groups of voices
-  by a name ("the upper group", "choir 2") or asks for a separate mix of several voices together: that name, in
-  the user's own words. Voices merely listed together ("S2, A2 and B2 are ...") are not a group: "". "bars": "9-40" only if the user limits
-  it to certain bars, else "". "timbre": the General MIDI instrument its practice audio is to sound as, only if
-  the user names one for this voice or for all ("piano" is "acoustic grand piano"), else "". A wish for separate
-  audio files of the groups is expressed by "group" and needs nothing more. "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
+- "voices": one entry for each voice the new answer speaks about: by its name, by "all", or by a group named in the
+  settings so far (then one entry for every voice of that group). No entry for the other voices: their settings
+  stay as they are. In an entry, give only what the new answer says about that voice:
+  "kind": how it is performed: "sung" (ordinary singing), "voice imitating an instrument" (sung on pitch, no
+  words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument"; or "not mentioned" when the
+  new answer does not say how this voice is performed (for example it only names the sound of its audio).
+  "Some notes are ..." without a voice changes no voice and goes to "unclear" (which voice?).
+  "bars": "9-40" only if the user limits the kind to certain bars, else "".
+  "timbre": the General MIDI instrument its practice audio is to sound as, only if the new answer names one for this
+  voice or for all ("piano" is "acoustic grand piano"), else "".
+  "group": only if the new answer speaks of groups of voices by a name ("the upper group", "choir 2") or asks for a
+  separate mix of several voices together: that name, in the user's own words; else "". Voices merely listed
+  together ("S2, A2 and B2 are ...") are not a group. A wish for separate audio files of the groups is expressed
+  by "group" and needs nothing more.
+  "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
 - "renames": only if the user says the names of the staves are wrong: the layout as written above and the right
   names, one per staff ("piano" and "instrument" are allowed names).
 - "reading_options": kinds of notation the program does not look for unless told to. List the ones on so far and
@@ -101,12 +103,17 @@ def main():
                     a.timeout, SCHEMA, None, 2000)
     out.setdefault('said', []).append(a.said)
     kinds = out.setdefault('voices', {}); groups = collections.defaultdict(list); unp = []
-    for v in ans['voices']:
-        if v['voice'] not in known or v['kind'] == 'not mentioned' and not v.get('timbre'):
+    for v in ans['voices']:        # what the new answer says is laid over the settings so far, field by field
+        if v['voice'] not in known:
             continue
-        if v['kind'] == 'not mentioned':        # only its sound was spoken of: what it is stays as read or as said before
-            v['kind'] = (kinds.get(v['voice']) or {}).get('kind') or 'as read'
-        kinds[v['voice']] = dict(kind=v['kind'], group=v.get('group') or '', bars=v.get('bars') or '', timbre='' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or '')
+        old = kinds.get(v['voice']) or dict(kind='as read', group='', bars='', timbre='')
+        said_kind = v['kind'] != 'not mentioned'
+        new = dict(kind=v['kind'] if said_kind else old['kind'], group=v.get('group') or old.get('group', ''),
+                   bars=(v.get('bars') or '') if said_kind else old.get('bars', ''), timbre=v.get('timbre') or old.get('timbre', ''))
+        if new['kind'] == 'rhythm without pitch':
+            new['timbre'] = ''
+        if new != dict(kind='as read', group='', bars='', timbre=''):
+            kinds[v['voice']] = new
     for name, v in kinds.items():
         if v.get('group'):
             groups[v['group']].append(name)

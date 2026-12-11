@@ -75,7 +75,7 @@ def find(fused, voices, answers):
     for q in qs:
         q['note'] += f' (the same in {q["systems"]} systems)' if q['systems'] > 1 else ''
     # a voice the user has spoken about (answer.py: sung, imitating an instrument, without pitch) is not asked about
-    unp = {i.partition(':')[0] for i in (answers.get('unpitched') or '').split(',') if i} | set(answers.get('voices') or {})
+    unp = {i.partition(':')[0] for i in (answers.get('unpitched') or '').split(',') if i} | {n for n, v in (answers.get('voices') or {}).items() if v.get('kind') != 'as read'}
     spans = collections.defaultdict(list); bar0 = 0
     for si, s in enumerate(systems):
         ev = (vs[si].get('evidence') or {}).get('staves') or []
