@@ -238,8 +238,10 @@ def homr_bars(events, extents, own=False):
     if len(ids) == len(extents):
         # homr counts the same bars: a note belongs to the measure homr put it in, and positions only say which
         # column a measure is (one note's position can be far off, or fall on either side of a bar line)
+        # The positions decide against the count only through measures with three notes or more: homr's place for a
+        # single long note can be a whole bar off, and one or two such places are no evidence against an equal count.
         xs = {i: sorted(e['pos'][0] for e in events if e['bar'] == i) for i in ids}
-        if own or all(column(xs[i][len(xs[i]) // 2]) == k for k, i in enumerate(ids)):
+        if own or all(column(xs[i][len(xs[i]) // 2]) == k for k, i in enumerate(ids) if len(xs[i]) >= 3):
             for e in events:
                 cols[ids.index(e['bar'])].append(e)
             return cols
@@ -465,8 +467,8 @@ def decide(system):
         for st in system['staves']:
             b = st['bars'][c]; L = b['L']
             ea, eh = b['a'], b['h']
-            if ea is None and eh is None:
-                b.update(events=[], status='missing', source=None); continue
+            if not ea and not eh:           # no engine read a sign in this bar, not even a rest: unread, not silent
+                b.update(events=[], status='missing', source=None, uncertain=True); continue
             if ea is None or eh is None:
                 ev = ea if ea is not None else eh
                 b.update(events=ev, status='single' if valid(ev, L) else 'single-invalid',
@@ -481,6 +483,11 @@ def decide(system):
             va, vh = valid(ea, L) and bool(na), valid(eh, L) and bool(nh)
             if va != vh:
                 b.update(events=ea if va else eh, status='rule-length', source='audiveris' if va else 'homr'); continue
+            # neither reading has notes that fill the bar: a whole-bar rest one engine saw stands against notes of the
+            # other that do not add up (a rest sign taken for a note, notes made up on an empty staff)
+            ra, rh = bool(ea) and not na, bool(eh) and not nh
+            if ra != rh and not (va or vh):
+                b.update(events=ea if ra else eh, status='rule-length', source='audiveris' if ra else 'homr'); continue
             pending.append((c, st))
     for c, st in pending:
         b = st['bars'][c]; ea, eh = b['a'], b['h']
