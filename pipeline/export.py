@@ -2,7 +2,7 @@
 """Write practice MIDI and audio from fused.json + voices.json: one track per voice, ties joined, repeats played
 out, fermatas held, tempo from the printed metronome mark.
 
-usage: export.py JOB.json [--out out] [--tempo 96] [--program 0] [--no-audio] [--soundfont FILE] [--unpitched T2,B2:1-8]
+usage: export.py JOB.json [--out out] [--tempo 96] [--program 0] [--programs T2=cello,S=52] [--no-audio] [--soundfont FILE] [--unpitched T2,B2:1-8]
 
 Files: OUT/midi/all.mid (voices), OUT/midi/<voice>.mid (that voice alone), OUT/midi/<voice>_guide.mid (that voice
 loud, the others soft), piano.mid (the keyboard staves), instrument.mid (other staves without words),
@@ -208,8 +208,10 @@ def unpitched_bars(spec, n):
 
 
 def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
-    """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]"""
+    """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]; program: one for all, or
+    {track name: program, '': the default} (a divided voice's halves, 'S-upper', take the voice's)"""
     import mido
+    prog = program if isinstance(program, dict) else {'': program}
     mid = mido.MidiFile(ticks_per_beat=tpb)
     meta = mido.MidiTrack(); mid.tracks.append(meta)
     last = 0
@@ -220,7 +222,7 @@ def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
         tr = mido.MidiTrack(); mid.tracks.append(tr)
         ch = ch if ch < 9 else ch + 1
         tr.append(mido.MetaMessage('track_name', name=name, time=0))
-        tr.append(mido.Message('program_change', channel=ch % 16, program=program, time=0))
+        tr.append(mido.Message('program_change', channel=ch % 16, program=prog.get(name, prog.get(name.split('-')[0], prog.get('', 0))), time=0))
         evs = []
         for s, d, p in notes:
             evs.append((int(round(s * tpb)), 1, p)); evs.append((int(round((s + d) * tpb)) - 1, 0, p))
@@ -265,7 +267,8 @@ def render(mid, mp3, sf):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--out'); ap.add_argument('--tempo', type=float)
-    ap.add_argument('--program', type=int, default=0, help='General MIDI program (0 piano, 52 choir aahs)')
+    ap.add_argument('--program', default='0', help='General MIDI timbre of all voices, number or name (0 piano, 52 choir aahs)')
+    ap.add_argument('--programs', help='timbre of single voices, groups or accompaniment staves: T2=cello,S=52,piano=organ')
     ap.add_argument('--no-audio', action='store_true'); ap.add_argument('--soundfont')
     ap.add_argument('--unpitched', help='voices without pitch, with written bars if not the whole piece: T2,B2:1-8')
     a = ap.parse_args()
@@ -275,9 +278,15 @@ def main():
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     bars, per_voice, marks, accomp = build(fused, voices, a.tempo)
     order = bar_order(bars)
-    if not a.unpitched:       # or as answered in answers.json (pipeline/questions.py)
-        import questions
-        a.unpitched = questions.load_answers(a.job).get('unpitched')
+    import gm, questions
+    answers = questions.load_answers(a.job)        # what the user answered (pipeline/questions.py, answer.py)
+    a.unpitched = a.unpitched or answers.get('unpitched')
+    # timbres: piano unless said otherwise; a group's timbre goes to its voices, a voice's own setting wins
+    prog = {'': gm.program(a.program)}
+    said = {**{k: gm.program(v) for k, v in (answers.get('timbres') or {}).items()}, **gm.programs(a.programs)}
+    for g, vs in (answers.get('groups') or {}).items():
+        prog.update({v: said[g] for v in vs if g in said})
+    prog.update(said)
     for v, idx in unpitched_bars(a.unpitched, len(bars)).items():
         if v not in per_voice:
             sys.exit(f'--unpitched: no voice {v} (voices: {", ".join(per_voice)})')
@@ -312,12 +321,12 @@ def main():
             tracks[v + '-upper'], tracks[v + '-lower'] = sp
     files = []
     names = list(parts)
-    write_midi(os.path.join(out, 'midi', 'all.mid'), [(v, parts[v], 90) for v in names], tempo_map, total, a.program)
+    write_midi(os.path.join(out, 'midi', 'all.mid'), [(v, parts[v], 90) for v in names], tempo_map, total, prog)
     files.append('all')
     for v, notes in tracks.items():
-        write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, a.program); files.append(v)
+        write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, prog); files.append(v)
         others = [(o, parts[o], 45) for o in names if o != v.split('-')[0]]
-        write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, a.program)
+        write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, prog)
         files.append(f'{v}_guide')
     acc = {}
     for name, bar_events in accomp.items():
@@ -325,17 +334,17 @@ def main():
         if notes:
             acc[name] = notes
     for name, notes in acc.items():
-        write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 90)], tempo_map, total, 0); files.append(name)
+        write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 90)], tempo_map, total, {**prog, '': 0}); files.append(name)
     if acc:
         write_midi(os.path.join(out, 'midi', 'all_with_accompaniment.mid'),
-                   [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()], tempo_map, total, a.program)
+                   [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()], tempo_map, total,
+                   {**{n: 0 for n in acc}, **prog})
         files.append('all_with_accompaniment')
     # groups the user named (answers.json "groups": {"choir 1": ["A1", "T1", "B1"], ...}): one mix of each
-    import questions
-    for g, vs in (questions.load_answers(a.job).get('groups') or {}).items():
+    for g, vs in (answers.get('groups') or {}).items():
         vs = [v for v in vs if v in parts]
         if vs:
-            write_midi(os.path.join(out, 'midi', f'group_{g}.mid'), [(v, parts[v], 90) for v in vs], tempo_map, total, a.program)
+            write_midi(os.path.join(out, 'midi', f'group_{g}.mid'), [(v, parts[v], 90) for v in vs], tempo_map, total, prog)
             files.append(f'group_{g}')
     rendered = 0
     sf = find_soundfont(a.soundfont)
@@ -346,6 +355,7 @@ def main():
                first_endings=[i for i, b in enumerate(bars) if b['ending'] == 1],
                tempo=base, tempo_source=tempo_source, tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
+               timbres={v: gm.NAMES[prog.get(v, prog[''])] for v in names},
                accompaniment={n: len(x) for n, x in acc.items()}, midi_files=len(files),
                audio_files=rendered, soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))

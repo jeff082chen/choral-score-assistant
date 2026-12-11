@@ -7,19 +7,19 @@ writes: answers.json next to JOB.json (merged into what is there; the user's wor
 
 The model is given the reading of the score (voices top to bottom in every layout, pages, the open questions) and
 the user's words, and returns for each voice what it is (sung, a voice imitating an instrument, rhythm without pitch,
-an instrument), the group it belongs to if the user named groups, corrections of names, and anything it could not
+an instrument), the group it belongs to if the user named groups, the timbre of its audio if the user named one, corrections of names, and anything it could not
 place ("unclear"). Only what the schema can express is taken over; the rest is listed back to the user, as is the
 whole interpretation, so that a wrong reading of the answer is seen before the run goes on.
 """
 import argparse, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
-import guide, questions
+import gm, guide, questions
 
 SCHEMA = dict(type='object', required=['voices', 'renames', 'confirmed', 'unclear'], properties=dict(
     voices=dict(type='array', items=dict(type='object', required=['voice', 'kind', 'group'], properties=dict(
         voice=dict(type='string'), kind=dict(type='string', enum=['sung', 'voice imitating an instrument', 'rhythm without pitch', 'instrument', 'not mentioned']),
-        bars=dict(type='string'), group=dict(type='string')))),
+        bars=dict(type='string'), group=dict(type='string'), timbre=dict(type='string', enum=[''] + gm.NAMES)))),
     renames=dict(type='array', items=dict(type='object', required=['layout', 'names'], properties=dict(
         layout=dict(type='string'), names=dict(type='array', items=dict(type='string'))))),
     confirmed=dict(type='boolean'), unclear=dict(type='array', items=dict(type='string'))))
@@ -35,7 +35,9 @@ Return JSON:
   instrument" (sung on pitch, no words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument",
   or "not mentioned" when the answer says nothing that covers this voice. "group": the name of the group the user
   puts it in (use the user's own words, e.g. "upper", "lower"), "" if none. "bars": "9-40" only if the user limits
-  it to certain bars, else "". "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
+  it to certain bars, else "". "timbre": the General MIDI instrument its practice audio is to sound as, only if
+  the user names one for this voice or for all ("piano" is "acoustic grand piano"), else "". A wish for separate
+  audio files of the groups is expressed by "group" and needs nothing more. "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
 - "renames": only if the user says the names of the staves are wrong: the layout as written above and the right
   names, one per staff ("piano" and "instrument" are allowed names).
 - "confirmed": true if the user says the reading is right or tells you to go on.
@@ -77,13 +79,14 @@ def main():
     for v in ans['voices']:
         if v['voice'] not in known or v['kind'] == 'not mentioned':
             continue
-        kinds[v['voice']] = dict(kind=v['kind'], group=v.get('group') or '', bars=v.get('bars') or '')
+        kinds[v['voice']] = dict(kind=v['kind'], group=v.get('group') or '', bars=v.get('bars') or '', timbre=v.get('timbre') or '')
     for name, v in kinds.items():
-        if v['group']:
+        if v.get('group'):
             groups[v['group']].append(name)
         if v['kind'] == 'rhythm without pitch':
             unp.append(name + (':' + v['bars'] if v['bars'] else ''))
     out['groups'] = dict(groups); out['unpitched'] = ','.join(unp)
+    out['timbres'] = {**(out.get('timbres') or {}), **{n: v['timbre'] for n, v in kinds.items() if v.get('timbre')}}
     for r in ans['renames']:
         if len(r['names']) == len(r['layout'].split()):
             out.setdefault('layouts', {})[r['layout']] = ' '.join(r['names'])
@@ -94,6 +97,7 @@ def main():
     for name in voices['voices']:
         v = kinds.get(name)
         print(f'  {name}: ' + (f'{v["kind"]}' + (f', group "{v["group"]}"' if v['group'] else '') + (f', bars {v["bars"]}' if v['bars'] else '')
+                               + (', sounds as a drum' if v['kind'] == 'rhythm without pitch' else f', sounds as {v.get("timbre") or "piano (default)"}')
                                if v else 'as read (not mentioned)'))
     for k, n in (out.get('layouts') or {}).items():
         print(f'  layout "{k}" -> {n}')

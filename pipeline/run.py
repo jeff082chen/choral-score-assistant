@@ -2,7 +2,7 @@
 """From a PDF to practice MIDI and mp3 for every voice, with local tools only.
 
 usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --no-model] [--tempo 96]
-              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--go] [--answer "..."] [--unpitched T2,B2:1-8]
+              [--homr /path/to/homr] [--lang eng] [--program 0] [--programs T2=cello] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--go] [--answer "..."] [--unpitched T2,B2:1-8]
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
 the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
@@ -54,7 +54,8 @@ def main():
     ap.add_argument('pdf'); ap.add_argument('out'); ap.add_argument('--pages', default='')
     ap.add_argument('--model', default='qwen3.8:27b-q4_K_M'); ap.add_argument('--no-model', action='store_true')
     ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--tempo', type=float)
-    ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', type=int, default=0)
+    ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', default='0')
+    ap.add_argument('--programs', help='timbre of single voices: T2=cello,S=52 (see export.py)')
     ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--soundfont')
     ap.add_argument('--romanise', action='store_true'); ap.add_argument('--go', action='store_true')
     ap.add_argument('--answer', help='your answer to the reading and its questions, in your own words')
@@ -118,6 +119,8 @@ def main():
         ex += ['--soundfont', a.soundfont]
     if a.unpitched:
         ex += ['--unpitched', a.unpitched]
+    if a.programs:
+        ex += ['--programs', a.programs]
     step('8 export', ex)
     step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out])
     # the words: read under every voice staff (OCR draft), then the guide (text, romanisation, translation, notes)
@@ -167,7 +170,7 @@ def whole(a):
             cmd.append('--romanise')
         if a.go:
             cmd.append('--go')
-        for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched)):
+        for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched), ('--programs', a.programs)):
             if val:
                 cmd += [flag, str(val)]
         if a.no_model:

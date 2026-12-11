@@ -59,13 +59,22 @@ def apply_answers(rows, systems, answers):
 def find(fused, voices, answers):
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
+    asked = {}
     for f in voices.get('flags', []):
         si = f.get('system')
         if si is None or answered(si):
             continue
-        qs.append(dict(kind='layout' if f.get('uncertain') else 'names', system=si, page=f['page'], note=f['note'],
-                       layout=layout_key(vs[si]['staves'])))
-    unp = {i.partition(':')[0] for i in (answers.get('unpitched') or '').split(',') if i}
+        key = layout_key(vs[si]['staves'])
+        if key in asked:            # one question for a layout, however many systems have it
+            asked[key]['systems'] += 1
+            continue
+        asked[key] = dict(kind='layout' if f.get('uncertain') else 'names', system=si, page=f['page'], note=f['note'],
+                          layout=key, systems=1)
+        qs.append(asked[key])
+    for q in qs:
+        q['note'] += f' (the same in {q["systems"]} systems)' if q['systems'] > 1 else ''
+    # a voice the user has spoken about (answer.py: sung, imitating an instrument, without pitch) is not asked about
+    unp = {i.partition(':')[0] for i in (answers.get('unpitched') or '').split(',') if i} | set(answers.get('voices') or {})
     spans = collections.defaultdict(list); bar0 = 0
     for si, s in enumerate(systems):
         ev = (vs[si].get('evidence') or {}).get('staves') or []
