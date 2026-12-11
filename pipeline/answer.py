@@ -40,7 +40,9 @@ Return JSON:
   answer does not speak about, copy its kind, group, bars and timbre from the settings so far unchanged (or
   "not mentioned" if it has none); a group name in the new answer means all voices of that group. "kind": "sung" (ordinary singing), "voice imitating an
   instrument" (sung on pitch, no words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument",
-  or "not mentioned" when the answer says nothing that covers this voice. "group": only if the user speaks of groups of voices
+  or "not mentioned" when the answer says nothing that covers this voice. A kind is set only for a voice the answer
+  names (or for all, if it says all): "some notes are ..." without a voice changes no voice and goes to "unclear"
+  (which voice?). A wish for a timbre alone does not change the kind. "group": only if the user speaks of groups of voices
   by a name ("the upper group", "choir 2") or asks for a separate mix of several voices together: that name, in
   the user's own words. Voices merely listed together ("S2, A2 and B2 are ...") are not a group: "". "bars": "9-40" only if the user limits
   it to certain bars, else "". "timbre": the General MIDI instrument its practice audio is to sound as, only if
@@ -53,7 +55,8 @@ Return JSON:
   user says to turn it off. On so far: {options}. Known:
 {known}
 - "confirmed": true if the user says the reading is right or tells you to go on.
-- "unclear": every part of the answer you could not turn into one of the settings above, quoted.'''
+- "unclear": every part of the answer you could not turn into one of the settings above, quoted. What a reading
+  option fully expresses is not unclear.'''
 
 
 def reading(fused, voices, qs):
@@ -90,7 +93,7 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    before = json.dumps([out.get('voices'), out.get('layouts'), out['reading_options']], sort_keys=True)
+    before = json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out['reading_options']], sort_keys=True)
     ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', a.said)
                     .replace('{options}', ', '.join(out['reading_options']) or 'none')
                     .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
@@ -113,7 +116,7 @@ def main():
             out.setdefault('layouts', {})[r['layout']] = ' '.join(r['names'])
     out['reading_options'] = sorted(set(ans['reading_options']) & set(omr.SWITCHES))
     # an answer that changes settings is shown back before the run goes on: only a bare "yes" confirms
-    changed = json.dumps([out.get('voices'), out.get('layouts'), out['reading_options']], sort_keys=True) != before
+    changed = json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out['reading_options']], sort_keys=True) != before
     out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed
     out['unclear'] = ans['unclear']
     json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), 'w'), ensure_ascii=False, indent=1)
