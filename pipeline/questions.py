@@ -16,13 +16,56 @@ The answers go into answers.json next to JOB.json (voices.py and export.py read 
   {"staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A"), "piano", "instrument"
    "layouts":  {"v:S v:A v:T v:B k: k:": "S A T B piano piano"},    every system with this layout
    "unpitched": "T2:9-40,B2:1-8",                                   voices without pitch, with written bars
+   "settings": {"lyrics_language": "客語", "hakka_accent": "hailu"},  SETTINGS below; questions.md lists them with their values
    "confirmed": true}                                               the reading is right as it now stands: run.py goes on
 An answered question is not asked again.
 """
 import argparse, glob, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
-import omr
+import lexicon, omr
+
+# What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
+# values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
+SETTINGS = collections.OrderedDict(
+    lyrics_language=dict(about='the language of the lyrics, when the program is not to decide it itself ("auto": it decides again)', values=None, default='',
+                         shown='decided from the words (Taiwanese and Hakka are told apart by the dictionary words in the text)'),
+    hakka_accent=dict(about='the accent Hakka lyrics are romanised in: ' + ', '.join(f'{k} {v}' for k, v in lexicon.ACCENT_NAMES.items()),
+                      values=list(lexicon.ACCENTS), default='sixian'),
+    romanise=dict(about='romanisation printed under lyrics in Han characters. auto: where the score prints none and a dictionary '
+                        'of the language is installed; on: where the score prints none, by the local model if there is no '
+                        'dictionary; off: never. A romanisation printed in the score is always left as it is',
+                  values=['auto', 'on', 'off'], default='auto'),
+    note_names=dict(about='note names printed on the pages: letter (C D E), fixed do, movable do, jianpu (numbers), none',
+                    values=['letter', 'fixed', 'movable', 'jianpu', 'none'], default='letter'),
+    tempo=dict(about='beats per minute of the practice audio, when the printed tempo is not wanted (a number)', values=None, default='',
+               shown='as printed in the score'))
+
+
+def setting(answers, name):
+    return ((answers or {}).get('settings') or {}).get(name) or SETTINGS[name]['default']
+
+
+def take_settings(answers, new):
+    """lay the settings named in new over those in answers; a value that is not one of the choices is dropped -> those dropped"""
+    bad = []
+    for k, v in (new or {}).items():
+        v = str(v or '').strip()
+        if k not in SETTINGS or not v:
+            continue
+        vals = SETTINGS[k]['values']
+        if k == 'tempo':
+            try:
+                v = str(float(v)) if 20 <= float(v) <= 300 else ''
+            except ValueError:
+                v = ''
+        if not v or vals and v not in vals:
+            bad.append(f'{k}: {v}'); continue
+        if v in ('default', 'auto', SETTINGS[k]['default']) and (k != 'romanise' or v != 'on'):
+            (answers.get('settings') or {}).pop(k, None)
+        else:
+            answers.setdefault('settings', {})[k] = v
+    return bad
 
 
 def layout_key(row):
@@ -182,6 +225,10 @@ def main():
     on = set(load_answers(a.job).get('reading_options') or [])
     L += ['Notation the pages are read for only when you say the score has it (in your answer, or "reading_options" in answers.json):', '']
     L += [f'- {d} ({"ON" if w in on else "off"}: {w})' for w, d in omr.SWITCHES.items()] + ['']
+    ans = load_answers(a.job)
+    L += ['Settings (say what you want changed in your answer, or set "settings" in answers.json):', '']
+    L += [f'- {k}: {setting(ans, k) or d.get("shown", "")}' + ('' if (ans.get('settings') or {}).get(k) else ' (default)') + f'. {d["about"]}'
+          for k, d in SETTINGS.items()] + ['']
     L += ['Corrections go into answers.json next to job.json; then run the same command with --go.']
     open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
     json.dump(qs, open(os.path.join(work, 'questions.json'), 'w'), ensure_ascii=False, indent=1)

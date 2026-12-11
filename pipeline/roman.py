@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Romanisation under lyrics that are not in Latin letters and have none printed: one syllable under each character.
 
-usage: roman.py JOB.json [--model qwen3.8:27b-q4_K_M] [--host http://localhost:11434] [--all]
+usage: roman.py JOB.json [--model qwen3.8:27b-q4_K_M] [--host http://localhost:11434] [--all] [--language 客語] [--accent hailu]
 needs: work/guide_read.json (the words of every system as the local model read them, pipeline/guide.py),
        work/guide.json (the language), work/fused.json, work/voices.json
 writes: work/roman_lines.json  the model's syllables per line
         work/roman.json   per staff: y of the line to print, items [{x, text, pron}] and whether they are placed
                           under their characters (annotate.py prints them)
-Taiwanese (--tailo-dict or CSA_TWBLG: dict-twblg.json of the Ministry of Education dictionary as published by
-g0v/moedict-data-twblg; the data is not part of this repository): each line is cut into the longest dictionary
-words, whose Tâi-lô is taken as printed there; a single character with several readings is given to the local
-model with those readings to choose from, and stays marked as unsure (printed in grey-blue with a question mark),
-as does a character the dictionary does not have. Measured on ten lines of printed Tâi-lô, the dictionary alone
-was wrong on about one syllable in six, the local model alone on two in three.
+Taiwanese and Hakka (pipeline/lexicon.py: the Ministry of Education dictionaries, CSA_TWBLG and CSA_HAKKA; the data is
+not part of this repository): which of the two the text is in is decided by its words unless the user named the
+language (answers.json "settings": lyrics_language, hakka_accent; Hakka is romanised in the Sixian accent unless
+another is named). Each line is cut into the longest dictionary words, whose reading is taken as printed there; a
+single character with several readings is given to the local model with those readings to choose from, and stays
+marked as unsure (printed in grey-blue with a question mark), as does a character the dictionary does not have.
+Measured on ten lines of printed Tâi-lô, the dictionary alone was wrong on about one syllable in six, the local
+model alone on two in three.
 Other languages: the local model romanises each distinct line, one syllable per character (a line is taken only
 when the count fits). Where the characters stand is found in the image: the row of large glyphs under the staff, cut into
 characters with the line's own text as the guide. The syllables go under the characters when that fits well;
@@ -22,7 +24,8 @@ printed romanisation are left alone, and so is a score that prints one for most 
 import argparse, collections, json, os, re, sys, unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
-import guide
+import guide, lexicon, questions
+from lexicon import latin, tokens
 
 FIT = 0.5        # mean misfit per token up to which a line counts as placed (see characters)
 SCHEMA = dict(type='object', required=['lines'], properties=dict(lines=dict(type='array', items=dict(
@@ -37,63 +40,12 @@ Lines:
 {lines}'''
 
 
-TAIWANESE = re.compile(r'hokkien|taiwan|min.?nan|台語|臺語|閩南', re.I)
 PICK_SCHEMA = dict(type='object', required=['picks'], properties=dict(picks=dict(type='array', items=dict(
     type='object', required=['n', 'reading'], properties=dict(n=dict(type='integer'), reading=dict(type='string'))))))
-PICK_PROMPT = '''Lines of Taiwanese (Hokkien) lyrics. For some characters the dictionary gives several readings, or none.
+PICK_PROMPT = '''Lines of {name} lyrics. For some characters the dictionary gives several readings, or none.
 For each numbered question choose the reading that fits the word and the line (colloquial readings are usual in
-songs); where no readings are listed give the Tâi-lô yourself. Answer with {"n": the question number, "reading": ...}.
+songs); where no readings are listed give the reading yourself in {roman}, written like the listed ones. Answer with {"n": the question number, "reading": ...}.
 {questions}'''
-
-
-def load_tailo(path):
-    """-> (words {text: [syllables]}, chars {char: [readings, literary ones last]}) from dict-twblg.json"""
-    words, chars = {}, {}
-    for e in json.load(open(path)):
-        t = e['title']; hs = [h for h in e['heteronyms'] if h.get('trs')]
-        if not hs:
-            continue
-        if len(t) == 1:
-            hs = sorted(hs, key=lambda h: h.get('reading') == '文')
-            chars[t] = list(dict.fromkeys(v.strip().lstrip('-') for h in hs for v in h['trs'].split('/')))
-        else:
-            syl = re.split(r'[-\s]+', hs[0]['trs'].split('/')[0].strip())
-            if len(syl) == len(t):
-                words[t] = syl
-    return words, chars
-
-
-def tailo(toks, words, chars):
-    """-> [(syllable or None, the readings to choose from, [] when it is sure)] per token; longest dictionary word first"""
-    out, i = [], 0
-    while i < len(toks):
-        if latin(toks[i][0]):
-            out.append((toks[i], [])); i += 1; continue
-        for n in range(min(8, len(toks) - i), 1, -1):
-            w = ''.join(toks[i:i + n])
-            if all(len(t) == 1 for t in toks[i:i + n]) and w in words:
-                out += [(s_, []) for s_ in words[w]]; i += n; break
-        else:
-            r = chars.get(toks[i], [])
-            out.append((r[0], []) if len(r) == 1 else (r[0] if r else None, r or ['?'])); i += 1
-    return out
-
-
-def latin(ch):
-    return ch.isascii() or unicodedata.name(ch, '').startswith('LATIN') or unicodedata.category(ch).startswith('M')
-
-
-def tokens(text):
-    """the things that are sung, in order: every character of a script without spaces, every word in Latin letters"""
-    out, word = [], ''
-    for ch in text:
-        if ch.isalpha() and latin(ch) or (word and unicodedata.category(ch).startswith('M')):
-            word += ch; continue
-        if word:
-            out.append(word); word = ''
-        if ch.isalpha():
-            out.append(ch)
-    return out + ([word] if word else [])
 
 
 def characters(binimg, st, y1, toks):
@@ -162,7 +114,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M'); ap.add_argument('--host', default='http://localhost:11434')
     ap.add_argument('--all', action='store_true'); ap.add_argument('--timeout', type=int, default=900)
-    ap.add_argument('--tailo-dict', default=os.environ.get('CSA_TWBLG'))
+    ap.add_argument('--tailo-dict', default=os.environ.get('CSA_TWBLG')); ap.add_argument('--hakka-dict', default=os.environ.get('CSA_HAKKA'))
+    ap.add_argument('--language', help='the language of the lyrics (else: answers.json, else decided from the words)')
+    ap.add_argument('--accent', choices=list(lexicon.ACCENTS), help='Hakka accent (else: answers.json, else sixian)')
     ap.add_argument('--copy-text', action='store_true', help='for testing the placement: print each character under itself, no model')
     a = ap.parse_args()
     import cv2
@@ -183,16 +137,29 @@ def main():
                     want[r['lyrics']] = tk
     if not a.all and printed > len(want):       # the score prints its own romanisation: the few lines without are sighs
         want.clear()
+    ans_ = questions.load_answers(a.job)
+    accent = a.accent or questions.setting(ans_, 'hakka_accent')
+    have = {k: p for k, p in (('taiwanese', a.tailo_dict), ('hakka', a.hakka_dict)) if p and os.path.exists(p)}
+    kind, why, data = lexicon.decide(language, list(want.values()), a.language or questions.setting(ans_, 'lyrics_language'), accent, have) \
+        if want else (None, '', None)
+    scheme = (kind + (':' + accent if kind == 'hakka' else '') if data else 'model:' + (a.language or language)) if want else ''
     ppath = os.path.join(work, 'roman_lines.json')       # the model's answers are kept: a second run asks only for new lines
     kept = json.load(open(ppath)) if os.path.exists(ppath) else {}
+    if kept.get('#') != scheme:      # made for another language or accent
+        kept = {}
     pron = {t: kept[t] for t in want if t in kept}
     unsure = {t: kept.get('?' + t, []) for t in want}      # positions in the line whose syllable was a choice or a guess
+    keep = lambda: json.dump(dict(pron, **{'?' + t: u for t, u in unsure.items() if t in pron and u}, **{'#': scheme}),
+                             open(ppath, 'w'), ensure_ascii=False, indent=1)
+    if want:
+        print(f'language: {lexicon.KINDS[kind]["name"] if kind else a.language or language} ({why})'
+              + (f', accent {lexicon.ACCENT_NAMES[accent]}' if kind == 'hakka' else ''))
     if a.copy_text:
         pron = dict(want)
-    elif want and a.tailo_dict and TAIWANESE.search(language):
-        words, chars = load_tailo(a.tailo_dict)
+    elif want and data:
+        words, chars = data
         lines = [t for t in want if t not in pron]
-        got = {t: tailo(want[t], words, chars) for t in lines}
+        got = {t: lexicon.cut(want[t], words, chars) for t in lines}
         asks = [(t, k) for t in lines for k, (_, opts) in enumerate(got[t]) if opts]
         picks = {}
         for i in range(0, len(asks), 40):
@@ -200,7 +167,8 @@ def main():
                            + ('readings ' + ', '.join(got[t][k][1]) if got[t][k][1] != ['?'] else 'no reading listed')
                            for n, (t, k) in enumerate(asks[i:i + 40], i))
             try:
-                ans = guide.ask(a.host, a.model, PICK_PROMPT.replace('{questions}', qs), a.timeout, PICK_SCHEMA, None, 3000)
+                ans = guide.ask(a.host, a.model, PICK_PROMPT.replace('{name}', lexicon.KINDS[kind]['name']).replace('{roman}', lexicon.KINDS[kind]['roman'])
+                                .replace('{questions}', qs), a.timeout, PICK_SCHEMA, None, 3000)
                 picks.update({int(x['n']): x['reading'].strip() for x in ans['picks']})
             except (ValueError, OSError, KeyError) as e:
                 print(f'questions {i}-{i + 40}: {type(e).__name__}')
@@ -212,20 +180,20 @@ def main():
                     if picks.get(n) and (opts == ['?'] or picks[n] in opts):
                         syl[k] = picks[n]
             pron[t] = syl; unsure[t] = [k for k, (_, opts) in enumerate(got[t]) if opts]
-        json.dump(dict(pron, **{'?' + t: u for t, u in unsure.items() if t in pron}), open(ppath, 'w'), ensure_ascii=False, indent=1)
+        keep()
     elif want:
         lines = [t for t in want if t not in pron]
         for i in range(0, len(lines), 10):       # a few at a time keeps the answer short
             part = lines[i:i + 10]
             try:
-                ans = guide.ask(a.host, a.model, PROMPT.replace('{language}', language).replace(
+                ans = guide.ask(a.host, a.model, PROMPT.replace('{language}', a.language or questions.setting(ans_, 'lyrics_language') or language).replace(
                     '{lines}', '\n'.join(json.dumps(want[t], ensure_ascii=False) for t in part)), a.timeout, SCHEMA, None, 6000)
             except (ValueError, OSError) as e:
                 print(f'lines {i}-{i + len(part)}: {type(e).__name__}'); continue
             for text, r in zip(part, ans['lines']):
                 if [x['c'] for x in r] == want[text]:
                     pron[text] = [x['s'] for x in r]
-            json.dump(dict(pron, **{'?' + t: u for t, u in unsure.items() if t in pron and u}), open(ppath, 'w'), ensure_ascii=False, indent=1)
+            keep()
     out = {}; count = collections.Counter(); bins = {}
     for si, s in enumerate(fused['systems']):
         staves = read.get(f'p{s["page"]}.s{s["system"]}')

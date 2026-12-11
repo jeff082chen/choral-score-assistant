@@ -12,6 +12,15 @@
 | `skill/` | choral-score-annotator 3.0.1 的原始內容。`pipeline/` 沿用其中的 `scripts/`（頁面影像、五線譜定位、OMR 呼叫）。 |
 | 正確率 | 尚未達到完成定義（`docs/definition-of-done.zh-TW.md`）。已知缺口：8va 記號、裝飾音、力度、小節內換譜號、部分延長記號。量測紀錄見 `docs/results-2026-12-10.zh-TW.md`。 |
 
+### 歌詞的語言與拼音
+
+漢字歌詞而譜上沒有印拼音時，流程可以在每個字下方印上拼音。台語與客語用教育部辭典逐詞查讀音，多音字交給本地模型在辭典列出的讀音中挑選，並標為不確定。辭典資料採「姓名標示─禁止改作」授權，不隨本專案散布，需自行下載並以環境變數指定：
+
+- 台語：`CSA_TWBLG=/path/to/dict-twblg.json`（[g0v/moedict-data-twblg](https://github.com/g0v/moedict-data-twblg)），拼音為臺羅。
+- 客語：`CSA_HAKKA=/path/to/dict-hakka.json`（[g0v/moedict-data-hakka](https://github.com/g0v/moedict-data-hakka)），拼音為客語拼音加調值，預設四縣腔，可改海陸、大埔、饒平、詔安、南四縣。
+
+台語與客語由歌詞用到的辭典詞彙判斷（本地模型常把客語認成台語）。譜上印了拼音的行一律照譜，不另外加。語言、客語腔調、是否加拼音、音名樣式與速度，都列在流程一開始的 `out/questions.md`，可以在 `--answer "歌詞是客語，用海陸腔"` 這樣的回答裡直接更改，或寫在 `answers.json` 的 `settings`。
+
 流程在預設情況下會先顯示它對聲部與樂器的判讀（`out/questions.md`）並停下，以 `--answer "…"` 用自己的話回答或加 `--go` 後繼續。叉形符頭（唸白、拍手、打擊）的小節由影像判定，自動以打擊音色輸出，不需要另外指定。
 
 ## 目錄

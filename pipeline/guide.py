@@ -16,7 +16,8 @@ against the print. Without a model (no server) the guide holds the tesseract dra
 """
 import argparse, base64, collections, json, os, re, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'skill', 'scripts'))
+sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+import lexicon
 
 SCHEMA = dict(type='object', required=['language', 'lines', 'analysis'], properties=dict(
     language=dict(type='string'), work=dict(type='string'),
@@ -38,6 +39,7 @@ PROMPT = '''The text below was read from the lyric lines of a choral score, voic
 The reading makes mistakes: wrong letters or characters, lost or split words; word parts joined by "-" belong together;
 voices often sing the same words at different times, and some sing only vocables (doo, ah, la).
 
+{known}
 Answer in JSON:
 - "language": the language of the lyrics.
 - "work": title and author of the text if you recognise it with confidence, else "".
@@ -132,7 +134,8 @@ def markdown(g, texts, model):
          '> 沒有可用的本地模型，以下只有歌詞的 OCR 草稿。',
          '> 每一行請對照文末「讀到的歌詞」與譜面確認；標「？」的行是模型自己猜字的地方。', '']
     if g:
-        L += [f'- 語言：{g["language"]}'] + ([f'- 出處：{g["work"]}'] if g.get('work') else []) + ['', '## 歌詞、拼音與翻譯', '']
+        L += [f'- 語言：{g["language"]}' + (f'（{g["language_why"]}）' if g.get('language_why') else '')] \
+            + ([f'- 拼音：{g["romanisation_from"]}'] if g.get('romanisation_from') else []) + ([f'- 出處：{g["work"]}'] if g.get('work') else []) + ['', '## 歌詞、拼音與翻譯', '']
         for i, ln in enumerate(g['lines'], 1):
             L.append(f'{i}. {"？ " if ln.get("unsure") else ""}{ln["text"]}')
             if ln.get('romanisation'):
@@ -221,8 +224,26 @@ def main():
         texts = voice_text(work) if os.path.exists(os.path.join(work, 'lyrics.json')) else {}
     elif texts:
         text = '\n'.join(f'[{v}]\n' + '\n'.join(ln[1] + (f'  ({ln[2]})' if ln[2] else '') for ln in lines) for v, lines in texts.items())
+        import questions
+        ans_ = questions.load_answers(a.job); accent = questions.setting(ans_, 'hakka_accent')
+        stated = questions.setting(ans_, 'lyrics_language')
+        toks = [lexicon.tokens(ln[1]) for lines in texts.values() for ln in lines]
+        prompt = PROMPT.replace('{target}', a.target).replace('{text}', text)
         try:
-            g = ask(a.host, a.model, PROMPT.replace('{target}', a.target).replace('{text}', text), a.timeout)
+            g = ask(a.host, a.model, prompt.replace('{known}', f'The language of the lyrics is {stated}.\n' if stated else ''), a.timeout)
+            # Taiwanese and Hakka are told apart by their words (lexicon.py); when that overrules the model, it writes again
+            kind, why, data = lexicon.decide(g['language'], toks, stated, accent)
+            if kind and not lexicon.KINDS[kind]['label'].search(g['language']):
+                g = ask(a.host, a.model, prompt.replace('{known}', f'The language of the lyrics is {lexicon.KINDS[kind]["name"]}.\n'), a.timeout)
+                g['language'] = lexicon.KINDS[kind]['name']
+            printed = sum(bool(ln[2]) for lines in texts.values() for ln in lines)
+            if data and 2 * printed < len(toks):       # the score prints no romanisation: the dictionary's, not the model's
+                for ln in g['lines']:
+                    ln['romanisation'] = ' '.join(s_ or '?' for s_, _ in lexicon.cut(lexicon.tokens(ln['text']), *data))
+                g['romanisation_from'] = ('教育部辭典' + (f'（{lexicon.ACCENT_NAMES[accent]}腔）' if kind == 'hakka' else '')
+                                          + '逐詞查得，多音字取第一個讀音，「?」為辭典未收的字')
+            if kind:
+                g['language_why'] = why
         except Exception as e:
             err = f'{type(e).__name__}: {e}'
     json.dump(dict(model=a.model if g else None, error=err, answer=g, read={v: l for v, l in texts.items()}),

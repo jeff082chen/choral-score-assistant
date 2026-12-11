@@ -28,7 +28,7 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   9 read the words under the voices       pipeline/lyrics.py        (tesseract; OCR draft)
  10 lyric guide                           pipeline/guide.py         (local model: text, romanisation, translation
                                                                      and notes; a draft, with the OCR text to check it)
- 10b romanisation under lyrics that are    pipeline/roman.py         (with --romanise or CSA_TWBLG=dict-twblg.json; one syllable under each character
+ 10b romanisation under lyrics that are    pipeline/roman.py         (with --romanise, or a dictionary: CSA_TWBLG, CSA_HAKKA; one syllable under each character
      not in Latin letters                                            where the characters are found in the image)
  11 print note names on the pages         pipeline/annotate.py      (one PDF per voice, the guide at the end)
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
@@ -61,7 +61,7 @@ def main():
     ap.add_argument('--romanise', action='store_true'); ap.add_argument('--go', action='store_true')
     ap.add_argument('--answer', help='your answer to the reading and its questions, in your own words')
     ap.add_argument('--unpitched', help='voices whose notes have no pitch (cross noteheads): T2,B2:1-8 (see export.py)')
-    ap.add_argument('--names', default='letter', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
+    ap.add_argument('--names', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     if not a.pages:
@@ -84,6 +84,9 @@ def main():
 
     def options():      # kinds of notation Audiveris reads only when told to: answers.json "reading_options"
         return sorted((json.load(open(apath)) if os.path.exists(apath) else {}).get('reading_options') or [])
+
+    def settings():     # what the user set in their answer: answers.json "settings" (questions.py SETTINGS)
+        return (json.load(open(apath)) if os.path.exists(apath) else {}).get('settings') or {}
 
     def read():
         sw = ['--switches', ','.join(options())]
@@ -138,8 +141,9 @@ def main():
         except Exception as e:
             print(f'== 7 arbitrate skipped: no Ollama server at {a.host} ({type(e).__name__})')
     ex = [py, os.path.join(HERE, 'export.py'), job, '--out', os.path.join(a.out, 'out'), '--program', str(a.program)]
-    if a.tempo:
-        ex += ['--tempo', str(a.tempo)]
+    tempo = a.tempo or settings().get('tempo')
+    if tempo:
+        ex += ['--tempo', str(tempo)]
     if a.soundfont:
         ex += ['--soundfont', a.soundfont]
     if a.unpitched:
@@ -155,14 +159,17 @@ def main():
         step('10 lyric guide', [py, os.path.join(HERE, 'guide.py'), job, '--model', a.model, '--host', a.host]
              + ([] if used_model else ['--no-model']), ok_codes=range(256))
     # the local model alone was wrong for most Taiwanese characters when measured: on by request, or with the dictionary
-    if (a.romanise or os.environ.get('CSA_TWBLG')) and os.path.exists(os.path.join(a.out, 'work', 'guide_read.json')):
+    sets = settings()
+    want = sets.get('romanise', 'auto')
+    if (a.romanise or want == 'on' or os.environ.get('CSA_TWBLG') or os.environ.get('CSA_HAKKA')) and want != 'off' and os.path.exists(os.path.join(a.out, 'work', 'guide_read.json')):
         step('10b romanisation under the lyrics', [py, os.path.join(HERE, 'roman.py'), job, '--model', a.model, '--host', a.host],
              ok_codes=range(256))
-    if a.names != 'none':
+    names = a.names or sets.get('note_names') or 'letter'      # the command line, then the user's answer
+    if names != 'none':
         voices = json.load(open(os.path.join(a.out, 'work', 'voices.json')))['voices']
         print('== 11 note names', flush=True)
         for v in voices:
-            r = subprocess.run([py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', a.names])
+            r = subprocess.run([py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', names])
             if r.returncode:
                 print(f'note names for {v} failed ({r.returncode})')
     report(a.out, used_model, a.model)
@@ -190,7 +197,7 @@ def whole(a):
     for pc in seg['pieces']:
         out = os.path.join(a.out, pc['slug'])
         cmd = [py, os.path.abspath(__file__), a.pdf, out, '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
-               '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs), '--names', a.names]
+               '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs)] + (['--names', a.names] if a.names else [])
         if a.romanise:
             cmd.append('--romanise')
         if a.go:
