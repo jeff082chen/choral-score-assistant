@@ -1,0 +1,189 @@
+"""After a reading is chosen for every bar (fuse.decide, arbitrate.py): marks that cannot be right are dropped and
+what the engines give in part is completed. Each rule is one function; tidy() runs those that look at one system,
+the others follow a staff from system to system.
+
+Every rule here changes the chosen reading, so every one is listed in rules.py and can be left out to measure
+what it is worth (dev/ablate.py)."""
+import collections, os
+from fractions import Fraction as F
+import rules
+from page_image import tie_arrives
+from readings import notes_of
+
+
+def cross(staff):
+    """-> per bar of a staff in one system: are its notes sounds without pitch, drawn with crosses for heads
+    (cross_head)? Two such heads that are half the bar's notes or more say so; a bar with fewer notes to judge
+    (a single stroke, a 'repeat the bar before' sign) goes with the bar before it."""
+    out = []
+    for b in staff['bars']:
+        k, m = b.get('heads') or (0, 0)
+        out.append(k >= 2 and k * 2 >= m if m >= 2 else bool(k == m and out and out[-1]))
+    return out
+
+
+def tidy(system):
+    """after the readings are chosen: drop marks that cannot be right, complete ties the engines give in part.
+    -> counts of what was changed"""
+    n = collections.Counter()
+    # a fermata stops every part, so it stands on every staff, over notes and rests alike: one that fewer than half of them show
+    # is an accent, a tenuto dash or a dynamic the engine took for one (the same vote of the staves as for bar length
+    # and key)
+    for c in range(system['ncol']):
+        read = [st for st in system['staves'] if st['bars'][c].get('events')]
+        have = [st for st in read if any(e.get('fermata') for e in st['bars'][c]['events'])]
+        if have and len(have) * 2 < len(read):
+            for st in have:
+                b = st['bars'][c]
+                b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
+    # a bar with nothing but rests is silent for its whole length, whatever lengths the engines gave the rests
+    for st in system['staves']:
+        for b in st['bars']:
+            evs = b.get('events') or []
+            if evs and all(e['rest'] for e in evs) and b.get('L') and (len(evs) > 1 or F(evs[0]['dur']) != F(b['L'])):
+                keep = next((e for e in evs if e.get('fermata')), evs[0])
+                b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
+    # A bar whose noteheads are crosses has no pitch (spoken rhythm, claps, percussion). Such a sound
+    # is not held over, and the accents and slurs drawn over these notes are taken for ties by one engine or the
+    # other: there a tie stands only where both engines read it.
+    for st in system['staves']:
+        for b, x in zip(st['bars'], cross(st)):
+            if x:
+                b['unpitched'] = True
+                both = [{(F(e['onset']), F(e['dur'])) for e in b.get(k) or [] if not e['rest'] and any(e.get('ties') or [])} for k in 'ah']
+                for i, e in enumerate(b.get('events') or []):
+                    if not e['rest'] and any(e.get('ties') or []) and (F(e['onset']), F(e['dur'])) not in both[0] & both[1]:
+                        b['events'][i] = dict(e, ties=[False] * len(e['pitches'])); n['tie over cross heads dropped'] += 1
+    # Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
+    # sees far more often than it invents one. A tied note is not sung anew, though: where only Audiveris sees the
+    # tie and a word begins under the note it leads to, the curve is a slur.
+    def flags(evs):
+        return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
+                for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
+    for st in system['staves']:
+        seq = []                                      # notes of the comparable bars in order: [bar, event, pitch, a, h]
+        for b in st['bars']:
+            fa, fh, fe = (flags(b.get(k) or []) for k in ('a', 'h', 'events'))
+            if not (b.get('a') and b.get('h') and b.get('events')) or not (set(fa) == set(fh) == set(fe)):
+                seq.append(None); continue
+            for i in sorted(range(len(b['events'])), key=lambda i: F(b['events'][i]['onset'])):
+                e = b['events'][i]
+                for k, pch in enumerate([] if e['rest'] else e['pitches']):
+                    key = (F(e['onset']), F(e['dur']), tuple(pch))
+                    seq.append([b, i, k, fa[key], fh[key]])
+        for x in seq:
+            if not x:
+                continue
+            b, i, k, a, h = x
+            if a and not h and st.get('lyric_x'):
+                e = b['events'][i]
+                end = F(e['onset']) + F(e['dur'])
+                c = st['bars'].index(b)
+                src = b if end < F(b['L']) else st['bars'][c + 1] if c + 1 < len(st['bars']) else None
+                at = end if end < F(b['L']) else F(0)
+                tx = next((q['pos'][0] for q in (src.get('h') or [] if src else []) if q.get('pos') and not q['rest']
+                           and F(q['onset']) == at), None)
+                if tx is not None and any(abs(wx - tx) <= 1.5 * st['spacing'] for wx in st['lyric_x']):
+                    a = False; n['slur with a new word, not a tie'] += 1
+            want = (h and a) if b.get('unpitched') else (h or a)
+            e = b['events'][i]
+            ties = list(e.get('ties') or [False] * len(e['pitches']))
+            if bool(ties[k]) != want:
+                ties[k] = want
+                b['events'][i] = dict(e, ties=ties); n['tie from the other engine'] += 1
+    # a chord tied to the same chord: the engines often give the tie on one of its notes only
+    for st in system['staves']:
+        prev = {}                                     # voice -> (bar, index of its last event, its end on the system's timeline)
+        t0 = F(0)
+        for c, b in enumerate(st['bars']):
+            evs = b.get('events') or []
+            for i in sorted(range(len(evs)), key=lambda i: F(evs[i]['onset'])):
+                e = evs[i]
+                if e['rest']:
+                    prev.pop(e.get('voice'), None); continue
+                on = t0 + F(e['onset'])
+                p = prev.get(e.get('voice'))
+                if p and p[2] == on:
+                    q = p[0]['events'][p[1]]
+                    if (len(q['pitches']) > 1 and sorted(map(tuple, q['pitches'])) == sorted(map(tuple, e['pitches']))
+                            and any(q.get('ties') or []) and not all(q['ties'])):
+                        p[0]['events'][p[1]] = dict(q, ties=[True] * len(q['pitches'])); n['chord tie completed'] += 1
+                prev[e.get('voice')] = (b, i, on + F(e['dur']))
+            t0 += F(b['L']) if b.get('L') else F(0)
+    return n
+
+
+def repeat_signs(systems):
+    """A bar that holds a 'repeat the bar before' sign and no notes plays the bar before it on the same staff
+    (also across a line break, when the next system has the same staves). -> number of bars filled"""
+    n = 0
+    prev_sys = None
+    for s in systems:
+        for k, st in enumerate(s['staves']):
+            before = prev_sys['staves'][k]['bars'][-1] if prev_sys and len(prev_sys['staves']) == len(s['staves']) and \
+                prev_sys['staves'][k]['bars'] else None
+            for b in st['bars']:
+                if b.get('again') and before and (b.get('status') == 'repeat-sign' or not notes_of(b.get('events') or [])) and notes_of(before.get('events') or []) \
+                        and (b.get('sign') or F(before['L']) == F(b['L'])):
+                    b.update(events=[dict(e) for e in before['events']], status='repeat-sign', source=before.get('source'),
+                             unpitched=bool(before.get('unpitched')))
+                    n += 1
+                before = b
+        prev_sys = s
+    return n
+
+
+def page_ties(job_work, systems):
+    """The engines read page by page, so a tie that runs over a page break is lost. It is there when the first
+    note of the new page has the pitch the last note of the old page has (on the same staff) and a curve arrives at
+    it from the left edge of its system: such a curve joining two notes of one pitch is a tie.
+    -> number of ties set"""
+    import cv2
+    n = 0
+    prev = None
+    for s in systems:
+        if prev and prev['page'] != s['page'] and len(prev['staves']) == len(s['staves']) and s.get('extents'):
+            rect = os.path.join(job_work, 'rect', f'p-{s["page"]:03d}.png')
+            gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{s["page"]:03d}.png'), 0)
+            for p, q in zip(prev['staves'], s['staves']) if gray is not None else ():
+                b0, b1 = (p['bars'] or [None])[-1], (q['bars'] or [None])[0]
+                if not b0 or not b1 or not b0.get('L') or b0.get('unpitched') or b1.get('unpitched'):
+                    continue
+                where = {(x[0], x[2]): e['pos'] for e in b1.get('h') or [] if not e['rest'] and e.get('pos') and F(e['onset']) == 0
+                         for x in e['pitches']}
+                first = {(x[0], x[2]) for e in b1.get('events') or [] if not e['rest'] and F(e['onset']) == 0 for x in e['pitches']}
+                for i, e in enumerate(b0.get('events') or []):
+                    if e['rest'] or F(e['onset']) + F(e['dur']) != F(b0['L']):
+                        continue
+                    ties = list(e.get('ties') or [False] * len(e['pitches']))
+                    for k, x in enumerate(e['pitches']):
+                        key = (x[0], x[2])
+                        if not ties[k] and key in first and key in where and \
+                                tie_arrives(gray, where[key][0], where[key][1], q['spacing'], s['extents'][0][0]):
+                            ties[k] = True; n += 1
+                    b0['events'][i] = dict(e, ties=ties)
+        prev = s
+    return n
+
+
+def tied_pitch(systems):
+    """A note that a tie leads to over a bar line is the note it comes from: the accidental is printed once, before
+    the first of the two, and the engines read the second by the key alone (also across a line break, when the next
+    system has the same staves). -> number of notes set right"""
+    n = 0
+    prev_sys = None
+    for s in systems:
+        for k, st in enumerate(s['staves']):
+            before = prev_sys['staves'][k]['bars'][-1] if prev_sys and len(prev_sys['staves']) == len(s['staves']) and \
+                prev_sys['staves'][k]['bars'] else None
+            for b in st['bars']:
+                held = {(p[0], p[2]): p[1] for e in (before.get('events') or [] if before and before.get('L') else [])
+                        if not e['rest'] and F(e['onset']) + F(e['dur']) == F(before['L'])
+                        for p, t in zip(e['pitches'], e.get('ties') or []) if t}
+                for i, e in enumerate(b.get('events') or [] if held else []):
+                    if not e['rest'] and F(e['onset']) == 0 and any(held.get((p[0], p[2]), p[1]) != p[1] for p in e['pitches']):
+                        b['events'][i] = dict(e, pitches=[(p[0], held.get((p[0], p[2]), p[1]), p[2]) for p in e['pitches']])
+                        n += 1
+                before = b
+        prev_sys = s
+    return n

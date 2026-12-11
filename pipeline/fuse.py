@@ -16,192 +16,23 @@ What is decided by rule:
 - where the engines agree the reading is accepted; where they differ and exactly one is valid, that one is taken;
   what is left is settled by which engine the other staves' notes support (doubling), then by a fixed preference,
   and is marked 'uncertain' for an optional later check.
+
+The work is split over four modules: page_image.py (what the image shows), readings.py (each engine's notes on the
+staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
+The rules are named in rules.py.
 """
 import argparse, collections, glob, json, os, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, '..', 'skill', 'scripts')
 sys.path[:0] = [HERE, SCRIPTS]
-import mxl
+import readings, rules
+from page_image import group_systems, image_barlines, cross_head, repeat_glyph
+from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
+                      undot)
+from corrections import cross, tidy, repeat_signs, page_ties, tied_pitch
 
-THR = 0.95
 PREFER = 'homr'          # fixed preference when no rule decides
-
-
-def mid_y(st):
-    return st['lines'][2]
-
-
-def group_systems(img, staves):
-    """indices of staves per system: neighbours are joined when ink runs down the left edge between them"""
-    import cv2
-    _, binimg = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    systems, cur = [], [0] if staves else []
-    for j in range(len(staves) - 1):
-        a, b = staves[j], staves[j + 1]
-        sp = a['spacing']
-        y0, y1 = int(a['lines'][4] + sp), int(b['lines'][0] - sp)
-        joined = False
-        if y1 > y0:
-            # a vertical line that runs through the whole gap, at or left of where the two staves begin
-            xa = max(0, int(min(s['x0'] for s in staves) - 3 * sp)); xb = int(max(a['x0'], b['x0']) + 3 * sp)
-            win = (binimg[y0:y1, xa:xb] == 0).astype('uint8')
-            if win.size:
-                k = max(3, int(sp / 4))
-                cols = cv2.blur(win.mean(axis=0).reshape(1, -1).astype('float32'), (1, 1))[0]
-                run = cv2.dilate(win, cv2.getStructuringElement(cv2.MORPH_RECT, (k, 1))).mean(axis=0)
-                joined = float(run.max()) > 0.9
-        if joined:
-            cur.append(j + 1)
-        else:
-            systems.append(cur); cur = [j + 1]
-    if cur:
-        systems.append(cur)
-    return systems, binimg
-
-
-def image_barlines(binimg, sts):
-    """x of the bar lines of one system, from the image: a bar line crosses every staff from its top line to its
-    bottom line at the same x (a stem does that on one staff at most). -> extents [(xa, xb)] of the bars"""
-    import numpy as np
-    x0 = int(min(s['x0'] for s in sts)); x1 = int(max(s['x1'] for s in sts))
-    sp = sts[0]['spacing']
-    votes = np.zeros(x1 - x0 + 1)
-    for s in sts:
-        top, bot = int(round(s['lines'][0])), int(round(s['lines'][4]))
-        col = (binimg[top:bot + 1, x0:x1 + 1] == 0).mean(axis=0) >= THR
-        k = max(1, int(sp * 0.3))
-        votes += np.convolve(col, np.ones(2 * k + 1), 'same') > 0
-    hit = np.where(votes >= max(2, 0.7 * len(sts)) if len(sts) > 1 else votes >= 1)[0]
-    xs = []
-    for x in hit:
-        if xs and x - xs[-1][-1] <= 1.2 * sp:
-            xs[-1].append(x)
-        else:
-            xs.append([x])
-    bl = [x0 + (g[0] + g[-1]) / 2 for g in xs]
-    bl = [x for x in bl if x - x0 > 3 * sp]
-    if not bl:
-        return None
-    cuts = [x0] + bl
-    if x1 - bl[-1] > 3 * sp:
-        cuts.append(x1 + 1)
-    return list(zip(cuts[:-1], cuts[1:]))
-
-
-def cross_head(gray, x, y, sp):
-    """Is the notehead near (x, y) drawn as a cross (a sound without pitch)? Neither engine tells reliably, the
-    image does: with the staff lines and the stem taken away, a cross has ink in each of the four corners of the head's
-    box and little in the middle of its sides, a round head the other way round, and a cross encloses no white.
-    -> True | False | None (nothing to judge there)"""
-    import cv2, numpy as np
-    r = int(round(1.6 * sp)); x, y = int(round(x)), int(round(y))
-    if y - r < 0 or x - r < 0 or y + r > gray.shape[0] or x + r > gray.shape[1]:
-        return None
-    raw = (gray[y - r:y + r, x - r:x + r] < 140).astype(np.uint8)
-    ink = raw.copy()
-    rows = ink.mean(axis=1) > 0.75                       # staff lines: rows inked across the window
-    ink[rows | np.roll(rows, 1) | np.roll(rows, -1)] = 0
-    runs = np.zeros(ink.shape, int)                      # stems: columns of ink taller than a head
-    for i in range(ink.shape[0]):
-        runs[i] = (runs[i - 1] + 1) * ink[i] if i else ink[i]
-    ink[:, runs.max(axis=0) > 1.6 * sp] = 0
-    cx = cy = float(r)
-    for _ in range(3):                                   # the engine's place is rough: centre on the ink
-        h, w = 0.7 * sp, 0.8 * sp
-        win = ink[int(cy - h):int(cy + h) + 1, int(cx - w):int(cx + w) + 1]
-        if win.sum() < 0.1 * sp * sp:
-            return None
-        ys, xs = np.nonzero(win)
-        cx, cy = int(cx - w) + xs.mean(), int(cy - h) + ys.mean()
-    hw, hh = 0.6 * sp, 0.5 * sp
-
-    def cell(i, j):                                      # share of ink in a cell of the 3 x 3 grid over the head
-        a = ink[int(round(cy - hh + i * 2 * hh / 3)):int(round(cy - hh + (i + 1) * 2 * hh / 3)),
-                int(round(cx - hw + j * 2 * hw / 3)):int(round(cx - hw + (j + 1) * 2 * hw / 3))]
-        return a.mean() if a.size else 0
-    corners = [cell(0, 0), cell(0, 2), cell(2, 0), cell(2, 2)]
-    sides = max(np.mean([cell(0, 1), cell(2, 1)]), np.mean([cell(1, 0), cell(1, 2)]))
-    if np.mean(corners) - sides <= 0.15 or min(corners) <= 0.3:
-        return False
-    # white shut in by ink (the inside of a hollow head, whole or in the halves a staff line cuts it into)
-    n, lab, stats, cen = cv2.connectedComponentsWithStats(1 - raw, connectivity=4)
-    for k in range(1, n):
-        bx, by, bw, bh, area = stats[k]
-        if bx > 0 and by > 0 and bx + bw < raw.shape[1] and by + bh < raw.shape[0] and area >= (0.3 * sp) ** 2 \
-                and abs(cen[k][0] - cx) < 0.5 * sp and abs(cen[k][1] - cy) < 0.5 * sp:
-            return False
-    return True
-
-
-def dot_seen(gray, x, y, sp):
-    """Does a dot stand right of the notehead at (x, y): a small round blob of ink, free of the staff lines?
-    -> True | False | None (off the page)"""
-    import cv2, numpy as np
-    x0, x1, y0, y1 = int(x + 0.6 * sp), int(x + 2.0 * sp), int(y - 0.8 * sp), int(y + 0.8 * sp)
-    if y0 < 0 or x1 > gray.shape[1] or y1 > gray.shape[0]:
-        return None
-    ink = (gray[y0:y1, x0:x1] < 140).astype(np.uint8)
-    rows = (gray[y0:y1, max(0, int(x - 3 * sp)):int(x + 3 * sp)] < 140).mean(axis=1) > 0.75
-    ink[rows | np.roll(rows, 1) | np.roll(rows, -1)] = 0
-    n, lab, stats, cen = cv2.connectedComponentsWithStats(ink, connectivity=8)
-    return any(0.15 * sp <= bw <= 0.55 * sp and 0.12 * sp <= bh <= 0.55 * sp and area >= 0.5 * bw * bh and 0 < bx and bx + bw < ink.shape[1]
-               for bx, by, bw, bh, area in stats[1:])
-
-
-def undot(gray, events, L, sp):
-    """A reading that overfills its bar and fills it exactly once the dots the image does not show are taken off
-    is read without them (homr gives a dot to some notes that have none, cross noteheads above all).
-    -> the events, changed or as they were"""
-    if not events or len({e.get('voice') for e in events}) > 1 or sum(e['dur'] for e in events) <= L:
-        return events
-    out, t = [], F(0)
-    for e in sorted(events, key=lambda e: e['onset']):
-        d = e['dur']
-        if not e['rest'] and e.get('pos') and d.numerator == 3 and d.denominator & (d.denominator - 1) == 0 \
-                and dot_seen(gray, e['pos'][0], e['pos'][1], sp) is False:
-            d = d * 2 / 3
-        out.append(dict(e, onset=t, dur=d)); t += d
-    return out if t == L else events
-
-
-def repeat_glyph(gray, top, bottom, xa, xb, sp):
-    """True when the bar holds nothing but the sign 'repeat the bar before': one slanted stroke with a dot on
-    either side, in the middle of the staff"""
-    import cv2, numpy as np
-    pad = int(0.6 * sp)
-    box = gray[int(top - sp):int(bottom + sp) + 1, int(xa + pad):int(xb - pad)]
-    if box.size == 0 or box.shape[1] < 3 * sp:
-        return False
-    ink = (box < 140).astype('uint8')
-    # staff lines out: rows that are ink over much of the width, and the row on either side of them
-    rows = ink.mean(axis=1) > 0.3
-    rows = rows | np.roll(rows, 1) | np.roll(rows, -1)
-    thick = max((len(r) for r in ''.join('x' if v else ' ' for v in rows).split()), default=1)
-    ink[rows] = 0
-    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((thick + 2, 3), np.uint8))   # what a line cut is joined again
-    n, lab, stats, cent = cv2.connectedComponentsWithStats(ink, 8)
-    W = ink.shape[1]; edge = max(2 * sp, 0.12 * W)
-    comps = [(stats[i], cent[i], i) for i in range(1, n) if stats[i][4] >= (0.15 * sp) ** 2 and stats[i][3] > 0.2 * sp
-             and not (stats[i][2] <= 0.4 * sp and stats[i][3] >= 3 * sp)                       # a bar line inside the box
-             and not (stats[i][0] + stats[i][2] <= edge or stats[i][0] >= W - edge)]   # what hangs on a bar line, or over it from the next bar
-    strokes = [c for c in comps if 1.2 * sp <= c[0][3] <= 3.2 * sp and 0.8 * sp <= c[0][2] <= 3.0 * sp]
-    if len(strokes) != 1:
-        return False
-    s, sc, si = strokes[0]
-    if not W / 3 <= sc[0] <= 2 * W / 3:          # the sign stands in the middle of its bar
-        return False
-    rest = [c for c in comps if c[2] != si]
-    dots = [c for c in rest if c[0][2] <= 0.8 * sp and c[0][3] <= 0.8 * sp]
-    if len(rest) != len(dots) or not 1 <= len(dots) <= 3:
-        return False
-    # the stroke rises to the right: most of its ink lies along that diagonal of its box (a dot may have run into it)
-    x, y, w, h, area = s
-    ys, xs = np.nonzero(lab == si)
-    along = np.abs((xs - x) / w + (ys - y) / h - 1) < 0.35
-    if area > 0.5 * w * h or along.mean() < 0.65:
-        return False
-    return any(c[1][0] < sc[0] and c[1][1] < sc[1] for c in dots) or any(c[1][0] > sc[0] and c[1][1] > sc[1] for c in dots)
 
 
 def staff_vote(per_staff):
@@ -216,45 +47,7 @@ def top(votes, prefer):
     return prefer if prefer in tied else max(tied)
 
 
-def nearest_staff(staves, y, tol=3.0):
-    j = min(range(len(staves)), key=lambda k: abs(mid_y(staves[k]) - y))
-    return j if abs(mid_y(staves[j]) - y) <= tol * staves[j]['spacing'] else None
-
-
-def notes_of(events, shift=0):
-    return frozenset((e['onset'], e['dur'], s, a, o + shift) for e in events if not e['rest'] for s, a, o in e['pitches'])
-
-
-def fill_of(events):
-    return max([e['onset'] + e['dur'] for e in events], default=F(0))
-
-
-AUD_VARIANT = ''      # which Audiveris reading fuse_page uses: the directory work/omr/audiveris<AUD_VARIANT>
-
-
-def aud_dir(job_work, page):
-    """Audiveris may have read a page several times: as it is (omr/audiveris), straightened (omr/audiveris-rect,
-    only for pages staves.py found bent) and looking for cross noteheads (omr/audiveris-heads). AUD_VARIANT says
-    which one this pass uses; a page that reading does not have is taken from the usual ones."""
-    for v in (AUD_VARIANT, '', '-rect'):
-        d = os.path.join(job_work, 'omr', 'audiveris' + v, f'p-{page:03d}')
-        if glob.glob(os.path.join(d, '*.mxl')):
-            break
-    return d
-
-
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-key': 1, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
-
-
-def cross(staff):
-    """-> per bar of a staff in one system: are its notes sounds without pitch, drawn with crosses for heads
-    (cross_head)? Two such heads that are half the bar's notes or more say so; a bar with fewer notes to judge
-    (a single stroke, a 'repeat the bar before' sign) goes with the bar before it."""
-    out = []
-    for b in staff['bars']:
-        k, m = b.get('heads') or (0, 0)
-        out.append(k >= 2 and k * 2 >= m if m >= 2 else bool(k == m and out and out[-1]))
-    return out
 
 
 def merge(main, alt, heads=False):
@@ -285,136 +78,6 @@ def merge(main, alt, heads=False):
                         sx['bars'][i] = dict(by, audiveris_page='alt'); note['bars_from_alt'] += 1
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
-
-
-def read_audiveris(job_work, page, staves):
-    """-> {staff index: dict(clef, system_key, bars=[events], extents=[(xa, xb)] | None, kind)}"""
-    import omr
-    d = aud_dir(job_work, page)
-    mx = sorted(glob.glob(os.path.join(d, '*.mxl'))); om = glob.glob(os.path.join(d, '*.omr'))
-    if not mx or not om:
-        return {}
-    parts = mxl.read(mx[0])
-    sheet = omr.read_omr_sheet(om[0])
-    out = {}
-    per_sys = []                      # per part: measures split at system breaks
-    for p in parts:
-        runs, cur = [], []
-        for m in p['measures']:
-            if m['new_system'] and cur:
-                runs.append(cur); cur = []
-            cur.append(m)
-        runs.append(cur); per_sys.append(runs)
-    for sid, st in sheet['staves'].items():
-        xm = (st['left'] + st['right']) / 2
-        ys = omr.staff_line_y(st['lines'], xm)
-        j = nearest_staff(staves, ys[2], 1.5)
-        pi = st['logical'] - 1
-        if j is None or pi >= len(parts) or st['system'] >= len(per_sys[pi]):
-            continue
-        ms = per_sys[pi][st['system']]
-        stacks = sheet['stacks'][st['system']]
-        k = str(st['staff'])
-        bars = [[e for e in m['events'] if e['staff'] == k] for m in ms]
-        clef = ms[0]['clefs'].get(k)
-        out[j] = dict(clef=clef, bars=bars, lengths=[m['length'] for m in ms], system=st['system'],
-                      extents=[(s['left'], s['right']) for s in stacks] if len(stacks) == len(ms) else None,
-                      kind='keyboard' if parts[pi]['staves'] > 1 else 'single',
-                      repeats=[(m['repeat_start'], m['repeat_end'], m['endings']) for m in ms],
-                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms], key=ms[0]['key'],
-                      again=[m['again'] for m in ms])
-    return out
-
-
-def read_homr(job_work, page, staves):
-    """-> {staff index: dict(clef, events=[event with pos, bar id], kind)}"""
-    d = os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}')
-    mx = sorted(glob.glob(os.path.join(d, '*.musicxml')))
-    if not mx:
-        return {}
-    out = {}
-    for pi, p in enumerate(mxl.read(mx[0])):
-        lines = collections.defaultdict(list)            # staff number -> segments
-        for mi, m in enumerate(p['measures']):
-            for e in m['events']:
-                if e['pos'] is None:
-                    continue
-                e = dict(e, bar=(pi, mi), clef=m['clefs'].get(e['staff']), repeat=(m['repeat_start'], m['repeat_end']), endings=m['endings'], key=m['key'],
-                         mlen=m['length'])
-                segs = lines[e['staff']]
-                if not segs or e['pos'][0] < max(x['pos'][0] for x in segs[-1]) - 0.2 * (staves[0]['x1'] - staves[0]['x0']):
-                    segs.append([])
-                segs[-1].append(e)
-        for k, segs in lines.items():
-            for seg in segs:
-                ys = sorted(e['pos'][1] for e in seg)
-                j = nearest_staff(staves, ys[len(ys) // 2], 4.5)
-                if j is None:
-                    continue
-                o = out.setdefault(j, dict(events=[], clef=None, kind=None))
-                o['events'] += seg
-                o['clef'] = o['clef'] or seg[0]['clef']
-    return out
-
-
-def homr_bars(events, extents, own=False):
-    """events of one staff -> one list per bar column, by x; onsets are homr's own when the column holds exactly one
-    homr measure, else rebuilt by adding durations per voice"""
-    cols = [[] for _ in extents]
-    ids = sorted({e['bar'] for e in events})
-
-    def column(x):
-        return next((i for i, (xa, xb) in enumerate(extents) if xa <= x < xb), None)
-    if len(ids) == len(extents):
-        # homr counts the same bars: a note belongs to the measure homr put it in, and positions only say which
-        # column a measure is (one note's position can be far off, or fall on either side of a bar line)
-        # The positions decide against the count only through measures with three notes or more: homr's place for a
-        # single long note can be a whole bar off, and one or two such places are no evidence against an equal count.
-        xs = {i: sorted(e['pos'][0] for e in events if e['bar'] == i) for i in ids}
-        if own or all(column(xs[i][len(xs[i]) // 2]) == k for k, i in enumerate(ids) if len(xs[i]) >= 3):
-            for e in events:
-                cols[ids.index(e['bar'])].append(e)
-            return cols
-    for e in events:
-        for i, (xa, xb) in enumerate(extents):
-            if xa <= e['pos'][0] < xb:
-                cols[i].append(e); break
-    out = []
-    for evs in cols:
-        if len({e['bar'] for e in evs}) > 1:
-            t = collections.defaultdict(F); fixed = []
-            for e in sorted(evs, key=lambda e: e['pos'][0]):
-                fixed.append(dict(e, onset=t[e['voice']])); t[e['voice']] += e['dur']
-            evs = fixed
-        out.append(evs)
-    return out
-
-
-def own_extents(events, st):
-    """bar extents from homr's own measures (used when Audiveris gives none for the system)"""
-    by = collections.OrderedDict()
-    for e in sorted(events, key=lambda e: e['pos'][0]):
-        by.setdefault(e['bar'], []).append(e['pos'][0])
-    xs = list(by.values())
-    cuts = [st['x0']] + [(max(xs[i]) + min(xs[i + 1])) / 2 for i in range(len(xs) - 1)] + [st['x1'] + 1]
-    return list(zip(cuts[:-1], cuts[1:]))
-
-
-def audiveris_staves(job_work, page):
-    """the staves Audiveris found, as staves.json records (to add a staff the image detector missed)"""
-    import omr
-    om = glob.glob(os.path.join(aud_dir(job_work, page), '*.omr'))
-    if not om:
-        return []
-    try:
-        sheet = omr.read_omr_sheet(om[0])
-    except Exception:
-        return []
-    out = []
-    for st in sheet['staves'].values():
-        ys = omr.staff_line_y(st['lines'], (st['left'] + st['right']) / 2)
-        out.append(dict(lines=ys, x0=st['left'], x1=st['right'], spacing=(ys[4] - ys[0]) / 4, added_from='audiveris'))
-    return out
 
 
 def fuse_page(job_work, page, staves_all, octave_votes, shifts):
@@ -599,10 +262,6 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
     return systems
 
 
-def skeleton(events):
-    return sorted((e['onset'], e['dur'], len(e['pitches'])) for e in events if not e['rest'])
-
-
 def valid(events, L):
     return fill_of(events) == L or not notes_of(events)
 
@@ -656,196 +315,6 @@ def decide(system):
             b.update(events=ea if sa > sh else eh, status='rule-doubling', source='audiveris' if sa > sh else 'homr',
                      uncertain=True); continue
         b.update(events=ea if PREFER == 'audiveris' else eh, status='prior', source=PREFER, uncertain=True)
-
-
-def tidy(system):
-    """after the readings are chosen: drop marks that cannot be right, complete ties the engines give in part.
-    -> counts of what was changed"""
-    n = collections.Counter()
-    # a fermata stops every part, so it stands on every staff, over notes and rests alike: one that fewer than half of them show
-    # is an accent, a tenuto dash or a dynamic the engine took for one (the same vote of the staves as for bar length
-    # and key)
-    for c in range(system['ncol']):
-        read = [st for st in system['staves'] if st['bars'][c].get('events')]
-        have = [st for st in read if any(e.get('fermata') for e in st['bars'][c]['events'])]
-        if have and len(have) * 2 < len(read):
-            for st in have:
-                b = st['bars'][c]
-                b['events'] = [dict(e, fermata=False) for e in b['events']]; n['fermata dropped'] += 1
-    # a bar with nothing but rests is silent for its whole length, whatever lengths the engines gave the rests
-    for st in system['staves']:
-        for b in st['bars']:
-            evs = b.get('events') or []
-            if evs and all(e['rest'] for e in evs) and b.get('L') and (len(evs) > 1 or F(evs[0]['dur']) != F(b['L'])):
-                keep = next((e for e in evs if e.get('fermata')), evs[0])
-                b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
-    # A bar whose noteheads are crosses has no pitch (spoken rhythm, claps, percussion). Such a sound
-    # is not held over, and the accents and slurs drawn over these notes are taken for ties by one engine or the
-    # other: there a tie stands only where both engines read it.
-    for st in system['staves']:
-        for b, x in zip(st['bars'], cross(st)):
-            if x:
-                b['unpitched'] = True
-                both = [{(F(e['onset']), F(e['dur'])) for e in b.get(k) or [] if not e['rest'] and any(e.get('ties') or [])} for k in 'ah']
-                for i, e in enumerate(b.get('events') or []):
-                    if not e['rest'] and any(e.get('ties') or []) and (F(e['onset']), F(e['dur'])) not in both[0] & both[1]:
-                        b['events'][i] = dict(e, ties=[False] * len(e['pitches'])); n['tie over cross heads dropped'] += 1
-    # Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
-    # sees far more often than it invents one. A tied note is not sung anew, though: where only Audiveris sees the
-    # tie and a word begins under the note it leads to, the curve is a slur.
-    def flags(evs):
-        return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
-                for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
-    for st in system['staves']:
-        seq = []                                      # notes of the comparable bars in order: [bar, event, pitch, a, h]
-        for b in st['bars']:
-            fa, fh, fe = (flags(b.get(k) or []) for k in ('a', 'h', 'events'))
-            if not (b.get('a') and b.get('h') and b.get('events')) or not (set(fa) == set(fh) == set(fe)):
-                seq.append(None); continue
-            for i in sorted(range(len(b['events'])), key=lambda i: F(b['events'][i]['onset'])):
-                e = b['events'][i]
-                for k, pch in enumerate([] if e['rest'] else e['pitches']):
-                    key = (F(e['onset']), F(e['dur']), tuple(pch))
-                    seq.append([b, i, k, fa[key], fh[key]])
-        for x in seq:
-            if not x:
-                continue
-            b, i, k, a, h = x
-            if a and not h and st.get('lyric_x'):
-                e = b['events'][i]
-                end = F(e['onset']) + F(e['dur'])
-                c = st['bars'].index(b)
-                src = b if end < F(b['L']) else st['bars'][c + 1] if c + 1 < len(st['bars']) else None
-                at = end if end < F(b['L']) else F(0)
-                tx = next((q['pos'][0] for q in (src.get('h') or [] if src else []) if q.get('pos') and not q['rest']
-                           and F(q['onset']) == at), None)
-                if tx is not None and any(abs(wx - tx) <= 1.5 * st['spacing'] for wx in st['lyric_x']):
-                    a = False; n['slur with a new word, not a tie'] += 1
-            want = (h and a) if b.get('unpitched') else (h or a)
-            e = b['events'][i]
-            ties = list(e.get('ties') or [False] * len(e['pitches']))
-            if bool(ties[k]) != want:
-                ties[k] = want
-                b['events'][i] = dict(e, ties=ties); n['tie from the other engine'] += 1
-    # a chord tied to the same chord: the engines often give the tie on one of its notes only
-    for st in system['staves']:
-        prev = {}                                     # voice -> (bar, index of its last event, its end on the system's timeline)
-        t0 = F(0)
-        for c, b in enumerate(st['bars']):
-            evs = b.get('events') or []
-            for i in sorted(range(len(evs)), key=lambda i: F(evs[i]['onset'])):
-                e = evs[i]
-                if e['rest']:
-                    prev.pop(e.get('voice'), None); continue
-                on = t0 + F(e['onset'])
-                p = prev.get(e.get('voice'))
-                if p and p[2] == on:
-                    q = p[0]['events'][p[1]]
-                    if (len(q['pitches']) > 1 and sorted(map(tuple, q['pitches'])) == sorted(map(tuple, e['pitches']))
-                            and any(q.get('ties') or []) and not all(q['ties'])):
-                        p[0]['events'][p[1]] = dict(q, ties=[True] * len(q['pitches'])); n['chord tie completed'] += 1
-                prev[e.get('voice')] = (b, i, on + F(e['dur']))
-            t0 += F(b['L']) if b.get('L') else F(0)
-    return n
-
-
-def repeat_signs(systems):
-    """A bar that holds a 'repeat the bar before' sign and no notes plays the bar before it on the same staff
-    (also across a line break, when the next system has the same staves). -> number of bars filled"""
-    n = 0
-    prev_sys = None
-    for s in systems:
-        for k, st in enumerate(s['staves']):
-            before = prev_sys['staves'][k]['bars'][-1] if prev_sys and len(prev_sys['staves']) == len(s['staves']) and \
-                prev_sys['staves'][k]['bars'] else None
-            for b in st['bars']:
-                if b.get('again') and before and (b.get('status') == 'repeat-sign' or not notes_of(b.get('events') or [])) and notes_of(before.get('events') or []) \
-                        and (b.get('sign') or F(before['L']) == F(b['L'])):
-                    b.update(events=[dict(e) for e in before['events']], status='repeat-sign', source=before.get('source'),
-                             unpitched=bool(before.get('unpitched')))
-                    n += 1
-                before = b
-        prev_sys = s
-    return n
-
-
-def tie_arrives(gray, x, y, sp, x_from):
-    """Does a curve arrive at the notehead at (x, y) from the left, with nothing before it on the staff (x_from:
-    where the system's first bar begins), and end there? A thin flat arc left of the head, staff lines taken out,
-    and none like it leaving the head to the right: a slur that began on the page before runs on over the note."""
-    import cv2, numpy as np
-    xa, xb, y0, y1 = int(max(x_from, x - 6 * sp)), int(x + 3 * sp), int(y - 2 * sp), int(y + 2 * sp)
-    if y0 < 0 or y1 > gray.shape[0] or xb > gray.shape[1] or x - xa < 2 * sp:
-        return False
-    ink = (gray[y0:y1, xa:xb] < 140).astype(np.uint8)
-    rows = (gray[y0:y1, max(0, int(x - 6 * sp)):int(x + 6 * sp)] < 140).mean(axis=1) > 0.6
-    rows = rows | np.roll(rows, 1) | np.roll(rows, -1)
-    thick = max((len(r) for r in ''.join('x' if v else ' ' for v in rows).split()), default=1)
-    ink[rows] = 0
-    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((thick + 2, 1), np.uint8))   # what a line cut is joined again
-    ha, hb = int(x - 0.7 * sp) - xa, int(x + 0.9 * sp) - xa                             # the head and its stem
-    ink[:, ha:hb] = 0
-    n, lab, stats, cen = cv2.connectedComponentsWithStats(ink, 8)
-    flat = [(bx, by, bw, bh, area) for bx, by, bw, bh, area in stats[1:] if bw >= sp and bh <= sp]
-    left = [c for c in flat if c[2] >= 1.2 * sp and c[4] <= 0.45 * c[2] * c[3] and ha - 0.5 * sp <= c[0] + c[2] <= ha]
-    right = [c for c in flat if hb <= c[0] <= hb + 0.5 * sp]
-    return any(not any(r[1] < l[1] + l[3] + 0.5 * sp and l[1] < r[1] + r[3] + 0.5 * sp for r in right) for l in left)
-
-
-def page_ties(job_work, systems):
-    """The engines read page by page, so a tie that runs over a page break is lost. It is there when the first
-    note of the new page has the pitch the last note of the old page has (on the same staff) and a curve arrives at
-    it from the left edge of its system: such a curve joining two notes of one pitch is a tie.
-    -> number of ties set"""
-    import cv2
-    n = 0
-    prev = None
-    for s in systems:
-        if prev and prev['page'] != s['page'] and len(prev['staves']) == len(s['staves']) and s.get('extents'):
-            rect = os.path.join(job_work, 'rect', f'p-{s["page"]:03d}.png')
-            gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{s["page"]:03d}.png'), 0)
-            for p, q in zip(prev['staves'], s['staves']) if gray is not None else ():
-                b0, b1 = (p['bars'] or [None])[-1], (q['bars'] or [None])[0]
-                if not b0 or not b1 or not b0.get('L') or b0.get('unpitched') or b1.get('unpitched'):
-                    continue
-                where = {(x[0], x[2]): e['pos'] for e in b1.get('h') or [] if not e['rest'] and e.get('pos') and F(e['onset']) == 0
-                         for x in e['pitches']}
-                first = {(x[0], x[2]) for e in b1.get('events') or [] if not e['rest'] and F(e['onset']) == 0 for x in e['pitches']}
-                for i, e in enumerate(b0.get('events') or []):
-                    if e['rest'] or F(e['onset']) + F(e['dur']) != F(b0['L']):
-                        continue
-                    ties = list(e.get('ties') or [False] * len(e['pitches']))
-                    for k, x in enumerate(e['pitches']):
-                        key = (x[0], x[2])
-                        if not ties[k] and key in first and key in where and \
-                                tie_arrives(gray, where[key][0], where[key][1], q['spacing'], s['extents'][0][0]):
-                            ties[k] = True; n += 1
-                    b0['events'][i] = dict(e, ties=ties)
-        prev = s
-    return n
-
-
-def tied_pitch(systems):
-    """A note that a tie leads to over a bar line is the note it comes from: the accidental is printed once, before
-    the first of the two, and the engines read the second by the key alone (also across a line break, when the next
-    system has the same staves). -> number of notes set right"""
-    n = 0
-    prev_sys = None
-    for s in systems:
-        for k, st in enumerate(s['staves']):
-            before = prev_sys['staves'][k]['bars'][-1] if prev_sys and len(prev_sys['staves']) == len(s['staves']) and \
-                prev_sys['staves'][k]['bars'] else None
-            for b in st['bars']:
-                held = {(p[0], p[2]): p[1] for e in (before.get('events') or [] if before and before.get('L') else [])
-                        if not e['rest'] and F(e['onset']) + F(e['dur']) == F(before['L'])
-                        for p, t in zip(e['pitches'], e.get('ties') or []) if t}
-                for i, e in enumerate(b.get('events') or [] if held else []):
-                    if not e['rest'] and F(e['onset']) == 0 and any(held.get((p[0], p[2]), p[1]) != p[1] for p in e['pitches']):
-                        b['events'][i] = dict(e, pitches=[(p[0], held.get((p[0], p[2]), p[1]), p[2]) for p in e['pitches']])
-                        n += 1
-                before = b
-        prev_sys = s
-    return n
 
 
 def to_json(o):
@@ -921,13 +390,12 @@ def main():
     ap.add_argument('job'); ap.add_argument('--pages'); ap.add_argument('--out')
     a = ap.parse_args()
     from common import load_job, wpath
-    global AUD_VARIANT
     work = wpath(load_job(a.job))
     have = [v for v in ('-rect', '', '-heads') if glob.glob(os.path.join(work, 'omr', 'audiveris' + v, 'p-*', '*.mxl'))] or ['']
-    AUD_VARIANT = have[0]
+    readings.AUD_VARIANT = have[0]
     res = run(a.job, a.pages)
     for v in have[1:]:
-        AUD_VARIANT = v
+        readings.AUD_VARIANT = v
         res = merge(res, run(a.job, a.pages), v == '-heads')
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
