@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""The user's answer in their own words -> answers.json, by the local model; what it understood is printed back.
+
+usage: answer.py JOB.json "上面一組有歌詞是人聲，下面一組是人聲模仿樂器要分開，最下面是純節奏用鼓" [--model M] [--host H]
+needs: work/fused.json, work/voices.json (and work/questions.json when questions.py has run)
+writes: answers.json next to JOB.json (merged into what is there; the user's words are kept under "said")
+
+The model is given the reading of the score (voices top to bottom in every layout, pages, the open questions) and
+the user's words, and returns for each voice what it is (sung, a voice imitating an instrument, rhythm without pitch,
+an instrument), the group it belongs to if the user named groups, corrections of names, and anything it could not
+place ("unclear"). Only what the schema can express is taken over; the rest is listed back to the user, as is the
+whole interpretation, so that a wrong reading of the answer is seen before the run goes on.
+"""
+import argparse, collections, json, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+import guide, questions
+
+SCHEMA = dict(type='object', required=['voices', 'renames', 'confirmed', 'unclear'], properties=dict(
+    voices=dict(type='array', items=dict(type='object', required=['voice', 'kind', 'group'], properties=dict(
+        voice=dict(type='string'), kind=dict(type='string', enum=['sung', 'voice imitating an instrument', 'rhythm without pitch', 'instrument', 'not mentioned']),
+        bars=dict(type='string'), group=dict(type='string')))),
+    renames=dict(type='array', items=dict(type='object', required=['layout', 'names'], properties=dict(
+        layout=dict(type='string'), names=dict(type='array', items=dict(type='string'))))),
+    confirmed=dict(type='boolean'), unclear=dict(type='array', items=dict(type='string'))))
+PROMPT = '''A program has read a choral score and shows its reading to the user, who answers in their own words.
+Turn the answer into settings. Reading of the score:
+{reading}
+
+The user's answer:
+"{said}"
+
+Return JSON:
+- "voices": one entry for EVERY voice listed above, with "kind": "sung" (ordinary singing), "voice imitating an
+  instrument" (sung on pitch, no words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument",
+  or "not mentioned" when the answer says nothing that covers this voice. "group": the name of the group the user
+  puts it in (use the user's own words, e.g. "upper", "lower"), "" if none. "bars": "9-40" only if the user limits
+  it to certain bars, else "". "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
+- "renames": only if the user says the names of the staves are wrong: the layout as written above and the right
+  names, one per staff ("piano" and "instrument" are allowed names).
+- "confirmed": true if the user says the reading is right or tells you to go on.
+- "unclear": every part of the answer you could not turn into one of the settings above, quoted.'''
+
+
+def reading(fused, voices, qs):
+    lay = collections.OrderedDict()
+    for s, v in zip(fused['systems'], voices['systems']):
+        lay.setdefault(questions.layout_key(v['staves']), []).append(s['page'])
+    L = [f'Voices: {", ".join(voices["voices"])}', 'Layouts (staves top to bottom; v: voice, k: keyboard, i: instrument):']
+    L += [f'- "{k}" on pages {min(p)}-{max(p)} ({len(p)} systems)' for k, p in lay.items()]
+    words = collections.Counter(); n = collections.Counter()
+    for v in voices['systems']:
+        for x, e in zip(v['staves'], (v.get('evidence') or {}).get('staves') or []):
+            for name in x['voices']:
+                n[name] += 1; words[name] += bool(e.get('lyrics'))
+    L += ['Staves with words under them: ' + ', '.join(f'{v} {words[v]} of {n[v]} systems' for v in voices['voices'])]
+    if qs:
+        L += ['Open questions:'] + [f'- page {q["page"]}: {q["note"]}' for q in qs]
+    return '\n'.join(L)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('job'); ap.add_argument('said'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M')
+    ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--timeout', type=int, default=600)
+    a = ap.parse_args()
+    from common import load_job, wpath
+    work = wpath(load_job(a.job))
+    fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
+    qp = os.path.join(work, 'questions.json')
+    text = reading(fused, voices, json.load(open(qp)) if os.path.exists(qp) else [])
+    ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{said}', a.said), a.timeout, SCHEMA, None, 2000)
+    known = set(voices['voices'])
+    out = questions.load_answers(a.job)
+    out.setdefault('said', []).append(a.said)
+    kinds = out.setdefault('voices', {}); groups = collections.defaultdict(list); unp = []
+    for v in ans['voices']:
+        if v['voice'] not in known or v['kind'] == 'not mentioned':
+            continue
+        kinds[v['voice']] = dict(kind=v['kind'], group=v.get('group') or '', bars=v.get('bars') or '')
+    for name, v in kinds.items():
+        if v['group']:
+            groups[v['group']].append(name)
+        if v['kind'] == 'rhythm without pitch':
+            unp.append(name + (':' + v['bars'] if v['bars'] else ''))
+    out['groups'] = dict(groups); out['unpitched'] = ','.join(unp)
+    for r in ans['renames']:
+        if len(r['names']) == len(r['layout'].split()):
+            out.setdefault('layouts', {})[r['layout']] = ' '.join(r['names'])
+    out['confirmed'] = bool(ans['confirmed']) and not ans['unclear']
+    out['unclear'] = ans['unclear']
+    json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), 'w'), ensure_ascii=False, indent=1)
+    print('Understood from your answer:')
+    for name in voices['voices']:
+        v = kinds.get(name)
+        print(f'  {name}: ' + (f'{v["kind"]}' + (f', group "{v["group"]}"' if v['group'] else '') + (f', bars {v["bars"]}' if v['bars'] else '')
+                               if v else 'as read (not mentioned)'))
+    for k, n in (out.get('layouts') or {}).items():
+        print(f'  layout "{k}" -> {n}')
+    for u in ans['unclear']:
+        print(f'  NOT understood: {u}')
+    print('  confirmed: go on' if out['confirmed'] else '  not confirmed yet: run with --go when this is right, or answer again')
+
+
+if __name__ == '__main__':
+    main()

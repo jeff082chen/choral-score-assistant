@@ -2,7 +2,7 @@
 """From a PDF to practice MIDI and mp3 for every voice, with local tools only.
 
 usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --no-model] [--tempo 96]
-              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--go] [--unpitched T2,B2:1-8]
+              [--homr /path/to/homr] [--lang eng] [--program 0] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--go] [--answer "..."] [--unpitched T2,B2:1-8]
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
 the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
@@ -18,7 +18,8 @@ Steps (each one is skipped when its result is already there, so an interrupted r
   5 fuse the two readings by rule         pipeline/fuse.py
   6 find and name the voices              pipeline/voices.py        (tesseract)
   6b questions about voices, instruments  pipeline/questions.py     (out/questions.md is shown and the run waits;
-                                                                     corrections in answers.json, then --go)
+                                                                     --answer "..." in your own words (local model) or
+                                                                     answers.json, then --go)
   7 let the local model settle the rest   pipeline/arbitrate.py     (Ollama; skipped with --no-model or when the
                                                                      server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
@@ -56,6 +57,7 @@ def main():
     ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', type=int, default=0)
     ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--soundfont')
     ap.add_argument('--romanise', action='store_true'); ap.add_argument('--go', action='store_true')
+    ap.add_argument('--answer', help='your answer to the reading and its questions, in your own words')
     ap.add_argument('--unpitched', help='voices whose notes have no pitch (cross noteheads): T2,B2:1-8 (see export.py)')
     ap.add_argument('--names', default='letter', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     a = ap.parse_args()
@@ -91,12 +93,15 @@ def main():
     # The reading of the score (voices, layouts, what is not settled) is shown and the run waits: scores have many
     # exceptions, so the user confirms or corrects in answers.json before the long steps. --go, or "confirmed": true
     # in answers.json, lets the run pass.
+    if a.answer:        # the user's answer in their own words: the local model turns it into answers.json and says what it understood
+        step('6a answer', [py, os.path.join(HERE, 'answer.py'), job, a.answer, '--model', a.model, '--host', a.host])
+        step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
     step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3))
     apath = os.path.join(a.out, 'answers.json')
     if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):
         print(open(os.path.join(a.out, 'out', 'questions.md')).read())
         print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '
-              f'Put corrections into {apath}, then run the same command with --go (or set "confirmed": true there).')
+              f'Answer in your own words with --answer "..." (or edit {apath}), then run the same command with --go.')
         sys.exit(WAITING)
     used_model = False
     if not a.no_model:

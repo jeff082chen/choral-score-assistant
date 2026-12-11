@@ -192,7 +192,7 @@ def split_divisi(notes):
     return up, lo
 
 
-UNPITCHED, WOOD_BLOCK = -1, 76
+UNPITCHED, WOOD_BLOCK = -1, 38      # sounds as a snare drum (General MIDI key 38)
 
 
 def unpitched_bars(spec, n):
@@ -226,7 +226,7 @@ def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
             evs.append((int(round(s * tpb)), 1, p)); evs.append((int(round((s + d) * tpb)) - 1, 0, p))
         last = 0
         for tick, on, p in sorted(evs, key=lambda e: (e[0], e[1])):
-            # a note without pitch (see --unpitched) sounds as a wood block on the percussion channel
+            # a note without pitch (see --unpitched) sounds as a drum on the percussion channel
             tr.append(mido.Message('note_on' if on else 'note_off', channel=9 if p == UNPITCHED else ch % 16,
                                    note=WOOD_BLOCK if p == UNPITCHED else max(0, min(127, p)),
                                    velocity=vel if on else 0, time=max(0, tick - last)))
@@ -330,6 +330,13 @@ def main():
         write_midi(os.path.join(out, 'midi', 'all_with_accompaniment.mid'),
                    [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()], tempo_map, total, a.program)
         files.append('all_with_accompaniment')
+    # groups the user named (answers.json "groups": {"choir 1": ["A1", "T1", "B1"], ...}): one mix of each
+    import questions
+    for g, vs in (questions.load_answers(a.job).get('groups') or {}).items():
+        vs = [v for v in vs if v in parts]
+        if vs:
+            write_midi(os.path.join(out, 'midi', f'group_{g}.mid'), [(v, parts[v], 90) for v in vs], tempo_map, total, a.program)
+            files.append(f'group_{g}')
     rendered = 0
     sf = find_soundfont(a.soundfont)
     if not a.no_audio and shutil.which('fluidsynth') and shutil.which('ffmpeg') and sf:
