@@ -37,7 +37,7 @@ def main():
     ap.add_argument('outdir'); ap.add_argument('jobs', nargs='+'); ap.add_argument('--rules')
     a = ap.parse_args()
     names = a.rules.split(',') if a.rules else list(rules.RULES)
-    labels = [os.path.basename(os.path.dirname(os.path.abspath(j))) for j in a.jobs]
+    labels = [f'{i + 1}-' + os.path.basename(os.path.dirname(os.path.abspath(j))) for i, j in enumerate(a.jobs)]   # two jobs may share a folder name
     base = {}
     for j, lab in zip(a.jobs, labels):
         p = os.path.join(a.outdir, lab, '_all.json')

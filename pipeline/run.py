@@ -124,7 +124,9 @@ def main():
         step('6a answer', [py, os.path.join(HERE, 'answer.py'), job, a.answer, '--model', a.model, '--host', a.host])
         if options() != before:     # the answer names notation that was not looked for: the pages are read again
             read()
-        else:
+        else:                       # the lines of music follow the staves as the user names them (corrections.name_lines)
+            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
+            step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang])
             step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
     step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3))
     if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):

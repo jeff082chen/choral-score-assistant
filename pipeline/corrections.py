@@ -45,19 +45,6 @@ def silent_bar(system, n):
                 b['events'] = [dict(keep, onset=F(0), dur=F(b['L']), whole_rest=True)]; n['silent bar made whole'] += 1
 
 
-def cross_ties(system, n):
-    """A bar whose noteheads are crosses has no pitch (spoken rhythm, claps, percussion). Such a sound is not held
-    over, and the accents and slurs drawn over these notes are taken for ties by one engine or the other: there a
-    tie stands only where both engines read it."""
-    for st in system['staves']:
-        for b, x in zip(st['bars'], cross(st)):
-            if x:
-                both = [{(F(e['onset']), F(e['dur'])) for e in b.get(k) or [] if not e['rest'] and any(e.get('ties') or [])} for k in 'ah']
-                for i, e in enumerate(b.get('events') or []):
-                    if not e['rest'] and any(e.get('ties') or []) and (F(e['onset']), F(e['dur'])) not in both[0] & both[1]:
-                        b['events'][i] = dict(e, ties=[False] * len(e['pitches'])); n['tie over cross heads dropped'] += 1
-
-
 def tie_union(system, n):
     """Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
     sees far more often than it invents one. A tied note is not sung anew, though: where only Audiveris sees the tie
@@ -120,7 +107,7 @@ def chord_tie(system, n):
             t0 += F(b['L']) if b.get('L') else F(0)
 
 
-TIDY = (('fermata-vote', fermata_vote), ('silent-bar', silent_bar), ('cross-ties', cross_ties), ('tie-union', tie_union),
+TIDY = (('fermata-vote', fermata_vote), ('silent-bar', silent_bar), ('tie-union', tie_union),
         ('chord-tie', chord_tie))
 
 

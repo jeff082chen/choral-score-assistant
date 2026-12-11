@@ -47,7 +47,7 @@ def top(votes, prefer):
     return prefer if prefer in tied else max(tied)
 
 
-RANK = {'repeat-sign': 1, 'agree': 0, 'rule-key': 1, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
+RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
 def merge(main, alt, heads=False):
@@ -219,12 +219,11 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                     ea = [dict(e, pitches=[(s, al, o + da) for s, al, o in e['pitches']]) for e in ea]
                 if eh is not None and not eh and ea and rules.on('homr-silent'):
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
-                hk = collections.Counter(e['key'] for e in eh if e.get('key') is not None).most_common(1) if eh else None
                 if eh and rules.on('undot'):
                     eh = undot(img, eh, L, staves[r['staff']]['spacing'])
                 heads = [x for x in (cross_head(img, e['pos'][0], e['pos'][1], staves[r['staff']]['spacing'])
                                      for e in eh or [] if not e['rest'] and e.get('pos')) if x is not None]
-                bars.append(dict(a=ea, h=eh, L=L, hkey=hk[0][0] if hk else None, heads=(sum(heads), len(heads)),
+                bars.append(dict(a=ea, h=eh, L=L, heads=(sum(heads), len(heads)),
                                  again=bool(r['sign'][c] or r['a_bars'] and r['a']['again'][c]), sign=r['sign'][c]))
             ca, ch = (r['a'] or {}).get('clef'), (r['h'] or {}).get('clef')
             clef = ca or ch
@@ -238,23 +237,6 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                                          y=mid_y(staves[r['staff']]), x0=staves[r['staff']]['x0'],
                                          spacing=staves[r['staff']]['spacing'],
                                          top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4]))
-        # a key signature that changes inside the line: Audiveris keeps the key of the line's start, homr reports the
-        # change on each staff. From the first bar where most staves show another key up to the end of the line, every
-        # staff carries that key.
-        line_key = top(staff_vote([{st['key']} for st in sysrec['staves']]), None)
-        keys = [staff_vote([{st['bars'][c]['hkey']} for st in sysrec['staves'] if st['bars'][c]['hkey'] is not None])
-                for c in range(ncol)]
-        keys = [top(v, line_key) if v and max(v.values()) * 2 > sum(v.values()) else None for v in keys]
-        for c in range(ncol):
-            later = [k for k in keys[c:] if k is not None]
-            if keys[c] is not None and keys[c] != line_key and all(k == keys[c] for k in later) and rules.on('key-change'):
-                for st in sysrec['staves']:
-                    for b in st['bars'][c:]:
-                        b['key'] = keys[c]
-                break
-        for st in sysrec['staves']:
-            for b in st['bars']:
-                del b['hkey']
         sysrec['extents'] = ext
         times = collections.Counter(tuple(t) for r in rows if r['a'] and r['a_bars'] for t in r['a']['time'] if t)
         sysrec['time'] = list(times.most_common(1)[0][0]) if times else None
@@ -284,9 +266,6 @@ def decide(system):
             if na == nh:
                 src = 'audiveris' if valid(ea, L) or not valid(eh, L) else 'homr'
                 b.update(events=ea if src == 'audiveris' else eh, status='agree', source=src); continue
-            if b.get('key') is not None and rules.on('key-spelling') and {(t, d, s_, o) for t, d, s_, al, o in na} == {(t, d, s_, o) for t, d, s_, al, o in nh}:
-                # same notes, other accidentals, in a bar after a key change only homr saw: Audiveris spelled the old key
-                b.update(events=eh, status='rule-key', source='homr'); continue
             va, vh = valid(ea, L) and bool(na), valid(eh, L) and bool(nh)
             if va != vh and rules.on('length'):
                 b.update(events=ea if va else eh, status='rule-length', source='audiveris' if va else 'homr'); continue
