@@ -36,9 +36,10 @@ The user's new answer:
 "{said}"
 
 Return JSON:
-- "voices": one entry for each voice the new answer speaks about: by its name, by "all", or by a group named in the
-  settings so far (then one entry for every voice of that group). No entry for the other voices: their settings
-  stay as they are. In an entry, give only what the new answer says about that voice:
+- "voices": one entry for EVERY voice listed above, in that order. The new answer may speak about a voice by its
+  name, by "all", by its place ("the upper group", "the lowest") or by a group named in the settings so far (then
+  it speaks about every voice of that group). For a voice the new answer does not speak about: kind "not mentioned"
+  and the rest "": its settings stay as they are. For the others, give only what the new answer says about that voice:
   "kind": how it is performed: "sung" (ordinary singing), "voice imitating an instrument" (sung on pitch, no
   words), "rhythm without pitch" (spoken, clapped, drum-like: no pitch), "instrument"; or "not mentioned" when the
   new answer does not say how this voice is performed (for example it only names the sound of its audio).
