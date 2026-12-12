@@ -7,10 +7,18 @@ Nothing here knows of the engines' readings: every function takes the image and 
 THR = 0.95
 
 
+JOIN = 0.9          # share of the gap between two staves that the line down the left edge must cover
+LEAN = 0.06         # how far that line may lean (rise over run): a photographed page is straightened in y only
+
+
 def group_systems(img, staves):
-    """indices of staves per system: neighbours are joined when ink runs down the left edge between them"""
-    import cv2
+    """indices of staves per system: neighbours are joined when ink runs down the left edge between them.
+    The line is thin: it is looked for in the page binarised against its surroundings (on a photograph it is
+    grey and a single threshold for the page loses it), and along any lean up to LEAN."""
+    import cv2, numpy as np
     _, binimg = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    blk = max(15, (img.shape[1] // 60) | 1)
+    local = (cv2.adaptiveThreshold(img, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, blk, 12) > 0) & (img < 215)
     systems, cur = [], [0] if staves else []
     for j in range(len(staves) - 1):
         a, b = staves[j], staves[j + 1]
@@ -20,12 +28,15 @@ def group_systems(img, staves):
         if y1 > y0:
             # a vertical line that runs through the whole gap, at or left of where the two staves begin
             xa = max(0, int(min(s['x0'] for s in staves) - 3 * sp)); xb = int(max(a['x0'], b['x0']) + 3 * sp)
-            win = (binimg[y0:y1, xa:xb] == 0).astype('uint8')
+            win = local[y0:y1, xa:xb].astype('uint8')
             if win.size:
                 k = max(3, int(sp / 4))
-                cols = cv2.blur(win.mean(axis=0).reshape(1, -1).astype('float32'), (1, 1))[0]
-                run = cv2.dilate(win, cv2.getStructuringElement(cv2.MORPH_RECT, (k, 1))).mean(axis=0)
-                joined = float(run.max()) > 0.9
+                wide = cv2.dilate(win, cv2.getStructuringElement(cv2.MORPH_RECT, (k, 1)))
+                h = wide.shape[0]
+                for drift in range(-int(LEAN * h), int(LEAN * h) + 1, k):       # the line's shift over the gap
+                    lean = cv2.warpAffine(wide, np.float32([[1, drift / h, 0], [0, 1, 0]]), (wide.shape[1], h), flags=cv2.INTER_NEAREST)
+                    if float(lean.mean(axis=0).max()) > JOIN:
+                        joined = True; break
         if joined:
             cur.append(j + 1)
         else:
