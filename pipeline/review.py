@@ -75,18 +75,21 @@ def main():
                 if r:
                     it['model'] = {x: r[x] for x in ('model', 'choice', 'seconds', 'error') if x in r}
                 if s['page'] not in pages:
-                    f = next((os.path.join(pdir, n) for n in (f'p-{s["page"]:03d}.png', f'p-{s["page"]:02d}.png', f'p-{s["page"]}.png')
-                              if os.path.exists(os.path.join(pdir, n))), None)
+                    # the page as the staves were measured on it: straightened where staves.py did that
+                    f = next((os.path.join(d, n) for d in ([] if a.pages else [os.path.join(work, 'rect')]) + [pdir]
+                              for n in (f'p-{s["page"]:03d}.png', f'p-{s["page"]:02d}.png', f'p-{s["page"]}.png')
+                              if os.path.exists(os.path.join(d, n))), None)
                     pages[s['page']] = cv2.imread(f, 0) if f else None
                 g = pages[s['page']]
                 if g is not None:
                     xa, xb = s['extents'][c]; sp = st['spacing']
                     crop = g[int(max(0, st['top'] - 4.5 * sp)):int(st['bottom'] + 4.5 * sp), int(max(0, xa - 3 * sp)):int(xb + 3 * sp)]
-                    kk = 1200 / max(crop.shape)
-                    if kk < 1:
-                        crop = cv2.resize(crop, None, fx=kk, fy=kk, interpolation=cv2.INTER_AREA)
-                    it['image'] = f'images/{iid}.png'
-                    cv2.imwrite(os.path.join(out, it['image']), crop)
+                    if crop.size:              # a bar the engines placed off the page has no picture
+                        kk = 1200 / max(crop.shape)
+                        if kk < 1:
+                            crop = cv2.resize(crop, None, fx=kk, fy=kk, interpolation=cv2.INTER_AREA)
+                        it['image'] = f'images/{iid}.png'
+                        cv2.imwrite(os.path.join(out, it['image']), crop)
                 items.append(it)
         bar0 += s['ncol']
     notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]

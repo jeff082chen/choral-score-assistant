@@ -24,8 +24,11 @@ SCHEMA = dict(type='object', required=['voices', 'renames', 'reading_options', '
     voices=dict(type='array', items=dict(type='object', required=['voice', 'kind', 'group'], properties=dict(
         voice=dict(type='string'), kind=dict(type='string', enum=['sung', 'voice imitating an instrument', 'rhythm without pitch', 'instrument', 'not mentioned']),
         bars=dict(type='string'), group=dict(type='string'), timbre=dict(type='string', enum=[''] + gm.NAMES)))),
-    renames=dict(type='array', items=dict(type='object', required=['layout', 'names'], properties=dict(
-        layout=dict(type='string'), names=dict(type='array', items=dict(type='string'))))),
+    renames=dict(type='array', items=dict(type='object', required=['layout', 'names', 'pages', 'systems'], properties=dict(
+        layout=dict(type='string'), names=dict(type='array', items=dict(type='string')),
+        pages=dict(type='string'), systems=dict(type='string')))),
+    percussion=dict(type='array', items=dict(type='object', required=['staff', 'sound'], properties=dict(
+        staff=dict(type='string'), sound=dict(type='string', enum=[''] + sorted(set(gm.DRUMS.values())))))),
     reading_options=dict(type='array', items=dict(type='string', enum=list(omr.SWITCHES))),
     confirmed=dict(type='boolean'), unclear=dict(type='array', items=dict(type='string'))))
 PROMPT = '''A program has read a choral score and shows its reading to the user, who answers in their own words.
@@ -55,8 +58,21 @@ Return JSON:
   together ("S2, A2 and B2 are ...") are not a group. A wish for separate audio files of the groups is expressed
   by "group" and needs nothing more.
   "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
-- "renames": only if the user says the names of the staves are wrong: the layout as written above and the right
-  names, one per staff ("piano" and "instrument" are allowed names).
+- "renames": only if the user says what the staves of a layout are (a wrong name, a staff that is an instrument
+  or the piano, two voices on one staff, a solo line, something that is no music). One entry for each layout the
+  new answer speaks about, and none for a layout it does not speak about (a correction of the layout with five
+  staves says nothing about the layout with four):
+  "layout": its short name above (L1, L2, ...).
+  "names": what each staff of that layout is, top to bottom: exactly as many names as the layout has staves, each
+  staff one name. A voice by its usual short name (S, S1, A, T, Bar, B) or as the user calls it (Solo, Tenor Solo,
+  Lead); two voices sharing one staff as one name joined by + (S+A, T+B); the piano's staves "piano" each; another
+  instrument by its name ("double bass"); a staff that is not music to be played (an ossia, a table of ranges, an
+  example) "skip". A staff the user does not speak about keeps the name it has above.
+  "pages": the pages the correction is limited to ("8", "5-6", "3,7"), or "" when it holds for every system of the
+  layout. "systems": the systems on those pages it is limited to, counted from the top of the page ("2", "2-3"),
+  or "" for all of them. The list of systems page by page above tells which layout a system has.
+- "percussion": only if the new answer says what a one-line percussion staff listed above is to sound as: the
+  staff's name and the sound. Else [].
 - "reading_options": kinds of notation the program does not look for unless told to. List the ones on so far and
   add one only if the new answer says the score has that notation (or that it was missed); leave one out if the
   user says to turn it off. On so far: {options}. Known:
@@ -69,21 +85,97 @@ Return JSON:
   option fully expresses is not unclear.'''
 
 
-def reading(fused, voices, qs):
-    lay = collections.OrderedDict()
-    for s, v in zip(fused['systems'], voices['systems']):
-        lay.setdefault(questions.layout_key(v['staves']), []).append(s['page'])
-    L = [f'Voices: {", ".join(voices["voices"])}', 'Layouts (staves top to bottom; v: voice, k: keyboard, i: instrument):']
-    L += [f'- "{k}" on pages {min(p)}-{max(p)} ({len(p)} systems)' for k, p in lay.items()]
+def reading(fused, voices, qs, percussion=()):
+    ids, where = questions.layout_ids(voices)
+    count = collections.Counter(i for ss in where.values() for _, _, i in ss)
+    L = [f'Voices: {", ".join(voices["voices"])}', 'Layouts (staves top to bottom; v: voice, k: keyboard, i: instrument, s: skipped):']
+    L += [f'- {i}: "{k}" ({len(k.split())} staves, {count[i]} systems)' for k, i in ids.items()]
+    L += ['Systems page by page, top to bottom: ' + '; '.join(f'page {p}: {" ".join(i for _, _, i in ss)}' for p, ss in where.items())]
     words = collections.Counter(); n = collections.Counter()
     for v in voices['systems']:
         for x, e in zip(v['staves'], (v.get('evidence') or {}).get('staves') or []):
             for name in x['voices']:
                 n[name] += 1; words[name] += bool(e.get('lyrics'))
     L += ['Staves with words under them: ' + ', '.join(f'{v} {words[v]} of {n[v]} systems' for v in voices['voices'])]
+    if percussion:
+        L += ['One-line percussion staves: ' + ', '.join(percussion)]
     if qs:
         L += ['Open questions:'] + [f'- page {q["page"]}: {q["note"]}' for q in qs]
     return '\n'.join(L)
+
+
+JOINS = r'\s*(?:\+|&|/|,|、|\band\b|和|與|与|及)\s*'
+
+
+def staff_name(text):
+    """a name the answer gives a staff, in the form questions.role_of reads: "Soprano and Alto" -> "S+A",
+    "Tenor Solo" as it is, "piano", "instrument:double bass", "skip" """
+    import re, voices as V
+    t = ' '.join(str(text).split()); low = t.lower()
+    if low in ('skip', 'not music', 'none', 'ossia'):
+        return 'skip'
+    if low in ('piano', 'keyboard', 'pf', 'pno', 'organ', 'accompaniment'):
+        return 'piano'
+    if low in ('instrument', '-'):
+        return 'instrument'
+    t = re.sub(r'(?<=[A-Za-z.]) ?\b(II|I)\b', lambda m: ' 2' if m.group(1) == 'II' else ' 1', t)     # Bass II
+    parts = [x for x in re.split(JOINS, t) if x]
+    for i, x in enumerate(parts):                   # "Tenor 1 and 2": the number alone goes with the name before it
+        if i and re.fullmatch(r'[12]', x) and re.search(r'\D[12]$', parts[i - 1]):
+            parts[i] = parts[i - 1][:-1] + x
+    known = [V.label_voices(x) for x in parts]
+    if all(known):                                  # every part is a voice name as scores print them
+        return '+'.join(v for k in known for v in k)
+    if len(parts) == 1 and known[0] is None:        # a name of an instrument
+        return 'instrument:' + t
+    if len(parts) > 1 and all(k is not None for k in known):
+        return '+'.join('+'.join(k) if k else x for k, x in zip(known, parts))
+    return t
+
+
+def numbers(text):
+    """'8', '5-6', '3,7' -> the set of numbers; None when nothing is said"""
+    import re
+    out = set()
+    for a, b in re.findall(r'(\d+)(?:\s*[-–]\s*(\d+))?', str(text or '')):
+        out.update(range(int(a), int(b or a) + 1))
+    return out or None
+
+
+def place_rename(r, voices, out):
+    """one correction of what the staves of a layout are -> answers.json: for every system the program read with
+    one layout, under "layouts"; for single pages or systems, staff by staff under "staves".
+    -> (what was understood, None) or (None, why it could not be placed)"""
+    ids, where = questions.layout_ids(voices)
+    key = next((k for k, i in ids.items() if i == r['layout'].strip() or k == r['layout'].strip()), None)
+    if key is None:
+        return None, f'no layout "{r["layout"]}"'
+    names = [staff_name(n) for n in r['names']]
+    if len(names) != len(key.split()):
+        return None, (f'layout {ids[key]} "{key}" has {len(key.split())} staves, the answer names {len(names)} '
+                      f'({", ".join(names)}): say what each staff is, top to bottom, two voices on one staff as "S+A"')
+    pages, nums = numbers(r.get('pages')), numbers(r.get('systems'))
+    hit = [si for p, ss in where.items() for num, si, i in ss if i == ids[key] and (pages is None or p in pages)
+           and (nums is None or num in nums)]
+    if not hit:
+        return None, f'no system with layout {ids[key]} "{key}" on page(s) {r.get("pages") or "any"}, system(s) {r.get("systems") or "any"}'
+    vs = voices['systems']
+    staves = out.setdefault('staves', {})
+    whole = []          # layouts as read of which every system is meant: one entry for the layout
+    for raw in dict.fromkeys(vs[si].get('layout_read') for si in hit):
+        if raw and pages is None and nums is None and all(si in hit for si, v in enumerate(vs) if v.get('layout_read') == raw):
+            out.setdefault('layouts', {})[raw] = names; whole.append(raw)
+    for si in hit:
+        v = vs[si]
+        for k, name in enumerate(names):
+            slot = f'p{v["page"]}.s{v["system"]}.st{k}'
+            if v.get('layout_read') in whole:
+                staves.pop(slot, None)              # what an earlier answer said of this one system no longer holds
+            else:
+                staves[slot] = name
+    scope = 'every system' if pages is None and nums is None else \
+        ', '.join(f'page {vs[si]["page"]} system {next(n for n, sj, _ in where[vs[si]["page"]] if sj == si)}' for si in hit)
+    return f'layout {ids[key]} "{key}" ({scope}) -> {" | ".join(names)}', None
 
 
 def main():
@@ -95,7 +187,9 @@ def main():
     work = wpath(load_job(a.job))
     fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
     qp = os.path.join(work, 'questions.json')
-    text = reading(fused, voices, json.load(open(qp)) if os.path.exists(qp) else [])
+    pp = os.path.join(work, 'percussion.json')
+    percussion = [i['name'] for i in json.load(open(pp)).get('instruments', [])] if os.path.exists(pp) else []
+    text = reading(fused, voices, json.load(open(qp)) if os.path.exists(qp) else [], percussion)
     known = set(voices['voices'])
     out = questions.load_answers(a.job)
     state = '\n'.join(f'- {n}: kind "{v["kind"]}", group "{v.get("group", "")}", bars "{v.get("bars", "")}", timbre "{v.get("timbre", "")}"'
@@ -103,7 +197,8 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    before = json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out['reading_options'], out.get('settings') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    before = state_of()
     ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', a.said)
                     .replace('{options}', ', '.join(out['reading_options']) or 'none')
                     .replace('{settings}', '\n'.join(f'  "{k}" (now: {questions.setting(out, k) or d.get("shown", "")}): {d["about"]}'
@@ -130,13 +225,26 @@ def main():
             unp.append(name + (':' + v['bars'] if v['bars'] else ''))
     out['groups'] = dict(groups); out['unpitched'] = ','.join(unp)
     out['timbres'] = {**{k: t for k, t in (out.get('timbres') or {}).items() if k not in kinds}, **{n: v['timbre'] for n, v in kinds.items() if v.get('timbre')}}
+    placed = []
     for r in ans['renames']:
-        if len(r['names']) == len(r['layout'].split()):
-            out.setdefault('layouts', {})[r['layout']] = ' '.join(r['names'])
+        told, why = place_rename(r, voices, out)
+        if told:
+            placed.append(told)
+            for n in r['names']:            # an instrument the user named sounds as that instrument, where the name is one
+                if staff_name(n).startswith('instrument:'):
+                    try:
+                        gm.program(staff_name(n)[11:]); out['timbres']['instrument'] = staff_name(n)[11:]
+                    except ValueError:
+                        pass
+        else:
+            ans['unclear'].append('NOT APPLIED: ' + why)
+    for x in ans.get('percussion') or []:
+        if x['staff'] in percussion and x['sound']:
+            out['timbres'][x['staff']] = x['sound']; placed.append(f'percussion staff {x["staff"]} sounds as {x["sound"]}')
     out['reading_options'] = sorted(set(ans['reading_options']) & set(omr.SWITCHES))
     ans['unclear'] += [f'setting {b}' for b in questions.take_settings(out, ans.get('settings'))]
     # an answer that changes settings is shown back before the run goes on: only a bare "yes" confirms
-    changed = json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out['reading_options'], out.get('settings') or {}], sort_keys=True) != before
+    changed = state_of() != before
     out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed
     out['unclear'] = ans['unclear']
     json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), 'w'), ensure_ascii=False, indent=1)
@@ -146,8 +254,8 @@ def main():
         print(f'  {name}: ' + (f'{v["kind"]}' + (f', group "{v["group"]}"' if v['group'] else '') + (f', bars {v["bars"]}' if v['bars'] else '')
                                + (', sounds as a drum' if v['kind'] == 'rhythm without pitch' else f', sounds as {v.get("timbre") or "piano (default)"}')
                                if v else 'as read (not mentioned)'))
-    for k, n in (out.get('layouts') or {}).items():
-        print(f'  layout "{k}" -> {n}')
+    for told in placed:
+        print('  ' + told)
     for w in out['reading_options']:
         print(f'  also looked for when reading the pages: {omr.SWITCHES[w]} ({w})')
     for k, d in questions.SETTINGS.items():

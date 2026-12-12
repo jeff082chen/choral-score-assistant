@@ -13,8 +13,9 @@ A question is raised where the evidence on the page does not settle who plays a 
             percussive lines carry no pitch; or an instrument that was taken for a voice); not for a voice that
             has words in a good part of its other systems (a held vowel, a vocalise)
 The answers go into answers.json next to JOB.json (voices.py and export.py read it):
-  {"staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A"), "piano", "instrument"
-   "layouts":  {"v:S v:A v:T v:B k: k:": "S A T B piano piano"},    every system with this layout
+  {"staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A", "Tenor Solo"), "piano",
+                                                                   "instrument", "skip" (no music to be played: role_of)
+   "layouts":  {"v:S v:A v:T v:B k: k:": ["S", "A", "T", "B", "piano", "piano"]},   every system the program read with this layout
    "unpitched": "T2:9-40,B2:1-8",                                   voices without pitch, with written bars
    "settings": {"lyrics_language": "客語", "hakka_accent": "hailu"},  SETTINGS below; questions.md lists them with their values
    "confirmed": true}                                               the reading is right as it now stands: run.py goes on
@@ -77,28 +78,54 @@ def load_answers(job_path):
     return json.load(open(p)) if os.path.exists(p) else {}
 
 
+def names_of(v):
+    """the names an answer gives the staves of a layout: a list, or (written by hand) one string with spaces between"""
+    return [str(x) for x in v] if isinstance(v, (list, tuple)) else str(v).split()
+
+
 def role_of(text):
-    t = text.strip()
-    if t in ('piano', 'keyboard'):
+    """what an answer calls one staff -> its role. Voices by their names ("S", "S+A" for two on one staff, "Tenor
+    Solo"); "piano"; "instrument" or "instrument:double bass"; "skip" for a staff that is no music to be played (an
+    ossia, a table of ranges): it is silent, and a system of such staves only is left out of the piece."""
+    t = text.strip(); low = t.lower()
+    if low in ('piano', 'keyboard'):
         return dict(role='keyboard', voices=[])
-    if t in ('instrument', 'skip', '-'):
+    if low in ('skip', 'not music'):
+        return dict(role='skip', voices=[])
+    if low in ('instrument', '-') or low.startswith('instrument:'):
         return dict(role='instrument', voices=[])
-    return dict(role='voice', voices=t.split('+'))
+    return dict(role='voice', voices=[v.strip() for v in t.split('+') if v.strip()])
 
 
-def apply_answers(rows, systems, answers):
-    """the user's assignments replace the ones found; -> number of staves changed"""
+def apply_answers(rows, systems, answers, problems=None):
+    """the user's assignments replace the ones found; -> number of staves changed. An answer that does not fit
+    the staves it names (another number of names) is not applied and is told in `problems`."""
     n = 0
     for s, row in zip(systems, rows):
-        new = (answers.get('layouts') or {}).get(layout_key(row))
-        if new and len(new.split()) == len(row):
-            for x, t in zip(row, new.split()):
+        key = layout_key(row)
+        new = (answers.get('layouts') or {}).get(key)
+        if new and len(names_of(new)) == len(row):
+            for x, t in zip(row, names_of(new)):
                 x.update(role_of(t), answered=True); n += 1
+        elif new and problems is not None:
+            note = f'the answer for layout "{key}" gives {len(names_of(new))} names for {len(row)} staves: not applied'
+            if note not in problems:
+                problems.append(note)
         for k, x in enumerate(row):
             t = (answers.get('staves') or {}).get(f'p{s["page"]}.s{s["system"]}.st{k}')
             if t:
                 x.update(role_of(t), answered=True); n += 1
     return n
+
+
+def layout_ids(voices):
+    """-> ({layout as it now reads: 'L1', ...} in order of appearance, {page: [(number on the page, system index, id)]}):
+    short names for the layouts, and where each system is, for the user and the model to speak of them"""
+    ids = collections.OrderedDict(); pages = collections.OrderedDict()
+    for si, v in enumerate(voices['systems']):
+        i = ids.setdefault(layout_key(v['staves']), f'L{len(ids) + 1}')
+        pages.setdefault(v['page'], []).append((len(pages.get(v['page'], [])) + 1, si, i))
+    return ids, pages
 
 
 def find(fused, voices, answers):
@@ -195,12 +222,12 @@ def main():
     qs = find(fused, voices, load_answers(a.job))
     pq, plines = percussion_questions(work, fused['systems'])
     qs += [] if load_answers(a.job).get('confirmed') else pq
-    lay = collections.OrderedDict()
-    for s, v in zip(fused['systems'], voices['systems']):
-        lay.setdefault(layout_key(v['staves']), []).append(s['page'])
+    ids, where = layout_ids(voices)
+    count = collections.Counter(i for ss in where.values() for _, _, i in ss)
     L = ['# Questions before the run goes on', '', f'Voices found: {", ".join(voices["voices"])}', '',
-         '| layout (v: voice, k: keyboard, i: instrument) | systems | pages |', '|---|---|---|']
-    L += [f'| {k} | {len(p)} | {min(p)}-{max(p)} |' for k, p in lay.items()] + ['']
+         '| layout | staves top to bottom (v: voice, k: keyboard, i: instrument, s: skipped) | systems |', '|---|---|---|']
+    L += [f'| {i} | {k} | {count[i]} |' for k, i in ids.items()] + ['']
+    L += ['Systems page by page, top to bottom: ' + '; '.join(f'p{p}: {" ".join(i for _, _, i in ss)}' for p, ss in where.items()), '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):
@@ -219,7 +246,8 @@ def main():
                   f'"staves": {{"p{s["page"]}.s{s["system"]}.st{q["staff"]}": "instrument"}}. If it is sung on pitch without words, '
                   'no answer is needed.', '']
         else:
-            L += [f'Taken as: {q["layout"]}. If that is wrong: "layouts": {{"{q["layout"]}": "S A T B piano piano"}} (your names, one per staff).', '']
+            L += [f'Taken as: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
+                  '(two voices on one staff: "S+A"; a staff that is no music: "skip"), for all systems of the layout or for a page or system.', '']
     if not qs:
         L += ['Nothing to ask.', '']
     on = set(load_answers(a.job).get('reading_options') or [])
@@ -229,7 +257,7 @@ def main():
     L += ['Settings (say what you want changed in your answer, or set "settings" in answers.json):', '']
     L += [f'- {k}: {setting(ans, k) or d.get("shown", "")}' + ('' if (ans.get('settings') or {}).get(k) else ' (default)') + f'. {d["about"]}'
           for k, d in SETTINGS.items()] + ['']
-    L += ['Corrections go into answers.json next to job.json; then run the same command with --go.']
+    L += ['Answer in your own words (--answer "..."), or write answers.json next to job.json; then run the same command with --go.']
     open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
     json.dump(qs, open(os.path.join(work, 'questions.json'), 'w'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(questions=len(qs), kinds=dict(collections.Counter(q['kind'] for q in qs)))))

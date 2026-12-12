@@ -45,7 +45,8 @@ def read(path):
                     continue
                 if tag == 'attributes':
                     if el.findtext('divisions'):
-                        div = int(el.findtext('divisions'))
+                        # Audiveris writes 0 for a fragment that holds nothing but whole-bar rests: no new unit is told
+                        div = int(el.findtext('divisions')) or div
                     if el.findtext('staves'):
                         staves = int(el.findtext('staves'))
                     for c in el.findall('clef'):

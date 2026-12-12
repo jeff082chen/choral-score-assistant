@@ -71,6 +71,8 @@ def read_audiveris(job_work, page, staves):
         if j is None or pi >= len(parts) or st['system'] >= len(per_sys[pi]):
             continue
         ms = per_sys[pi][st['system']]
+        if not ms:                     # a part without a bar in this system (a page the engine gave up on half-way)
+            continue
         stacks = sheet['stacks'][st['system']]
         k = str(st['staff'])
         bars = [[e for e in m['events'] if e['staff'] == k] for m in ms]

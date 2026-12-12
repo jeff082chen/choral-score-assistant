@@ -22,7 +22,7 @@ espress. cantabile leggiero sost sost. morendo allarg allarg. ritard ritard. rit
 VOICE_NAMES = [   # (pattern on the cleaned label, voice)
     (r'^(s|sop|sopr|soprano|sopranos|soprani)\.?\d?$', 'S'), (r'^(ms|mezzo|mezzosoprano)\.?$', 'Mz'),
     (r'^(a|alt|alto|altos|alti|contralto)\.?\d?$', 'A'), (r'^(t|ten|tenor|tenors|tenori|tenore)\.?\d?$', 'T'),
-    (r'^(bar|bari|barit|baritone|baritones)\.?$', 'Bar'), (r'^(b|bass|basses|bassi|basso)\.?\d?$', 'B'),
+    (r'^(bar|bari|barit|baritone|baritones)\.?\d?$', 'Bar'), (r'^(b|bass|basses|bassi|basso)\.?\d?$', 'B'),
 ]
 INSTRUMENT_NAMES = r'^(pno|piano|pf|pianoforte|org|organ|kbd|keyboard|double|bass guitar|guitar|harp|vln|violin|cello|flute)\.?$'
 DEFAULT_ORDER = {1: ['V'], 2: ['S', 'A'], 3: ['S', 'A', 'B'], 4: ['S', 'A', 'T', 'B'], 5: ['S', 'A', 'T', 'Bar', 'B'],
@@ -522,18 +522,22 @@ def main():
     info = analyse(a.job, fused, a.lang)
     rows, names, flags = assign(fused, info)
     import questions                # what the user answered about staves and layouts replaces what was found
-    if questions.apply_answers(rows, fused['systems'], questions.load_answers(a.job)):
+    raw = [questions.layout_key(r) for r in rows]      # the layouts as read: what answers.json "layouts" is keyed by
+    problems = []
+    if questions.apply_answers(rows, fused['systems'], questions.load_answers(a.job), problems):
         names = list(dict.fromkeys(names + [v for r in rows for x in r for v in x['voices']]))
         names = [v for v in names if any(v in x['voices'] for r in rows for x in r)]
     tempos = [(s['page'], s['system'], e['col'], e.get('printed', e['kind'])) for s, i in zip(fused['systems'], info) for e in i['tempo']]
-    res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i)
-                                      for s, r, i in zip(fused['systems'], rows, info)], flags=flags, tempos=tempos)
+    res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i, layout_read=k)
+                                      for s, r, i, k in zip(fused['systems'], rows, info, raw)], flags=flags, tempos=tempos)
     json.dump(res, open(a.out or os.path.join(work, 'voices.json'), 'w'), ensure_ascii=False, indent=1)
     print('voices:', names, '| tempo marks:', tempos)
     print('layouts:', dict(collections.Counter(' '.join((x['role'][0] + ':' + '+'.join(x['voices'])) if x['voices'] else x['role'][0]
                                                          for x in r) for r in rows)))
     for f in flags:
         print('  flag:', f)
+    for note in problems:
+        print('  ANSWER NOT APPLIED:', note)
 
 
 if __name__ == '__main__':

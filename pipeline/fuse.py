@@ -345,6 +345,11 @@ def run(job_path, pages=None):
     import questions                # what the user answered about the staves counts here as it does in voices.py
     questions.apply_answers(rows, first, questions.load_answers(job_path))
     names = list(dict.fromkeys(names + [v for r in rows for x in r for v in x['voices']]))
+    # a system the user called no music (every staff "skip": an ossia set apart, a table of ranges) is not part of
+    # the piece: it is left out here, so that no later step counts its bars
+    out_of_piece = {(s['page'], s['system']) for s, r in zip(first, rows) if r and all(x['role'] == 'skip' for x in r)}
+    keep = [i for i, s in enumerate(first) if (s['page'], s['system']) not in out_of_piece]
+    first, rows, info = ([x[i] for i in keep] for x in (first, rows, info))
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
     # is decided once per voice. A tenor on a treble staff sounds an octave lower whether or not the 8 is printed
     # (or was read); any other voice goes by what Audiveris read on most of its staves.
@@ -365,7 +370,8 @@ def run(job_path, pages=None):
     systems = []
     for p in plist:
         for s in fuse_page(work, p, staves[str(p)], None, shifts):
-            decide(s); systems.append(s)
+            if (s['page'], s['system']) not in out_of_piece:
+                decide(s); systems.append(s)
     settle_clefs(systems)
     if rules.on('voice-lines'):
         name_lines(systems, rows)
