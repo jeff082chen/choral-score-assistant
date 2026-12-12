@@ -343,6 +343,12 @@ def assign(fused, info):
                 if full:
                     cnt[max(full, key=lambda n: cnt[n])] += cnt.pop(name)
     per = [(vst, [list(top_label(by_layout[len(vst)][k], l)) for k, l in enumerate(lab)], clefs) for vst, lab, clefs in per]
+    doubted = [si for si, (vst, lab, clefs) in enumerate(per) if credible(lab, clefs) != lab]
+    per = [(vst, credible(lab, clefs), clefs) for vst, lab, clefs in per]
+    if doubted:
+        flags.append(dict(system=doubted[0], page=systems[doubted[0]]['page'],
+                          note='text beside the staves read as voice names that cannot be right there (a voice twice in one '
+                               'system, or on a clef it is not written in): passed over, the staves are named by position'))
     # names printed anywhere in the piece are the piece's voices (the system that names the most; a staff it leaves
     # unnamed is the missing partner of a numbered name, or else named by its clef); without any, the
     # fullest system names them by clef and position
@@ -355,7 +361,12 @@ def assign(fused, info):
         si = next((i for i, (v, _, _) in enumerate(per) if len(v) == most), None)
         if most:
             piece = [[x] for x in default_names(per[si][2])]
-            flags.append(dict(system=si, page=systems[si]['page'], note=f'no staff names printed: assumed {[x[0] for x in piece]} by position'))
+            if [pool_of_clef(c) for c in per[si][2]] == ['high', 'low']:
+                # a choir on one treble and one bass staff: a staff that mostly holds two notes at a time is two voices
+                full = [(s, vst) for s, (vst, _, _) in zip(systems, per) if len(vst) == 2]
+                pairs = [['S', 'A'], ['T', 'B']]
+                piece = [pairs[j] if shared(full, j) else piece[j] for j in range(2)]
+            flags.append(dict(system=si, page=systems[si]['page'], note=f'no staff names printed: assumed {["+".join(x) for x in piece]} by position'))
     flat = [x for vs in piece for x in vs]
     names_seen = list(dict.fromkeys(flat))
     for si, (s, (vst, lab, clefs)) in enumerate(zip(systems, per)):
@@ -381,6 +392,32 @@ def assign(fused, info):
                     dict(role=role[(si, k)] if role[(si, k)] != 'voice' else 'instrument', voices=[])
                     for k in range(len(s['staves']))])
     return out, names_seen, flags
+
+
+SHARED = 0.25       # share of a staff's bars with two notes at a time above which it is taken to hold two voices
+
+
+def shared(full, j):
+    """whether the j-th voice staff of these systems holds two voices: two notes sound together in more than
+    SHARED of its bars that have notes. full: (fused system, indices of its voice staves)"""
+    bars = two = 0
+    for s, vst in full:
+        for b in s['staves'][vst[j]]['bars']:
+            at = collections.Counter()
+            for e in b.get('events') or []:
+                at[str(e['onset'])] += len(e['pitches'])
+            if any(at.values()):
+                bars += 1; two += max(at.values()) >= 2
+    return bars > 0 and two > SHARED * bars
+
+
+def credible(lab, clefs):
+    """the names read beside one system's voice staves, without those that cannot be names there: a voice on a
+    staff whose clef it is never written in, and a voice named on two staves (text that is no name reads as one
+    letter easily, and one letter is a voice)"""
+    lab = [l if all(suits(v, c) is not None for v in l) else [] for l, c in zip(lab, clefs)]
+    seen = collections.Counter(v for l in lab for v in l)
+    return [l if all(seen[v] == 1 for v in l) else [] for l in lab]
 
 
 def top_label(counter, own):
