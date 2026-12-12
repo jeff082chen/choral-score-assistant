@@ -18,6 +18,7 @@ RULES = {
     'homr-silent': 'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
     'undot': 'a homr bar that overfills by the dots the image does not show is read without them',
     'tenor-octave': 'a tenor on a treble staff sounds an octave lower, whether or not the 8 was read',
+    'octave-clef-image': 'a voice whose staves nearly all show an 8 hanging under the treble clef sounds an octave lower',
     'clef-vote': 'engines name different clefs: the clef the staff has in the other systems decides',
     'second-reading': "a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence",
     # which reading stands (fuse.decide)

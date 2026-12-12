@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, '..', 'skill', 'scripts')
 sys.path[:0] = [HERE, SCRIPTS]
 import readings, rules
-from page_image import group_systems, image_barlines, cross_head, repeat_glyph
+from page_image import group_systems, image_barlines, cross_head, repeat_glyph, eight_under_clef
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
 from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
@@ -242,7 +242,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
                                          engines=[n for n, x in (('audiveris', r['a_bars']), ('homr', r['h_bars'])) if x],
                                          y=mid_y(staves[r['staff']]), x0=staves[r['staff']]['x0'],
                                          spacing=staves[r['staff']]['spacing'],
-                                         top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4]))
+                                         top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4],
+                                         eight=eight_under_clef(img, staves[r['staff']]) if shifts is None else None))
         sysrec['extents'] = ext
         times = collections.Counter(tuple(t) for r in rows if r['a'] and r['a_bars'] for t in r['a']['time'] if t)
         sysrec['time'] = list(times.most_common(1)[0][0]) if times else None
@@ -310,6 +311,9 @@ def to_json(o):
     raise TypeError(type(o))
 
 
+EIGHT_SEEN, EIGHT_STAVES = 0.8, 3     # share of a voice's staves that show an 8 under the clef, of at least so many
+
+
 def settle_clefs(systems):
     """Where the engines name different clefs for a staff, the clef that staff has in the other systems with the
     same number of staves decides (there the engines agree); Audiveris' stays when they do not tell."""
@@ -352,16 +356,25 @@ def run(job_path, pages=None):
     first, rows, info = ([x[i] for i in keep] for x in (first, rows, info))
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
     # is decided once per voice. A tenor on a treble staff sounds an octave lower whether or not the 8 is printed
-    # (or was read); any other voice goes by what Audiveris read on most of its staves.
+    # (or was read); any other voice goes by what Audiveris read on most of its staves, and where Audiveris read
+    # no 8 for it, by the image: an 8 hanging under the clef of nearly all its staves (EIGHT_SEEN of at least
+    # EIGHT_STAVES) is an octave clef.
     votes = collections.defaultdict(collections.Counter)
+    seen = collections.defaultdict(list)
     for s, r in zip(first, rows):
         for st, role in zip(s['staves'], r):
-            if len(role['voices']) == 1 and st['clef'] and st['clef'][0] == 'G' and st['a_oct'] is not None:
-                votes[role['voices'][0]][st['a_oct']] += 1
+            if len(role['voices']) == 1 and st['clef'] and st['clef'][0] == 'G':
+                if st['a_oct'] is not None:
+                    votes[role['voices'][0]][st['a_oct']] += 1
+                if st.get('eight') is not None:
+                    seen[role['voices'][0]].append(st['eight'])
     voice_shift = {}
     for v in names:
         c = votes.get(v)
         voice_shift[v] = -1 if v.startswith('T') and rules.on('tenor-octave') else c.most_common(1)[0][0] if c else 0
+        if not voice_shift[v] and rules.on('octave-clef-image') and len(seen[v]) >= EIGHT_STAVES \
+                and sum(seen[v]) >= EIGHT_SEEN * len(seen[v]):
+            voice_shift[v] = -1
     shifts = {}
     for s, r in zip(first, rows):
         for st, role in zip(s['staves'], r):

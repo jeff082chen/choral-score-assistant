@@ -46,6 +46,29 @@ def group_systems(img, staves):
     return systems, binimg
 
 
+EIGHT = (2.3, 3.25)     # how far under the bottom line the ink of a treble clef with an 8 ends, in staff spaces
+
+
+def eight_under_clef(gray, st):
+    """whether an 8 hangs under the clef of this staff: the ink under the clef (lines that run on down the page
+    left aside) ends between EIGHT[0] and EIGHT[1] staff spaces under the bottom line; a plain treble clef ends
+    above that, words under the staff run on below it. -> True, False, None (no image there)"""
+    sp, x0, b = st['spacing'], int(st['x0']), st['lines'][4]
+    win = gray[int(b + 0.5 * sp):int(b + 4.5 * sp), max(0, int(x0 + 0.7 * sp)):int(x0 + 3.2 * sp)] < 140
+    if win.size == 0:
+        return None
+    rows = win[:, win.mean(axis=0) < 0.9].any(axis=1)
+    depth = gap = 0
+    for i, ink in enumerate(rows):
+        if ink:
+            depth, gap = i, 0
+        else:
+            gap += 1
+            if gap > 0.3 * sp:
+                break
+    return EIGHT[0] <= 0.5 + depth / sp <= EIGHT[1]
+
+
 def image_barlines(binimg, sts):
     """x of the bar lines of one system, from the image: a bar line crosses every staff from its top line to its
     bottom line at the same x (a stem does that on one staff at most). -> extents [(xa, xb)] of the bars"""
