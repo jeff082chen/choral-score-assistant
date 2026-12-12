@@ -13,7 +13,7 @@ romanisation, note names, tempo), the group it belongs to if the user named grou
 place ("unclear"). Only what the schema can express is taken over; the rest is listed back to the user, as is the
 whole interpretation, so that a wrong reading of the answer is seen before the run goes on.
 """
-import argparse, collections, json, os, sys
+import argparse, collections, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
 import gm, guide, omr, questions
@@ -24,8 +24,8 @@ SCHEMA = dict(type='object', required=['voices', 'renames', 'reading_options', '
     voices=dict(type='array', items=dict(type='object', required=['voice', 'kind', 'group'], properties=dict(
         voice=dict(type='string'), kind=dict(type='string', enum=['sung', 'voice imitating an instrument', 'rhythm without pitch', 'instrument', 'not mentioned']),
         bars=dict(type='string'), group=dict(type='string'), timbre=dict(type='string', enum=[''] + gm.NAMES)))),
-    renames=dict(type='array', items=dict(type='object', required=['layout', 'names', 'pages', 'systems'], properties=dict(
-        layout=dict(type='string'), names=dict(type='array', items=dict(type='string')),
+    renames=dict(type='array', items=dict(type='object', required=['layout', 'staves_now', 'names', 'pages', 'systems'], properties=dict(
+        layout=dict(type='string'), staves_now=dict(type='string'), names=dict(type='array', items=dict(type='string')),
         pages=dict(type='string'), systems=dict(type='string')))),
     percussion=dict(type='array', items=dict(type='object', required=['staff', 'sound'], properties=dict(
         staff=dict(type='string'), sound=dict(type='string', enum=[''] + sorted(set(gm.DRUMS.values())))))),
@@ -58,19 +58,26 @@ Return JSON:
   together ("S2, A2 and B2 are ...") are not a group. A wish for separate audio files of the groups is expressed
   by "group" and needs nothing more.
   "Upper", "lower", "top", "bottom" refer to the order of the staves in the layouts above.
-- "renames": only if the user says what the staves of a layout are (a wrong name, a staff that is an instrument
-  or the piano, two voices on one staff, a solo line, something that is no music). One entry for each layout the
-  new answer speaks about, and none for a layout it does not speak about (a correction of the layout with five
-  staves says nothing about the layout with four):
+- "renames": the user's corrections of what the staves are (a wrong name, a staff that is an instrument or the
+  piano, two voices on one staff, a solo line, something that is no music). One entry for each layout the new
+  answer corrects, and none for a layout it does not speak about (a correction of the layout with five staves says
+  nothing about the layout with four). The user may speak of a layout by its short name, by quoting it, by its
+  number of staves, or by the wrong names in it. In each entry:
   "layout": its short name above (L1, L2, ...).
-  "names": what each staff of that layout is, top to bottom: exactly as many names as the layout has staves, each
-  staff one name. A voice by its usual short name (S, S1, A, T, Bar, B) or as the user calls it (Solo, Tenor Solo,
-  Lead); two voices sharing one staff as one name joined by + (S+A, T+B); the piano's staves "piano" each; another
-  instrument by its name ("double bass"); a staff that is not music to be played (an ossia, a table of ranges, an
-  example) "skip". A staff the user does not speak about keeps the name it has above.
+  "staves_now": the layout as it reads now, copied from above.
+  "names": what the user says each staff IS, top to bottom: the corrected names, not the names it has now. Exactly
+  as many as the layout has staves, one name for each staff. Write a voice by its usual short name with its number
+  (Soprano -> S, Soprano 1 -> S1, Alto 2 -> A2, Tenor -> T, Baritone I -> Bar1, Bass 2 -> B2), or as the user
+  calls it when it is none of these (Solo, Tenor Solo, Lead, EnsembleMen). Two voices sharing one staff are ONE
+  name joined by + (S+A, T+B, Bar2+B). Each staff of the piano is "piano". Another instrument is its name
+  ("double bass", "cello", "drum"). A staff that is not music to be played (an ossia, a table of ranges, an
+  example) is "skip". Only a staff the user's correction does not touch keeps the name it has now.
   "pages": the pages the correction is limited to ("8", "5-6", "3,7"), or "" when it holds for every system of the
   layout. "systems": the systems on those pages it is limited to, counted from the top of the page ("2", "2-3"),
-  or "" for all of them. The list of systems page by page above tells which layout a system has.
+  or "" for all of them. The list of systems page by page above tells which layout a system has. One entry holds
+  for the named systems on EACH of its pages, so "the third system of page 5 and all systems of page 6" are two
+  entries (pages "5" systems "3"; pages "6" systems ""). When the user says the same layout is one thing on some
+  pages and another thing on others, give one entry for each.
 - "percussion": only if the new answer says what a one-line percussion staff listed above is to sound as: the
   staff's name and the sound. Else [].
 - "reading_options": kinds of notation the program does not look for unless told to. List the ones on so far and
@@ -110,7 +117,7 @@ JOINS = r'\s*(?:\+|&|/|,|、|\band\b|和|與|与|及)\s*'
 def staff_name(text):
     """a name the answer gives a staff, in the form questions.role_of reads: "Soprano and Alto" -> "S+A",
     "Tenor Solo" as it is, "piano", "instrument:double bass", "skip" """
-    import re, voices as V
+    import voices as V
     t = ' '.join(str(text).split()); low = t.lower()
     if low in ('skip', 'not music', 'none', 'ossia'):
         return 'skip'
@@ -135,11 +142,38 @@ def staff_name(text):
 
 def numbers(text):
     """'8', '5-6', '3,7' -> the set of numbers; None when nothing is said"""
-    import re
     out = set()
     for a, b in re.findall(r'(\d+)(?:\s*[-–]\s*(\d+))?', str(text or '')):
         out.update(range(int(a), int(b or a) + 1))
     return out or None
+
+
+def written_out(said, voices):
+    """Corrections the user wrote out in the sure form, which needs no model to be understood:
+        L3: Solo, S, A, T, B, piano, piano          every system of layout L3 (names by commas, or by spaces)
+        L2 p8 s3: T, B, piano, piano                layout L2 on page 8, third system from the top (p5-6, s2-3)
+        'v:S v:A k: k:' is T B piano piano          the layout quoted as it is shown
+    -> ([rename entries as the model gives them], the answer without them)"""
+    ids, _ = questions.layout_ids(voices)
+    found = []
+
+    def take(m):
+        lay = m.group('id') or next((i for k, i in ids.items() if k == ' '.join(m.group('key').split())), None)
+        if lay is None or lay not in ids.values():
+            return m.group(0)
+        n = len(next(k for k, i in ids.items() if i == lay).split())
+        body = m.group('names').strip()
+        names = [x.strip() for x in re.split(r'[,，、|]', body) if x.strip()] if re.search(r'[,，、|]', body) else body.split()
+        if len(names) != n:
+            return m.group(0)               # not in the form: left to the model, which tells what it cannot place
+        found.append(dict(layout=lay, names=names, pages=m.group('pages') or '', systems=m.group('systems') or ''))
+        return ' '
+    scope = r'(?:\s+p(?:ages?)?\.?\s*(?P<pages>\d+(?:\s*[-,]\s*\d+)*))?(?:\s+s(?:ystems?)?\.?\s*(?P<systems>\d+(?:\s*[-,]\s*\d+)*))?'
+    names = r'(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)'
+    q0, q1 = '[\'"‘“「]', '[\'"’”」]'
+    rest = re.sub(r'(?<![A-Za-z0-9])(?P<id>L\d+)' + scope + r'\s*(?:[:：=]|->|→)\s*(?P<key>)' + names, take, said)
+    rest = re.sub(q0 + r'(?P<key>[vkis]:[^\'"’”」]*)' + q1 + '(?P<id>)' + scope + r'\s*(?:is|are|[:：=]|->|→|是|改成)\s*' + names, take, rest)
+    return found, rest
 
 
 def place_rename(r, voices, out):
@@ -199,12 +233,21 @@ def main():
     out['reading_options'] = sorted(out.get('reading_options') or [])
     state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of()
-    ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', a.said)
-                    .replace('{options}', ', '.join(out['reading_options']) or 'none')
-                    .replace('{settings}', '\n'.join(f'  "{k}" (now: {questions.setting(out, k) or d.get("shown", "")}): {d["about"]}'
-                                                      + (f'. One of: {", ".join(d["values"])}' if d['values'] else '') for k, d in questions.SETTINGS.items()))
-                    .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
-                    a.timeout, SCHEMA, None, 2000)
+    written, rest = written_out(a.said, voices)
+    if written and not re.search(r'\w', rest):
+        # all of the answer is corrections written out: nothing is left for the model to read
+        ans = dict(voices=[], renames=[], reading_options=out['reading_options'], settings={}, confirmed=False, unclear=[])
+    else:
+        ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', rest.strip())
+                        .replace('{options}', ', '.join(out['reading_options']) or 'none')
+                        .replace('{settings}', '\n'.join(f'  "{k}" (now: {questions.setting(out, k) or d.get("shown", "")}): {d["about"]}'
+                                                          + (f'. One of: {", ".join(d["values"])}' if d['values'] else '') for k, d in questions.SETTINGS.items()))
+                        .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
+                        a.timeout, SCHEMA, None, 3000)
+    # what the user wrote out stands; the model's reading of the rest does not touch those layouts
+    ans['renames'] = written + [r for r in ans['renames'] if r['layout'] not in {w['layout'] for w in written}]
+    if os.environ.get('CSA_DEBUG'):
+        print(json.dumps(ans, ensure_ascii=False, indent=1), file=sys.stderr)
     out.setdefault('said', []).append(a.said)
     kinds = out.setdefault('voices', {}); groups = collections.defaultdict(list); unp = []
     for v in ans['voices']:        # what the new answer says is laid over the settings so far, field by field

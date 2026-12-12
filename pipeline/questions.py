@@ -228,6 +228,10 @@ def main():
          '| layout | staves top to bottom (v: voice, k: keyboard, i: instrument, s: skipped) | systems |', '|---|---|---|']
     L += [f'| {i} | {k} | {count[i]} |' for k, i in ids.items()] + ['']
     L += ['Systems page by page, top to bottom: ' + '; '.join(f'p{p}: {" ".join(i for _, _, i in ss)}' for p, ss in where.items()), '']
+    L += ['If a layout is wrong, say in your answer what each staff is, top to bottom. In your own words (the local model reads them), '
+          'or written out, which is taken as it stands: `L2: S+A, T+B, piano, piano` for every system of layout L2, '
+          '`L2 p8 s3: T, B, piano, piano` for the third system on page 8. Names: a voice (S, A1, Tenor Solo), two voices on one '
+          'staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table).', '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):
