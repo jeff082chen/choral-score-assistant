@@ -387,11 +387,15 @@ def assign(fused, info):
         lab = [label_voices(inf['staves'][k]['label']) for k in vst]
         vst, lab = [k for k, l in zip(vst, lab) if l is not None], [l for l in lab if l is not None]   # a named instrument is no voice
         per.append((vst, lab, [inf['staves'][k]['clef'] for k in vst]))
-    # A part number above 2 stands only where the part before it is named somewhere in the piece (B3 with a B2):
-    # a bar number printed before a staff reads as one otherwise
+    # A part number stands only where another part of that voice is named somewhere in the piece (B1 with a B2), one
+    # above 2 only with the part before it (B3 with a B2): a bar number printed before a staff, or the full stop
+    # after the name, reads as a number otherwise. Not where the plain name stands on another staff of the system.
     read = {v for _, lab, _ in per for l in lab for v in l}
-    lone = lambda v: v[-1].isdigit() and int(v[-1]) > 2 and v[:-1] + str(int(v[-1]) - 1) not in read
-    per = [(vst, [[v[:-1] if lone(v) else v for v in l] for l in lab], clefs) for vst, lab, clefs in per]
+    numbered = lambda v: len(v) > 1 and v[-1].isdigit()
+    lone = lambda v: numbered(v) and (v[:-1] + str(int(v[-1]) - 1) not in read if int(v[-1]) > 2
+                                      else not any(x != v and numbered(x) and x[:-1] == v[:-1] for x in read))
+    plain = lambda v, lab: v[:-1] if lone(v) and not any(v[:-1] in l for l in lab) else v
+    per = [(vst, [[plain(v, lab) for v in l] for l in lab], clefs) for vst, lab, clefs in per]
     # A staff name the text reading missed on one system is taken from the systems laid out the same way (same
     # number of voice staves), where most of them agree on it.
     by_layout = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
