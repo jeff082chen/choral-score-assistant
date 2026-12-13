@@ -435,11 +435,20 @@ def run(job_path, pages=None):
         if not voice_shift[v] and rules.on('octave-clef-image') and len(seen[v]) >= EIGHT_STAVES \
                 and sum(seen[v]) >= EIGHT_SEEN * len(seen[v]):
             voice_shift[v] = -1
+    # A staff takes the octave of its voice. One that several voices share (also from a bar of the system on) is the
+    # tenor's staff when they are all men's voices with a tenor among them (the basses written with the tenor on a
+    # treble staff sound an octave lower as the tenor does); otherwise it has the octave they all have, if they agree.
     shifts = {}
     for s, r in zip(first, rows):
         for st, role in zip(s['staves'], r):
-            if len(role['voices']) == 1 and st['clef'] and st['clef'][0] == 'G':
-                shifts[tuple(st['slot'])] = voice_shift[role['voices'][0]]
+            sung = list(dict.fromkeys(v for x in [role] + (role.get('changes') or []) for v in x['voices']))
+            if not sung or not st['clef'] or st['clef'][0] != 'G':
+                continue
+            if len(sung) > 1 and rules.on('tenor-octave') and any(v.startswith('T') for v in sung) \
+                    and all(V.pool_of_voice(v) in ('tenor', 'low') for v in sung):
+                shifts[tuple(st['slot'])] = -1
+            elif len({voice_shift.get(v, 0) for v in sung}) == 1:
+                shifts[tuple(st['slot'])] = voice_shift.get(sung[0], 0)
     systems = []
     for p in plist:
         for s in fuse_page(work, p, staves[str(p)], None, shifts):
