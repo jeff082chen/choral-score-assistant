@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'skill', 'scripts'))
 
 GAP, INDENT = 8.0, 3.0          # staff spaces
 MIN_WIDTH = 0.5                 # a music staff covers at least this share of the page width
+SCALE = 3.0                     # staves of a music page are within this factor of the book's staff size
 # A title: letters at least TITLE_HEIGHT staff spaces high (lyrics, directions and names of authors stay under 2.5 in
 # print; the smallest title of a piece met so far measured 4), at least TITLE_MARKS of them on one base line, the
 # row centred on the page to within TITLE_CENTRE of its width, and the letters filling TITLE_FILL of the row's
@@ -142,6 +143,13 @@ def segment(feat):
     music = [p for p in sorted(feat) if feat[p]['music']]
     if not music:
         return [], ['no page with music found']
+    # The staves of one book are of one size, or nearly: a page whose "staves" are SCALE times larger or smaller than
+    # the book's is a table or a figure whose rules were taken for staff lines.
+    size = statistics.median(feat[p]['spacing'] for p in music)
+    for p in music:
+        if not size / SCALE <= feat[p]['spacing'] <= size * SCALE:
+            feat[p]['music'] = False; feat[p]['cues'] = ['rules of another size than the staves of the book: not music']
+    music = [p for p in music if feat[p]['music']]
     med_top = statistics.median(feat[p]['top'] for p in music)
     med_x0 = statistics.median(feat[p]['x0'] for p in music)
     starts, notes = [], []
