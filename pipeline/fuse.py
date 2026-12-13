@@ -53,6 +53,7 @@ def top(votes, prefer):
     return prefer if prefer in tied else max(tied)
 
 
+LONG = 3            # a bar is at most this many times as long as most bars of its system
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
@@ -184,10 +185,16 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
         # together: each staff gives one vote to every value one of its readings shows, the value most staves show
         # wins (staff_vote). One engine's mistake repeated on several staves then counts once per staff, and a staff
         # where either engine is right supports the right value.
-        col_votes = [staff_vote([{fill_of(bars[c]) for bars in (r['a_bars'], r['h_bars']) if bars and bars[c] and notes_of(bars[c])}
+        # A bar is some number of halves, quarters, eighths... long, whatever its metre: a reading that fills a third or
+        # a fifth of a beat more or less (a triplet read with a note too many) shows no length a bar can have, and
+        # has no vote.
+        even = lambda L: L.denominator & (L.denominator - 1) == 0
+        col_votes = [staff_vote([{fill_of(bars[c]) for bars in (r['a_bars'], r['h_bars']) if bars and bars[c] and notes_of(bars[c])
+                                  and (even(fill_of(bars[c])) or not rules.on('even-length'))}
                                  for r in rows]) for c in range(ncol)]
         # among lengths that equally many staves show, the one homr reads (the engine that is right more often)
-        h_len = [collections.Counter(fill_of(r['h_bars'][c]) for r in rows if r['h_bars'] and r['h_bars'][c] and notes_of(r['h_bars'][c]))
+        h_len = [collections.Counter(fill_of(r['h_bars'][c]) for r in rows if r['h_bars'] and r['h_bars'][c] and notes_of(r['h_bars'][c])
+                                     and (even(fill_of(r['h_bars'][c])) or not rules.on('even-length')))
                  for c in range(ncol)]
         h_len = [x.most_common(1)[0][0] if x else None for x in h_len]
         # the system's usual length: the one most of its bars have
@@ -196,8 +203,11 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
         for c in range(ncol):
             # the prevailing bar length holds wherever two staves show it (an engine that drops or adds a note does so
             # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
-            # length (change of metre, pickup) and the staves vote
+            # length (change of metre, pickup) and the staves vote. Not for a length many times the usual one: no
+            # metre changes that much, the durations of that reading are out of scale.
             v = col_votes[c]
+            if usual and rules.on('even-length'):
+                v = collections.Counter({L: k for L, k in v.items() if L <= LONG * usual})
             L = usual if not v or (v[usual] >= 2 and rules.on('usual-length')) else top(v, usual if v[usual] == max(v.values()) else h_len[c])
             sysrec['lengths'].append(L)
             rs = re_ = 0

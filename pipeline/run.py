@@ -254,6 +254,8 @@ def report(out, used_model, model):
         L.append(f'| {names.get(k, k)} | {v} | {100 * v / n:.1f}% |')
     L += ['', f'Local model: {model if used_model else "not used"}.', '', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
+    L += ['', '## Bar lengths to check (one wrong length shifts every bar after it)', '']
+    L += [f'- bar {x["bar"]} (page {x["page"]}): {x["why"]}' for x in exp.get('bar_lengths_to_check') or []] or ['- none']
     qpath = os.path.join(out, 'work', 'questions.json')
     qs = json.load(open(qpath)) if os.path.exists(qpath) else []
     L += ['', '## Questions (out/questions.md shows each with its system)', ''] + [f'- page {q["page"]}: {q["note"]}' for q in qs] or ['- none']

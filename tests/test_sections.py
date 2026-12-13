@@ -79,3 +79,10 @@ def test_divisi_lines_of_different_rhythm():
         notes += [(F(4 * bar + i), F(1), 60 + i) for i in range(4)]
     up, low = export.split_divisi(notes)
     assert [n[2] for n in up] == [72] * 4 and len(low) == 16
+
+
+def test_a_bar_of_odd_length_is_reported():
+    bars = [dict(L=F(4), page=1), dict(L=F(13, 3), page=1), dict(L=F(4), page=2)]
+    per = dict(S=[[], [], [dict(onset=F(3), dur=F(2), notes=[(60, False)])]])
+    found = export.odd_lengths(bars, per)
+    assert [x['bar'] for x in found] == [2, 3]

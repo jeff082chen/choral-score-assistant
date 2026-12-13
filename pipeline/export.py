@@ -279,6 +279,25 @@ def split_divisi(notes, crossed=()):
     return [sorted(n for begin, stack in st for n in [pick(stack, i, k)] if any(n is x for x in begin)) for i in range(k)]
 
 
+def odd_lengths(bars, per_voice):
+    """Bars whose length is suspect: one such bar moves every later bar off the beat, which is heard as nothing but
+    shows in a notation program as quintuplets and septuplets from there on.
+    -> [dict(bar, page, length, why)]: a length that is no count of halves, quarters, eighths...; a length unlike both
+    its neighbours' that neither repeats (a change of metre holds for more than one bar, a pickup stands at an end);
+    notes that run past the end of their bar."""
+    out = []
+    for i, b in enumerate(bars):
+        L = b['L']; why = []
+        if L.denominator & (L.denominator - 1):
+            why.append(f'its length, {L} quarter notes, is not a whole number of eighths or sixteenths')
+        over = sorted({v for v, ev in per_voice.items() if i < len(ev) and any(e['onset'] + e['dur'] > L for e in ev[i])})
+        if over and L:
+            why.append(f'notes of {", ".join(over)} run past its end ({L} quarter notes)')
+        if why:
+            out.append(dict(bar=i + 1, page=b['page'], length=str(L), why='; '.join(why)))
+    return out
+
+
 def line_names(voice, k):
     """names of the k lines of a divided voice: -upper and -lower for two, -div1 ... (from the top) for more"""
     return [f'{voice}-upper', f'{voice}-lower'] if k == 2 else [f'{voice}-div{i + 1}' for i in range(k)]
@@ -501,6 +520,9 @@ def main():
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),
                audio_files=rendered, soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
+    rep['bar_lengths_to_check'] = odd_lengths(bars, per_voice)
+    for x in rep['bar_lengths_to_check']:
+        print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
     json.dump(rep, open(os.path.join(out, 'export_report.json'), 'w'), indent=1)
     print(json.dumps(rep))
 
