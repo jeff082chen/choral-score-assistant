@@ -115,7 +115,29 @@ def apply_answers(rows, systems, answers, problems=None):
             t = (answers.get('staves') or {}).get(f'p{s["page"]}.s{s["system"]}.st{k}')
             if t:
                 x.update(role_of(t), answered=True); n += 1
+        # what the staves are from one bar of the system on (voices change staff inside a line of music)
+        for slot, names in sorted((answers.get('bars') or {}).items(), key=lambda kv: int(kv[0].rpartition('.b')[2])):
+            head, _, col = slot.rpartition('.b')
+            if head == f'p{s["page"]}.s{s["system"]}' and len(names_of(names)) == len(row):
+                for x, t in zip(row, names_of(names)):
+                    x.setdefault('changes', []).append(dict(col=int(col), **role_of(t))); x['answered'] = True; n += 1
     return n
+
+
+def role_at(role, col):
+    """what a staff is in bar `col` of its system: as the system says, or as the last change at or before that bar"""
+    for ch in reversed(role.get('changes') or []):
+        if ch['col'] <= col:
+            return ch
+    return role
+
+
+def first_bars(fused):
+    """-> per system, the number of its first bar, counted from 1 at the first bar of the piece"""
+    out, n = [], 1
+    for s in fused['systems']:
+        out.append(n); n += s['ncol']
+    return out
 
 
 def layout_ids(voices):
@@ -227,11 +249,15 @@ def main():
     L = ['# Questions before the run goes on', '', f'Voices found: {", ".join(voices["voices"])}', '',
          '| layout | staves top to bottom (v: voice, k: keyboard, i: instrument, s: skipped) | systems |', '|---|---|---|']
     L += [f'| {i} | {k} | {count[i]} |' for k, i in ids.items()] + ['']
-    L += ['Systems page by page, top to bottom: ' + '; '.join(f'p{p}: {" ".join(i for _, _, i in ss)}' for p, ss in where.items()), '']
+    fb = first_bars(fused)
+    L += ['Systems page by page, top to bottom, each with the number of its first bar as counted here: '
+          + '; '.join(f'p{p}: {" ".join(f"{i} (bar {fb[si]})" for _, si, i in ss)}' for p, ss in where.items()), '']
     L += ['If a layout is wrong, say in your answer what each staff is, top to bottom. In your own words (the local model reads them), '
           'or written out, which is taken as it stands: `L2: S+A, T+B, piano, piano` for every system of layout L2, '
           '`L2 p8 s3: T, B, piano, piano` for the third system on page 8. Names: a voice (S, A1, Tenor Solo), two voices on one '
-          'staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table).', '']
+          'staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table). Where the voices '
+          'change staff inside a system: `bar 29: T, B, piano, piano` says what the staves are from bar 29 (as counted '
+          'above) to the end of that system.', '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):

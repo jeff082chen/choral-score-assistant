@@ -593,8 +593,9 @@ def main():
     raw = [questions.layout_key(r) for r in rows]      # the layouts as read: what answers.json "layouts" is keyed by
     problems = []
     if questions.apply_answers(rows, fused['systems'], questions.load_answers(a.job), problems):
-        names = list(dict.fromkeys(names + [v for r in rows for x in r for v in x['voices']]))
-        names = [v for v in names if any(v in x['voices'] for r in rows for x in r)]
+        every = lambda x: [x] + (x.get('changes') or [])        # a staff as its system says and as it changes inside it
+        names = list(dict.fromkeys(names + [v for r in rows for x in r for y in every(x) for v in y['voices']]))
+        names = [v for v in names if any(v in y['voices'] for r in rows for x in r for y in every(x))]
     tempos = [(s['page'], s['system'], e['col'], e.get('printed', e['kind'])) for s, i in zip(fused['systems'], info) for e in i['tempo']]
     res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i, layout_read=k)
                                       for s, r, i, k in zip(fused['systems'], rows, info, raw)], flags=flags, tempos=tempos)

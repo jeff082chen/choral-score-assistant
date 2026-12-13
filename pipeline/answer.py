@@ -176,6 +176,44 @@ def written_out(said, voices):
     return found, rest
 
 
+def bar_changes(said, fused, voices, out):
+    """Corrections written out for a place inside a system, where voices change staff:
+        bar 29: T, B, piano, piano        (also b29, m. 29, 第 29 小節)
+    what the staves of the system that holds bar 29 are from that bar to its end; bars are counted from 1 at the
+    first bar of the piece, as the questions list them. -> ([what was understood], [what could not be placed],
+    the answer without them)"""
+    fb = questions.first_bars(fused); told, bad = [], []
+
+    def take(m):
+        n = int(m.group('n'))
+        si = next((i for i in range(len(fb) - 1, -1, -1) if fb[i] <= n), None)
+        s = fused['systems'][si] if si is not None else None
+        if s is None or n >= fb[si] + s['ncol']:
+            bad.append(f'no bar {n} in this piece (it has {fb[-1] + fused["systems"][-1]["ncol"] - 1} bars as counted here)'); return ' '
+        body = m.group('names').strip()
+        names = [x.strip() for x in re.split(r'[,，、|]', body) if x.strip()] if re.search(r'[,，、|]', body) else body.split()
+        names = [staff_name(x) for x in names]
+        if len(names) != len(s['staves']):
+            bad.append(f'the system with bar {n} (page {s["page"]}) has {len(s["staves"])} staves, the answer names {len(names)} '
+                       f'({", ".join(names)}): say what each staff is, top to bottom'); return ' '
+        out.setdefault('bars', {})[f'p{s["page"]}.s{s["system"]}.b{n - fb[si]}'] = names
+        told.append(f'from bar {n} to the end of its system (page {s["page"]}, bars {fb[si]}-{fb[si] + s["ncol"] - 1}) -> {" | ".join(names)}')
+        return ' '
+    rest = re.sub(r'(?:(?<![A-Za-z0-9])(?:bars?|b|mm?\.?|measures?)\s*(?P<n>\d+)|第\s*(?P<n2>\d+)\s*小節(?:開始|起)?)\s*(?:[:：=]|->|→)\s*'
+                  r'(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)',
+                  lambda m: take(_Both(m)), said)
+    return told, bad, rest
+
+
+class _Both:
+    """a match whose number is in either of two groups"""
+    def __init__(self, m):
+        self.m = m
+
+    def group(self, k):
+        return (self.m.group('n') or self.m.group('n2')) if k == 'n' else self.m.group(k)
+
+
 def place_rename(r, voices, out):
     """one correction of what the staves of a layout are -> answers.json: for every system the program read with
     one layout, under "layouts"; for single pages or systems, staff by staff under "staves".
@@ -231,10 +269,11 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of()
-    written, rest = written_out(a.said, voices)
-    if written and not re.search(r'\w', rest):
+    bar_told, bar_bad, said = bar_changes(a.said, fused, voices, out)
+    written, rest = written_out(said, voices)
+    if (written or bar_told or bar_bad) and not re.search(r'\w', rest):
         # all of the answer is corrections written out: nothing is left for the model to read
         ans = dict(voices=[], renames=[], reading_options=out['reading_options'], settings={}, confirmed=False, unclear=[])
     else:
@@ -268,7 +307,8 @@ def main():
             unp.append(name + (':' + v['bars'] if v['bars'] else ''))
     out['groups'] = dict(groups); out['unpitched'] = ','.join(unp)
     out['timbres'] = {**{k: t for k, t in (out.get('timbres') or {}).items() if k not in kinds}, **{n: v['timbre'] for n, v in kinds.items() if v.get('timbre')}}
-    placed = []
+    placed = list(bar_told)
+    ans['unclear'] += ['NOT APPLIED: ' + b for b in bar_bad]
     for r in ans['renames']:
         told, why = place_rename(r, voices, out)
         if told:

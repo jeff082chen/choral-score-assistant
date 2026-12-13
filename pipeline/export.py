@@ -11,6 +11,8 @@ A voice whose staff holds two notes at once (divisi) also gets <voice>-upper and
 """
 import argparse, collections, glob, json, os, shutil, subprocess, sys
 from fractions import Fraction as F
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import questions
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
 
@@ -109,10 +111,6 @@ def build(fused, voices, default_tempo):
     tempo_marks = {}
     for si, (s, vs) in enumerate(zip(systems, voices['systems'])):
         n = len(s['staves'])
-        carried = collections.defaultdict(list)       # voice -> [(staff record, position among the staff's voices, of)]
-        for st, role in zip(s['staves'], vs['staves']):
-            for k, v in enumerate(role['voices']):
-                carried[v].append((st, k, len(role['voices'])))
         for e in vs['evidence'].get('tempo') or []:
             tempo_marks.setdefault(len(bars) + min(e['col'], s['ncol'] - 1), []).append(e)
         for c in range(s['ncol']):
@@ -123,9 +121,15 @@ def build(fused, voices, default_tempo):
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
                                           if e.get('fermata')})))   # also the ones over rests: the pause is the same
+            # what each staff is in this bar: the voices of a line of music may change staff inside a system
+            now = [questions.role_at(role, c) for role in vs['staves']]
+            carried = collections.defaultdict(list)       # voice -> [(staff record, position among the staff's voices, of)]
+            for st, role in zip(s['staves'], now):
+                for k, v in enumerate(role['voices'] if role['role'] == 'voice' else ()):
+                    carried[v].append((st, k, len(role['voices'])))
             for name, want in (('piano', 'keyboard'), ('instrument', 'instrument')):
                 evs = []
-                for st, role in zip(s['staves'], vs['staves']):
+                for st, role in zip(s['staves'], now):
                     if role['role'] == want:
                         for e in st['bars'][c]['events']:
                             for on, dur, pitches, ties in sounded(e) if not e['rest'] and e['pitches'] else ():
