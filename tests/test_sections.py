@@ -44,3 +44,19 @@ def test_a_voice_that_divides_in_three_gets_three_lines():
     lines = export.split_divisi(notes)
     assert [[p for _, _, p in l] for l in lines] == [[60 + 7] * 4 + [62], [64] * 4 + [62], [60] * 4 + [62]]
     assert export.line_names('B1', 3) == ['B1-div1', 'B1-div2', 'B1-div3'] and export.line_names('B', 2) == ['B-upper', 'B-lower']
+
+
+def test_voices_that_share_a_staff_cross_where_the_user_says_so():
+    two = dict(note('C', 3), pitches=[['C', 0, 3], ['E', 0, 3]], ties=[False, False])
+    f, v = system(1, [[[two], [two]]], [['T', 'B']])
+    v['staves'][0]['swaps'] = [dict(col=1, onset='0', voice='staff:0')]
+    _, per, _, _ = export.build(dict(systems=[f]), dict(voices=['T', 'B'], systems=[v]), None)
+    top = lambda name, bar: per[name][bar][0]['notes'][0][0]
+    assert top('T', 0) > top('B', 0) and top('T', 1) < top('B', 1)
+
+
+def test_a_staff_changes_voices_from_a_note_of_a_bar():
+    f, v = system(1, [[[note('C', 3, '0'), note('D', 3, '1')]]], [['T']])
+    v['staves'][0]['changes'] = [dict(col=0, onset='1', role='voice', voices=['B'])]
+    _, per, _, _ = export.build(dict(systems=[f]), dict(voices=['T', 'B'], systems=[v]), None)
+    assert [len(per['T'][0]), len(per['B'][0])] == [1, 1] and per['B'][0][0]['onset'] == 1

@@ -14,6 +14,7 @@ place ("unclear"). Only what the schema can express is taken over; the rest is l
 whole interpretation, so that a wrong reading of the answer is seen before the run goes on.
 """
 import argparse, collections, json, os, re, sys
+from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
 import gm, guide, omr, questions
@@ -184,24 +185,86 @@ def bar_changes(said, fused, voices, out):
     the answer without them)"""
     fb = questions.first_bars(fused); told, bad = [], []
 
+    def system_of(n):
+        si = next((i for i in range(len(fb) - 1, -1, -1) if fb[i] <= n), None)
+        if si is None or n >= fb[si] + fused['systems'][si]['ncol']:
+            bad.append(f'no bar {n} in this piece (it has {fb[-1] + fused["systems"][-1]["ncol"] - 1} bars as counted here)'); return None, None
+        return si, fused['systems'][si]
+
+    def standing(si, col):
+        """the voices of every staff of a system in bar col, with what this answer and the ones before it changed"""
+        s = fused['systems'][si]; row = [list(r['voices']) for r in voices['systems'][si]['staves']]
+        for k in range(len(row)):
+            t = (out.get('staves') or {}).get(f'p{s["page"]}.s{s["system"]}.st{k}')
+            row[k] = questions.role_of(t)['voices'] if t else row[k]
+        here = [(questions.place(slot), names) for slot, names in (out.get('bars') or {}).items()]
+        for (head, c, _), names in sorted(here, key=lambda x: x[0][1:]):
+            if head == f'p{s["page"]}.s{s["system"]}' and c <= col and len(names) == len(row):
+                row = [questions.role_of(t)['voices'] for t in names]
+        return row
+
+    def moment(s, k, col, nth, n):
+        """when the nth note of staff k begins in bar col (rests are not counted) -> the onset, or None"""
+        ons = sorted({F(e['onset']) for e in s['staves'][k]['bars'][col]['events'] if not e['rest'] and e['pitches']})
+        if nth > len(ons):
+            bad.append(f'bar {n}: staff {k + 1} has {len(ons)} notes there, not {nth}'); return None
+        return ons[nth - 1]
+
+    def swap(m):
+        n = int(m.group('n') or m.group('n2')); si, s = system_of(n)
+        if s is None:
+            return ' '
+        v = staff_name(m.group('voice')); col = n - fb[si]
+        now = standing(si, col)
+        k = next((k for k, vs in enumerate(now) if v in vs), None)
+        k = next((k for k, vs in enumerate(now) if any(v.startswith(x) or x.startswith(v) for x in vs)), None) if k is None else k
+        if k is None:
+            bad.append(f'bar {n}: no staff holds {v} there'); return ' '
+        nth = int(m.group('nth') or m.group('nth2') or 1); on = moment(s, k, col, nth, n)
+        if on is None:
+            return ' '
+        on_staff = standing(si, col)[k]
+        if len(on_staff) > 1:           # which lines cross: the voices that share the staff,
+            what, text = f'staff:{k}', f'{" and ".join(on_staff)}, which share staff {k + 1}, cross'
+        else:                           # or the parts or lines of the one voice written on it
+            what, text = f'voice:{on_staff[0]}', f'the lines of {on_staff[0]} (its numbered parts, or the halves it divides in) cross'
+        slot = out.setdefault('swaps', {}).setdefault(f'p{s["page"]}.s{s["system"]}.b{col}@{on}', [])
+        if what not in slot:
+            slot.append(what)
+        told.append(f'bar {n} from note {nth} of staff {k + 1} (beat {on + 1}) to the end of the bar: {text} (the notes go to them the other way round)')
+        return ' '
+    nth_ = r'(?:\s*(?:,?\s*notes?\s*(?P<nth>\d+)|第\s*(?P<nth2>\d+)\s*個?音符?(?:開始|起)?))?'
+    bar_ = r'(?:(?<![A-Za-z0-9])(?:bars?|b|mm?\.?|measures?)\s*(?P<n>\d+)|第\s*(?P<n2>\d+)\s*小節(?:開始|起)?)'
+
     def take(m):
         n = int(m.group('n'))
-        si = next((i for i in range(len(fb) - 1, -1, -1) if fb[i] <= n), None)
-        s = fused['systems'][si] if si is not None else None
-        if s is None or n >= fb[si] + s['ncol']:
-            bad.append(f'no bar {n} in this piece (it has {fb[-1] + fused["systems"][-1]["ncol"] - 1} bars as counted here)'); return ' '
+        si, s = system_of(n)
+        if s is None:
+            return ' '
         body = m.group('names').strip()
         names = [x.strip() for x in re.split(r'[,，、|]', body) if x.strip()] if re.search(r'[,，、|]', body) else body.split()
         names = [staff_name(x) for x in names]
         if len(names) != len(s['staves']):
             bad.append(f'the system with bar {n} (page {s["page"]}) has {len(s["staves"])} staves, the answer names {len(names)} '
                        f'({", ".join(names)}): say what each staff is, top to bottom'); return ' '
-        out.setdefault('bars', {})[f'p{s["page"]}.s{s["system"]}.b{n - fb[si]}'] = names
-        told.append(f'from bar {n} to the end of its system (page {s["page"]}, bars {fb[si]}-{fb[si] + s["ncol"] - 1}) -> {" | ".join(names)}')
+        col = n - fb[si]; nth = m.group('nth'); on = F(0); where = ''
+        if nth:
+            # the note is counted on the topmost staff whose voices change
+            has_notes = lambda k: any(not e['rest'] and e['pitches'] for e in s['staves'][k]['bars'][col]['events'])
+            k = next((k for k, (old, t) in enumerate(zip(standing(si, col), names))
+                      if questions.role_of(t)['voices'] != old and has_notes(k)), None)
+            k = next((k for k, t in enumerate(names) if questions.role_of(t)['role'] == 'voice' and has_notes(k)), 0) if k is None else k
+            on = moment(s, k, col, int(nth), n)
+            if on is None:
+                return ' '
+            where = f' note {nth} of staff {k + 1} (beat {on + 1})'
+        out.setdefault('bars', {})[f'p{s["page"]}.s{s["system"]}.b{col}' + (f'@{on}' if on else '')] = names
+        told.append(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{fb[si] + s["ncol"] - 1}) -> {" | ".join(names)}')
         return ' '
-    rest = re.sub(r'(?:(?<![A-Za-z0-9])(?:bars?|b|mm?\.?|measures?)\s*(?P<n>\d+)|第\s*(?P<n2>\d+)\s*小節(?:開始|起)?)\s*(?:[:：=]|->|→)\s*'
-                  r'(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)',
-                  lambda m: take(_Both(m)), said)
+    rest = re.sub(bar_ + nth_ + r'\s*(?:[:：=]|->|→)\s*(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)', lambda m: take(_Both(m)), said)
+    # the crossings after the changes: they speak of the staves as the changes leave them
+    rest = re.sub(bar_ + nth_ + r'\s*(?:swap|cross|交叉|對調|交換)\s*(?P<voice>[A-Za-z][\w\-]*)', swap, rest)
+    rest = re.sub(bar_ + nth_ + r'\s*(?P<voice>[A-Za-z][\w\-]*)\s*(?:交叉|對調|交換)', swap, rest)
     return told, bad, rest
 
 
@@ -211,7 +274,8 @@ class _Both:
         self.m = m
 
     def group(self, k):
-        return (self.m.group('n') or self.m.group('n2')) if k == 'n' else self.m.group(k)
+        return (self.m.group('n') or self.m.group('n2')) if k == 'n' else \
+            (self.m.group('nth') or self.m.group('nth2')) if k == 'nth' else self.m.group(k)
 
 
 def place_rename(r, voices, out):
@@ -269,7 +333,7 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of()
     bar_told, bar_bad, said = bar_changes(a.said, fused, voices, out)
     written, rest = written_out(said, voices)

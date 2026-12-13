@@ -116,20 +116,42 @@ def apply_answers(rows, systems, answers, problems=None):
             if t:
                 x.update(role_of(t), answered=True); n += 1
         # what the staves are from one bar of the system on (voices change staff inside a line of music)
-        for slot, names in sorted((answers.get('bars') or {}).items(), key=lambda kv: int(kv[0].rpartition('.b')[2])):
-            head, _, col = slot.rpartition('.b')
-            if head == f'p{s["page"]}.s{s["system"]}' and len(names_of(names)) == len(row):
+        # (the slot is p3.s0.b2 for the whole of the system's third bar on, p3.s0.b2@3/2 from that moment of the bar)
+        here = [(place(slot), v) for slot, v in (answers.get('bars') or {}).items() if place(slot)[0] == f'p{s["page"]}.s{s["system"]}']
+        for (_, col, onset), names in sorted(here, key=lambda x: x[0][1:]):
+            if len(names_of(names)) == len(row):
                 for x, t in zip(row, names_of(names)):
-                    x.setdefault('changes', []).append(dict(col=int(col), **role_of(t))); x['answered'] = True; n += 1
+                    x.setdefault('changes', []).append(dict(col=col, onset=str(onset), **role_of(t))); x['answered'] = True; n += 1
+        # bars in which the notes of a divided voice go to its lines the other way round (the lines cross)
+        for slot, vs_ in (answers.get('swaps') or {}).items():
+            head, col, onset = place(slot)
+            if head == f'p{s["page"]}.s{s["system"]}':
+                for x in row:
+                    x.setdefault('swaps', []).extend(dict(col=col, onset=str(onset), voice=v) for v in vs_)
     return n
 
 
-def role_at(role, col):
-    """what a staff is in bar `col` of its system: as the system says, or as the last change at or before that bar"""
+def place(slot):
+    """'p3.s0.b2@3/2' -> ('p3.s0', 2, Fraction(3, 2)): a system, a bar of it, a moment of the bar (0 when none is given)"""
+    from fractions import Fraction
+    head, _, rest = slot.rpartition('.b')
+    col, _, onset = rest.partition('@')
+    return head, int(col), Fraction(onset or 0)
+
+
+def role_at(role, col, onset=0):
+    """what a staff is at a moment of bar `col` of its system: as the system says, or as the last change before it"""
+    from fractions import Fraction
     for ch in reversed(role.get('changes') or []):
-        if ch['col'] <= col:
+        if (ch['col'], Fraction(ch.get('onset') or 0)) <= (col, Fraction(onset)):
             return ch
     return role
+
+
+def swapped(role, col, onset, voice):
+    """whether the lines of `voice` cross at this moment of bar `col` (the user said so)"""
+    from fractions import Fraction
+    return any(sw['col'] == col and sw['voice'] == voice and Fraction(sw['onset']) <= Fraction(onset) for sw in role.get('swaps') or [])
 
 
 def first_bars(fused):
@@ -257,7 +279,9 @@ def main():
           '`L2 p8 s3: T, B, piano, piano` for the third system on page 8. Names: a voice (S, A1, Tenor Solo), two voices on one '
           'staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table). Where the voices '
           'change staff inside a system: `bar 29: T, B, piano, piano` says what the staves are from bar 29 (as counted '
-          'above) to the end of that system.', '']
+          'above) to the end of that system; `bar 29 note 3: T, B, piano, piano` from the third note of that bar (counted '
+          'on the topmost staff whose voices change; rests are not counted). Where the lines of a divided voice cross: '
+          '`bar 51 swap B` (the whole bar) or `bar 51 note 2 swap B` (from the second note of the staff that holds B).', '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):

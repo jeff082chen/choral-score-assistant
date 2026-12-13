@@ -107,9 +107,9 @@ def together(voices):
     """-> the pairs of voices that stand on different staves of one system at the same time"""
     out = set()
     for vs in voices['systems']:
-        cols = sorted({0} | {ch['col'] for r in vs['staves'] for ch in r.get('changes') or []})
-        for c in cols:
-            rows = [questions.role_at(r, c)['voices'] for r in vs['staves']]
+        moments = sorted({(0, F(0))} | {(ch['col'], F(ch.get('onset') or 0)) for r in vs['staves'] for ch in r.get('changes') or []})
+        for c, on in moments:
+            rows = [questions.role_at(r, c, on)['voices'] for r in vs['staves']]
             out |= {frozenset((a, b)) for i, x in enumerate(rows) for y in rows[i + 1:] for a in x for b in y if a != b}
     return out
 
@@ -145,45 +145,57 @@ def build(fused, voices, default_tempo):
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
                                           if e.get('fermata')})))   # also the ones over rests: the pause is the same
-            # what each staff is in this bar: the voices of a line of music may change staff inside a system
-            now = [questions.role_at(role, c) for role in vs['staves']]
-            carried = collections.defaultdict(list)       # voice -> [(staff record, position among the staff's voices, of, (which part of the section, of) or None)]
-            for st, role in zip(s['staves'], now):
-                for k, v in enumerate(role['voices'] if role['role'] == 'voice' else ()):
-                    carried[v].append((st, k, len(role['voices']), None))
-                    for i, kid in enumerate(parts.get(v, ())):
-                        carried[kid].append((st, k, len(role['voices']), (i, len(parts[v]))))
-                    if v in whole:
-                        carried[whole[v]].append((st, k, len(role['voices']), None))
-            for name, want in (('piano', 'keyboard'), ('instrument', 'instrument')):
-                evs = []
-                for st, role in zip(s['staves'], now):
-                    if role['role'] == want:
-                        for e in st['bars'][c]['events']:
-                            for on, dur, pitches, ties in sounded(e) if not e['rest'] and e['pitches'] else ():
-                                evs.append(dict(onset=on, dur=dur, fermata=e.get('fermata', False),
-                                                notes=[(midi_pitch(p), t) for p, t in zip(pitches, ties)]))
-                accomp[name].append(evs)
+            # What each staff is, note by note: the voices of a line of music may change staff inside a system, from
+            # a bar or from a note of a bar on (questions.role_at).
+            sw = sorted({(x['voice'], x['onset']) for r in vs['staves'] for x in r.get('swaps') or [] if x['col'] == c})
+            if sw:
+                bars[-1]['swaps'] = sw          # where the user says the lines of a divided voice cross
+            for name in accomp:
+                accomp[name].append([])
             for v in names:
-                evs = []
-                for st, k, of, part in carried.get(v, []):
-                    for e, (on, dur, pitches, ties) in ((e, x) for e in st['bars'][c]['events']
-                                                        if not e['rest'] and e['pitches'] for x in sounded(e)):
-                        ps = sorted(zip(pitches, ties), key=lambda x: -midi_pitch(x[0]))
-                        if of > 1:
-                            # a staff shared by several voices: top note to the first, bottom to the last;
-                            # a single note is sung by all of them
-                            idx = min(k, len(ps) - 1) if k < of - 1 else len(ps) - 1
-                            ps = [ps[idx]] if len(ps) > 1 else ps
-                        if part and len(ps) > 1:
-                            # the section's staff divides: its parts take the notes from the top, the last the lowest
-                            ps = [ps[min(part[0], len(ps) - 1) if part[0] < part[1] - 1 else len(ps) - 1]]
-                        if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
-                            ps = [(None, any(t for _, t in ps))]
-                        evs.append(dict(onset=on, dur=dur,
-                                        notes=[(UNPITCHED if p is None else midi_pitch(p), t) for p, t in ps],
-                                        fermata=e.get('fermata', False)))
-                per_voice[v].append(evs)
+                per_voice[v].append([])
+            for sk, (st, role0) in enumerate(zip(s['staves'], vs['staves'])):
+                for e in st['bars'][c]['events']:
+                    if e['rest'] or not e['pitches']:
+                        continue
+                    role = questions.role_at(role0, c, e['onset'])
+                    if role['role'] in ('keyboard', 'instrument'):
+                        for on, dur, pitches, ties in sounded(e):
+                            accomp['piano' if role['role'] == 'keyboard' else 'instrument'][-1].append(
+                                dict(onset=on, dur=dur, fermata=e.get('fermata', False), notes=[(midi_pitch(p), t) for p, t in zip(pitches, ties)]))
+                        continue
+                    if role['role'] != 'voice':
+                        continue
+                    of = len(role['voices'])
+                    # who sings this staff: voice -> (position among the staff's voices, (which part of the section, of) or None)
+                    carried = []
+                    for k, v in enumerate(role['voices']):
+                        carried.append((v, k, None))
+                        carried += [(kid, k, (i, len(parts[v]))) for i, kid in enumerate(parts.get(v, ()))]
+                        if v in whole:
+                            carried.append((whole[v], k, None))
+                    for v, k, part in carried:
+                        if v not in per_voice:
+                            continue
+                        for on, dur, pitches, ties in sounded(e):
+                            ps = sorted(zip(pitches, ties), key=lambda x: -midi_pitch(x[0]))
+                            if of > 1:
+                                # a staff shared by several voices: top note to the first, bottom to the last;
+                                # a single note is sung by all of them (the other way round where the user says they cross)
+                                if questions.swapped(role0, c, e['onset'], f'staff:{sk}'):
+                                    ps = ps[::-1]
+                                idx = min(k, len(ps) - 1) if k < of - 1 else len(ps) - 1
+                                ps = [ps[idx]] if len(ps) > 1 else ps
+                            if part and len(ps) > 1:
+                                # the section's staff divides: its parts take the notes from the top, the last the lowest
+                                if questions.swapped(role0, c, e['onset'], f'voice:{role["voices"][k]}'):
+                                    ps = ps[::-1]
+                                ps = [ps[min(part[0], len(ps) - 1) if part[0] < part[1] - 1 else len(ps) - 1]]
+                            if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
+                                ps = [(None, any(t for _, t in ps))]
+                            per_voice[v][-1].append(dict(onset=on, dur=dur,
+                                                         notes=[(UNPITCHED if p is None else midi_pitch(p), t) for p, t in ps],
+                                                         fermata=e.get('fermata', False)))
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
     # anywhere else is not one (the engines take other lines for brackets).
     for i, b in enumerate(bars):
@@ -231,9 +243,10 @@ def flatten(bars, order, bar_events):
     return sorted(notes), ferm, t
 
 
-def split_divisi(notes):
+def split_divisi(notes, crossed=()):
     """the lines of a part that holds simultaneous notes, top to bottom: as many as the notes it holds at once more
-    than a stray time (two, three, ...); each line also holds all the part sings undivided. None when it never divides"""
+    than a stray time (two, three, ...); each line also holds all the part sings undivided. None when it never divides.
+    crossed: [(from, to)] spans of the played time in which the lines cross: there the notes go bottom to top"""
     by = collections.defaultdict(list)
     for s, d, p in notes:
         by[s].append((s, d, p))
@@ -246,7 +259,8 @@ def split_divisi(notes):
     lines = []
     for i in range(k):
         # fewer notes than lines at one moment: the lines take them from the top, the last line the lowest
-        lines.append(sorted(sorted(v, key=lambda n: -n[2])[min(i, len(v) - 1) if i < k - 1 else len(v) - 1] for v in by.values()))
+        down = lambda s: -1 if any(a <= s < b for a, b in crossed) else 1
+        lines.append(sorted(sorted(v, key=lambda n: -n[2] * down(n[0]))[min(i, len(v) - 1) if i < k - 1 else len(v) - 1] for v in by.values()))
     return lines
 
 
@@ -389,7 +403,12 @@ def main():
     for v, notes in parts.items():
         # a voice that divides on its staff gets a file for each half, which holds all the voice sings undivided;
         # a section with numbered parts has those for its halves
-        sp = None if a.no_divisi or v in numbered else split_divisi(notes)
+        crossed = []
+        t = F(0)
+        for i in order:
+            crossed += [(t + F(on), t + bars[i]['L']) for x, on in bars[i].get('swaps') or [] if x == f'voice:{v}']
+            t += bars[i]['L']
+        sp = None if a.no_divisi or v in numbered else split_divisi(notes, crossed)
         if sp:
             for name, notes_ in zip(line_names(v, len(sp)), sp):
                 tracks[name] = notes_; voice_of[name] = v
