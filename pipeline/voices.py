@@ -278,6 +278,7 @@ def analyse(job_path, fused, lang='eng'):
 # words under a staff on a page the text reading reads well; systems that must agree on the keyboard; the share of
 # the systems in which a staff has no words for it to count as never sung
 WORDS_READ, AGREEING, WORDLESS = 5, 5, 0.9
+SUNG = 0.2          # the share of a piece's systems with words under a staff below which it is an instrument's part
 
 
 def assign(fused, info):
@@ -286,7 +287,10 @@ def assign(fused, info):
     # Roles, system by system. Braced pairs are keyboard. In a choral score the voices stand together above the
     # keyboard, so every single staff above the first keyboard staff is a voice (also one that rests through the
     # system and so has no words under it); a single staff below the keyboard is a voice only with words under it.
-    sung_anywhere = any(r['lyrics'] >= 2 for inf in info for r in inf['staves'])
+    # A piece is sung when words stand under its staves in more than a few systems: the odd words read in an
+    # instrument's part (a cue, a heading between the staves) do not make its staves voices.
+    with_words = sum(any(r['lyrics'] >= 2 for r in inf['staves']) for inf in info)
+    sung_anywhere = with_words >= SUNG * len(info) and with_words > 0
     # A brace the engine missed on one system: systems with the same staves (number and clefs) mostly agree on
     # which of them are the keyboard, and a staff with words under it is never one.
     shape = lambda inf: tuple((r['clef'] or ['?'])[0] for r in inf['staves'])
@@ -357,11 +361,11 @@ def assign(fused, info):
             elif (r['clef'] or ['?'])[0] == 'percussion':        # a staff without pitch is an instrument's
                 role[(si, k)] = 'instrument'
             elif first_kb is not None and k > first_kb:
-                role[(si, k)] = 'voice' if r['lyrics'] >= 2 else 'instrument'
+                role[(si, k)] = 'voice' if sung_anywhere and r['lyrics'] >= 2 else 'instrument'
             elif first_kb is not None:
                 role[(si, k)] = 'voice' if sung_anywhere else 'instrument'
             else:
-                role[(si, k)] = 'voice' if (r['lyrics'] >= 2 or any_lyrics or (si and role.get((si - 1, k)) == 'voice')) else 'instrument'
+                role[(si, k)] = 'voice' if sung_anywhere and (r['lyrics'] >= 2 or any_lyrics or (si and role.get((si - 1, k)) == 'voice')) else 'instrument'
     # The voices are a property of the piece, not of its first system: printed names where there are any, else the
     # fullest system's staves named by clef and position. Every system then places
     # those voices on the voice staves it has, on its own, so a system without voices (an introduction for the
