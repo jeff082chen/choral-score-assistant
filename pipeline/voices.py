@@ -275,6 +275,11 @@ def analyse(job_path, fused, lang='eng'):
     return info
 
 
+# words under a staff on a page the text reading reads well; systems that must agree on the keyboard; the share of
+# the systems in which a staff has no words for it to count as never sung
+WORDS_READ, AGREEING, WORDLESS = 5, 5, 0.9
+
+
 def assign(fused, info):
     """-> per system: list per staff of dict(role, voices) ; plus the piece's voice list and flags"""
     systems = fused['systems']
@@ -301,6 +306,40 @@ def assign(fused, info):
                 for r, kb in zip(inf['staves'], where):
                     if kb:
                         r['kind'] = 'keyboard'
+    # What is left without a keyboard after that. Words under a staff speak against a keyboard, but where the text
+    # reading finds few words under the other staves too (a page it reads badly), the few it finds are no evidence,
+    # and neither are the clefs read there: the systems of the piece with as many staves decide, when there are
+    # several and they all have the keyboard on the same staves.
+    by_size = collections.defaultdict(collections.Counter)
+    for inf in info:
+        if any(r['kind'] == 'keyboard' for r in inf['staves']):
+            by_size[len(inf['staves'])][tuple(r['kind'] == 'keyboard' for r in inf['staves'])] += 1
+    for inf in info:
+        cnt = by_size.get(len(inf['staves']))
+        if cnt and len(cnt) == 1 and not any(r['kind'] == 'keyboard' for r in inf['staves']):
+            where, n = cnt.most_common(1)[0]
+            others = [r['lyrics'] for r, kb in zip(inf['staves'], where) if not kb]
+            if n >= AGREEING and (not others or sum(others) < WORDS_READ * len(others)):
+                for r, kb in zip(inf['staves'], where):
+                    if kb:
+                        r['kind'] = 'keyboard'
+    # A piece with a keyboard whose brace no engine reports in the systems with the voices: there the two lowest
+    # staves, a treble over a bass clef, never have words under them in all the systems of that size, while every
+    # staff above them has words somewhere.
+    if any(r['kind'] == 'keyboard' for inf in info for r in inf['staves']):
+        sizes = collections.defaultdict(list)
+        for inf in info:
+            sizes[len(inf['staves'])].append(inf)
+        for n, group in sizes.items():
+            if n < 3 or len(group) < AGREEING or any(r['kind'] == 'keyboard' for inf in group for r in inf['staves']):
+                continue
+            col = lambda k: [inf['staves'][k] for inf in group]
+            wordless = lambda k: sum(r['lyrics'] < 2 for r in col(k)) >= WORDLESS * len(group)
+            clefs = lambda k, c: sum((r['clef'] or ['?'])[0] == c for r in col(k)) >= WORDLESS * len(group)
+            if wordless(n - 2) and wordless(n - 1) and clefs(n - 2, 'G') and clefs(n - 1, 'F') \
+                    and all(any(r['lyrics'] >= WORDS_READ for r in col(k)) for k in range(n - 2)):
+                for inf in group:
+                    inf['staves'][n - 2]['kind'] = inf['staves'][n - 1]['kind'] = 'keyboard'
     role = {}
     for si, inf in enumerate(info):
         kinds = [r['kind'] for r in inf['staves']]
@@ -315,6 +354,8 @@ def assign(fused, info):
         for k, r in enumerate(inf['staves']):
             if r['kind'] == 'keyboard':
                 role[(si, k)] = 'keyboard'
+            elif (r['clef'] or ['?'])[0] == 'percussion':        # a staff without pitch is an instrument's
+                role[(si, k)] = 'instrument'
             elif first_kb is not None and k > first_kb:
                 role[(si, k)] = 'voice' if r['lyrics'] >= 2 else 'instrument'
             elif first_kb is not None:
