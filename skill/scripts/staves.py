@@ -142,6 +142,22 @@ def staff_extent(b, c, d):
 
 
 SMALL = 0.72        # a small staff's spacing as a share of the page's, for the second look
+# a faint staff line: FAINT grey levels darker than the paper above and below it at FAINT_SHARE percent of its points
+FAINT, FAINT_SHARE = 10, 70
+
+
+def faint_lines(gray, d):
+    """Staff lines too pale for the binarisation (a weak scan or print). Along a stretch of a line most points are
+    darker than the paper just above and below it, however little; along a row that crosses notes, stems or letters
+    only some are. So each row of a stretch is given the grey that most of its points are darker than."""
+    H, W = gray.shape
+    w = max(30, int(6 * d))
+    cols = list(range(0, max(1, W - w // 2), w // 2))
+    along = np.stack([np.percentile(gray[:, x:x + w], FAINT_SHARE, axis=1) for x in cols], axis=1).astype(np.uint8)
+    r = max(2, int(round(0.35 * d)))
+    paper = cv2.dilate(along, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 2 * r + 1)))
+    m = (paper.astype(np.int16) - along) >= FAINT
+    return cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0
 
 
 def detect(gray):
@@ -154,12 +170,16 @@ def detect(gray):
     # a second look for staves printed smaller than the page's own (a rehearsal piano under the choir, an ossia):
     # their lines stand too close for the spacing measured on the whole page
     small = link(strip_groups(hm, SMALL * d, sw), SMALL * d, sw)
+    # and one for staves whose lines are too pale to be binarised
+    faint = link(strip_groups(hm | faint_lines(gray, d), d, sw), d, sw)
     staves = []
-    for c, dd in [(c, d) for c in chains] + [(c, SMALL * d) for c in small]:
+    for c, dd, pale in [(c, d, False) for c in chains] + [(c, SMALL * d, False) for c in small] + [(c, d, True) for c in faint]:
         x0, x1 = staff_extent(b, c, dd)
+        if pale:        # its extent is that of its own lines: the binarised image does not have them
+            x0, x1 = min(x0, c[0][0]), max(x1, c[-1][0])
         if x1 - x0 < 12 * d:
             continue
-        staves.append(dict(xs=[x for x, _ in c], Y=[g for _, g in c], x0=x0, x1=x1))
+        staves.append(dict(xs=[x for x, _ in c], Y=[g for _, g in c], x0=x0, x1=x1, pale=pale))
     staves.sort(key=lambda s: np.mean([g[0] for g in s['Y']]))
     # drop duplicates (two chains for one staff)
     # two staves cannot overlap vertically: keep the longer chain (a false group is usually beams/text)
@@ -168,10 +188,37 @@ def detect(gray):
         clash = [o for o in out if abs(np.mean([g[0] for g in s['Y']]) - np.mean([g[0] for g in o['Y']])) < 4.6 * d]
         if clash:
             o = clash[0]
-            if (s['x1'] - s['x0'], len(s['xs'])) > (o['x1'] - o['x0'], len(o['xs'])):
-                out[out.index(o)] = s
+            if min(s['xs'][-1], o['xs'][-1]) < max(s['xs'][0], o['xs'][0]):
+                # side by side at one height: the two parts of one staff (a page that curves away from the camera
+                # carries the far part off the line of the near one)
+                both = sorted(list(zip(s['xs'], s['Y'])) + list(zip(o['xs'], o['Y'])))
+                out[out.index(o)] = dict(xs=[x for x, _ in both], Y=[y for _, y in both], pale=s['pale'] and o['pale'],
+                                         x0=min(s['x0'], o['x0']), x1=max(s['x1'], o['x1']))
+            elif s['pale'] != o['pale']:
+                # The same staff as its dark and as its pale lines show it. The dark lines stand; where the pale
+                # ones reach well beyond them (the staff fades on that side), the staff reaches as far.
+                dark, pale = (o, s) if s['pale'] else (s, o)
+                more = [(x, y) for x, y in zip(pale['xs'], pale['Y'])
+                        if (x < dark['xs'][0] and pale['x0'] < dark['x0'] - 2 * sw) or (x > dark['xs'][-1] and pale['x1'] > dark['x1'] + 2 * sw)]
+                both = sorted(list(zip(dark['xs'], dark['Y'])) + more)
+                out[out.index(o)] = dict(xs=[x for x, _ in both], Y=[y for _, y in both], pale=False,
+                                         x0=pale['x0'] if pale['x0'] < dark['x0'] - 2 * sw else dark['x0'],
+                                         x1=pale['x1'] if pale['x1'] > dark['x1'] + 2 * sw else dark['x1'])
+            else:
+                long, short = (s, o) if (s['x1'] - s['x0'], len(s['xs'])) > (o['x1'] - o['x0'], len(o['xs'])) else (o, s)
+                near = [abs(y[0] - long['Y'][int(np.argmin([abs(x - z) for z in long['xs']]))][0])
+                        for x, y in zip(short['xs'], short['Y']) if long['xs'][0] <= x <= long['xs'][-1]]
+                if near and np.median(near) < 0.5 * d:
+                    # the same lines found twice, one reaching further than the other: one staff, as far as both reach
+                    both = sorted(list(zip(long['xs'], long['Y'])) + [(x, y) for x, y in zip(short['xs'], short['Y'])
+                                                                    if x < long['xs'][0] or x > long['xs'][-1]])
+                    long = dict(xs=[x for x, _ in both], Y=[y for _, y in both], pale=long['pale'],
+                                x0=min(s['x0'], o['x0']), x1=max(s['x1'], o['x1']))
+                out[out.index(o)] = long
             continue
         out.append(s)
+    for s in out:
+        del s['pale']
     return out, lt, d, b
 
 
