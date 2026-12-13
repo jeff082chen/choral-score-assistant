@@ -238,7 +238,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
             clef = ca or ch
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
             key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
+            hk = collections.Counter(e['key'] for e in (r['h'] or {}).get('events') or [] if e.get('key') is not None)
             sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars, key=key, a_oct=a_oct,
+                                         key_a=r['a']['key'] if r['a'] else None, key_h=hk.most_common(1)[0][0] if hk else None,
                                          clef_h=ch if ca and ch and ca[0] != ch[0] else None,
                                          shift=shift,
                                          kind='keyboard' if 'keyboard' in kinds else 'single',
@@ -304,6 +306,61 @@ def decide(system):
             b.update(events=ea if sa > sh else eh, status='rule-doubling', source='audiveris' if sa > sh else 'homr',
                      uncertain=True); continue
         b.update(events=ea if PREFER == 'audiveris' else eh, status='prior', source=PREFER, uncertain=True)
+
+
+def signed(step, key):
+    """the alteration a key signature gives a note name: 1, -1 or 0"""
+    return 1 if step in 'FCGDAEB'[:max(key, 0)] else -1 if step in 'BEADGCF'[:max(-key, 0)] else 0
+
+
+def system_key(systems):
+    """The staves of a system have one key signature. Where most readings of a system (each staff as each engine
+    read it) agree on it, a staff read with fewer signs gets them: a plain note there, on a degree the system's key
+    alters and the misread one does not, takes the system's. Not the other way round: a staff read with a sign too
+    many is mostly one whose first accidental was taken for a signature, and its notes are right as they are.
+    A staff that differs from its system in half the systems it has is left alone (a transposing instrument).
+    -> the number of bars changed"""
+    cons = []
+    for s in systems:
+        # a system in which the key changes (the bars of homr, which reads the key bar by bar, do not all have one
+        # key) is left as read: what Audiveris read after the change is not known
+        col = [collections.Counter(e['key'] for st in s['staves'] for e in st['bars'][c].get('h') or [] if e.get('key') is not None)
+               for c in range(s['ncol'])]
+        if len({x.most_common(1)[0][0] for x in col if x}) > 1:
+            cons.append(None); continue
+        votes = collections.Counter(k for st in s['staves'] for k in (st.get('key_a'), st.get('key_h')) if k is not None)
+        best = votes.most_common(1)
+        cons.append(best[0][0] if best and best[0][1] >= 3 and 2 * best[0][1] > sum(votes.values()) else None)
+    apart = collections.Counter(); seen = collections.Counter()
+    for s, k in zip(systems, cons):
+        for i, st in enumerate(s['staves']):
+            if k is not None and st.get('key_a') is not None:
+                seen[(len(s['staves']), i)] += 1; apart[(len(s['staves']), i)] += st['key_a'] != k
+    n = 0
+    for s, k in zip(systems, cons):
+        for i, st in enumerate(s['staves']):
+            if k is None or 2 * apart[(len(s['staves']), i)] >= max(1, seen[(len(s['staves']), i)]):
+                continue
+            for b in st['bars']:
+                keys = {e['key'] for e in b.get('events') or [] if e.get('key') is not None}
+                read = keys.pop() if len(keys) == 1 else st.get('key_a') if b.get('source') == 'audiveris' else None
+                # the other engine read the system's key on this staff, and where it read this bar it has the note
+                # with the sign (a natural printed before the note is read by both)
+                other = st.get('key_h') if b.get('source') == 'audiveris' else st.get('key_a')
+                if read is None or read == k or other != k:
+                    continue
+                theirs = b.get('h') if b.get('source') == 'audiveris' else b.get('a')
+                said = {(str(F(x['onset'])), y[0], y[2]): y[1] for x in theirs or [] if not x['rest'] for y in x['pitches']}
+                changed = False
+                for e in b['events']:
+                    for q, p in enumerate(e['pitches'] if not e['rest'] else ()):
+                        if p[1] == 0 and signed(p[0], read) == 0 and signed(p[0], k) \
+                                and said.get((str(F(e['onset'])), p[0], p[2]), signed(p[0], k) if not theirs else None) == signed(p[0], k):
+                            e['pitches'][q] = type(p)([p[0], signed(p[0], k)] + list(p[2:])); changed = True
+                if changed:
+                    b['key_set'] = [read, k]; n += 1
+            st['key'] = k
+    return n
 
 
 def to_json(o):
@@ -418,6 +475,8 @@ def main():
     if rules.on('slur-new-word'):
         tidied['slur with a new word, not a tie'] = sung_anew(res['systems'])
     tidied['bar repeated by sign'] = repeat_signs(res['systems'])
+    if rules.on('system-key'):
+        tidied['bar set to the key of its system'] = system_key(res['systems'])
     if rules.on('page-tie'):
         tidied['tie over a page break'] = page_ties(work, res['systems'])
     if rules.on('tied-pitch'):
