@@ -1,5 +1,6 @@
 """a voice and its numbered parts are one section (export.sections, export.build)"""
 import os, sys
+from fractions import Fraction as F
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'pipeline'))
 import export
 
@@ -60,3 +61,21 @@ def test_a_staff_changes_voices_from_a_note_of_a_bar():
     v['staves'][0]['changes'] = [dict(col=0, onset='1', role='voice', voices=['B'])]
     _, per, _, _ = export.build(dict(systems=[f]), dict(voices=['T', 'B'], systems=[v]), None)
     assert [len(per['T'][0]), len(per['B'][0])] == [1, 1] and per['B'][0][0]['onset'] == 1
+
+
+def test_lines_of_different_rhythm_on_a_shared_staff():
+    # the upper voice holds a whole note while the lower one sings four quarters
+    held = dict(note('C', 5, '0'), dur='4')
+    low = [note(p, 4, str(i)) for i, p in enumerate('AGFE')]
+    f, v = system(1, [[[held] + low]], [['S', 'A']])
+    _, per, _, _ = export.build(dict(systems=[f]), dict(voices=['S', 'A'], systems=[v]), None)
+    assert len(per['S'][0]) == 1 and len(per['A'][0]) == 4
+
+
+def test_divisi_lines_of_different_rhythm():
+    notes = []
+    for bar in range(4):                                   # (start, duration, pitch)
+        notes.append((F(4 * bar), F(4), 72))
+        notes += [(F(4 * bar + i), F(1), 60 + i) for i in range(4)]
+    up, low = export.split_divisi(notes)
+    assert [n[2] for n in up] == [72] * 4 and len(low) == 16
