@@ -327,8 +327,18 @@ def assign(fused, info):
     # keyboard alone) or with fewer staves changes nothing for the systems after it.
     out, flags = [], []
     per = []
+    solo = []            # per system: {staff: name} of the staves printed as a solo, which stand outside the choir's voices
     for si, (s, inf) in enumerate(zip(systems, info)):
         vst = [k for k in range(len(s['staves'])) if role[(si, k)] == 'voice']
+        here = {k: solo_name(inf['staves'][k]['label']) for k in vst if solo_name(inf['staves'][k]['label'])}
+        like = next((j for j in range(si - 1, -1, -1) if len(systems[j]['staves']) == len(s['staves'])), None)
+        if not here and like is not None and solo[like] \
+                and all(k in vst and not inf['staves'][k]['label'] for k in solo[like]):
+            here = dict(solo[like])          # the solo goes on in a system with as many staves as the last such one, unnamed here
+        if len(set(here.values())) < len(here):
+            here = {k: f'{v}{i + 1}' if i else v for i, (k, v) in enumerate(sorted(here.items()))}
+        solo.append(here)
+        vst = [k for k in vst if k not in here]
         lab = [label_voices(inf['staves'][k]['label']) for k in vst]
         vst, lab = [k for k, l in zip(vst, lab) if l is not None], [l for l in lab if l is not None]   # a named instrument is no voice
         per.append((vst, lab, [inf['staves'][k]['clef'] for k in vst]))
@@ -392,10 +402,27 @@ def assign(fused, info):
                 if x not in names_seen:
                     names_seen.append(x)
         it = iter(cur)
+        for x in solo[si].values():
+            if x not in names_seen:
+                names_seen.append(x)
         out.append([dict(role='voice', voices=next(it)) if k in vst else
+                    dict(role='voice', voices=[solo[si][k]]) if k in solo[si] else
                     dict(role=role[(si, k)] if role[(si, k)] != 'voice' else 'instrument', voices=[])
                     for k in range(len(s['staves']))])
     return out, names_seen, flags
+
+
+SOLO_WORDS = r'^(solo|soloist|lead|ld)\.?$'
+
+
+def solo_name(text):
+    """the voice name of a staff printed as a solo ('Solo', 'Lead', 'Bar. Solo', 'S. Solo'), else None: 'Solo', or
+    the voice with '-solo' after it, so that a tenor solo is still a tenor"""
+    toks = [clean(t) for t in re.split(r'[\s/&,+]+', text) if clean(t)]
+    if not any(re.match(SOLO_WORDS, t) for t in toks):
+        return None
+    rest = label_voices(' '.join(t for t in re.split(r'[\s/&,+]+', text) if clean(t) and not re.match(SOLO_WORDS, clean(t))))
+    return f'{rest[0]}-solo' if rest and len(rest) == 1 else 'Solo'
 
 
 SHARED = 0.25       # share of a staff's bars with two notes at a time above which it is taken to hold two voices
