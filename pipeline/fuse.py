@@ -105,17 +105,20 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts):
     # are still one system when their bar lines stand at the same places and they are no further apart than
     # staves inside a system are.
     merged = []
+    # how far apart staves inside a system are on this page, for two groups of one staff each that show none
+    page_inner = [staves[b]['lines'][0] - staves[a]['lines'][4] for g in groups for a, b in zip(g, g[1:])]
     for idx in groups:
         if merged and rules.on('join-groups'):
             up = merged[-1]
             e1 = image_barlines(binimg, [staves[j] for j in up]); e2 = image_barlines(binimg, [staves[j] for j in idx])
             sp = staves[idx[0]]['spacing']
             gap = staves[idx[0]]['lines'][0] - staves[up[-1]]['lines'][4]
-            inner = [staves[b]['lines'][0] - staves[a]['lines'][4] for g in (up, idx) for a, b in zip(g, g[1:])]
-            # bar lines inside the line (the left edge is not one); one may be missed in either group
+            inner = [staves[b]['lines'][0] - staves[a]['lines'][4] for g in (up, idx) for a, b in zip(g, g[1:])] or page_inner
+            # bar lines inside the line (the left edge is not one); one may be missed in either group, and a
+            # staff on its own shows stems as bar lines that a group of staves does not
             b1, b2 = sorted(([a for a, _ in e[1:]] for e in (e1 or [], e2 or [])), key=len)
             same = sum(any(abs(x - y) <= 0.6 * sp for y in b2) for x in b1)
-            if len(b1) >= 3 and same == len(b1) and len(b2) - len(b1) <= 1 and inner and gap <= 1.3 * max(inner):
+            if len(b1) >= 3 and same == len(b1) and len(b2) - len(b1) <= max(1, len(b1) // 2) and inner and gap <= 1.3 * max(inner):
                 merged[-1] = up + idx; continue
         merged.append(list(idx))
     groups = merged
