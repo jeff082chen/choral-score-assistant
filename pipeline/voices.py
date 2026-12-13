@@ -20,9 +20,9 @@ EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
 espress. cantabile leggiero sost sost. morendo allarg allarg. ritard ritard. ritenuto senza con ped ped. simile'''.split())
 VOICE_NAMES = [   # (pattern on the cleaned label, voice)
-    (r'^(s|sop|sopr|soprano|sopranos|soprani)\.?\d?$', 'S'), (r'^(ms|mezzo|mezzosoprano)\.?$', 'Mz'),
-    (r'^(a|alt|alto|altos|alti|contralto)\.?\d?$', 'A'), (r'^(t|ten|tenor|tenors|tenori|tenore)\.?\d?$', 'T'),
-    (r'^(bar|bari|barit|baritone|baritones)\.?\d?$', 'Bar'), (r'^(b|bass|basses|bassi|basso)\.?\d?$', 'B'),
+    (r'^(s|sop|sopr|soprano|sopranos|soprani|cantus|superius|discantus)\.?\d?$', 'S'), (r'^(ms|mezzo|mezzosoprano)\.?$', 'Mz'),
+    (r'^(a|alt|alto|altos|alti|contralto|altus)\.?\d?$', 'A'), (r'^(ct|countertenor|countertenors|contratenor)\.?\d?$', 'Ct'), (r'^(t|ten|tenor|tenors|tenori|tenore)\.?\d?$', 'T'),
+    (r'^(bar|bari|barit|baritone|baritones)\.?\d?$', 'Bar'), (r'^(b|bass|basses|bassi|basso|bassus)\.?\d?$', 'B'),
 ]
 INSTRUMENT_NAMES = r'^(pno|piano|pf|pianoforte|org|organ|kbd|keyboard|double|bass guitar|guitar|harp|vln|violin|cello|flute)\.?$'
 DEFAULT_ORDER = {1: ['V'], 2: ['S', 'A'], 3: ['S', 'A', 'B'], 4: ['S', 'A', 'T', 'B'], 5: ['S', 'A', 'T', 'Bar', 'B'],
@@ -68,11 +68,11 @@ def label_voices(text):
     out = []
     for raw in re.split(r'[\s/&,+]+|\band\b', text):
         m = re.fullmatch(r'([SATBsatb])([lIZz|!])', raw.strip()) or \
-            re.fullmatch(r'([A-Za-zà-ÿ]+)\.?\s*([12])?\.?', raw.strip())
+            re.fullmatch(r'([A-Za-zà-ÿ]+)\.?\s*([1-9])?\.?', raw.strip())
         if not raw.strip():
             continue
         if not m:
-            if re.fullmatch(r'[12]\.?', raw.strip()) and out and not out[-1][-1].isdigit():
+            if re.fullmatch(r'[1-9]\.?', raw.strip()) and out and not out[-1][-1].isdigit():
                 out[-1] += raw.strip()[0]              # 'Tenor 2' read as two words
                 continue
             return []
@@ -342,6 +342,11 @@ def assign(fused, info):
         lab = [label_voices(inf['staves'][k]['label']) for k in vst]
         vst, lab = [k for k, l in zip(vst, lab) if l is not None], [l for l in lab if l is not None]   # a named instrument is no voice
         per.append((vst, lab, [inf['staves'][k]['clef'] for k in vst]))
+    # A part number above 2 stands only where the part before it is named somewhere in the piece (B3 with a B2):
+    # a bar number printed before a staff reads as one otherwise
+    read = {v for _, lab, _ in per for l in lab for v in l}
+    lone = lambda v: v[-1].isdigit() and int(v[-1]) > 2 and v[:-1] + str(int(v[-1]) - 1) not in read
+    per = [(vst, [[v[:-1] if lone(v) else v for v in l] for l in lab], clefs) for vst, lab, clefs in per]
     # A staff name the text reading missed on one system is taken from the systems laid out the same way (same
     # number of voice staves), where most of them agree on it.
     by_layout = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
@@ -460,13 +465,13 @@ def top_label(counter, own):
     return own or ()
 
 
-ORDER = ['S', 'Mz', 'A', 'T', 'Bar', 'B']
+ORDER = ['S', 'Mz', 'A', 'Ct', 'T', 'Bar', 'B']
 
 
 def suits(voice, clef):
     """0 = the voice is at home on a staff with this clef, 1 = it can be written there, None = it cannot"""
     v, c = pool_of_voice(voice), pool_of_clef(clef)
-    return 0 if v == c else 1 if v == 'tenor' else None
+    return 0 if v == c else 1 if v == 'tenor' or (voice.startswith('Ct') and c == 'tenor') else None
 
 
 def complete_names(lab, clefs):

@@ -7,9 +7,10 @@ usage: export.py JOB.json [--out out] [--tempo 96] [--program 0] [--programs T2=
 Files: OUT/midi/all.mid (voices), OUT/midi/<voice>.mid (that voice alone), OUT/midi/<voice>_guide.mid (that voice
 loud, the others soft), piano.mid (the keyboard staves), instrument.mid (other staves without words),
 all_with_accompaniment.mid, and the same names as .mp3 under OUT/audio when fluidsynth and ffmpeg are installed.
-A voice whose staff holds two notes at once (divisi) also gets <voice>-upper and <voice>-lower.
+A voice whose staff holds two notes at once (divisi) also gets <voice>-upper and <voice>-lower (three or more
+lines: <voice>-div1 ... from the top).
 """
-import argparse, collections, glob, json, os, shutil, subprocess, sys
+import argparse, collections, glob, json, os, re, shutil, subprocess, sys
 from fractions import Fraction as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import questions
@@ -102,11 +103,24 @@ def sounded(e):
            [(on + len(g) * step, dur - len(g) * step, e['pitches'], e['ties'])]
 
 
-def sections(names):
+def together(voices):
+    """-> the pairs of voices that stand on different staves of one system at the same time"""
+    out = set()
+    for vs in voices['systems']:
+        cols = sorted({0} | {ch['col'] for r in vs['staves'] for ch in r.get('changes') or []})
+        for c in cols:
+            rows = [questions.role_at(r, c)['voices'] for r in vs['staves']]
+            out |= {frozenset((a, b)) for i, x in enumerate(rows) for y in rows[i + 1:] for a in x for b in y if a != b}
+    return out
+
+
+def sections(names, apart=()):
     """A voice and its numbered parts (B and B1, B2) are one section: what is written for the whole section is sung
-    by each of its parts, and the section's own track holds all that any of its parts sings.
+    by each of its parts, and the section's own track holds all that any of its parts sings. A voice written on its
+    own staff beside a numbered one at the same time (`apart`, see together) is another line, not that one's section.
     -> ({section: [its parts in order]}, {part: its section})"""
     parts = {v: sorted(n for n in names if n != v and n.startswith(v) and n[len(v):].isdigit()) for v in names}
+    parts = {v: ps for v, ps in parts.items() if not any(frozenset((v, n)) in apart for n in ps)}
     parts = {v: ps for v, ps in parts.items() if ps}
     return parts, {n: v for v, ps in parts.items() for n in ps}
 
@@ -115,7 +129,7 @@ def build(fused, voices, default_tempo):
     systems = fused['systems']
     bars = []           # global bar list
     names = list(voices['voices'])
-    parts, whole = sections(names)
+    parts, whole = sections(names, together(voices))
     per_voice = {v: [] for v in names}      # per bar: list of events
     accomp = {'piano': [], 'instrument': []}  # keyboard staves together; other staves without words together
     tempo_marks = {}
@@ -218,16 +232,27 @@ def flatten(bars, order, bar_events):
 
 
 def split_divisi(notes):
-    """upper and lower line of a part that holds simultaneous notes; None when it never does"""
+    """the lines of a part that holds simultaneous notes, top to bottom: as many as the notes it holds at once more
+    than a stray time (two, three, ...); each line also holds all the part sings undivided. None when it never divides"""
     by = collections.defaultdict(list)
     for s, d, p in notes:
         by[s].append((s, d, p))
-    multi = sum(len(v) > 1 for v in by.values())
-    if multi < 3 or multi < 0.02 * len(by):
-        return None           # a stray second note is more likely a misreading than a divided part
-    up = sorted(max(v, key=lambda n: n[2]) for v in by.values())
-    lo = sorted(min(v, key=lambda n: n[2]) for v in by.values())
-    return up, lo
+    often = lambda k: sum(len(v) >= k for v in by.values())
+    k = 1
+    while often(k + 1) >= 3 and often(k + 1) >= 0.02 * len(by):
+        k += 1            # a stray extra note is more likely a misreading than a divided part
+    if k < 2:
+        return None
+    lines = []
+    for i in range(k):
+        # fewer notes than lines at one moment: the lines take them from the top, the last line the lowest
+        lines.append(sorted(sorted(v, key=lambda n: -n[2])[min(i, len(v) - 1) if i < k - 1 else len(v) - 1] for v in by.values()))
+    return lines
+
+
+def line_names(voice, k):
+    """names of the k lines of a divided voice: -upper and -lower for two, -div1 ... (from the top) for more"""
+    return [f'{voice}-upper', f'{voice}-lower'] if k == 2 else [f'{voice}-div{i + 1}' for i in range(k)]
 
 
 UNPITCHED = -38      # a pitch below zero is a key of the percussion channel: -38 the snare drum, -39 a hand clap
@@ -260,7 +285,7 @@ def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
         tr = mido.MidiTrack(); mid.tracks.append(tr)
         ch = ch if ch < 9 else ch + 1
         tr.append(mido.MetaMessage('track_name', name=name, time=0))
-        tr.append(mido.Message('program_change', channel=ch % 16, program=prog.get(name, prog.get(name.split('-')[0], prog.get('', 0))), time=0))
+        tr.append(mido.Message('program_change', channel=ch % 16, program=prog.get(name, prog.get(re.sub(r'-(upper|lower|div\d+)$', '', name), prog.get('', 0))), time=0))
         evs = []
         for s, d, p in notes:
             evs.append((int(round(s * tpb)), 1, p)); evs.append((int(round((s + d) * tpb)) - 1, 0, p))
@@ -359,13 +384,15 @@ def main():
         tmap[s] = tempo_at(s) / FERMATA_FACTOR; tmap[e] = tempo_at(e)
     tempo_map = sorted(tmap.items())
     tracks = dict(parts)
-    numbered, section_of = sections(list(parts))
+    numbered, section_of = sections(list(parts), together(voices))
+    voice_of = {}           # a divided voice's line -> the voice
     for v, notes in parts.items():
         # a voice that divides on its staff gets a file for each half, which holds all the voice sings undivided;
         # a section with numbered parts has those for its halves
         sp = None if a.no_divisi or v in numbered else split_divisi(notes)
         if sp:
-            tracks[v + '-upper'], tracks[v + '-lower'] = sp
+            for name, notes_ in zip(line_names(v, len(sp)), sp):
+                tracks[name] = notes_; voice_of[name] = v
     files = []
     names = list(parts)
     # the whole score once: a section's track already holds what its parts sing
@@ -373,7 +400,7 @@ def main():
     files.append('all')
     for v, notes in tracks.items():
         write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, prog); files.append(v)
-        own = v.split('-')[0] if v not in parts else v
+        own = voice_of.get(v, v)
         kin = {own, section_of.get(own)} | set(numbered.get(own, ()))
         # the others, softly: not the voice's own section or parts, whose notes it already has; of another section
         # with parts, the section and not its parts

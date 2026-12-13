@@ -30,3 +30,17 @@ def test_a_part_sings_what_is_written_for_its_section_and_the_section_holds_its_
     assert pitches('B', 0) == sorted(pitches('B1', 0) + pitches('B2', 0))          # the section holds its parts
     assert len(pitches('B1', 1)) == 1 and len(pitches('B2', 1)) == 1               # the divided section: one note each
     assert pitches('B1', 1)[0] > pitches('B2', 1)[0]                               # the first part the upper one
+
+
+def test_a_voice_beside_a_numbered_one_is_not_its_section():
+    a = system(1, [[[note('G', 4)]], [[note('E', 4)]]], [['S'], ['S2']])
+    fused = dict(systems=[a[0]]); voices = dict(voices=['S', 'S2'], systems=[a[1]])
+    _, per, _, _ = export.build(fused, voices, None)
+    assert len(per['S'][0]) == 1 and len(per['S2'][0]) == 1
+
+
+def test_a_voice_that_divides_in_three_gets_three_lines():
+    notes = [(i, 1, p) for i in range(4) for p in (60, 64, 67)] + [(4, 1, 62)]
+    lines = export.split_divisi(notes)
+    assert [[p for _, _, p in l] for l in lines] == [[60 + 7] * 4 + [62], [64] * 4 + [62], [60] * 4 + [62]]
+    assert export.line_names('B1', 3) == ['B1-div1', 'B1-div2', 'B1-div3'] and export.line_names('B', 2) == ['B-upper', 'B-lower']
