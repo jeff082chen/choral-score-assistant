@@ -102,10 +102,20 @@ def sounded(e):
            [(on + len(g) * step, dur - len(g) * step, e['pitches'], e['ties'])]
 
 
+def sections(names):
+    """A voice and its numbered parts (B and B1, B2) are one section: what is written for the whole section is sung
+    by each of its parts, and the section's own track holds all that any of its parts sings.
+    -> ({section: [its parts in order]}, {part: its section})"""
+    parts = {v: sorted(n for n in names if n != v and n.startswith(v) and n[len(v):].isdigit()) for v in names}
+    parts = {v: ps for v, ps in parts.items() if ps}
+    return parts, {n: v for v, ps in parts.items() for n in ps}
+
+
 def build(fused, voices, default_tempo):
     systems = fused['systems']
     bars = []           # global bar list
     names = list(voices['voices'])
+    parts, whole = sections(names)
     per_voice = {v: [] for v in names}      # per bar: list of events
     accomp = {'piano': [], 'instrument': []}  # keyboard staves together; other staves without words together
     tempo_marks = {}
@@ -123,10 +133,14 @@ def build(fused, voices, default_tempo):
                                           if e.get('fermata')})))   # also the ones over rests: the pause is the same
             # what each staff is in this bar: the voices of a line of music may change staff inside a system
             now = [questions.role_at(role, c) for role in vs['staves']]
-            carried = collections.defaultdict(list)       # voice -> [(staff record, position among the staff's voices, of)]
+            carried = collections.defaultdict(list)       # voice -> [(staff record, position among the staff's voices, of, (which part of the section, of) or None)]
             for st, role in zip(s['staves'], now):
                 for k, v in enumerate(role['voices'] if role['role'] == 'voice' else ()):
-                    carried[v].append((st, k, len(role['voices'])))
+                    carried[v].append((st, k, len(role['voices']), None))
+                    for i, kid in enumerate(parts.get(v, ())):
+                        carried[kid].append((st, k, len(role['voices']), (i, len(parts[v]))))
+                    if v in whole:
+                        carried[whole[v]].append((st, k, len(role['voices']), None))
             for name, want in (('piano', 'keyboard'), ('instrument', 'instrument')):
                 evs = []
                 for st, role in zip(s['staves'], now):
@@ -138,7 +152,7 @@ def build(fused, voices, default_tempo):
                 accomp[name].append(evs)
             for v in names:
                 evs = []
-                for st, k, of in carried.get(v, []):
+                for st, k, of, part in carried.get(v, []):
                     for e, (on, dur, pitches, ties) in ((e, x) for e in st['bars'][c]['events']
                                                         if not e['rest'] and e['pitches'] for x in sounded(e)):
                         ps = sorted(zip(pitches, ties), key=lambda x: -midi_pitch(x[0]))
@@ -147,6 +161,9 @@ def build(fused, voices, default_tempo):
                             # a single note is sung by all of them
                             idx = min(k, len(ps) - 1) if k < of - 1 else len(ps) - 1
                             ps = [ps[idx]] if len(ps) > 1 else ps
+                        if part and len(ps) > 1:
+                            # the section's staff divides: its parts take the notes from the top, the last the lowest
+                            ps = [ps[min(part[0], len(ps) - 1) if part[0] < part[1] - 1 else len(ps) - 1]]
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(None, any(t for _, t in ps))]
                         evs.append(dict(onset=on, dur=dur,
@@ -293,6 +310,7 @@ def main():
     ap.add_argument('--program', default='0', help='General MIDI timbre of all voices, number or name (0 piano, 52 choir aahs)')
     ap.add_argument('--programs', help='timbre of single voices, groups or accompaniment staves: T2=cello,S=52,piano=organ')
     ap.add_argument('--no-audio', action='store_true'); ap.add_argument('--soundfont')
+    ap.add_argument('--no-divisi', action='store_true', help='no files for the two halves of a voice that divides on its staff')
     ap.add_argument('--unpitched', help='voices without pitch, with written bars if not the whole piece: T2,B2:1-8')
     a = ap.parse_args()
     from common import load_job, wpath
@@ -341,17 +359,25 @@ def main():
         tmap[s] = tempo_at(s) / FERMATA_FACTOR; tmap[e] = tempo_at(e)
     tempo_map = sorted(tmap.items())
     tracks = dict(parts)
+    numbered, section_of = sections(list(parts))
     for v, notes in parts.items():
-        sp = split_divisi(notes)
+        # a voice that divides on its staff gets a file for each half, which holds all the voice sings undivided;
+        # a section with numbered parts has those for its halves
+        sp = None if a.no_divisi or v in numbered else split_divisi(notes)
         if sp:
             tracks[v + '-upper'], tracks[v + '-lower'] = sp
     files = []
     names = list(parts)
-    write_midi(os.path.join(out, 'midi', 'all.mid'), [(v, parts[v], 90) for v in names], tempo_map, total, prog)
+    # the whole score once: a section's track already holds what its parts sing
+    write_midi(os.path.join(out, 'midi', 'all.mid'), [(v, parts[v], 90) for v in names if v not in section_of], tempo_map, total, prog)
     files.append('all')
     for v, notes in tracks.items():
         write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, prog); files.append(v)
-        others = [(o, parts[o], 45) for o in names if o != v.split('-')[0]]
+        own = v.split('-')[0] if v not in parts else v
+        kin = {own, section_of.get(own)} | set(numbered.get(own, ()))
+        # the others, softly: not the voice's own section or parts, whose notes it already has; of another section
+        # with parts, the section and not its parts
+        others = [(o, parts[o], 45) for o in names if o not in kin and (o not in section_of or section_of[o] == section_of.get(own))]
         write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, prog)
         files.append(f'{v}_guide')
     # percussion staves (pipeline/percussion.py): each its own file, sounding as the drum its name stands for
