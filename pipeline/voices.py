@@ -290,7 +290,11 @@ def assign(fused, info):
         if any(r['kind'] == 'keyboard' for r in inf['staves']):
             kb_votes[shape(inf)][tuple(r['kind'] == 'keyboard' for r in inf['staves'])] += 1
     for inf in info:
-        cnt = kb_votes.get(shape(inf))
+        # a staff whose clef no engine read (a page Audiveris gave up on) fits any clef
+        cnt = collections.Counter()
+        for sh, c in kb_votes.items():
+            if len(sh) == len(inf['staves']) and all(a == b or b == '?' for a, b in zip(sh, shape(inf))):
+                cnt.update(c)
         if cnt and not any(r['kind'] == 'keyboard' for r in inf['staves']):
             where, n = cnt.most_common(1)[0]
             if n >= 2 and all(r['lyrics'] < 2 for r, kb in zip(inf['staves'], where) if kb):

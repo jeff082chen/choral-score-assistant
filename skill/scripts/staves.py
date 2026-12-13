@@ -141,6 +141,9 @@ def staff_extent(b, c, d):
     return int(left), int(right)
 
 
+SMALL = 0.72        # a small staff's spacing as a share of the page's, for the second look
+
+
 def detect(gray):
     b = binarize(gray)
     lt, d = run_lengths(b)
@@ -148,9 +151,12 @@ def detect(gray):
     sw = int(max(60, 7 * d))
     groups = strip_groups(hm, d, sw)
     chains = link(groups, d, sw)
+    # a second look for staves printed smaller than the page's own (a rehearsal piano under the choir, an ossia):
+    # their lines stand too close for the spacing measured on the whole page
+    small = link(strip_groups(hm, SMALL * d, sw), SMALL * d, sw)
     staves = []
-    for c in chains:
-        x0, x1 = staff_extent(b, c, d)
+    for c, dd in [(c, d) for c in chains] + [(c, SMALL * d) for c in small]:
+        x0, x1 = staff_extent(b, c, dd)
         if x1 - x0 < 12 * d:
             continue
         staves.append(dict(xs=[x for x, _ in c], Y=[g for _, g in c], x0=x0, x1=x1))
