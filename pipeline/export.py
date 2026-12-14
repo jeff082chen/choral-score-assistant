@@ -155,6 +155,7 @@ def build(fused, voices, default_tempo):
     accomp = {'piano': [], 'instrument': []}  # keyboard staves together; other staves without words together
     tempo_marks = {}
     metres = metres_read(systems)
+    keys = keys_read(systems)
     for si, (s, vs) in enumerate(zip(systems, voices['systems'])):
         n = len(s['staves'])
         for e in vs['evidence'].get('tempo') or []:
@@ -162,7 +163,7 @@ def build(fused, voices, default_tempo):
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
             need = max(2, 0.25 * 2 * n)
-            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=key_of(s, c), repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
+            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=keys[si], repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
@@ -357,10 +358,23 @@ def lines_of(notes, k, crossed=()):
     return [sorted(l) for l in lines]
 
 
-def key_of(system, c):
-    """the key signature of bar c, in fifths (-3 = three flats): the one most staves have there; None when none is read"""
-    ks = [k for k in (st['bars'][c].get('key', st.get('key')) for st in system['staves']) if k is not None]
-    return collections.Counter(ks).most_common(1)[0][0] if ks else None
+def keys_read(systems):
+    """The key signature of every system, in fifths (-3 = three flats), for what is written beside the notes (MIDI
+    key signature): the readings of both engines on every staff vote, and a key holds from system to system unless
+    a system's readings outvote the change (a key changes seldom; one engine missing the signature at the start of
+    some systems must not show as a change of key every other line). -> [fifths per system]"""
+    votes = [collections.Counter(k for st in s['staves'] for k in (st.get('key_a'), st.get('key_h'), st.get('key')) if k is not None)
+             for s in systems]
+    cands = sorted({k for v in votes for k in v}) or [0]
+    best = {k: (0, []) for k in cands}            # the cheapest way to end in key k: readings against it, changes
+    for s, v in zip(systems, votes):
+        change = max(2, len(s['staves']))
+        new = {}
+        for k in cands:
+            cost, path = min(((c + (change if q != k and p else 0), p) for q, (c, p) in best.items()), key=lambda x: x[0])
+            new[k] = (cost + sum(n for x, n in v.items() if x != k), path + [k])
+        best = new
+    return min(best.values(), key=lambda x: x[0])[1]
 
 
 def metres_read(systems):

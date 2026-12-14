@@ -121,3 +121,12 @@ def test_notes_written_by_hand():
         [('0', [('C', 0, 5), ('A', 0, 4)]), ('2', [('B', -1, 4)]), ('3', [('G', 0, 4)])]
     assert ev[0]['pitches'] == [('C', 0, 5)]
     assert len(export.by_hand(ev, [dict(onset='2', op='drop')])) == 1
+
+
+def test_key_holds_where_one_engine_misses_the_signature():
+    st = lambda a, h: dict(key_a=a, key_h=h, key=a)
+    systems = [dict(staves=[st(0, -1), st(0, -1)]), dict(staves=[st(-1, -1), st(-1, -1)]), dict(staves=[st(0, -1), st(-1, -1)]),
+               dict(staves=[st(0, -1), st(0, -1)])]
+    assert export.keys_read(systems) == [-1, -1, -1, -1]
+    systems = [dict(staves=[st(0, 0)] * 4)] * 2 + [dict(staves=[st(2, 2)] * 4)] * 2
+    assert export.keys_read(systems) == [0, 0, 2, 2]

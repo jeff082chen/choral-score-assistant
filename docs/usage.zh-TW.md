@@ -11,6 +11,7 @@
 | tesseract | 讀譜表名稱、速度記號、歌詞草稿 | 至少 `eng`；漢字歌詞另需 `chi_tra` |
 | fluidsynth、ffmpeg、一個 GM soundfont | 產生 mp3 | 沒有時只輸出 MIDI；soundfont 會在常見位置尋找，也可用 `--soundfont` 指定 |
 | Ollama 與 `qwen3.8:27b-q4_K_M` | 仲裁、歌詞導讀、理解使用者的回答 | 沒有時加 `--no-model`，或改用雲端工作階段（見 `cloud-session.zh-TW.md`） |
+| `openbmb/minicpm-v4.7:35b-a3b-q4_K_M`（選用） | 確認人聲譜表上的倚音（`--grace-model`） | 沒有安裝時這一步整個跳過，倚音回到原規則（兩個引擎都讀到才保留） |
 | 教育部辭典資料（選用） | 台語、客語歌詞的拼音 | 見第五節 |
 
 `python skill/scripts/doctor.py` 可以檢查前幾項是否備妥。
