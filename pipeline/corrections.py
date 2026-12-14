@@ -14,7 +14,11 @@ from readings import notes_of
 def cross(staff):
     """-> per bar of a staff in one system: are its notes sounds without pitch, drawn with crosses for heads
     (cross_head)? Two such heads that are half the bar's notes or more say so; a bar with fewer notes to judge
-    (a single stroke, a 'repeat the bar before' sign) goes with the bar before it."""
+    (a single stroke, a 'repeat the bar before' sign) goes with the bar before it. Not on the staves of a keyboard:
+    its chords are heads one on another, which the image test takes for crosses now and then, and a bar so marked
+    sends its page through Audiveris once more."""
+    if staff.get('kind') == 'keyboard' and rules.on('keyboard-no-cross'):
+        return [False] * len(staff['bars'])
     out = []
     for b in staff['bars']:
         k, m = b.get('heads') or (0, 0)

@@ -42,8 +42,18 @@ def line_mask(b, d):
     return cv2.morphologyEx(b.astype(np.uint8), cv2.MORPH_OPEN, k) > 0
 
 
-def strip_groups(hm, d, sw):
-    """5-line groups per vertical strip: list of (x_center, [y0..y4])"""
+# A page is straightened when a staff line rises or falls by more than this many staff spaces across the page
+# (half a space is one step of the scale). Measured on scores 001-121 (588 straightened pages, Audiveris's reading
+# of the straightened page against its reading of the page as it is, each fused with homr's): under half a space
+# the two agree with homr equally often (1,269 bars of 1,699 each) and the straightened one is the better of the
+# two in 32 bars, the other in 38; from one space up the straightened one is the better in three times as many.
+# Straightening costs a second reading of the page and a second search for the staves, on a softer image.
+BEND = 0.5
+
+
+def strip_groups(hm, d, sw, lt=0):
+    """5-line groups per vertical strip: list of (x_center, [y0..y4]); lt: the thickness of the page's lines, given
+    only for the first look at the page (the looks for small and for pale staves have their own allowances)"""
     H, W = hm.shape
     out = []
     for x0 in range(0, W - sw // 2, sw // 2):           # half-overlapping strips
@@ -51,25 +61,36 @@ def strip_groups(hm, d, sw):
         rows = np.where(prof > 0.45)[0]
         if len(rows) < 5:
             continue
-        cents, cur, runs = [], [rows[0]], []
+        cur, runs = [rows[0]], []
         for r in rows[1:]:
             if r - cur[-1] <= 1:
                 cur.append(r)
             else:
                 runs.append(cur); cur = [r]
         runs.append(cur)
-        for cur in runs:
-            if len(cur) <= max(3, 0.32 * d):      # staff lines are thin; beams (~0.5 space) are not
-                cents.append(float(np.average(cur, weights=prof[cur])))
-        i = 0
-        while i <= len(cents) - 5:
-            g = cents[i:i + 5]
-            gaps = np.diff(g)
-            if gaps.min() > 0.7 * d and gaps.max() < 1.35 * d and gaps.max() - gaps.min() < 0.3 * d:
-                out.append((x0 + sw / 2, g))
-                i += 5
-            else:
-                i += 1
+        # staff lines are thin; beams (~0.5 space) are not
+        thin, heavy = max(3, 0.32 * d), max(3, 0.32 * d, min(lt + 1, 0.45 * d))
+
+        def groups(cap):
+            cents = [float(np.average(cur, weights=prof[cur])) for cur in runs if len(cur) <= cap]
+            found, i = [], 0
+            while i <= len(cents) - 5:
+                g = cents[i:i + 5]
+                gaps = np.diff(g)
+                if gaps.min() > 0.7 * d and gaps.max() < 1.35 * d and gaps.max() - gaps.min() < 0.3 * d:
+                    found.append(g)
+                    i += 5
+                else:
+                    i += 1
+            return found
+        here = groups(thin)
+        if heavy > thin:
+            # A line may show one row thicker than the page's lines are (a slight tilt inside the strip, the blur of
+            # the straightened image): where the lines are heavy for their spacing that row decided whether the
+            # staff was found. Such lines count only where the thin ones give no staff at that height, and never
+            # one as thick as a beam.
+            here += [g for g in groups(heavy) if all(g[4] < o[0] or g[0] > o[4] for o in here)]
+        out += [(x0 + sw / 2, g) for g in sorted(here)]
     return out
 
 
@@ -94,7 +115,8 @@ def link(groups, d, sw):
                     slope = max(-0.06, min(0.06, slope))
                 pred = lg[0] + slope * (x - lx)
                 err = abs(g[0] - pred)
-                if err < 0.8 * d and (best is None or err < best[0]):
+                # from one strip to the next a staff line cannot move by half a space: that is its neighbour
+                if err < (0.5 if x - lx <= sw else 0.8) * d and (best is None or err < best[0]):
                     best = (err, c)
             if best:
                 best[1].append((x, g))
@@ -160,12 +182,21 @@ def faint_lines(gray, d):
     return cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0
 
 
+def same_lines(s, o, d):
+    """do two staff candidates that share a stretch of the page run along the same five lines there (and not one
+    of them a line higher or lower: four lines of the staff and a ledger line, a line of a neighbouring staff)?"""
+    long, short = (s, o) if len(s['xs']) >= len(o['xs']) else (o, s)
+    near = [abs(y[0] - long['Y'][int(np.argmin([abs(x - z) for z in long['xs']]))][0])
+            for x, y in zip(short['xs'], short['Y']) if long['xs'][0] <= x <= long['xs'][-1]]
+    return bool(near) and np.median(near) < 0.5 * d
+
+
 def detect(gray):
     b = binarize(gray)
     lt, d = run_lengths(b)
     hm = line_mask(b, d)
     sw = int(max(60, 7 * d))
-    groups = strip_groups(hm, d, sw)
+    groups = strip_groups(hm, d, sw, lt)
     chains = link(groups, d, sw)
     # a second look for staves printed smaller than the page's own (a rehearsal piano under the choir, an ossia):
     # their lines stand too close for the spacing measured on the whole page
@@ -188,15 +219,20 @@ def detect(gray):
         clash = [o for o in out if abs(np.mean([g[0] for g in s['Y']]) - np.mean([g[0] for g in o['Y']])) < 4.6 * d]
         if clash:
             o = clash[0]
-            if min(s['xs'][-1], o['xs'][-1]) < max(s['xs'][0], o['xs'][0]):
+            left, right = (s, o) if s['xs'][-1] < o['xs'][0] else (o, s)
+            if (min(s['xs'][-1], o['xs'][-1]) < max(s['xs'][0], o['xs'][0])
+                    and abs(right['Y'][0][0] - left['Y'][-1][0]) <= 0.5 * d + 0.06 * (right['xs'][0] - left['xs'][-1])):
                 # side by side at one height: the two parts of one staff (a page that curves away from the camera
-                # carries the far part off the line of the near one)
+                # carries the far part off the line of the near one), if the lines of the one can run on into the
+                # other's: no further off than a line leans, or it is a part of another candidate at this height
                 both = sorted(list(zip(s['xs'], s['Y'])) + list(zip(o['xs'], o['Y'])))
                 out[out.index(o)] = dict(xs=[x for x, _ in both], Y=[y for _, y in both], pale=s['pale'] and o['pale'],
                                          x0=min(s['x0'], o['x0']), x1=max(s['x1'], o['x1']))
-            elif s['pale'] != o['pale']:
-                # The same staff as its dark and as its pale lines show it. The dark lines stand; where the pale
-                # ones reach well beyond them (the staff fades on that side), the staff reaches as far.
+            elif s['pale'] != o['pale'] and same_lines(s, o, d):
+                # The same staff as its dark and as its pale lines show it (the same five lines: a candidate a line
+                # off is another reading of the place, and the longer of the two stands, below). The dark lines
+                # stand; where the pale ones reach well beyond them (the staff fades on that side), the staff
+                # reaches as far.
                 dark, pale = (o, s) if s['pale'] else (s, o)
                 more = [(x, y) for x, y in zip(pale['xs'], pale['Y'])
                         if (x < dark['xs'][0] and pale['x0'] < dark['x0'] - 2 * sw) or (x > dark['xs'][-1] and pale['x1'] > dark['x1'] + 2 * sw)]
@@ -205,7 +241,10 @@ def detect(gray):
                                          x0=pale['x0'] if pale['x0'] < dark['x0'] - 2 * sw else dark['x0'],
                                          x1=pale['x1'] if pale['x1'] > dark['x1'] + 2 * sw else dark['x1'])
             else:
-                long, short = (s, o) if (s['x1'] - s['x0'], len(s['xs'])) > (o['x1'] - o['x0'], len(o['xs'])) else (o, s)
+                # which stands if they are not the same lines: the one seen in more strips (how far a candidate
+                # reaches is measured along the lines printed there, whichever candidate they belong to)
+                size = lambda t: (len(t['xs']), t['x1'] - t['x0'])
+                long, short = (s, o) if size(s) > size(o) else (o, s)
                 near = [abs(y[0] - long['Y'][int(np.argmin([abs(x - z) for z in long['xs']]))][0])
                         for x, y in zip(short['xs'], short['Y']) if long['xs'][0] <= x <= long['xs'][-1]]
                 if near and np.median(near) < 0.5 * d:
@@ -320,7 +359,7 @@ def main():
         for s in staves:
             Y = np.array(s['Y'])[:, 0]
             bend = max(bend, float(Y.max() - Y.min()))
-        if staves and bend > 0.25 * d and not a.no_rectify:
+        if staves and bend > BEND * d and not a.no_rectify:
             gx, T, Yg = mesh(staves, W, H)
             mx, my = rect_maps(gx, T, Yg, W, H)
             rect = cv2.remap(gray, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)

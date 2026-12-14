@@ -18,6 +18,7 @@ RULES = {
     'both-read-length': 'a bar has the length both engines read a part with, where neither the usual length nor the counted one is read so',
     'cut-to-metre': 'a bar Audiveris alone shows at the usual length, where homr reads three parts longer, has the length homr reads',
     'single-reading-length': 'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length',
+    'keyboard-no-cross': 'the staves of a keyboard are not looked at for cross noteheads',
     'usual-length': "the system's usual bar length holds wherever two staves show it",
     'homr-silent': 'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
     'undot': 'a homr bar that overfills by the dots the image does not show is read without them',

@@ -309,3 +309,45 @@ def test_length_of_an_unread_opening_comes_from_later_systems():
     alone = sys_([0], [0])
     fuse.lengths_from_later([alone])
     assert alone['lengths'] == [4]              # nothing in the piece shows a length
+
+
+def test_cross_noteheads_are_not_looked_for_on_keyboard_staves():
+    import corrections
+    bars = [dict(heads=(2, 4)), dict(heads=(3, 3)), dict(heads=(0, 4))]
+    assert corrections.cross(dict(kind='single', bars=bars)) == [True, True, False]
+    assert corrections.cross(dict(kind='keyboard', bars=bars)) == [False, False, False]
+
+
+def test_staff_lines_one_row_thicker_than_the_page_lines_still_make_a_staff():
+    import os, sys
+    import numpy as np
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'skill', 'scripts'))
+    import staves
+    def page(thick):
+        hm = np.zeros((200, 300), bool)
+        for k in range(5):
+            hm[50 + 12 * k:50 + 12 * k + thick] = True
+        return hm
+    assert staves.strip_groups(page(3), 12, 84)                      # lines as thin as the rule expects
+    assert not staves.strip_groups(page(4), 12, 84)                  # a row thicker: taken for beams
+    assert staves.strip_groups(page(4), 12, 84, lt=3)                # ...unless the page's lines are 3 rows thick
+    assert not staves.strip_groups(page(6), 12, 84, lt=3)            # half a space thick is a beam
+    assert not staves.strip_groups(page(6), 12, 84, lt=7)            # however thick the page's lines are said to be
+    thin = staves.strip_groups(page(3), 12, 84, lt=3)
+    assert thin == staves.strip_groups(page(3), 12, 84)              # where thin lines give the staff, nothing changes
+
+
+def test_a_staff_does_not_step_to_the_neighbouring_line_between_two_strips():
+    import os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'skill', 'scripts'))
+    import staves
+    d, sw = 20, 140
+    def group(y):
+        return [y + d * k for k in range(5)]
+    flat = [(70 * i, group(500)) for i in range(1, 7)]
+    # 0.75 of a space up from one strip to the next: four of the lines and a ledger line, not this staff
+    chains = staves.link(flat + [(70 * i, group(485)) for i in range(7, 11)], d, sw)
+    assert sorted(len(c) for c in chains) == [4, 6]
+    # a page that bends carries the lines up little by little
+    chains = staves.link(flat + [(70 * i, group(500 - 4 * (i - 6))) for i in range(7, 11)], d, sw)
+    assert [len(c) for c in chains] == [10]
