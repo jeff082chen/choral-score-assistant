@@ -235,3 +235,62 @@ def test_questions_step_writes_every_kind_of_question(tmp_path, monkeypatch):
 def test_no_tempo_question_when_a_number_stands_over_the_first_system(tmp_path, monkeypatch):
     code, md, qs = _ask(_question_job(tmp_path, tempos=[[1, 0, 0, 96]]), tmp_path, monkeypatch)
     assert code == 0 and qs == [] and 'Nothing to ask.' in md
+
+
+def test_systems_the_user_says_are_one_are_put_together():
+    import fuse
+    # scores 007, page 5, as the image shows it: the lower staff of the piano is cut off from each of its systems
+    groups = [[0, 1, 2, 3, 4], [5], [6, 7, 8, 9, 10], [11]]
+    assert fuse.hand_joined(groups, ()) == (groups, [0, 1, 2, 3], [1, 1, 1, 1])
+    assert fuse.hand_joined(groups, {0, 2}) == ([[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]], [0, 2], [2, 2])
+    assert fuse.hand_joined(groups, {0}) == ([[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11]], [0, 2, 3], [2, 1, 1])
+    assert fuse.joins_of(dict(joins=['p5.g0', 'p5.g2', 'p6.g1']), 5) == {0, 2}
+    assert fuse.joins_of({}, 5) == set()
+
+
+def _cut_systems(joined=False):
+    staff = lambda k: dict(staff=k, top=100 * k, bottom=100 * k + 40, spacing=10, bars=[dict(events=[], L='4')])
+    system = lambda si, ks, **more: dict(page=5, system=si, ncol=1, lengths=['4'], staves=[staff(k) for k in ks], conflicts=[], **more)
+    if joined:
+        return [system(0, range(6), group=0, joined_by_hand=2), system(1, range(6, 11), group=2), system(2, [11], group=3)]
+    return [system(0, range(5), group=0), system(1, [5], group=1), system(2, range(6, 11), group=2), system(3, [11], group=3)]
+
+
+def test_an_answer_names_two_systems_that_are_one():
+    import answer
+    out = dict(staves={'p5.s1.st0': 'piano', 'p4.s0.st1': 'A'}, bars={'p5.s2.b0': ['S']})
+    told, bad, rest = answer.joined_systems('page 5 systems 1+2 are one system. tempo 72', dict(systems=_cut_systems()), out)
+    assert out['joins'] == ['p5.g0'] and not bad and rest.split() == ['.', 'tempo', '72']
+    assert out['staves'] == {'p4.s0.st1': 'A'} and out['bars'] == {} and 'taken back' in told[0]   # places on page 5 are counted anew
+    # after the first two are one, "systems 2+3" are the image's third and fourth: the answer is kept by where they stand
+    told, bad, _ = answer.joined_systems('第 5 頁第 2、3 系統是同一個系統', dict(systems=_cut_systems(joined=True)), out)
+    assert out['joins'] == ['p5.g0', 'p5.g2'] and not bad
+    for said in ('page 5 systems 1+3 are one system', 'page 5 systems 4+5 are one system', 'p9 s1+2: one system'):
+        out = {}
+        told, bad, _ = answer.joined_systems(said, dict(systems=_cut_systems()), out)
+        assert bad and not told and 'joins' not in out
+
+
+def test_a_system_of_one_staff_under_another_is_asked_about():
+    import questions
+    role = lambda v: dict(role='voice', voices=[v], name=v)
+    def asked(systems):
+        voices = dict(voices=['S'], tempos=[[5, 0, 0, 96]], flags=[], systems=[dict(page=s['page'], system=s['system'], staves=[role('S') for _ in s['staves']]) for s in systems])
+        return [q for q in questions.find(dict(systems=systems), voices, {}) if q['kind'] == 'one staff']
+    qs = asked(_cut_systems())
+    assert [(q['system'], q['count']) for q in qs] == [(1, (1, 2)), (3, (3, 4))]
+    assert 'page 5 systems 1+2 are one system' in questions.advice(qs[0], _cut_systems()[1], {})[0]
+    assert [(q['system'], q['count']) for q in asked(_cut_systems(joined=True))] == [(2, (2, 3))]
+    solo = [dict(s, staves=s['staves'][:1]) for s in _cut_systems()]         # a piece of one staff throughout: nothing to ask
+    assert asked(solo) == []
+
+
+def test_the_reading_of_a_straightened_page_counts_only_while_that_page_is_there(tmp_path, monkeypatch):
+    import readings
+    work = tmp_path
+    for v in ('', '-rect'):
+        d = work / 'omr' / ('audiveris' + v) / 'p-003'; d.mkdir(parents=True); (d / 'p-003.mxl').write_bytes(b'')
+    monkeypatch.setattr(readings, 'AUD_VARIANT', '-rect')
+    assert readings.aud_dir(str(work), 3).endswith('audiveris/p-003')          # left from a run that straightened the page
+    (work / 'rect').mkdir(); (work / 'rect' / 'p-003.png').write_bytes(b'')
+    assert readings.aud_dir(str(work), 3).endswith('audiveris-rect/p-003')

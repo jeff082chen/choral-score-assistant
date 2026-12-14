@@ -785,6 +785,7 @@ def main():
         for v in parts if v not in numbered and v not in voice_of.values() for t in overlaps(parts[v])]
     for x in rep['two_notes_in_one_line']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} holds two notes at once', file=sys.stderr)
+    rep['systems_joined_by_hand'] = [dict(page=x['page'], system=x['system'] + 1, of=x['joined_by_hand']) for x in fused['systems'] if x.get('joined_by_hand')]
     rep['notes_by_hand'] = [dict(bar=i + 1, page=b['page'], voices=b['by_hand']) for i, b in enumerate(bars) if b.get('by_hand')]
     rep['bar_lengths_to_check'] = sorted(odd_lengths(bars, per_voice) + doubtful_lengths(fused), key=lambda x: x['bar'])
     for x in rep['bar_lengths_to_check']:

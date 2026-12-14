@@ -21,7 +21,7 @@ The work is split over four modules: page_image.py (what the image shows), readi
 staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
 The rules are named in rules.py.
 """
-import argparse, collections, glob, json, os, sys
+import argparse, collections, glob, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, '..', 'skill', 'scripts')
@@ -87,7 +87,25 @@ def merge(main, alt, heads=False):
     return dict(main, systems=out, merge=dict(note))
 
 
-def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
+def hand_joined(groups, told):
+    """The systems of a page as the image shows them (lists of staff indices), with those the user said are one
+    system put together: told holds the place, counted from 0 down the page, of every system that is one with the
+    system under it. -> (systems, the place of the first image system of each, how many image systems each holds)"""
+    out, first, count = [], [], []
+    for i, idx in enumerate(groups):
+        if out and i - 1 in told:
+            out[-1] = out[-1] + list(idx); count[-1] += 1
+        else:
+            out.append(list(idx)); first.append(i); count.append(1)
+    return out, first, count
+
+
+def joins_of(answers, page):
+    """answers.json "joins": ["p5.g0", ...] -> the places on this page"""
+    return {int(m.group(2)) for m in (re.fullmatch(r'p(\d+)\.g(\d+)', j) for j in (answers or {}).get('joins') or []) if m and int(m.group(1)) == page}
+
+
+def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=()):
     import cv2
     staves = sorted(staves_all, key=mid_y)
     for extra in audiveris_staves(job_work, page):
@@ -123,7 +141,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
                 joins[tuple(up + idx)] = joins.pop(tuple(up), [len(up)]) + [len(idx)]
                 merged[-1] = up + idx; continue
         merged.append(list(idx))
-    groups = merged
+    groups, first_group, by_hand = hand_joined(merged, told)
     for si, idx in enumerate(groups):
         # bar columns of the system
         ext = None; conflict = None; own = False
@@ -180,6 +198,10 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
                 h_bars = h_bars and [[] if g else b for b, g in zip(h_bars, sign)]
             rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars, sign=sign))
         sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], length_by=[], repeats=[], endings=[], conflicts=[])
+        # where the systems of the page stand as the image shows them, for an answer that joins two of them
+        sysrec['group'] = first_group[si]
+        if by_hand[si] > 1:
+            sysrec['joined_by_hand'] = by_hand[si]      # the user said these systems are one (answers.json "joins")
         if tuple(idx) in joins:
             sysrec['joined'] = joins[tuple(idx)]          # the sizes of the groups of staves this system was put together from
         if conflict:
@@ -507,9 +529,11 @@ def run(job_path, pages=None):
         lo, _, hi = pages.partition('-')
         plist = [p for p in plist if int(lo) <= p <= int(hi or lo)]
     # pass 1: layout only, to find the voices
+    import questions
+    answers = questions.load_answers(job_path)      # systems the user said are one are put together before all else
     first = []; carry = {}
     for p in plist:
-        first += fuse_page(work, p, staves[str(p)], None, None, carry)
+        first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p))
     import voices as V
     settle_clefs(first)
     info = V.analyse(job_path, dict(systems=first))
@@ -559,7 +583,7 @@ def run(job_path, pages=None):
                 shifts[tuple(st['slot'])] = voice_shift.get(sung[0], 0)
     systems = []; carry = {}
     for p in plist:
-        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry):
+        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p)):
             if (s['page'], s['system']) not in out_of_piece:
                 systems.append(s)
     lengths_from_later(systems)

@@ -37,11 +37,17 @@ AUD_VARIANT = ''      # which Audiveris reading fuse_page uses: the directory wo
 def aud_dir(job_work, page):
     """Audiveris may have read a page several times: as it is (omr/audiveris), straightened (omr/audiveris-rect,
     only for pages staves.py found bent) and looking for cross noteheads (omr/audiveris-heads). AUD_VARIANT says
-    which one this pass uses; a page that reading does not have is taken from the usual ones."""
+    which one this pass uses; a page that reading does not have is taken from the usual ones. The reading of a
+    straightened page counts only while that page is there (work/rect): staves.py takes the image away when it no
+    longer straightens the page, and the staves are then measured on the page as it is."""
+    rect = os.path.exists(os.path.join(job_work, 'rect', f'p-{page:03d}.png'))
     for v in (AUD_VARIANT, '', '-rect'):
         d = os.path.join(job_work, 'omr', 'audiveris' + v, f'p-{page:03d}')
-        if glob.glob(os.path.join(d, '*.mxl')):
+        if glob.glob(os.path.join(d, '*.mxl')) and (v != '-rect' or rect):
             break
+    else:
+        if glob.glob(os.path.join(d, '*.mxl')):         # only a reading of a straightened page that is gone: no reading
+            d = os.path.join(job_work, 'omr', 'audiveris', f'p-{page:03d}')
     return d
 
 

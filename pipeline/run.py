@@ -259,6 +259,9 @@ def report(out, used_model, model):
         L += ['', '## Grace notes', '', f'- homr read a grace note at {gc["asked"]} places of the sung staves; the local model ({gc["model"]}) '
               f'saw one at {gc["seen"]} and none at {gc["asked"] - gc["seen"]}. Those that stand are listed in review/ (reason: grace).'
               + (' The model could not be asked for the rest.' if gc.get('stopped') else '')]
+    if exp.get('systems_joined_by_hand'):
+        L += ['', '## Systems put together by your answer (the page was read as separate systems there)', '']
+        L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' for x in exp['systems_joined_by_hand']]
     if exp.get('notes_by_hand'):
         L += ['', '## Notes written by hand (from your answers, not read from the page)', '']
         L += [f'- bar {x["bar"]} (page {x["page"]}): {", ".join(x["voices"])}' for x in exp['notes_by_hand']]

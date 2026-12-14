@@ -232,6 +232,16 @@ def find(fused, voices, answers):
         qs.append(dict(kind='no words', voice=v, system=r[0][2], page=systems[r[0][2]]['page'], staff=r[0][3],
                        bars=[[a + 1, b] for a, b, _, _ in r],
                        note=f'{v} has notes but no words in bars {", ".join(f"{a + 1}-{b}" for a, b, _, _ in r)}'))
+    # A system of one staff right under another system of its page, in a piece whose systems have more staves: the
+    # line down the left edge that joins the staves of a system may not have been seen there (pale print, the lower
+    # staff of a keyboard under its brace). The picture shows it; an answer puts the two together.
+    several = any(len(s['staves']) > 1 for s in systems)
+    for si, s in enumerate(systems):
+        if (several and si and len(s['staves']) == 1 and systems[si - 1]['page'] == s['page']
+                and not s.get('joined_by_hand') and not answered(si)):
+            k = sum(1 for x in systems[:si + 1] if x['page'] == s['page'])        # counted from 1 down the page
+            qs.append(dict(kind='one staff', system=si, page=s['page'], above=True, count=(k - 1, k),
+                           note=f'System {k} of page {s["page"]} is one staff alone, right under system {k - 1}'))
     # No tempo number was read over the first system: the practice files begin at the default tempo. The score may
     # print none there (a word alone, or nothing), or the number was missed: the picture shows which.
     first = (systems[0]['page'], systems[0]['system']) if systems else None
@@ -273,6 +283,10 @@ def advice(q, s, ids):
     layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
     if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
         return ['If this is right, no answer is needed.', '']
+    if q['kind'] == 'one staff':
+        return [f'If it belongs to the system above it (a staff of the same system that was cut off), answer '
+                f'"page {q["page"]} systems {q["count"][0]}+{q["count"][1]} are one system". If it is a system of its own, '
+                'no answer is needed.', '']
     if q['kind'] == 'no words':
         spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
         return [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
@@ -313,7 +327,10 @@ def main():
           'change staff inside a system: `bar 29: T, B, piano, piano` says what the staves are from bar 29 (as counted '
           'above) to the end of that system; `bar 29 note 3: T, B, piano, piano` from the third note of that bar (counted '
           'on the topmost staff whose voices change; rests are not counted). Where the lines of a divided voice cross: '
-          '`bar 51 swap B` (the whole bar) or `bar 51 note 2 swap B` (from the second note of the staff that holds B).', '']
+          '`bar 51 swap B` (the whole bar) or `bar 51 note 2 swap B` (from the second note of the staff that holds B). '
+          'Where two systems of a page are one system (a staff was cut off from the system it belongs to): '
+          '`page 5 systems 1+2 are one system`. Say this before anything else about that page: its systems and bars '
+          'are counted anew afterwards.', '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):

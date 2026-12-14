@@ -177,6 +177,38 @@ def written_out(said, voices):
     return found, rest
 
 
+def joined_systems(said, fused, out):
+    """Two systems of a page that are one system (the line that joins their staves was not seen), written out:
+        page 5 systems 1+2 are one system       (also p5 s1+2: one system; 第 5 頁第 1、2 系統是同一個系統)
+    systems are counted from 1 down the page as the reading shows them now. Kept in answers.json "joins" by where
+    the systems stand in the image ("p5.g0": the first system of page 5 is one with the one under it), so that an
+    answer given after another still means the same systems. -> ([understood], [not placed], the answer without them)"""
+    told, bad = [], []
+
+    def take(m):
+        page, a, b = int(m.group('page')), int(m.group('a')), int(m.group('b'))
+        here = [s for s in fused['systems'] if s['page'] == page]
+        if b != a + 1 or not 1 <= a < len(here):
+            bad.append(f'page {page} systems {a}+{b}: ' + (f'page {page} has {len(here)} systems as read here' if b == a + 1
+                                                         else 'only a system and the one right under it can be put together'))
+            return ' '
+        up = here[a - 1]
+        g = up.get('group', a - 1) + up.get('joined_by_hand', 1) - 1      # the last image system of the upper one
+        out['joins'] = sorted(set(out.get('joins') or []) | {f'p{page}.g{g}'})
+        # what was said before about a place on this page counted its systems as they were: it is taken back
+        gone = [(kind, k) for kind in ('staves', 'bars', 'swaps', 'notes') for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
+        for kind, k in gone:
+            del out[kind][k]
+        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer)'
+                    + (f'; {len(gone)} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
+        return ' '
+    num = r'(?:s(?:ystems?)?\.?\s*)?'
+    rest = re.sub(r'(?i)p(?:ages?)?\.?\s*(?P<page>\d+)\s*[,:]?\s*s(?:ystems?)?\.?\s*(?P<a>\d+)\s*(?:\+|&|and)\s*' + num
+                  + r'(?P<b>\d+)\s*[:=]?\s*(?:are|is)?\s*(?:one|the same|a single)\s+system', take, said)
+    rest = re.sub(r'第\s*(?P<page>\d+)\s*頁\s*[,，的]?\s*第?\s*(?P<a>\d+)\s*(?:[、,，+和與跟]|以及)\s*第?\s*(?P<b>\d+)\s*(?:個)?系統\s*(?:是|為|應該是|合併成|合併為|併成)?\s*(?:同一個|同一|一個)\s*系統', take, rest)
+    return told, bad, rest
+
+
 def bar_changes(said, fused, voices, out):
     """Corrections written out for a place inside a system, where voices change staff:
         bar 29: T, B, piano, piano        (also b29, m. 29, 第 29 小節)
@@ -377,9 +409,11 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of()
-    bar_told, bar_bad, said = bar_changes(a.said, fused, voices, out)
+    join_told, join_bad, said = joined_systems(a.said, fused, out)
+    bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
+    bar_told, bar_bad = join_told + bar_told, join_bad + bar_bad
     written, rest = written_out(said, voices)
     if (written or bar_told or bar_bad) and not re.search(r'\w', rest):
         # all of the answer is corrections written out: nothing is left for the model to read
