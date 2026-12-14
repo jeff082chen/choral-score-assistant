@@ -259,6 +259,11 @@ def report(out, used_model, model):
         L += ['', '## Grace notes', '', f'- homr read a grace note at {gc["asked"]} places of the sung staves; the local model ({gc["model"]}) '
               f'saw one at {gc["seen"]} and none at {gc["asked"] - gc["seen"]}. Those that stand are listed in review/ (reason: grace).'
               + (' The model could not be asked for the rest.' if gc.get('stopped') else '')]
+    if exp.get('notes_by_hand'):
+        L += ['', '## Notes written by hand (from your answers, not read from the page)', '']
+        L += [f'- bar {x["bar"]} (page {x["page"]}): {", ".join(x["voices"])}' for x in exp['notes_by_hand']]
+    if exp.get('opening_tempo_assumed'):
+        L += ['', f'Opening tempo: {exp.get("tempo")} is assumed ({exp.get("tempo_source")}). If the score prints a tempo at the beginning, give it with --tempo.']
     if exp.get('tracks_share_a_channel'):
         L += ['', 'More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and a note both hold is cut when either ends).']
     L += ['', '## Voices that hold two notes at once (every voice file should be one line)', '']

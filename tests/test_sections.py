@@ -148,3 +148,11 @@ def test_score_bar_fills_its_length_and_keeps_note_names():
     assert '<tie type="start"/>' in x and '<tie type="stop"/>' in x and '<actual-notes>3</actual-notes>' in x
     assert sum(int(d) for d in re.findall(r'<duration>(\d+)</duration>', x)) == 4 * score.DIV
     assert score.pieces(F(5, 2)) == [(F(2), 'half', 0, None), (F(1, 2), 'eighth', 0, None)]
+
+
+def test_a_late_metronome_mark_is_a_change_not_the_opening_tempo():
+    bars = [dict(L=F(4), page=1, system=0)] * 2 + [dict(L=F(4), page=2, system=0)] * 2
+    prof, base, source = export.tempo_profile(bars, {2: [dict(kind='mark', bpm=112.5)]}, None)
+    assert base == 90 and [p[0][1] for p in prof] == [90, 90, 112.5, 112.5] and 'bar 3' in source
+    prof, base, source = export.tempo_profile(bars, {1: [dict(kind='mark', bpm=60.0)]}, None)
+    assert base == 60 and [p[0][1] for p in prof] == [60, 60, 60, 60]

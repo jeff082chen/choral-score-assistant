@@ -272,6 +272,16 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
                     # many, a missed bar line; a bar shorter than the others at a change of metre is often read
                     # by one engine alone)
                     L = usual
+            if not L and rules.on('rest-length'):
+                # Every part rests through the bar (the bars before the voices enter) and nothing in the system
+                # shows a length: the bar is as long as the bars of the system before, or as the time signature
+                # read there says, or else as long as the engines made its whole rests. Without this the silence
+                # had no length and was left out. The length is a guess the report lists (export.doubtful_lengths).
+                rests = collections.Counter(F(e['dur']) for r in rows for bs in (r['a_bars'], r['h_bars']) if bs and bs[c]
+                                            for e in bs[c] if e.get('whole_rest') and F(e['dur']) > 0)
+                L = before or (min(in_force(c)) if in_force(c) else rests.most_common(1)[0][0] if rests else L)
+                if L:
+                    sysrec.setdefault('rest_lengths', []).append(c)
             sysrec['lengths'].append(L)
             rs = re_ = 0
             for r in rows:
@@ -299,6 +309,15 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
                 da = shift - (a_oct or 0) if shifts is not None and r['slot'] in shifts else 0
                 if ea is not None and da:
                     ea = [octaves(e, da) for e in ea]
+                if eh and len(eh) == 1 and not eh[0]['rest'] and F(eh[0]['onset']) == 0 and F(eh[0]['dur']) == 4 and L == 8 \
+                        and not (ea and notes_of(ea)) and rules.on('breve') \
+                        and any(len(b[c]) > 1 and notes_of(b[c]) and fill_of(b[c]) == L
+                                for q in rows if q is not r for b in (q['a_bars'], q['h_bars']) if b and b[c]):
+                    # homr has no note longer than a whole note: a whole note it reads alone in a bar twice as long is
+                    # a breve, read as the longest note it knows. Only where Audiveris reads no note in the bar (where
+                    # it does, the bar is a whole note and a rest homr missed: its reading stands), and where another
+                    # part fills the eight quarters with several notes (the length is not this bar's own doing).
+                    eh = [dict(eh[0], dur=type(eh[0]['dur'])(L))]
                 if eh is not None and not eh and ea and rules.on('homr-silent'):
                     eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 if eh and rules.on('undot'):

@@ -232,6 +232,15 @@ def find(fused, voices, answers):
         qs.append(dict(kind='no words', voice=v, system=r[0][2], page=systems[r[0][2]]['page'], staff=r[0][3],
                        bars=[[a + 1, b] for a, b, _, _ in r],
                        note=f'{v} has notes but no words in bars {", ".join(f"{a + 1}-{b}" for a, b, _, _ in r)}'))
+    # No tempo number was read over the first system: the practice files begin at the default tempo. The score may
+    # print none there (a word alone, or nothing), or the number was missed: the picture shows which.
+    first = (systems[0]['page'], systems[0]['system']) if systems else None
+    numbers = [t for t in voices.get('tempos') or [] if isinstance(t[3], (int, float))]
+    if systems and not (answers.get('settings') or {}).get('tempo') and not any((t[0], t[1]) == first for t in numbers):
+        qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
+                       note='No tempo number was read at the beginning: the files begin at 90 beats per minute'
+                            + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
+                            + '. If the score prints a tempo here, or you want another, answer "tempo 72"; otherwise no answer is needed.'))
     return qs
 
 

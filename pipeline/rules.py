@@ -39,6 +39,8 @@ RULES = {
     'line-tie': 'a tie over a line break inside a page is found as one over a page break is (off: page breaks only)',
     'fermata-image': 'a fermata the image shows and no engine read is set, also one over a bar line',
     'grace-both': 'a grace note stands only where both engines read one before the same note',
+    'rest-length': 'a bar in which every part rests, in a system that shows no length, is as long as its time signature or its whole rests',
+    'breve': 'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
     'grace-seen': 'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
     'system-key': 'a staff read with fewer signs in its key than most readings of its system have takes them',
     'tied-pitch': 'a note a tie leads to over a bar line keeps the accidental of the note it comes from',

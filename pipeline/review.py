@@ -31,7 +31,8 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'model': 'the two engines differ; a local model chose between them',
        'vote': 'the two engines differ; a third engine decided',
        'single': 'only one engine read this bar',
-       'grace': 'a grace note that homr alone read and the local model saw in the picture (arbitrate.grace_notes)'}
+       'grace': 'a grace note that homr alone read and the local model saw in the picture (arbitrate.grace_notes)',
+       'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page'}
 ORDER = list(WHY)
 
 
@@ -60,10 +61,14 @@ def main():
             sv = vj['systems'][si]['staves'][k]
             for c, b in enumerate(st['bars']):
                 status = b.get('status') or ('missing' if not b.get('events') and b.get('a') is None and b.get('h') is None else None)
+                hand = [x for x in sv.get('edits') or [] if x.get('col') == c]
                 if status not in want:
-                    if not any(e.get('grace_mark') == 'seen' for e in b.get('events') or []):
+                    if hand:
+                        status = 'hand'
+                    elif any(e.get('grace_mark') == 'seen' for e in b.get('events') or []):
+                        status = 'grace'
+                    else:
                         continue
-                    status = 'grace'
                 L = F(b['L']) if b.get('L') else None
                 clef = st['clef'] or ['G', 2, 0]
                 iid = f'p{s["page"]}.s{s["system"]}.st{k}.b{c}'
@@ -75,6 +80,8 @@ def main():
                           readings={'audiveris': text(b['a']) if b.get('a') is not None else None,
                                     'homr': text(b['h']) if b.get('h') is not None else None},
                           verdict=None, correction=None)
+                if hand:        # what the user wrote: the kept reading above is the page's, before these
+                    it['by_hand'] = [dict(op=x['op'], at_beat=str(F(x['onset']) + 1), notes=x.get('pitches'), length=x.get('dur')) for x in hand]
                 seen = [e for e in b.get('events') or [] if e.get('grace_mark') == 'seen']
                 if seen:        # which grace notes, before which note: the text of the reading does not show them
                     acc = {0: '', 1: '#', -1: 'b', 2: '##', -2: 'bb'}

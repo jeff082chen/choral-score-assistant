@@ -60,10 +60,16 @@ def tempo_profile(bars, marks, fixed):
     """the written tempo, bar by bar: -> ([[(offset in the bar, bpm)] per bar], first tempo, where it comes from).
     A metronome mark sets the tempo; rit. and accel. change it gradually up to the next tempo direction; a tempo
     returns to the last mark; meno / piu mosso step it."""
-    printed = [e['bpm'] for i in sorted(marks) for e in marks[i] if e['kind'] == 'mark']
-    base = fixed or (printed[0] if printed else 90)
-    source = 'option --tempo' if fixed else 'printed metronome mark' if printed else 'default (no mark found)'
-    scale = fixed / printed[0] if fixed and printed else 1.0      # a chosen tempo keeps the printed proportions
+    printed = [(i, e['bpm']) for i in sorted(marks) for e in marks[i] if e['kind'] == 'mark']
+    # The first mark is the tempo of the beginning when it stands in the first system. One that comes later is a
+    # change of tempo (the piece begins with a word alone, 'Andante'): the beginning then has the default, not
+    # the tempo of a later section.
+    first = (bars[0]['page'], bars[0]['system']) if bars else None
+    opening = printed[0][1] if printed and (bars[printed[0][0]]['page'], bars[printed[0][0]]['system']) == first else None
+    base = fixed or opening or 90
+    source = 'option --tempo' if fixed else 'printed metronome mark' if opening else \
+        f'default (the first metronome mark is at bar {printed[0][0] + 1})' if printed else 'default (no mark found)'
+    scale = fixed / (opening or 90) if fixed and printed else 1.0      # a chosen tempo keeps the printed proportions
     cur = ref = base
     profile = [[] for _ in bars]
     ramp = None                                  # (first bar, last bar, from, to)
@@ -179,6 +185,8 @@ def build(fused, voices, default_tempo):
                 per_voice[v].append([])
             for sk, (st, role0) in enumerate(zip(s['staves'], vs['staves'])):
                 written = by_hand(st['bars'][c]['events'], [x for x in role0.get('edits') or [] if x['col'] == c])
+                if written is not st['bars'][c]['events']:      # notes the user wrote: said so in the report
+                    bars[-1].setdefault('by_hand', []).extend(v for v in role0.get('voices') or [] if v not in bars[-1].get('by_hand', []))
                 played = [(e, x) for e in written if not e['rest'] and e['pitches'] for x in sounded(e)]
                 # every note of the staff in this bar, to see what sounds together: (start, duration, pitch, its event, tie)
                 flat = [(on, dur, midi_pitch(p), j, t) for j, (e, (on, dur, pitches, ties)) in enumerate(played)
@@ -444,11 +452,22 @@ def doubtful_lengths(fused):
             force = {F(4 * t[0], t[1]) for t in ((s.get('metre_a') or [None] * len(ls))[c], (s.get('metre_h') or [None] * len(ls))[c]) if t}
             agreed = any(notes(st['bars'][c].get('a')) and notes(st['bars'][c].get('h'))
                          and fill(st['bars'][c]['a']) == fill(st['bars'][c]['h']) == L for st in s['staves'])
+            # how many parts fill the bar exactly in some reading, and what other length several parts fill
+            ends = [{fill(ev) for ev in (st['bars'][c].get('a'), st['bars'][c].get('h')) if notes(ev)} for st in s['staves']]
+            fits = sum(L in e for e in ends)
+            others = collections.Counter(x for e in ends for x in e if x != L)
+            other = max(others, key=others.get) if others and max(others.values()) >= 2 else None
             why = None
             if L != usual and L not in force and not agreed:
                 why = f'{L} quarter notes where most bars of the system have {usual}: no time signature was read for it and no staff is read so by both engines'
             elif L > usual and force and L not in force:
                 why = f'{L} quarter notes, longer than the other bars of the system ({usual}) and than the metre read there: a bar line may have been missed'
+            elif force and L not in force and any(L / m in (2, 3, 4) for m in force):
+                why = f'{L} quarter notes, a whole number of bars of the time signature read there: bar lines may have been missed'
+            elif c in (s.get('rest_lengths') or ()):
+                why = f'{L} quarter notes of rest in every part, in a system that shows no length: taken from the bars before, the time signature or the rests'
+            elif other is not None and others[other] > fits:
+                why = f'{L} quarter notes, but {others[other]} parts fill {other} and {fits} fill {L}'
             if why:
                 out.append(dict(bar=n + c + 1, page=s['page'], length=str(L), why=why))
         n += len(ls)
@@ -647,7 +666,9 @@ def main():
     # numbered parts. A track then never holds two notes at a time, and what a voice sings undivided stands in
     # each of its lines (a notation program shows a track of chords on two staves, split by pitch, where the lower
     # staff looks like a lower part that rests whenever the voice sings in unison).
-    leaves = [(x, tracks[x]) for x in single_lines(names, numbered, voice_of)]
+    # ...and a voice that is not divided but holds two notes somewhere (a chord one engine read once) is in this file
+    # by its upper line: a track here never sounds two notes. The voice's own file keeps both, and the report lists them.
+    leaves = [(x, lines_of(tracks[x], 1)[0] if overlaps(tracks[x]) else tracks[x]) for x in single_lines(names, numbered, voice_of)]
     write_midi(os.path.join(out, 'midi', 'all.mid'), [(x, n, 90) for x, n in leaves], tempo_map, total, prog)
     # The sound is made from one track for every voice, as before: with a track for every line, what a divided voice
     # sings in unison would sound twice, louder than where it divides.
@@ -728,7 +749,7 @@ def main():
                 os.remove(src)
     rep = dict(tracks_share_a_channel=shared, bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
                first_endings=[i for i, b in enumerate(bars) if b['ending'] == 1],
-               tempo=base, tempo_source=tempo_source, tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
+               tempo=base, tempo_source=tempo_source, opening_tempo_assumed=tempo_source.startswith('default'), tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
                timbres={v: gm.NAMES[prog.get(v, prog[''])] for v in names},
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),
@@ -744,6 +765,7 @@ def main():
         for v in parts if v not in numbered and v not in voice_of.values() for t in overlaps(parts[v])]
     for x in rep['two_notes_in_one_line']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} holds two notes at once', file=sys.stderr)
+    rep['notes_by_hand'] = [dict(bar=i + 1, page=b['page'], voices=b['by_hand']) for i, b in enumerate(bars) if b.get('by_hand')]
     rep['bar_lengths_to_check'] = sorted(odd_lengths(bars, per_voice) + doubtful_lengths(fused), key=lambda x: x['bar'])
     for x in rep['bar_lengths_to_check']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
