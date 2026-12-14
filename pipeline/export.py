@@ -445,7 +445,15 @@ def doubtful_lengths(fused):
     out, n = [], 0
     fill = lambda ev: max([F(e['onset']) + F(e['dur']) for e in ev] or [F(0)])
     notes = lambda ev: bool(ev) and any(not e['rest'] for e in ev)
-    for s in fused['systems']:
+    def after(si, c):
+        """the length of the first bar after bar c of system si that was not itself given its length as a rest"""
+        for sj in range(si, len(fused['systems'])):
+            x = fused['systems'][sj]
+            for k in range(c + 1 if sj == si else 0, len(x['lengths'])):
+                if k not in (x.get('rest_lengths') or ()):
+                    return F(x['lengths'][k])
+        return None
+    for si, s in enumerate(fused['systems']):
         ls = [F(x) for x in s['lengths']]
         usual = max(set(ls), key=ls.count) if ls else F(0)
         doubted, loose = set(), []
@@ -467,7 +475,7 @@ def doubtful_lengths(fused):
                 why = f'{L} quarter notes, longer than the other bars of the system ({usual}) and than the metre read there: a bar line may have been missed'
             elif force and L not in force and any(L / m in (2, 3, 4) for m in force):
                 why = f'{L} quarter notes, a whole number of bars of the time signature read there: bar lines may have been missed'
-            elif c in (s.get('rest_lengths') or ()):
+            elif c in (s.get('rest_lengths') or ()) and L != after(si, c):       # not where the bar that follows bears it out
                 why = f'{L} quarter notes of rest in every part, in a system that shows no length: taken from the bars before, the time signature or the rests'
             elif other is not None and others[other] > fits:
                 why = f'{L} quarter notes, but {others[other]} parts fill {other} and {fits} fill {L}'

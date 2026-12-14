@@ -183,4 +183,6 @@ def test_doubtful_bar_lengths():
     got = why(_system([4, 4], [[_bar(4), _bar(4)], [_bar(4), _bar(3)], [_bar(4), _bar(3)]], metre=[4, 4]))
     assert 'parts fill 3' in got[2]
     # every part rests and the length was taken from elsewhere (fuse: rest_lengths)
-    assert 'rest in every part' in why(_system([4, 4], [[dict(a=[], h=[], events=[]), _bar(4)]], metre=[4, 4], rest_lengths=[0]))[1]
+    rest = dict(a=[], h=[], events=[])
+    assert 'rest in every part' in why(_system([3, 4], [[rest, _bar(4)]], rest_lengths=[0]))[1]
+    assert why(_system([4, 4], [[rest, _bar(4)]], metre=[4, 4], rest_lengths=[0])) == {}     # the next bar bears it out
