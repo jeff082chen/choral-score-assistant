@@ -285,8 +285,9 @@ def advice(q, s, ids):
         return ['If this is right, no answer is needed.', '']
     if q['kind'] == 'one staff':
         return [f'If it belongs to the system above it (a staff of the same system that was cut off), answer '
-                f'"page {q["page"]} systems {q["count"][0]}+{q["count"][1]} are one system". If it is a system of its own, '
-                'no answer is needed.', '']
+                f'"page {q["page"]} systems {q["count"][0]}+{q["count"][1]} are one system". The staves of the system put together are '
+                'named anew and shown again: if some of them are the piano, say so then (for example "S, A, T, B, piano, piano" '
+                'for its layout). If it is a system of its own, no answer is needed.', '']
     if q['kind'] == 'no words':
         spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
         return [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
