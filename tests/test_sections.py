@@ -186,3 +186,52 @@ def test_doubtful_bar_lengths():
     rest = dict(a=[], h=[], events=[])
     assert 'rest in every part' in why(_system([3, 4], [[rest, _bar(4)]], rest_lengths=[0]))[1]
     assert why(_system([4, 4], [[rest, _bar(4)]], metre=[4, 4], rest_lengths=[0])) == {}     # the next bar bears it out
+
+
+def _question_job(tmp_path, tempos=(), flags=()):
+    """a piece of one system on one page, as the steps before questions.py leave it"""
+    import json, cv2, numpy as np
+    work = tmp_path / 'work'; (work / 'pages').mkdir(parents=True)
+    cv2.imwrite(str(work / 'pages' / 'p-001.png'), np.full((900, 1200), 255, np.uint8))
+    staff = lambda top: dict(staff=0, top=top, bottom=top + 40, spacing=10, bars=[dict(events=[], L='4')])
+    role = lambda v: dict(role='voice', voices=[v], name=v)
+    fused = dict(pages=[1], systems=[dict(page=1, system=0, ncol=1, lengths=['4'], staves=[staff(400), staff(520)], conflicts=[])])
+    voices = dict(voices=['S', 'A'], tempos=list(tempos), flags=list(flags),
+                  systems=[dict(page=1, system=0, staves=[role('S'), role('A')])])
+    json.dump(fused, open(work / 'fused.json', 'w')); json.dump(voices, open(work / 'voices.json', 'w'))
+    json.dump(dict(pdf='x.pdf', source=dict(kind='pdf'), work='work'), open(tmp_path / 'job.json', 'w'))
+    return str(tmp_path / 'job.json')
+
+
+def _ask(job, tmp_path, monkeypatch):
+    """runs the questions step as run.py does -> (exit code, questions.md, questions.json)"""
+    import json, pytest, questions
+    monkeypatch.setattr('sys.argv', ['questions.py', job, '--out', str(tmp_path / 'out')])
+    with pytest.raises(SystemExit) as stop:
+        questions.main()
+    return stop.value.code, open(tmp_path / 'out' / 'questions.md').read(), json.load(open(tmp_path / 'work' / 'questions.json'))
+
+
+def test_questions_step_runs_for_a_piece_with_no_tempo_number(tmp_path, monkeypatch):
+    code, md, qs = _ask(_question_job(tmp_path), tmp_path, monkeypatch)
+    assert code == 3 and [q['kind'] for q in qs] == ['tempo']
+    assert 'tempo: page 1, system 1' in md and 'answer "tempo 72"' in md and 'no answer is needed' in md
+    assert (tmp_path / 'out' / 'questions' / 'q1.png').exists()
+
+
+def test_questions_step_writes_every_kind_of_question(tmp_path, monkeypatch):
+    flag = dict(system=0, page=1, note='two staves without names', uncertain=True)
+    code, md, qs = _ask(_question_job(tmp_path, flags=[flag]), tmp_path, monkeypatch)
+    assert code == 3 and {q['kind'] for q in qs} == {'layout', 'tempo'}
+    assert 'Taken as:' in md and 'layout L1' in md
+    # every kind a question can have gets its lines without a field it does not carry
+    import questions
+    s = dict(page=1, system=0)
+    for q in (dict(kind='percussion'), dict(kind='tempo'), dict(kind='no words', voice='S', bars=[[1, 2]], staff=0),
+              dict(kind='names', layout='v v'), dict(kind='layout', layout='v v')):
+        assert questions.advice(q, s, {'v v': 'L1'})
+
+
+def test_no_tempo_question_when_a_number_stands_over_the_first_system(tmp_path, monkeypatch):
+    code, md, qs = _ask(_question_job(tmp_path, tempos=[[1, 0, 0, 96]]), tmp_path, monkeypatch)
+    assert code == 0 and qs == [] and 'Nothing to ask.' in md

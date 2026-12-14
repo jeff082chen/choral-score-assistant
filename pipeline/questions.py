@@ -268,6 +268,22 @@ def percussion_questions(work, systems):
     return qs, lines
 
 
+def advice(q, s, ids):
+    """the lines under a question that say how to answer it; s is the system it is about, ids the short names of the
+    layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
+    if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
+        return ['If this is right, no answer is needed.', '']
+    if q['kind'] == 'no words':
+        spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
+        return [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
+                f'"staves": {{"p{s["page"]}.s{s["system"]}.st{q["staff"]}": "instrument"}}. If it is sung on pitch without words, '
+                'no answer is needed.', '']
+    if 'layout' in q:
+        return [f'Taken as: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
+                '(two voices on one staff: "S+A"; a staff that is no music: "skip"), for all systems of the layout or for a page or system.', '']
+    return []
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('--out')
@@ -308,16 +324,7 @@ def main():
         q['image'] = f'questions/q{n}.png'
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', q['note'], '', f'![]({q["image"]})', '']
-        if q['kind'] == 'percussion':
-            L += ['If this is right, no answer is needed.', '']
-        elif q['kind'] == 'no words':
-            spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
-            L += [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
-                  f'"staves": {{"p{s["page"]}.s{s["system"]}.st{q["staff"]}": "instrument"}}. If it is sung on pitch without words, '
-                  'no answer is needed.', '']
-        else:
-            L += [f'Taken as: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
-                  '(two voices on one staff: "S+A"; a staff that is no music: "skip"), for all systems of the layout or for a page or system.', '']
+        L += advice(q, s, ids)
     if not qs:
         L += ['Nothing to ask.', '']
     on = set(load_answers(a.job).get('reading_options') or [])
