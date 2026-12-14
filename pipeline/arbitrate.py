@@ -37,66 +37,83 @@ def as_probe_events(events, octave_up):
 GRACE_Q = ('This is a small piece of printed sheet music. A grace note is a note printed clearly smaller than the normal notes, '
            'often with a slash through its stem, standing just before a normal note. Does the picture show a grace note? '
            'Answer with one word: yes or no.')
+GRACE_SCHEMA = dict(type='object', properties=dict(grace=dict(type='string', enum=['yes', 'no'])), required=['grace'])
+GRACE_CROP = (6, 3, 4.5, 260)       # staff spaces left and right of the note, above and below the staff; height in pixels
 
 
 def grace_seen(host, model, img):
-    """does the model see a grace note in the picture -> 'yes' / 'no', or None when it cannot be asked"""
+    """does the model see a grace note in the picture -> 'yes' / 'no', or None when it cannot be asked.
+    The answer is asked for as {"grace": "yes" | "no"}, so that a local model and the session's stand-in
+    (bridge.py, which hands back a JSON file) answer in one form."""
     import base64, urllib.request
-    body = dict(model=model, stream=False, think=False, options=dict(temperature=0, num_predict=8),
+    body = dict(model=model, stream=False, think=False, format=GRACE_SCHEMA, options=dict(temperature=0, num_predict=20),
                 messages=[dict(role='user', content=GRACE_Q, images=[base64.b64encode(open(img, 'rb').read()).decode()])])
     try:
         r = json.load(urllib.request.urlopen(urllib.request.Request(
             host + '/api/chat', json.dumps(body).encode(), {'Content-Type': 'application/json'}), timeout=600))
+        said = json.loads(r['message']['content'])['grace']
     except Exception as e:
         print(f'grace notes: {type(e).__name__}: {e}', flush=True)
         return None
-    return 'yes' if r['message']['content'].strip().lower().startswith('yes') else 'no'
+    return 'yes' if str(said).strip().lower() == 'yes' else 'no'
 
 
 def grace_notes(fused, roles, work, host, model, cache, log, page):
     """Grace notes of the sung staves. homr reads most of them, and reads other small signs as grace notes too (about
     one in five of its grace notes is none); Audiveris reads few. So where homr read one, the model looks at the
-    place: a grace note it sees stands (mark grace='seen' keeps it through corrections.grace_both), on the note of
-    the reading in use that begins at the same moment. Measured on 375 places of the test scores: 132 of 147 real
-    grace notes kept, 4 of 33 misread ones. Not for keyboard staves: homr finds few of theirs and misplaces them.
-    -> (places asked or reused, grace notes that stand)"""
+    place: a grace note it sees stands (grace_mark='seen' keeps it through corrections.grace_both), on the note of
+    the reading in use that begins at the same moment, with all the grace notes homr read before that note.
+    Measured on 375 places of the test scores: 132 of 147 real grace notes kept, 4 of 33 misread ones.
+    Known to go wrong: a cue note or a small alternative note is a small note too and is answered yes; the picture
+    is nine staff spaces wide, so a real grace note beside a misread one confirms it. Not asked: keyboard staves
+    (homr finds few of their grace notes and misplaces them: of about 29 on two pages it placed none rightly), bars of
+    cross noteheads (homr reads whole passages of them as grace notes).
+    Every place asked is counted in fused['grace_checks'] and each grace note that stands is listed for review
+    (review.py). -> the counts"""
     import cv2
-    crops = os.path.join(work, 'arbitration'); n = kept = 0
+    crops = os.path.join(work, 'arbitration'); asked = seen = 0
+    left, right, margin, height = GRACE_CROP
     for si, s in enumerate(fused['systems']):
         for k, st in enumerate(s['staves']):
             if not roles or roles[si]['staves'][k]['role'] != 'voice':
                 continue
             sp = st['spacing']
             for c, b in enumerate(st['bars']):
+                if b.get('unpitched'):
+                    continue
                 for h in b.get('h') or []:
                     if not h.get('grace') or not h.get('pos') or h['rest']:
                         continue
-                    e = next((e for e in b.get('events') or [] if not e['rest'] and e['pitches'] and F(e['onset']) == F(h['onset'])), None)
-                    if e is None:
+                    at = next((i for i, e in enumerate(b.get('events') or [])
+                               if not e['rest'] and e['pitches'] and F(e['onset']) == F(h['onset'])), None)
+                    if at is None:
                         continue
                     iid = f'grace.p{s["page"]}.s{s["system"]}.st{k}.b{c}@{h["onset"]}'
-                    key = hashlib.sha1(json.dumps([iid, model, h['pos']]).encode()).hexdigest()
-                    n += 1
+                    key = hashlib.sha1(json.dumps([iid, model, h['pos'], GRACE_Q, GRACE_SCHEMA, GRACE_CROP]).encode()).hexdigest()
+                    asked += 1
                     if key in cache:
                         said = cache[key]['choice']
                     else:
                         x = h['pos'][0]; g = page(s['page'])
-                        crop = g[int(max(0, st['top'] - 4.5 * sp)):int(st['bottom'] + 4.5 * sp), int(max(0, x - 6 * sp)):int(x + 3 * sp)]
-                        crop = cv2.resize(crop, None, fx=260 / crop.shape[0], fy=260 / crop.shape[0], interpolation=cv2.INTER_LANCZOS4)
+                        crop = g[int(max(0, st['top'] - margin * sp)):int(st['bottom'] + margin * sp), int(max(0, x - left * sp)):int(x + right * sp)]
+                        crop = cv2.resize(crop, None, fx=height / crop.shape[0], fy=height / crop.shape[0], interpolation=cv2.INTER_LANCZOS4)
                         img = os.path.join(crops, iid.replace('/', '_') + '.png'); cv2.imwrite(img, crop)
                         said = grace_seen(host, model, img)
-                        if said is None:
-                            return n - 1, kept          # no such model: the grace notes stay as the rules leave them
+                        if said is None:               # no such model: the grace notes stay as the rules leave them
+                            return dict(asked=asked - 1, seen=seen, model=model, stopped=True)
                         log.write(json.dumps(dict(key=key, id=iid, model=model, choice=said)) + '\n'); log.flush()
                         print(f'{iid}: {said}', flush=True)
                     if said == 'yes':
-                        # the octave of the reading in use, when the two name the same note in another octave
+                        # written to a copy: the list in use is the list of one engine's reading itself (fuse.decide),
+                        # which must go on showing what that engine read
+                        b['events'] = [dict(e) for e in b['events']]
+                        e = b['events'][at]
+                        # in the octave of the reading in use, when the two name the same note an octave apart
                         top = lambda ev: max(ev['pitches'], key=lambda p: (p[2], 'CDEFGAB'.index(p[0])))
                         up = top(e)[2] - top(h)[2] if top(e)[0] == top(h)[0] else 0
-                        e['grace'] = [[p[0], p[1], p[2] + up] for p in h['grace'][-1:]] if len(e['pitches']) == 1 else \
-                            [[p[0], p[1], p[2] + up] for p in h['grace']]
-                        e['grace_mark'] = 'seen'; kept += 1
-    return n, kept
+                        e['grace'] = [[p[0], p[1], p[2] + up] for p in h['grace']]
+                        e['grace_mark'] = 'seen'; seen += 1
+    return dict(asked=asked, seen=seen, model=model)
 
 
 def main():
@@ -183,8 +200,9 @@ def main():
                 pages[pg] = cv2.imread(os.path.join(work, 'pages', f'p-{pg:03d}.png'), 0)
             return pages[pg]
         import rules
-        g_n, g_kept = grace_notes(fused, roles, work, a.host, a.grace_model, cache, log, page) if rules.on('grace-seen') else (0, 0)
-        print(f'grace notes: {g_n} places homr read one at, {g_kept} seen by the model')
+        if rules.on('grace-seen'):
+            fused['grace_checks'] = grace_notes(fused, roles, work, a.host, a.grace_model, cache, log, page)
+            print('grace notes:', fused['grace_checks'])
     import corrections, fuse
     for s in fused['systems']:
         corrections.tidy(s)                 # a reading taken over from an engine brings its own marks and ties

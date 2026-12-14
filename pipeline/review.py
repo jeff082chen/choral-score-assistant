@@ -16,6 +16,7 @@ Reasons, strongest first:
   model            the engines differ, a local model picked one reading (or said neither is right)
   vote             the engines differ, a third engine decided
   single           only one engine read the bar (listed with --include single)
+  grace            a grace note stands on the word of homr and the local model (the bar itself may be settled)
 Bars decided by agreement or by a length or doubling rule are not listed.
 """
 import argparse, html, json, os, sys
@@ -29,7 +30,8 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'prior': 'the two engines differ and no rule decided; the default engine was kept',
        'model': 'the two engines differ; a local model chose between them',
        'vote': 'the two engines differ; a third engine decided',
-       'single': 'only one engine read this bar'}
+       'single': 'only one engine read this bar',
+       'grace': 'a grace note that homr alone read and the local model saw in the picture (arbitrate.grace_notes)'}
 ORDER = list(WHY)
 
 
@@ -59,7 +61,9 @@ def main():
             for c, b in enumerate(st['bars']):
                 status = b.get('status') or ('missing' if not b.get('events') and b.get('a') is None and b.get('h') is None else None)
                 if status not in want:
-                    continue
+                    if not any(e.get('grace_mark') == 'seen' for e in b.get('events') or []):
+                        continue
+                    status = 'grace'
                 L = F(b['L']) if b.get('L') else None
                 clef = st['clef'] or ['G', 2, 0]
                 iid = f'p{s["page"]}.s{s["system"]}.st{k}.b{c}'

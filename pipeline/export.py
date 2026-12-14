@@ -162,7 +162,7 @@ def build(fused, voices, default_tempo):
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
             need = max(2, 0.25 * 2 * n)
-            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
+            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=key_of(s, c), repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
@@ -357,6 +357,12 @@ def lines_of(notes, k, crossed=()):
     return [sorted(l) for l in lines]
 
 
+def key_of(system, c):
+    """the key signature of bar c, in fifths (-3 = three flats): the one most staves have there; None when none is read"""
+    ks = [k for k in (st['bars'][c].get('key', st.get('key')) for st in system['staves']) if k is not None]
+    return collections.Counter(ks).most_common(1)[0][0] if ks else None
+
+
 def metres_read(systems):
     """-> {bar length: the time signature read most often for bars of that length}, Audiveris's readings (it reads
     the printed signature) before homr's (which supplies one for every system, printed or not)"""
@@ -452,6 +458,7 @@ def unpitched_bars(spec, n):
     return out
 
 
+KEYS = []           # [(time in quarters, fifths)]: every change of key signature, the score's own (none: C)
 METRE = []          # [(time in quarters on the played timeline, (beats, beat unit))]: every change of time signature
 
 
@@ -463,16 +470,19 @@ def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
     mid = mido.MidiFile(ticks_per_beat=tpb)
     meta = mido.MidiTrack(); mid.tracks.append(meta)
     last = 0
-    for t, kind, x in sorted([(t, 1, bpm) for t, bpm in tempo_map] + [(t, 0, m) for t, m in METRE]):
+    for t, kind, x in sorted([(t, 1, bpm) for t, bpm in tempo_map] + [(t, 0, m) for t, m in METRE] + [(t, -1, k) for t, k in KEYS]):
         tick = int(round(t * tpb))
-        if kind:
+        if kind < 0:        # without it a notation program guesses a key from the notes and spells them by its guess
+            name = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'][max(-7, min(7, x)) + 7]
+            meta.append(mido.MetaMessage('key_signature', key=name, time=tick - last))
+        elif kind:
             meta.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(x), time=tick - last))
         else:
             meta.append(mido.MetaMessage('time_signature', numerator=x[0], denominator=x[1], time=tick - last))
         last = tick
     for ch, (name, notes, vel) in enumerate(tracks):
         tr = mido.MidiTrack(); mid.tracks.append(tr)
-        ch = ch if ch < 9 else ch + 1
+        ch = (list(range(9)) + list(range(10, 16)))[ch % 15]      # never the percussion channel, however many tracks
         tr.append(mido.MetaMessage('track_name', name=name, time=0))
         tr.append(mido.Message('program_change', channel=ch % 16, program=prog.get(name, prog.get(re.sub(r'-(upper|lower|div\d+)$', '', name), prog.get('', 0))), time=0))
         evs = []
@@ -573,6 +583,12 @@ def main():
         if bars[i]['metre'] and bars[i]['metre'] != now:
             now = bars[i]['metre']; METRE.append((t, now))
         t += bars[i]['L']
+    t = F(0); now = None                   # and the key signature, the score's own: C where it has none
+    for i in order:
+        k = bars[i].get('key') or 0
+        if k != now:
+            now = k; KEYS.append((t, k))
+        t += bars[i]['L']
     pts = sorted(tmap.items())
     def tempo_at(x):
         return [b for tt, b in pts if tt <= x][-1]
@@ -601,7 +617,15 @@ def main():
     files = []
     names = list(parts)
     # the whole score once: a section's track already holds what its parts sing
-    write_midi(os.path.join(out, 'midi', 'all.mid'), [(v, parts[v], 90) for v in names if v not in section_of], tempo_map, total, prog)
+    # The file of all voices holds one track for every single line: a divided voice as its lines, a section as its
+    # numbered parts. A track then never holds two notes at a time, and what a voice sings undivided stands in
+    # each of its lines (a notation program shows a track of chords on two staves, split by pitch, where the lower
+    # staff looks like a lower part that rests whenever the voice sings in unison).
+    lines_of_voice = collections.defaultdict(list)
+    for name, v in voice_of.items():
+        lines_of_voice[v].append(name)
+    leaves = [(x, tracks[x]) for v in names if v not in numbered for x in (lines_of_voice.get(v) or [v])]
+    write_midi(os.path.join(out, 'midi', 'all.mid'), [(x, n, 90) for x, n in leaves], tempo_map, total, prog)
     files.append('all')
     for v, notes in tracks.items():
         write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, prog); files.append(v)
@@ -646,7 +670,7 @@ def main():
         write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 90)], tempo_map, total, {**prog, '': 0}); files.append(name)
     if acc:
         write_midi(os.path.join(out, 'midi', 'all_with_accompaniment.mid'),
-                   [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()], tempo_map, total,
+                   [(x, n, 95) for x, n in leaves] + [(n, x, 70) for n, x in acc.items()], tempo_map, total,
                    {**{n: 0 for n in acc}, **prog})
         files.append('all_with_accompaniment')
     # groups the user named (answers.json "groups": {"choir 1": ["A1", "T1", "B1"], ...}): one mix of each

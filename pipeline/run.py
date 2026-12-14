@@ -254,6 +254,11 @@ def report(out, used_model, model):
         L.append(f'| {names.get(k, k)} | {v} | {100 * v / n:.1f}% |')
     L += ['', f'Local model: {model if used_model else "not used"}.', '', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
+    gc = fused.get('grace_checks')
+    if gc:
+        L += ['', '## Grace notes', '', f'- homr read a grace note at {gc["asked"]} places of the sung staves; the local model ({gc["model"]}) '
+              f'saw one at {gc["seen"]} and none at {gc["asked"] - gc["seen"]}. Those that stand are listed in review/ (reason: grace).'
+              + (' The model could not be asked for the rest.' if gc.get('stopped') else '')]
     L += ['', '## Voices that hold two notes at once (every voice file should be one line)', '']
     L += [f'- bar {x["bar"]} (page {x["page"]}): {x["voice"]}' for x in exp.get('two_notes_in_one_line') or []] or ['- none']
     L += ['', '## Bar lengths to check (one wrong length shifts every bar after it)', '']
