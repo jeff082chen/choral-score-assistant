@@ -162,7 +162,7 @@ def build(fused, voices, default_tempo):
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
             need = max(2, 0.25 * 2 * n)
-            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres), repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
+            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
@@ -371,13 +371,16 @@ def metres_read(systems):
     return out
 
 
-def metre_of(system, c, L, seen):
+def metre_of(system, c, L, seen, before=None):
     """The time signature of bar c, of length L quarter notes: the one Audiveris read in force there if it gives that
-    length; else the one read most often in the piece for bars of this length (seen: 6/8 and 3/4 are equally long,
+    length; else that of the bar before it when that bar is as long (a signature holds until another is printed:
+    3/4 does not turn into 6/8 where no engine read the signature again); else the one read most often in the piece for bars of this length (seen: 6/8 and 3/4 are equally long,
     and so are 3/2, 6/4 and 12/8); else the plainest for the length. -> (beats, beat unit) or None"""
     t = (system.get('metre_a') or [None] * (c + 1))[c]
     if t and t[1] & (t[1] - 1) == 0 and F(4 * t[0], t[1]) == L:
         return tuple(t)
+    if before and before['L'] == L and before.get('metre'):
+        return before['metre']
     if L in seen:
         return seen[L]
     if L <= 0 or L.denominator & (L.denominator - 1) or 4 * L.denominator > 32:

@@ -257,6 +257,13 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
                 flux = any(0 <= k < ncol and first_count[k] != usual for k in (c - 1, c + 1))
                 if both and not both[usual] and not both[L] and (both[best] >= 2 or best == h_len[c]):
                     L = best
+                elif L == usual and h_len[c] and usual < h_len[c] <= LONG * usual and not sh[usual] \
+                        and len(sh[h_len[c]]) >= 3 and len(sa[usual]) < len(sh[h_len[c]]) and not sa[usual] - set(sh[h_len[c]]):
+                    # The usual length shown by Audiveris alone, in fewer parts than homr reads with one other
+                    # length (three parts or more, none of homr's with the usual one): Audiveris cut the bar to the
+                    # metre in force where the signature changes for a bar and it did not read the change. Only for a
+                    # longer bar: a shorter one is as often homr missing a dot on every staff.
+                    L = h_len[c]
                 elif L != usual and usual and len(sa[L] | sh[L]) < 2 and not both[L] and L not in in_force(c) and not flux \
                         and (v[usual] or (L > usual and in_force(c) <= {usual})):
                     # A length unlike the usual one that one engine shows in one part only, with no time signature
