@@ -133,6 +133,7 @@ def build(fused, voices, default_tempo):
     per_voice = {v: [] for v in names}      # per bar: list of events
     accomp = {'piano': [], 'instrument': []}  # keyboard staves together; other staves without words together
     tempo_marks = {}
+    metres = metres_read(systems)
     for si, (s, vs) in enumerate(zip(systems, voices['systems'])):
         n = len(s['staves'])
         for e in vs['evidence'].get('tempo') or []:
@@ -140,7 +141,7 @@ def build(fused, voices, default_tempo):
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
             need = max(2, 0.25 * 2 * n)
-            bars.append(dict(L=F(s['lengths'][c]), repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
+            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres), repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
@@ -279,6 +280,34 @@ def split_divisi(notes, crossed=()):
     return [sorted(n for begin, stack in st for n in [pick(stack, i, k)] if any(n is x for x in begin)) for i in range(k)]
 
 
+def metres_read(systems):
+    """-> {bar length: the time signature read most often for bars of that length}, Audiveris's readings (it reads
+    the printed signature) before homr's (which supplies one for every system, printed or not)"""
+    out = {}
+    for key in ('metre_h', 'metre_a'):
+        cnt = collections.defaultdict(collections.Counter)
+        for s in systems:
+            for t, L in zip(s.get(key) or [], s['lengths']):
+                if t and t[1] & (t[1] - 1) == 0 and F(4 * t[0], t[1]) == F(L):
+                    cnt[F(L)][tuple(t)] += 1
+        out.update({L: c.most_common(1)[0][0] for L, c in cnt.items()})
+    return out
+
+
+def metre_of(system, c, L, seen):
+    """The time signature of bar c, of length L quarter notes: the one Audiveris read in force there if it gives that
+    length; else the one read most often in the piece for bars of this length (seen: 6/8 and 3/4 are equally long,
+    and so are 3/2, 6/4 and 12/8); else the plainest for the length. -> (beats, beat unit) or None"""
+    t = (system.get('metre_a') or [None] * (c + 1))[c]
+    if t and t[1] & (t[1] - 1) == 0 and F(4 * t[0], t[1]) == L:
+        return tuple(t)
+    if L in seen:
+        return seen[L]
+    if L <= 0 or L.denominator & (L.denominator - 1) or 4 * L.denominator > 32:
+        return None
+    return (L.numerator, 4 * L.denominator)
+
+
 def odd_lengths(bars, per_voice):
     """Bars whose length is suspect: one such bar moves every later bar off the beat, which is heard as nothing but
     shows in a notation program as quintuplets and septuplets from there on.
@@ -343,6 +372,9 @@ def unpitched_bars(spec, n):
     return out
 
 
+METRE = []          # [(time in quarters on the played timeline, (beats, beat unit))]: every change of time signature
+
+
 def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
     """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]; program: one for all, or
     {track name: program, '': the default} (a divided voice's halves, 'S-upper', take the voice's)"""
@@ -351,9 +383,13 @@ def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
     mid = mido.MidiFile(ticks_per_beat=tpb)
     meta = mido.MidiTrack(); mid.tracks.append(meta)
     last = 0
-    for t, bpm in sorted(tempo_map):
+    for t, kind, x in sorted([(t, 1, bpm) for t, bpm in tempo_map] + [(t, 0, m) for t, m in METRE]):
         tick = int(round(t * tpb))
-        meta.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(bpm), time=tick - last)); last = tick
+        if kind:
+            meta.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(x), time=tick - last))
+        else:
+            meta.append(mido.MetaMessage('time_signature', numerator=x[0], denominator=x[1], time=tick - last))
+        last = tick
     for ch, (name, notes, vel) in enumerate(tracks):
         tr = mido.MidiTrack(); mid.tracks.append(tr)
         ch = ch if ch < 9 else ch + 1
@@ -449,6 +485,13 @@ def main():
     for i in order:
         for off, bpm in profile[i]:
             tmap[t + off] = bpm
+        t += bars[i]['L']
+    # the time signature of every played bar, written where it changes: a notation program opening the MIDI file then
+    # bars it as the score does (without any, it assumes 4/4 throughout)
+    t = F(0); now = None
+    for i in order:
+        if bars[i]['metre'] and bars[i]['metre'] != now:
+            now = bars[i]['metre']; METRE.append((t, now))
         t += bars[i]['L']
     pts = sorted(tmap.items())
     def tempo_at(x):

@@ -86,3 +86,11 @@ def test_a_bar_of_odd_length_is_reported():
     per = dict(S=[[], [], [dict(onset=F(3), dur=F(2), notes=[(60, False)])]])
     found = export.odd_lengths(bars, per)
     assert [x['bar'] for x in found] == [2, 3]
+
+
+def test_time_signature_follows_the_length_of_the_bar():
+    system = dict(metre_a=[[4, 4], [6, 8], None], metre_h=[[4, 4], [3, 4], [3, 4]], lengths=['7/2', '3', '3'])
+    seen = export.metres_read([system])
+    assert export.metre_of(system, 0, F(7, 2), seen) == (7, 8)     # the signature read does not fit the bar
+    assert export.metre_of(system, 1, F(3), seen) == (6, 8)
+    assert export.metre_of(system, 2, F(3), seen) == (6, 8)        # as the bars of that length read in print
