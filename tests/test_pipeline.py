@@ -280,3 +280,13 @@ def test_tie_to_a_note_with_a_new_word_is_a_slur():
     assert corrections.sung_anew([s]) == 1
     first = s['staves'][0]['bars'][0]['events']
     assert first[0]['ties'] == [False] and first[1]['ties'] == [True]
+
+
+def test_grace_note_seen_by_the_model_stands():
+    import collections, corrections
+    ev = lambda **k: dict(onset='0', dur='1', rest=False, pitches=[['A', 0, 4]], ties=[False], grace=[['B', 0, 4]], **k)
+    plain = dict(onset='0', dur='1', rest=False, pitches=[['A', 0, 4]], ties=[False])
+    for mark, stands in (({}, False), (dict(grace_mark='seen'), True)):
+        system = dict(staves=[dict(bars=[dict(a=[plain], h=[ev()], events=[ev(**mark)])])])
+        corrections.grace_both(system, collections.Counter())
+        assert ('grace' in system['staves'][0]['bars'][0]['events'][0]) is stands

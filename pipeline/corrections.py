@@ -38,12 +38,13 @@ def fermata_vote(system, n):
 
 def grace_both(system, n):
     """A grace note stands where both engines read one before the same note: each of them takes other small signs
-    for grace notes (homr whole passages of cross noteheads, Audiveris a clef inside the bar)."""
+    for grace notes (homr whole passages of cross noteheads, Audiveris a clef inside the bar). One the local model
+    saw in the picture stands as well (arbitrate.grace_notes)."""
     for st in system['staves']:
         for b in st['bars']:
             both = [{F(e['onset']) for e in b.get(k) or [] if e.get('grace')} for k in 'ah']
             for i, e in enumerate(b.get('events') or []):
-                if e.get('grace') and F(e['onset']) not in both[0] & both[1]:
+                if e.get('grace') and e.get('grace_mark') != 'seen' and F(e['onset']) not in both[0] & both[1]:
                     b['events'][i] = {k: v for k, v in e.items() if k != 'grace'}; n['grace note of one engine dropped'] += 1
 
 
