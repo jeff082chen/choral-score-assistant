@@ -297,3 +297,15 @@ def test_grace_answer_is_read_in_words_and_in_json():
     for text, said in (('Yes.', 'yes'), ('no', 'no'), ('{"grace": "yes"}', 'yes'), ('{"grace": "no"}', 'no'), ('"yes"', 'yes'),
                        ('{"grace": true}', 'yes'), ('I cannot tell', 'no')):
         assert arbitrate.grace_answer(text) == said
+
+
+def test_length_of_an_unread_opening_comes_from_later_systems():
+    import fuse
+    bar = lambda L: dict(L=F(L))
+    sys_ = lambda ls, rest=(): dict(lengths=[F(x) for x in ls], rest_lengths=list(rest), staves=[dict(bars=[bar(x) for x in ls])])
+    a, b, c = sys_([0, 0], [0, 1]), sys_([3, 3, 2]), sys_([4, 4])
+    assert fuse.lengths_from_later([a, b, c]) == 2
+    assert a['lengths'] == [3, 3] and [x['L'] for x in a['staves'][0]['bars']] == [3, 3]
+    alone = sys_([0], [0])
+    fuse.lengths_from_later([alone])
+    assert alone['lengths'] == [4]              # nothing in the piece shows a length

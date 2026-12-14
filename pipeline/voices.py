@@ -167,7 +167,9 @@ def metronome_marks(gray, x0, x1, y0, y1, sp):
 
 def small_note(roi, comps, ex, ey, lab):
     """a small note left of the equals sign at x = ex whose stem is not joined to its head in the black and white
-    picture -> (the whole note as a component, the labels with it drawn in) or None"""
+    picture -> (the whole note as a component, the labels with it drawn in) or None. The picture is the one
+    metronome_marks scaled to a staff space of 27 px, so the sizes in pixels here are shares of a staff space
+    (head 0.4 to 1 space high, stem and head 1.4 spaces or more, at most 2.2 spaces left of the sign)."""
     heads = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and 10 <= c['h'] <= 26
              and 0.9 <= c['w'] / c['h'] <= 2.0 and c['a'] >= 0.5 * c['w'] * c['h'] and ey - 8 <= c['y'] + c['h'] / 2 <= ey + 30]
     for hd in sorted(heads, key=lambda c: -c['x']):

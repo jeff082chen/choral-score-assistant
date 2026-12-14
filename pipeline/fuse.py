@@ -105,7 +105,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
     # Some scores draw no line down the left edge between the voices and the keyboard. Two neighbouring groups
     # are still one system when their bar lines stand at the same places and they are no further apart than
     # staves inside a system are.
-    merged = []
+    merged = []; joins = {}
     # how far apart staves inside a system are on this page, for two groups of one staff each that show none
     page_inner = [staves[b]['lines'][0] - staves[a]['lines'][4] for g in groups for a, b in zip(g, g[1:])]
     for idx in groups:
@@ -120,6 +120,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
             b1, b2 = sorted(([a for a, _ in e[1:]] for e in (e1 or [], e2 or [])), key=len)
             same = sum(any(abs(x - y) <= 0.6 * sp for y in b2) for x in b1)
             if len(b1) >= 3 and same == len(b1) and len(b2) - len(b1) <= max(1, len(b1) // 2) and inner and gap <= 1.3 * max(inner):
+                joins[tuple(up + idx)] = joins.pop(tuple(up), [len(up)]) + [len(idx)]
                 merged[-1] = up + idx; continue
         merged.append(list(idx))
     groups = merged
@@ -178,7 +179,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
                 a_bars = a_bars and [[] if g else b for b, g in zip(a_bars, sign)]
                 h_bars = h_bars and [[] if g else b for b, g in zip(h_bars, sign)]
             rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars, sign=sign))
-        sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], repeats=[], endings=[], conflicts=[])
+        sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], length_by=[], repeats=[], endings=[], conflicts=[])
+        if tuple(idx) in joins:
+            sysrec['joined'] = joins[tuple(idx)]          # the sizes of the groups of staves this system was put together from
         if conflict:
             sysrec['conflicts'].append(conflict)
         # What belongs to the whole system (the length of a bar, the key, a fermata) is decided by the staves
@@ -190,21 +193,21 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
         # has no vote.
         even = lambda L: L.denominator & (L.denominator - 1) == 0
         col_votes = [staff_vote([{fill_of(bars[c]) for bars in (r['a_bars'], r['h_bars']) if bars and bars[c] and notes_of(bars[c])
-                                  and (even(fill_of(bars[c])) or not rules.on('even-length'))}
+                                  and (even(fill_of(bars[c])) or not rules.on('off-grid-length'))}
                                  for r in rows]) for c in range(ncol)]
         # among lengths that equally many staves show, the one homr reads (the engine that is right more often)
         h_len = [collections.Counter(fill_of(r['h_bars'][c]) for r in rows if r['h_bars'] and r['h_bars'][c] and notes_of(r['h_bars'][c])
-                                     and (even(fill_of(r['h_bars'][c])) or not rules.on('even-length')))
+                                     and (even(fill_of(r['h_bars'][c])) or not rules.on('off-grid-length')))
                  for c in range(ncol)]
         h_len = [x.most_common(1)[0][0] if x else None for x in h_len]
         # the system's usual length: the one most of its bars have; among equals (a system of two bars, one of them
         # misread), and in a system where no staff shows a length, the usual length of the system before
         before = (carry or {}).get('usual')
         usual = collections.Counter(top(v, h_len[c]) for c, v in enumerate(col_votes) if v)
-        if before and rules.on('length-support') and (not usual or (max(usual.values()) < 2 and len(usual) > 1)):
+        if before and rules.on('usual-carried') and (not usual or (max(usual.values()) < 2 and len(usual) > 1)):
             usual = before                # no two bars of the system have the same length: nothing is usual in it
         else:
-            usual = max(usual, key=lambda L: (usual[L], L == before or not rules.on('length-support'))) if usual else F(0)
+            usual = max(usual, key=lambda L: (usual[L], L == before or not rules.on('usual-tie'))) if usual else F(0)
         if carry is not None and usual:
             carry['usual'] = usual
         # the metre each engine has in force at each bar (the last time signature it read), as most staves have it
@@ -230,7 +233,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
             out = collections.defaultdict(set)
             for i, r in enumerate(rows):
                 b = r[eng] and r[eng][c]
-                if b and notes_of(b) and even(fill_of(b)):
+                if b and notes_of(b) and (even(fill_of(b)) or not rules.on('off-grid-length')):
                     out[fill_of(b)].add(part(i))
             return out
         def voted(c):
@@ -240,13 +243,14 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
             # length (change of metre, pickup) and the staves vote. Not for a length many times the usual one: no
             # metre changes that much, the durations of that reading are out of scale.
             v = col_votes[c]
-            if usual and rules.on('even-length'):
+            if usual and rules.on('out-of-scale-length'):
                 v = collections.Counter({L: k for L, k in v.items() if L <= LONG * usual})
             return v, usual if not v or (v[usual] >= 2 and rules.on('usual-length')) else top(v, usual if v[usual] == max(v.values()) else h_len[c])
         first_count = [voted(c)[1] for c in range(ncol)]
         for c in range(ncol):
             v, L = voted(c)
-            if v and rules.on('length-support'):
+            by = None
+            if v:
                 sa, sh = shown(c, 'a_bars'), shown(c, 'h_bars')
                 # A part both engines read with the same length is the strongest witness. Where no part is read so
                 # with the usual length and none with the length the count gave, the bar has the length most parts
@@ -255,23 +259,23 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
                 both = collections.Counter({x: len(sa[x] & sh[x]) for x in v if sa[x] & sh[x]})
                 best = top(both, h_len[c]) if both else None
                 flux = any(0 <= k < ncol and first_count[k] != usual for k in (c - 1, c + 1))
-                if both and not both[usual] and not both[L] and (both[best] >= 2 or best == h_len[c]):
-                    L = best
-                elif L == usual and h_len[c] and usual < h_len[c] <= LONG * usual and not sh[usual] \
+                if rules.on('both-read-length') and both and not both[usual] and not both[L] and (both[best] >= 2 or best == h_len[c]):
+                    by = 'both-read-length' if L != best else None; L = best
+                elif rules.on('cut-to-metre') and L == usual and h_len[c] and usual < h_len[c] <= LONG * usual and not sh[usual] \
                         and len(sh[h_len[c]]) >= 3 and len(sa[usual]) < len(sh[h_len[c]]) and not sa[usual] - set(sh[h_len[c]]):
                     # The usual length shown by Audiveris alone, in fewer parts than homr reads with one other
                     # length (three parts or more, none of homr's with the usual one): Audiveris cut the bar to the
                     # metre in force where the signature changes for a bar and it did not read the change. Only for a
                     # longer bar: a shorter one is as often homr missing a dot on every staff.
-                    L = h_len[c]
-                elif L != usual and usual and len(sa[L] | sh[L]) < 2 and not both[L] and L not in in_force(c) and not flux \
+                    L = h_len[c]; by = 'cut-to-metre'
+                elif rules.on('single-reading-length') and L != usual and usual and len(sa[L] | sh[L]) < 2 and not both[L] and L not in in_force(c) and not flux \
                         and (v[usual] or (L > usual and in_force(c) <= {usual})):
                     # A length unlike the usual one that one engine shows in one part only, with no time signature
                     # read there, between bars of the usual length, is that reading's mistake where another
                     # reading shows the usual length, or where the bar would be longer than usual (a note too
                     # many, a missed bar line; a bar shorter than the others at a change of metre is often read
                     # by one engine alone)
-                    L = usual
+                    L = usual; by = 'single-reading-length'
             if not L and rules.on('rest-length'):
                 # Every part rests through the bar (the bars before the voices enter) and nothing in the system
                 # shows a length: the bar is as long as the bars of the system before, or as the time signature
@@ -279,9 +283,12 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
                 # had no length and was left out. The length is a guess the report lists (export.doubtful_lengths).
                 rests = collections.Counter(F(e['dur']) for r in rows for bs in (r['a_bars'], r['h_bars']) if bs and bs[c]
                                             for e in bs[c] if e.get('whole_rest') and F(e['dur']) > 0)
+                # Where there is none of these (a system no engine reads anything in, at the head of a piece), the
+                # systems that follow give it (lengths_from_later).
                 L = before or (min(in_force(c)) if in_force(c) else rests.most_common(1)[0][0] if rests else L)
-                if L:
-                    sysrec.setdefault('rest_lengths', []).append(c)
+                sysrec.setdefault('rest_lengths', []).append(c)
+                by = 'rest-length'
+            sysrec['length_by'].append(by)
             sysrec['lengths'].append(L)
             rs = re_ = 0
             for r in rows:
@@ -346,6 +353,24 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
         sysrec['time'] = list(times.most_common(1)[0][0]) if times else None
         systems.append(sysrec)
     return systems
+
+
+def lengths_from_later(systems):
+    """Bars in which every part rests and to which nothing before them or in their system gave a length (the piece
+    opens on a system no engine reads anything in) are as long as most bars of the first later system that shows
+    lengths; four quarters where the whole piece shows none. -> the number of bars set"""
+    def usual(s):
+        ls = [F(L) for c, L in enumerate(s['lengths']) if F(L) > 0 and c not in (s.get('rest_lengths') or ())]
+        return max(set(ls), key=ls.count) if ls else None
+    n = 0
+    for i, s in enumerate(systems):
+        for c in s.get('rest_lengths') or ():
+            if not F(s['lengths'][c]):
+                L = next((u for u in map(usual, systems[i + 1:]) if u), F(4))
+                s['lengths'][c] = L; n += 1
+                for st in s['staves']:
+                    st['bars'][c]['L'] = L
+    return n
 
 
 def valid(events, L):
@@ -451,6 +476,8 @@ def system_key(systems):
                             e['pitches'][q] = type(p)([p[0], signed(p[0], k)] + list(p[2:])); changed = True
                 if changed:
                     b['key_set'] = [read, k]; n += 1
+                    if not theirs:
+                        b['key_unseen'] = True      # the other engine has no reading of this bar to bear it out
             st['key'] = k
     return n
 
@@ -545,7 +572,10 @@ def run(job_path, pages=None):
     for p in plist:
         for s in fuse_page(work, p, staves[str(p)], None, shifts, carry):
             if (s['page'], s['system']) not in out_of_piece:
-                decide(s); systems.append(s)
+                systems.append(s)
+    lengths_from_later(systems)
+    for s in systems:
+        decide(s)
     settle_clefs(systems)
     if rules.on('voice-lines'):
         name_lines(systems, rows)
