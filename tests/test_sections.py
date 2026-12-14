@@ -130,3 +130,21 @@ def test_key_holds_where_one_engine_misses_the_signature():
     assert export.keys_read(systems) == [-1, -1, -1, -1]
     systems = [dict(staves=[st(0, 0)] * 4)] * 2 + [dict(staves=[st(2, 2)] * 4)] * 2
     assert export.keys_read(systems) == [0, 0, 2, 2]
+
+
+def test_file_of_all_voices_holds_every_line_once():
+    names = ['S', 'A', 'T', 'B', 'B1', 'B2', 'S-upper', 'S-lower']
+    got = export.single_lines(names[:6], {'B': ['B1', 'B2']}, {'S-upper': 'S', 'S-lower': 'S'})
+    assert got == ['S-upper', 'S-lower', 'A', 'T', 'B1', 'B2']       # not S beside its lines, not B beside its parts
+
+
+def test_score_bar_fills_its_length_and_keeps_note_names():
+    import notation as score, re
+    ev = [dict(onset=F(0), dur=F(3, 2), notes=[(61, False)], spell={61: ('D', -1, 4)}, fermata=False, grace=False),
+          dict(onset=F(3, 2), dur=F(1, 2), notes=[(60, True)], spell={60: ('C', 0, 4)}, fermata=False, grace=False),
+          dict(onset=F(2), dur=F(2, 3), notes=[(60, False)], spell={60: ('C', 0, 4)}, fermata=False, grace=False)]
+    x = ''.join(score.bar_xml(ev, F(4), dict(ties={}), F(0)))
+    assert '<step>D</step><alter>-1</alter><octave>4</octave>' in x and '<type>quarter</type><dot/>' in x
+    assert '<tie type="start"/>' in x and '<tie type="stop"/>' in x and '<actual-notes>3</actual-notes>' in x
+    assert sum(int(d) for d in re.findall(r'<duration>(\d+)</duration>', x)) == 4 * score.DIV
+    assert score.pieces(F(5, 2)) == [(F(2), 'half', 0, None), (F(1, 2), 'eighth', 0, None)]

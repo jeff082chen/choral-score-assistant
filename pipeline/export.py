@@ -220,6 +220,7 @@ def build(fused, voices, default_tempo):
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(UNPITCHED, any(t for _, t in ps))]
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
+                                                     spell={midi_pitch(p): p for p in pitches}, grace=pitches is not e['pitches'],
                                                      sure=st['bars'][c].get('status') == 'agree' or written is not st['bars'][c]['events']))
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
     # anywhere else is not one (the engines take other lines for brackets).
@@ -362,13 +363,15 @@ def keys_read(systems):
     """The key signature of every system, in fifths (-3 = three flats), for what is written beside the notes (MIDI
     key signature): the readings of both engines on every staff vote, and a key holds from system to system unless
     a system's readings outvote the change (a key changes seldom; one engine missing the signature at the start of
-    some systems must not show as a change of key every other line). -> [fifths per system]"""
+    some systems must not show as a change of key every other line). -> [fifths per system]
+    Known limits: the reading that was taken for the notes counts twice (as its engine's and as the staff's); a
+    change of key inside a system shows from the next system on; not checked against the scores piece by piece."""
     votes = [collections.Counter(k for st in s['staves'] for k in (st.get('key_a'), st.get('key_h'), st.get('key')) if k is not None)
              for s in systems]
     cands = sorted({k for v in votes for k in v}) or [0]
     best = {k: (0, []) for k in cands}            # the cheapest way to end in key k: readings against it, changes
     for s, v in zip(systems, votes):
-        change = max(2, len(s['staves']))
+        change = 2 * len(s['staves']) + 1     # more than one engine's reading of every staff (each staff votes up to three times)
         new = {}
         for k in cands:
             cost, path = min(((c + (change if q != k and p else 0), p) for q, (c, p) in best.items()), key=lambda x: x[0])
@@ -513,6 +516,15 @@ def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
     mid.save(path)
 
 
+def single_lines(names, numbered, voice_of):
+    """the tracks of the file of all voices: every voice once, as its lines when it divides; a section (a voice with
+    numbered parts) through its parts only. numbered: {section: its parts}; voice_of: {line: its voice}"""
+    lines = collections.defaultdict(list)
+    for name, v in voice_of.items():
+        lines[v].append(name)
+    return [x for v in names if v not in numbered for x in (lines.get(v) or [v])]
+
+
 def find_soundfont(explicit=None):
     for p in ([explicit] if explicit else []) + [
             '/usr/share/sounds/sf2/FluidR3_GM.sf2', '/usr/share/soundfonts/default.sf2', '/usr/share/sounds/sf2/default-GM.sf2',
@@ -635,11 +647,12 @@ def main():
     # numbered parts. A track then never holds two notes at a time, and what a voice sings undivided stands in
     # each of its lines (a notation program shows a track of chords on two staves, split by pitch, where the lower
     # staff looks like a lower part that rests whenever the voice sings in unison).
-    lines_of_voice = collections.defaultdict(list)
-    for name, v in voice_of.items():
-        lines_of_voice[v].append(name)
-    leaves = [(x, tracks[x]) for v in names if v not in numbered for x in (lines_of_voice.get(v) or [v])]
+    leaves = [(x, tracks[x]) for x in single_lines(names, numbered, voice_of)]
     write_midi(os.path.join(out, 'midi', 'all.mid'), [(x, n, 90) for x, n in leaves], tempo_map, total, prog)
+    # The sound is made from one track for every voice, as before: with a track for every line, what a divided voice
+    # sings in unison would sound twice, louder than where it divides.
+    heard = {'all': [(v, parts[v], 90) for v in names if v not in section_of]}
+    shared = len(leaves) > 15               # more tracks than channels: some share one, and its timbre
     files.append('all')
     for v, notes in tracks.items():
         write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, prog); files.append(v)
@@ -687,6 +700,11 @@ def main():
                    [(x, n, 95) for x, n in leaves] + [(n, x, 70) for n, x in acc.items()], tempo_map, total,
                    {**{n: 0 for n in acc}, **prog})
         files.append('all_with_accompaniment')
+        heard['all_with_accompaniment'] = [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()]
+    # the same voices as a score for a notation program: note names, clefs, key and time signatures (notation.py)
+    import notation
+    notation.write(os.path.join(out, 'score.musicxml'), os.path.basename(os.path.dirname(os.path.abspath(out))) or 'score',
+                [v for v in names if v not in numbered], bars, per_voice, fused, voices, tempo_map[0][1] if tempo_map else None)
     # groups the user named (answers.json "groups": {"choir 1": ["A1", "T1", "B1"], ...}): one mix of each
     for g, vs in (answers.get('groups') or {}).items():
         vs = [v for v in vs if v in parts]
@@ -701,8 +719,14 @@ def main():
     sf = find_soundfont(a.soundfont)
     if not a.no_audio and shutil.which('fluidsynth') and shutil.which('ffmpeg') and sf:
         for f in files:
-            rendered += render(os.path.join(out, 'midi', f + '.mid'), os.path.join(out, 'audio', f + '.mp3'), sf)
-    rep = dict(bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
+            src = os.path.join(out, 'midi', f + '.mid')
+            if f in heard:
+                src = os.path.join(out, 'audio', f + '.sound.mid')
+                write_midi(src, heard[f], tempo_map, total, {**{n: 0 for n in acc}, **prog} if f != 'all' else prog)
+            rendered += render(src, os.path.join(out, 'audio', f + '.mp3'), sf)
+            if f in heard:
+                os.remove(src)
+    rep = dict(tracks_share_a_channel=shared, bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
                first_endings=[i for i, b in enumerate(bars) if b['ending'] == 1],
                tempo=base, tempo_source=tempo_source, tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},

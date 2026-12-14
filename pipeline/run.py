@@ -259,6 +259,8 @@ def report(out, used_model, model):
         L += ['', '## Grace notes', '', f'- homr read a grace note at {gc["asked"]} places of the sung staves; the local model ({gc["model"]}) '
               f'saw one at {gc["seen"]} and none at {gc["asked"] - gc["seen"]}. Those that stand are listed in review/ (reason: grace).'
               + (' The model could not be asked for the rest.' if gc.get('stopped') else '')]
+    if exp.get('tracks_share_a_channel'):
+        L += ['', 'More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and a note both hold is cut when either ends).']
     L += ['', '## Voices that hold two notes at once (every voice file should be one line)', '']
     L += [f'- bar {x["bar"]} (page {x["page"]}): {x["voice"]}' for x in exp.get('two_notes_in_one_line') or []] or ['- none']
     L += ['', '## Bar lengths to check (one wrong length shifts every bar after it)', '']

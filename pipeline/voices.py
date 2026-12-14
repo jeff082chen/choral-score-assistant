@@ -137,7 +137,12 @@ def metronome_marks(gray, x0, x1, y0, y1, sp):
             notes = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and c['h'] >= 40
                      and c['y'] - 20 <= ey <= c['y'] + c['h'] + 20]
             if not notes:
-                continue
+                # a note printed at text size: its thin stem falls away when the whole region is made black and
+                # white at once. The head left of the sign is looked at again by itself, with its own threshold.
+                small = small_note(roi, comps, ex, ey, lab)
+                if not small:
+                    continue
+                notes, lab = [small[0]], small[1]
             nt = max(notes, key=lambda c: c['x'])
             # the number: read alone, on the line of the equals sign
             xa = a['x'] + a['w'] + 2
@@ -158,6 +163,30 @@ def metronome_marks(gray, x0, x1, y0, y1, sp):
                     left = c['x']
             out.append((X0 + left / k, int(m.group(1)), note_value(nt, comps, lab, ex)))
     return sorted(set(out))
+
+
+def small_note(roi, comps, ex, ey, lab):
+    """a small note left of the equals sign at x = ex whose stem is not joined to its head in the black and white
+    picture -> (the whole note as a component, the labels with it drawn in) or None"""
+    heads = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and 10 <= c['h'] <= 26
+             and 0.9 <= c['w'] / c['h'] <= 2.0 and c['a'] >= 0.5 * c['w'] * c['h'] and ey - 8 <= c['y'] + c['h'] / 2 <= ey + 30]
+    for hd in sorted(heads, key=lambda c: -c['x']):
+        x0, y0 = max(0, hd['x'] - 6), max(0, hd['y'] - 60)
+        win = roi[y0:hd['y'] + hd['h'] + 3, x0:hd['x'] + hd['w'] + 14]
+        if win.size == 0:
+            continue
+        # a hairline stem is light grey: everything clearly darker than the paper counts as ink here
+        paper, ink = float(np.median(win)), float(win.min())
+        bw = (win < paper - 0.12 * (paper - ink)).astype(np.uint8) * 255
+        bw = cv2.dilate(bw, np.ones((3, 1), np.uint8))          # a stem broken into pieces is one stem
+        n, lb, st, _ = cv2.connectedComponentsWithStats(bw, 8)
+        i = lb[min(lb.shape[0] - 1, hd['y'] + hd['h'] // 2 - y0), min(lb.shape[1] - 1, hd['x'] + hd['w'] // 2 - x0)]
+        if not i or st[i][3] < 38:           # no stem over or under the head: not a note
+            continue
+        new = lab.copy(); me = int(lab.max()) + 1
+        new[y0:y0 + lb.shape[0], x0:x0 + lb.shape[1]][lb == i] = me
+        return dict(i=me, x=x0 + st[i][0], y=y0 + st[i][1], w=st[i][2], h=st[i][3], a=st[i][4]), new
+    return None
 
 
 def note_value(nt, comps, lab, ex):
