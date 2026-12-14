@@ -448,6 +448,7 @@ def doubtful_lengths(fused):
     for s in fused['systems']:
         ls = [F(x) for x in s['lengths']]
         usual = max(set(ls), key=ls.count) if ls else F(0)
+        doubted, loose = set(), []
         for c, L in enumerate(ls):
             force = {F(4 * t[0], t[1]) for t in ((s.get('metre_a') or [None] * len(ls))[c], (s.get('metre_h') or [None] * len(ls))[c]) if t}
             agreed = any(notes(st['bars'][c].get('a')) and notes(st['bars'][c].get('h'))
@@ -458,9 +459,11 @@ def doubtful_lengths(fused):
             others = collections.Counter(x for e in ends for x in e if x != L)
             other = max(others, key=others.get) if others and max(others.values()) >= 2 else None
             why = None
-            if L != usual and L not in force and not agreed:
+            run = sum(1 for k in (c - 1, c + 1) if 0 <= k < len(ls) and ls[k] == L)
+            # (a length two bars in a row have is a change of metre, not one bar's misreading)
+            if L != usual and L not in force and not agreed and not run:
                 why = f'{L} quarter notes where most bars of the system have {usual}: no time signature was read for it and no staff is read so by both engines'
-            elif L > usual and force and L not in force:
+            elif L > usual and force and L not in force and not run:
                 why = f'{L} quarter notes, longer than the other bars of the system ({usual}) and than the metre read there: a bar line may have been missed'
             elif force and L not in force and any(L / m in (2, 3, 4) for m in force):
                 why = f'{L} quarter notes, a whole number of bars of the time signature read there: bar lines may have been missed'
@@ -469,7 +472,16 @@ def doubtful_lengths(fused):
             elif other is not None and others[other] > fits:
                 why = f'{L} quarter notes, but {others[other]} parts fill {other} and {fits} fill {L}'
             if why:
-                out.append(dict(bar=n + c + 1, page=s['page'], length=str(L), why=why))
+                out.append(dict(bar=n + c + 1, page=s['page'], length=str(L), why=why)); doubted.add(c)
+            elif L not in force:
+                loose.append(c)
+        # In a system of three or more bar lengths where one bar is already in doubt, the others cannot be told right
+        # by being like their neighbours: those no time signature read there explains are in doubt with it (after a
+        # missed bar line the bars that follow are read one place off).
+        if doubted and len(set(ls)) >= 3:
+            out += [dict(bar=n + c + 1, page=s['page'], length=str(ls[c]),
+                         why=f'{ls[c]} quarter notes in a system of changing metre where another bar is in doubt, and no time signature read for it')
+                    for c in loose]
         n += len(ls)
     return out
 

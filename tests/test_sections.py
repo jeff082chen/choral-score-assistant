@@ -156,3 +156,31 @@ def test_a_late_metronome_mark_is_a_change_not_the_opening_tempo():
     assert base == 90 and [p[0][1] for p in prof] == [90, 90, 112.5, 112.5] and 'bar 3' in source
     prof, base, source = export.tempo_profile(bars, {1: [dict(kind='mark', bpm=60.0)]}, None)
     assert base == 60 and [p[0][1] for p in prof] == [60, 60, 60, 60]
+
+
+def _bar(*durs):
+    t = F(0); ev = []
+    for d in durs:
+        ev.append(dict(onset=str(t), dur=str(F(d)), rest=False, pitches=[('C', 0, 4)])); t += F(d)
+    return dict(a=ev, h=ev, events=ev)
+
+
+def _system(lengths, staves, metre=None, **more):
+    n = len(lengths)
+    return dict(page=1, system=0, lengths=[str(F(x)) for x in lengths], metre_a=[metre] * n, metre_h=[None] * n,
+                staves=[dict(bars=b) for b in staves], **more)
+
+
+def test_doubtful_bar_lengths():
+    why = lambda s: {x['bar']: x['why'] for x in export.doubtful_lengths(dict(systems=[s]))}
+    one = lambda L: dict(a=None, h=_bar(L)['h'], events=[])
+    # a bar unlike the others that one engine alone reads so is in doubt; two such bars in a row are a change of metre
+    assert list(why(_system([4, 4, 3, 4], [[_bar(4), _bar(4), one(3), _bar(4)]]))) == [3]
+    assert why(_system([4, 4, 3, 3], [[_bar(4), _bar(4), one(3), one(3)]])) == {}
+    # twice the time signature read there: a bar line may have been missed
+    assert 'bar line' in why(_system([4, 8, 4], [[_bar(4), _bar(4, 4), _bar(4)]], metre=[4, 4]))[2]
+    # more parts fill another length than fill the bar's own
+    got = why(_system([4, 4], [[_bar(4), _bar(4)], [_bar(4), _bar(3)], [_bar(4), _bar(3)]], metre=[4, 4]))
+    assert 'parts fill 3' in got[2]
+    # every part rests and the length was taken from elsewhere (fuse: rest_lengths)
+    assert 'rest in every part' in why(_system([4, 4], [[dict(a=[], h=[], events=[]), _bar(4)]], metre=[4, 4], rest_lengths=[0]))[1]
