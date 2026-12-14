@@ -103,6 +103,27 @@ def sounded(e):
            [(on + len(g) * step, dur - len(g) * step, e['pitches'], e['ties'])]
 
 
+def by_hand(events, edits):
+    """the events of a staff's bar with the notes the user wrote by hand (answer.py): a note added to the note at a
+    moment, put in its place, the note taken away, or a note put in at a beat with a length of its own (a line the
+    engines did not read at all). Without edits the list itself."""
+    if not edits:
+        return events
+    out = [dict(e) for e in events]
+    for x in edits:
+        on = F(x['onset']); ps = [tuple(p) for p in x.get('pitches') or []]
+        at = [e for e in out if not e['rest'] and e['pitches'] and F(e['onset']) == on]
+        if x['op'] == 'insert':
+            out.append(dict(onset=str(on), dur=x.get('dur') or '1', rest=False, pitches=ps, ties=[False] * len(ps), fermata=False))
+        elif x['op'] == 'drop':
+            out = [e for e in out if not any(e is a for a in at)]
+        for e in at if x['op'] in ('add', 'set') else []:
+            old = [] if x['op'] == 'set' else list(zip(e['pitches'], e['ties']))
+            both = old + [(p, False) for p in ps if p not in [tuple(q) for q, _ in old]]
+            e['pitches'], e['ties'] = [p for p, _ in both], [t for _, t in both]
+    return sorted(out, key=lambda e: F(e['onset']))
+
+
 def together(voices):
     """-> the pairs of voices that stand on different staves of one system at the same time"""
     out = set()
@@ -156,7 +177,8 @@ def build(fused, voices, default_tempo):
             for v in names:
                 per_voice[v].append([])
             for sk, (st, role0) in enumerate(zip(s['staves'], vs['staves'])):
-                played = [(e, x) for e in st['bars'][c]['events'] if not e['rest'] and e['pitches'] for x in sounded(e)]
+                written = by_hand(st['bars'][c]['events'], [x for x in role0.get('edits') or [] if x['col'] == c])
+                played = [(e, x) for e in written if not e['rest'] and e['pitches'] for x in sounded(e)]
                 # every note of the staff in this bar, to see what sounds together: (start, duration, pitch, its event, tie)
                 flat = [(on, dur, midi_pitch(p), j, t) for j, (e, (on, dur, pitches, ties)) in enumerate(played)
                         for p, t in zip(pitches, ties)]
@@ -197,7 +219,7 @@ def build(fused, voices, default_tempo):
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(UNPITCHED, any(t for _, t in ps))]
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
-                                                     sure=st['bars'][c].get('status') == 'agree'))
+                                                     sure=st['bars'][c].get('status') == 'agree' or written is not st['bars'][c]['events']))
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
     # anywhere else is not one (the engines take other lines for brackets).
     for i, b in enumerate(bars):

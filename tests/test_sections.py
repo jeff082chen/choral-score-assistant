@@ -109,3 +109,15 @@ def test_one_chord_both_engines_read_divides_the_voice():
     notes = [(F(i), F(1), 60) for i in range(100)] + [(F(100), F(1), 60), (F(100), F(1), 64)]
     assert export.split_divisi(notes) is None
     assert len(export.split_divisi(notes, sure={F(100)})) == 2
+
+
+def test_notes_written_by_hand():
+    ev = [dict(onset='0', dur='2', rest=False, pitches=[('C', 0, 5)], ties=[False]),
+          dict(onset='2', dur='2', rest=False, pitches=[('D', 0, 5)], ties=[False])]
+    assert export.by_hand(ev, []) is ev
+    out = export.by_hand(ev, [dict(onset='0', op='add', pitches=[['A', 0, 4]]), dict(onset='2', op='set', pitches=[['B', -1, 4]]),
+                              dict(onset='3', op='insert', pitches=[['G', 0, 4]], dur='1')])
+    assert [(e['onset'], [tuple(p) for p in e['pitches']]) for e in out] == \
+        [('0', [('C', 0, 5), ('A', 0, 4)]), ('2', [('B', -1, 4)]), ('3', [('G', 0, 4)])]
+    assert ev[0]['pitches'] == [('C', 0, 5)]
+    assert len(export.by_hand(ev, [dict(onset='2', op='drop')])) == 1

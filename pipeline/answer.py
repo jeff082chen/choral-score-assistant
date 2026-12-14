@@ -261,6 +261,50 @@ def bar_changes(said, fused, voices, out):
         out.setdefault('bars', {})[f'p{s["page"]}.s{s["system"]}.b{col}' + (f'@{on}' if on else '')] = names
         told.append(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{fb[si] + s["ncol"] - 1}) -> {" | ".join(names)}')
         return ' '
+    def pitches(text):
+        out = []
+        for st, acc, o in re.findall(r'([A-Ga-g])([#b♯♭]{0,2})(\d)', text or ''):
+            out.append([st.upper(), sum({'#': 1, '♯': 1, 'b': -1, '♭': -1}[x] for x in acc), int(o)])
+        return out
+
+    def edit(m):
+        """a note written by hand: added to a note of the staff, put in its place, taken away, or put in at a beat"""
+        n = int(m.group('n') or m.group('n2')); si, s = system_of(n)
+        if s is None:
+            return ' '
+        v = staff_name(m.group('voice')); col = n - fb[si]
+        now = standing(si, col)
+        k = next((k for k, vs in enumerate(now) if v in vs), None)
+        k = next((k for k, vs in enumerate(now) if any(v.startswith(x) or x.startswith(v) for x in vs)), None) if k is None else k
+        if k is None:
+            bad.append(f'bar {n}: no staff holds {v} there'); return ' '
+        word = m.group('op').lower()
+        op = 'add' if word in ('add', '加', '加上') else 'set' if word in ('set', '改', '改成') else \
+            'insert' if word in ('insert', '插入') else 'drop'
+        ps = pitches(m.group('pitches'))
+        if op != 'drop' and not ps:
+            bad.append(f'bar {n}: {word} needs the notes, as C4 (middle C), F#4, Bb3'); return ' '
+        L = F(s['lengths'][col])
+        if m.group('beat'):
+            on = F(m.group('beat')).limit_denominator(48) - 1
+            if not 0 <= on < L:
+                bad.append(f'bar {n} has {L} beats, there is no beat {m.group("beat")}'); return ' '
+        else:
+            on = moment(s, k, col, int(m.group('nth') or m.group('nth2') or 1), n)
+            if on is None:
+                return ' '
+        e = dict(staff=k, op=op, pitches=ps)
+        if op == 'insert':
+            e['dur'] = str(min(F(m.group('len') or 1).limit_denominator(48), L - on))
+        out.setdefault('notes', {}).setdefault(f'p{s["page"]}.s{s["system"]}.b{col}@{on}', []).append(e)
+        names = ' '.join(f'{a}{"#" * b if b > 0 else "b" * -b}{o}' for a, b, o in ps)
+        told.append(f'bar {n}, staff {k + 1} ({"+".join(now[k])}), beat {on + 1}: ' + dict(
+            add=f'{names} added to the note there', set=f'the note there becomes {names}', drop='the note there is taken away',
+            insert=f'{names} put in, {e.get("dur")} quarter notes long')[op])
+        return ' '
+    at_ = r'(?:\s*(?:,?\s*notes?\s*(?P<nth>\d+)|第\s*(?P<nth2>\d+)\s*個?音符?|,?\s*beat\s*(?P<beat>\d+(?:\.\d+)?)))?'
+    said = re.sub(bar_ + at_ + r'\s*(?P<voice>[A-Za-z][\w\-]*)\s*(?P<op>add|insert|set|drop|remove|加上?|插入|改成?|刪除?)'
+                  r'[\s:：]*(?P<pitches>(?:[A-Ga-g][#b♯♭]{0,2}\d[\s,+]*)+)?(?:\s*(?:len|長度)\s*(?P<len>\d+(?:[./]\d+)?))?', edit, said)
     rest = re.sub(bar_ + nth_ + r'\s*(?:[:：=]|->|→)\s*(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)', lambda m: take(_Both(m)), said)
     # the crossings after the changes: they speak of the staves as the changes leave them
     rest = re.sub(bar_ + nth_ + r'\s*(?:swap|cross|交叉|對調|交換)\s*(?P<voice>[A-Za-z][\w\-]*)', swap, rest)
@@ -333,7 +377,7 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of()
     bar_told, bar_bad, said = bar_changes(a.said, fused, voices, out)
     written, rest = written_out(said, voices)

@@ -128,6 +128,13 @@ def apply_answers(rows, systems, answers, problems=None):
             if head == f'p{s["page"]}.s{s["system"]}':
                 for x in row:
                     x.setdefault('swaps', []).extend(dict(col=col, onset=str(onset), voice=v) for v in vs_)
+        # notes written by hand: added to a note of a staff, put in its place, taken away, or put in at a beat
+        for slot, edits in (answers.get('notes') or {}).items():
+            head, col, onset = place(slot)
+            if head == f'p{s["page"]}.s{s["system"]}':
+                for e in edits:
+                    if e['staff'] < len(row):
+                        row[e['staff']].setdefault('edits', []).append(dict(e, col=col, onset=str(onset))); n += 1
     return n
 
 
