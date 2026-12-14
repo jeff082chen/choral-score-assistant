@@ -11,7 +11,7 @@ Evidence, all from the page image through OCR (tesseract) and from the layout:
 - a system with the same staves as the system before keeps the same voices in the same order; when the number of
   voice staves changes and nothing is printed, voices are matched in order by clef, and the system is flagged.
 """
-import argparse, collections, csv, io, json, os, re, subprocess, sys
+import argparse, collections, csv, io, json, os, re, statistics, subprocess, sys
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')      # see run.py: one thread per tesseract call
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
@@ -278,7 +278,9 @@ def analyse(job_path, fused, lang='eng'):
 # words under a staff on a page the text reading reads well; systems that must agree on the keyboard; the share of
 # the systems in which a staff has no words for it to count as never sung
 WORDS_READ, AGREEING, WORDLESS = 5, 5, 0.9
+STRAY = 0.25        # words under a staff, as a share of the most under a staff of its system, below which they are stray
 SUNG = 0.2          # the share of a piece's systems with words under a staff below which it is an instrument's part
+SMALL, NARROW = 0.87, 0.6     # a system of staves under SMALL of the piece's size, under NARROW of its systems' width, is an illustration
 
 
 def assign(fused, info):
@@ -306,7 +308,13 @@ def assign(fused, info):
                 cnt.update(c)
         if cnt and not any(r['kind'] == 'keyboard' for r in inf['staves']):
             where, n = cnt.most_common(1)[0]
-            if n >= 2 and all(r['lyrics'] < 2 for r, kb in zip(inf['staves'], where) if kb):
+            # (a word or two read under a staff are no words where those systems all say it is the keyboard's, no
+            # voice's name stands before it and the staves above have many times as many: a dynamic, a pedal mark,
+            # words of the staff above)
+            most = max([r['lyrics'] for r, kb in zip(inf['staves'], where) if not kb], default=0)
+            stray = lambda r: len(cnt) == 1 and r['lyrics'] < min(WORDS_READ, STRAY * most) \
+                and not (label_voices(r['label']) or solo_name(r['label']))
+            if n >= 2 and all(r['lyrics'] < 2 or stray(r) for r, kb in zip(inf['staves'], where) if kb):
                 for r, kb in zip(inf['staves'], where):
                     if kb:
                         r['kind'] = 'keyboard'
@@ -344,8 +352,20 @@ def assign(fused, info):
                     and all(any(r['lyrics'] >= WORDS_READ for r in col(k)) for k in range(n - 2)):
                 for inf in group:
                     inf['staves'][n - 2]['kind'] = inf['staves'][n - 1]['kind'] = 'keyboard'
+    # A system made only of staves smaller than the piece's, over part of the width of its systems and without words:
+    # an illustration (the ranges of the voices, an example in a preface), not music of the piece.
+    size = statistics.median([st['spacing'] for s in systems for st in s['staves'] if st.get('spacing')] or [0])
+    width = lambda s: max(e[1] for e in s['extents']) - min(e[0] for e in s['extents']) if s.get('extents') else 0
+    usual = statistics.median([width(s) for s in systems] or [0])
+    aside = lambda s, inf: size and usual and s['staves'] and all(st.get('spacing') and st['spacing'] < SMALL * size for st in s['staves']) \
+        and 0 < width(s) < NARROW * usual and all(r['lyrics'] < 2 for r in inf['staves'])
+    named = lambda r: bool(label_voices(r['label']) or solo_name(r['label']))
     role = {}
     for si, inf in enumerate(info):
+        if aside(systems[si], inf):
+            for k in range(len(inf['staves'])):
+                role[(si, k)] = 'skip'
+            continue
         kinds = [r['kind'] for r in inf['staves']]
         if 'keyboard' not in kinds and si and len(info[si - 1]['staves']) == len(kinds) \
                 and any(role[(si - 1, k)] == 'keyboard' for k in range(len(kinds))):
@@ -365,7 +385,9 @@ def assign(fused, info):
             elif first_kb is not None:
                 role[(si, k)] = 'voice' if sung_anywhere else 'instrument'
             else:
-                role[(si, k)] = 'voice' if sung_anywhere and (r['lyrics'] >= 2 or any_lyrics or (si and role.get((si - 1, k)) == 'voice')) else 'instrument'
+                # (a staff with a voice's name before it is a voice, whatever was read of its words)
+                role[(si, k)] = 'voice' if sung_anywhere and (r['lyrics'] >= 2 or any_lyrics or named(r)
+                                                              or (si and role.get((si - 1, k)) == 'voice')) else 'instrument'
     # The voices are a property of the piece, not of its first system: printed names where there are any, else the
     # fullest system's staves named by clef and position. Every system then places
     # those voices on the voice staves it has, on its own, so a system without voices (an introduction for the
@@ -373,9 +395,25 @@ def assign(fused, info):
     out, flags = [], []
     per = []
     solo = []            # per system: {staff: name} of the staves printed as a solo, which stand outside the choir's voices
+    # A piece with two solo staves in one system has several soloists, and 'Solo' alone does not say which one a
+    # staff is. There a solo printed without a voice's name is the solo of the voice on the staff below it, if that
+    # voice is named and written in the solo's clef; else the soloist who sang last.
+    several = any(sum(role[(si, k)] == 'voice' and solo_name(r['label']) == 'Solo' for k, r in enumerate(inf['staves'])) > 1
+                  for si, inf in enumerate(info))
+    last = None
     for si, (s, inf) in enumerate(zip(systems, info)):
         vst = [k for k in range(len(s['staves'])) if role[(si, k)] == 'voice']
         here = {k: solo_name(inf['staves'][k]['label']) for k in vst if solo_name(inf['staves'][k]['label'])}
+        if several:
+            for k in sorted(here):
+                if here[k] == 'Solo':
+                    below = next((j for j in vst if j > k and j not in here), None)
+                    v = label_voices(inf['staves'][below]['label']) if below is not None else None
+                    if v and len(v) == 1 and pool_of_clef(inf['staves'][k]['clef']) == pool_of_voice(v[0]):
+                        here[k] = f'{v[0]}-solo'
+                    elif last and last not in here.values():
+                        here[k] = last
+                last = here[k]
         like = next((j for j in range(si - 1, -1, -1) if len(systems[j]['staves']) == len(s['staves'])), None)
         if not here and like is not None and solo[like] \
                 and all(k in vst and not inf['staves'][k]['label'] for k in solo[like]):
