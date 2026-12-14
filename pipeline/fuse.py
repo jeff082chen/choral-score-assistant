@@ -188,26 +188,20 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
         # together: each staff gives one vote to every value one of its readings shows, the value most staves show
         # wins (staff_vote). One engine's mistake repeated on several staves then counts once per staff, and a staff
         # where either engine is right supports the right value.
-        # A bar is some number of halves, quarters, eighths... long, whatever its metre: a reading that fills a third or
-        # a fifth of a beat more or less (a triplet read with a note too many) shows no length a bar can have, and
-        # has no vote.
-        even = lambda L: L.denominator & (L.denominator - 1) == 0
-        col_votes = [staff_vote([{fill_of(bars[c]) for bars in (r['a_bars'], r['h_bars']) if bars and bars[c] and notes_of(bars[c])
-                                  and (even(fill_of(bars[c])) or not rules.on('off-grid-length'))}
+        col_votes = [staff_vote([{fill_of(bars[c]) for bars in (r['a_bars'], r['h_bars']) if bars and bars[c] and notes_of(bars[c])}
                                  for r in rows]) for c in range(ncol)]
         # among lengths that equally many staves show, the one homr reads (the engine that is right more often)
-        h_len = [collections.Counter(fill_of(r['h_bars'][c]) for r in rows if r['h_bars'] and r['h_bars'][c] and notes_of(r['h_bars'][c])
-                                     and (even(fill_of(r['h_bars'][c])) or not rules.on('off-grid-length')))
+        h_len = [collections.Counter(fill_of(r['h_bars'][c]) for r in rows if r['h_bars'] and r['h_bars'][c] and notes_of(r['h_bars'][c]))
                  for c in range(ncol)]
         h_len = [x.most_common(1)[0][0] if x else None for x in h_len]
-        # the system's usual length: the one most of its bars have; among equals (a system of two bars, one of them
-        # misread), and in a system where no staff shows a length, the usual length of the system before
+        # the system's usual length: the one most of its bars have; in a system where no two bars have the same
+        # length, and in one where no staff shows a length, the usual length of the system before
         before = (carry or {}).get('usual')
         usual = collections.Counter(top(v, h_len[c]) for c, v in enumerate(col_votes) if v)
         if before and rules.on('usual-carried') and (not usual or (max(usual.values()) < 2 and len(usual) > 1)):
             usual = before                # no two bars of the system have the same length: nothing is usual in it
         else:
-            usual = max(usual, key=lambda L: (usual[L], L == before or not rules.on('usual-tie'))) if usual else F(0)
+            usual = max(usual, key=lambda L: usual[L]) if usual else F(0)
         if carry is not None and usual:
             carry['usual'] = usual
         # the metre each engine has in force at each bar (the last time signature it read), as most staves have it
@@ -233,18 +227,15 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None):
             out = collections.defaultdict(set)
             for i, r in enumerate(rows):
                 b = r[eng] and r[eng][c]
-                if b and notes_of(b) and (even(fill_of(b)) or not rules.on('off-grid-length')):
+                if b and notes_of(b):
                     out[fill_of(b)].add(part(i))
             return out
         def voted(c):
             """the length of bar c by the count of staves, and the count"""
             # the prevailing bar length holds wherever two staves show it (an engine that drops or adds a note does so
             # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
-            # length (change of metre, pickup) and the staves vote. Not for a length many times the usual one: no
-            # metre changes that much, the durations of that reading are out of scale.
+            # length (change of metre, pickup) and the staves vote.
             v = col_votes[c]
-            if usual and rules.on('out-of-scale-length'):
-                v = collections.Counter({L: k for L, k in v.items() if L <= LONG * usual})
             return v, usual if not v or (v[usual] >= 2 and rules.on('usual-length')) else top(v, usual if v[usual] == max(v.values()) else h_len[c])
         first_count = [voted(c)[1] for c in range(ncol)]
         for c in range(ncol):
@@ -472,12 +463,10 @@ def system_key(systems):
                 for e in b['events']:
                     for q, p in enumerate(e['pitches'] if not e['rest'] else ()):
                         if p[1] == 0 and signed(p[0], read) == 0 and signed(p[0], k) \
-                                and said.get((str(F(e['onset'])), p[0], p[2]), signed(p[0], k) if not theirs else None) == signed(p[0], k):
+                                and said.get((str(F(e['onset'])), p[0], p[2])) == signed(p[0], k):
                             e['pitches'][q] = type(p)([p[0], signed(p[0], k)] + list(p[2:])); changed = True
                 if changed:
                     b['key_set'] = [read, k]; n += 1
-                    if not theirs:
-                        b['key_unseen'] = True      # the other engine has no reading of this bar to bear it out
             st['key'] = k
     return n
 
