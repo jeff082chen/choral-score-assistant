@@ -196,7 +196,8 @@ def build(fused, voices, default_tempo):
                             continue
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(UNPITCHED, any(t for _, t in ps))]
-                        per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False)))
+                        per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
+                                                     sure=st['bars'][c].get('status') == 'agree'))
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
     # anywhere else is not one (the engines take other lines for brackets).
     for i, b in enumerate(bars):
@@ -265,19 +266,73 @@ def pick(stack, i, k):
     return stack[min(i, len(stack) - 1) if i < k - 1 else len(stack) - 1]
 
 
-def split_divisi(notes, crossed=()):
+def split_divisi(notes, crossed=(), sure=()):
     """the lines of a part that holds simultaneous notes, top to bottom: as many as the notes it holds at once more
     than a stray time (two, three, ...); each line also holds all the part sings undivided. None when it never divides.
-    crossed: [(from, to)] spans of the played time in which the lines cross: there the notes go bottom to top"""
+    crossed: [(from, to)] spans of the played time in which the lines cross: there the notes go bottom to top.
+    sure: the moments whose notes both engines read alike: one such moment with as many notes at once is no stray"""
     st = stacks(notes, crossed)
     often = lambda k: sum(len(stack) >= k for _, stack in st)
+    seen = lambda k: any(len(stack) >= k and begin[0][0] in sure for begin, stack in st)
     k = 1
-    while often(k + 1) >= 3 and often(k + 1) >= 0.02 * len(st):
+    while (often(k + 1) >= 3 and often(k + 1) >= 0.02 * len(st)) or seen(k + 1):
         k += 1            # a stray extra note is more likely a misreading than a divided part
     if k < 2:
         return None
-    # a line takes its note of every stack when that note begins there (a note it already holds goes on)
-    return [sorted(n for begin, stack in st for n in [pick(stack, i, k)] if any(n is x for x in begin)) for i in range(k)]
+    return lines_of(notes, k, crossed)
+
+
+def overlaps(notes):
+    """the moments a note begins while another of these notes still sounds, or two begin together"""
+    out, end = [], F(0)
+    for n in sorted(notes):
+        if n[0] < end:
+            out.append(n[0])
+        end = max(end, n[0] + n[1])
+    return sorted(set(out))
+
+
+def lines_of(notes, k, crossed=()):
+    """The k lines of a part, top to bottom, each a single line of melody: no line holds two notes at a time. What the
+    part sings undivided every line sings. Notes that begin together go to the lines that are free then, from the
+    top, the last of them taking the lowest. A note that begins while every line holds one: if the lines share a held
+    note (it began alone, so each took it), the line on the side of the new note gives it up, as a voice that rests
+    and enters under or over the other's long note; else the line nearest in pitch ends its note there (two notes of
+    one line read with too long a first). crossed: spans in which the lines are counted from the bottom."""
+    lines = [[] for _ in range(k)]
+    hold = [None] * k
+    by = collections.defaultdict(list)
+    for n in notes:
+        by[n[0]].append(n)
+    for t in sorted(by):
+        hold = [n if n is not None and n[0] + n[1] > t else None for n in hold]
+        order = list(range(k))[::-1] if any(a <= t < b for a, b in crossed) else list(range(k))
+        new = sorted(by[t], key=lambda n: -n[2])
+        free = [i for i in order if hold[i] is None]
+        while len(new) > len(free):
+            shared = [n for n in hold if n is not None and sum(x is n for x in hold) > 1]
+            if not shared:
+                break
+            n = shared[0]
+            mine = [i for i in order if hold[i] is n]
+            i = mine[-1] if new[-1][2] <= n[2] else mine[0]
+            lines[i] = [x for x in lines[i] if x is not n]; hold[i] = None
+            free = [i for i in order if hold[i] is None]
+        if not free:
+            for n in new[:k]:
+                i = min((i for i in order if hold[i] is not None and hold[i][0] < t), key=lambda i: abs(hold[i][2] - n[2]), default=None)
+                if i is None:
+                    break
+                old = hold[i]; cut = (old[0], t - old[0]) + tuple(old[2:])
+                for j in range(k):                   # every line that sings the old note ends it here
+                    if hold[j] is old:
+                        lines[j] = [cut if x is old else x for x in lines[j]]
+                lines[i].append(n); hold[i] = n
+            continue
+        for p, i in enumerate(free):
+            n = pick(new, p, len(free))
+            lines[i].append(n); hold[i] = n
+    return [sorted(l) for l in lines]
 
 
 def metres_read(systems):
@@ -510,7 +565,11 @@ def main():
         for i in order:
             crossed += [(t + F(on), t + bars[i]['L']) for x, on in bars[i].get('swaps') or [] if x == f'voice:{v}']
             t += bars[i]['L']
-        sp = None if a.no_divisi or v in numbered else split_divisi(notes, crossed)
+        sure = set(); t = F(0)
+        for i in order:
+            sure |= {t + e['onset'] for e in per_voice[v][i] if e.get('sure')} if v in per_voice else set()
+            t += bars[i]['L']
+        sp = None if a.no_divisi or v in numbered else split_divisi(notes, crossed, sure)
         if sp:
             for name, notes_ in zip(line_names(v, len(sp)), sp):
                 tracks[name] = notes_; voice_of[name] = v
@@ -588,6 +647,16 @@ def main():
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),
                audio_files=rendered, soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
+    # Every voice file that is not a section's or a divided voice's whole is one line of melody. Where one still holds
+    # two notes at a time (a chord one engine alone read, taken for a stray note), the place is listed.
+    starts, t = [], F(0)
+    for i in order:
+        starts.append((t, i)); t += bars[i]['L']
+    rep['two_notes_in_one_line'] = [
+        dict(voice=v, bar=max(i for t0, i in starts if t0 <= t) + 1 if starts else 1, page=bars[max(i for t0, i in starts if t0 <= t)]['page'] if starts else None)
+        for v in parts if v not in numbered and v not in voice_of.values() for t in overlaps(parts[v])]
+    for x in rep['two_notes_in_one_line']:
+        print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} holds two notes at once', file=sys.stderr)
     rep['bar_lengths_to_check'] = sorted(odd_lengths(bars, per_voice) + doubtful_lengths(fused), key=lambda x: x['bar'])
     for x in rep['bar_lengths_to_check']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)

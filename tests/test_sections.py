@@ -94,3 +94,18 @@ def test_time_signature_follows_the_length_of_the_bar():
     assert export.metre_of(system, 0, F(7, 2), seen) == (7, 8)     # the signature read does not fit the bar
     assert export.metre_of(system, 1, F(3), seen) == (6, 8)
     assert export.metre_of(system, 2, F(3), seen) == (6, 8)        # as the bars of that length read in print
+
+
+def test_each_line_of_a_divided_voice_is_one_line():
+    # the upper line holds a long note, the lower rests and enters under it; then both move together
+    notes = [(F(0), F(4), 72), (F(1), F(1), 64), (F(2), F(2), 65), (F(4), F(2), 71), (F(4), F(2), 67), (F(6), F(2), 69)]
+    upper, lower = export.lines_of(notes, 2)
+    assert upper == [(F(0), F(4), 72), (F(4), F(2), 71), (F(6), F(2), 69)]
+    assert lower == [(F(1), F(1), 64), (F(2), F(2), 65), (F(4), F(2), 67), (F(6), F(2), 69)]
+    assert not export.overlaps(upper) and not export.overlaps(lower)
+
+
+def test_one_chord_both_engines_read_divides_the_voice():
+    notes = [(F(i), F(1), 60) for i in range(100)] + [(F(100), F(1), 60), (F(100), F(1), 64)]
+    assert export.split_divisi(notes) is None
+    assert len(export.split_divisi(notes, sure={F(100)})) == 2
