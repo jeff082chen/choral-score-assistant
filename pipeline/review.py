@@ -75,6 +75,14 @@ def main():
                           readings={'audiveris': text(b['a']) if b.get('a') is not None else None,
                                     'homr': text(b['h']) if b.get('h') is not None else None},
                           verdict=None, correction=None)
+                seen = [e for e in b.get('events') or [] if e.get('grace_mark') == 'seen']
+                if seen:        # which grace notes, before which note: the text of the reading does not show them
+                    acc = {0: '', 1: '#', -1: 'b', 2: '##', -2: 'bb'}
+                    name = lambda p: f'{p[0]}{acc.get(int(p[1]), "")}{p[2]}'
+                    it['grace_notes'] = [dict(before=name(e['pitches'][0]), at_beat=str(F(e['onset']) + 1), grace=[name(p) for p in e['grace']])
+                                         for e in seen]
+                    it['why'] += '; grace notes the local model saw: ' + ', '.join(
+                        f'{" ".join(x["grace"])} before {x["before"]} (beat {x["at_beat"]})' for x in it['grace_notes'])
                 r = arb.get(iid) if status == 'model' else None
                 if r:
                     it['model'] = {x: r[x] for x in ('model', 'choice', 'seconds', 'error') if x in r}

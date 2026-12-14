@@ -37,25 +37,35 @@ def as_probe_events(events, octave_up):
 GRACE_Q = ('This is a small piece of printed sheet music. A grace note is a note printed clearly smaller than the normal notes, '
            'often with a slash through its stem, standing just before a normal note. Does the picture show a grace note? '
            'Answer with one word: yes or no.')
-GRACE_SCHEMA = dict(type='object', properties=dict(grace=dict(type='string', enum=['yes', 'no'])), required=['grace'])
 GRACE_CROP = (6, 3, 4.5, 260)       # staff spaces left and right of the note, above and below the staff; height in pixels
 
 
 def grace_seen(host, model, img):
     """does the model see a grace note in the picture -> 'yes' / 'no', or None when it cannot be asked.
-    The answer is asked for as {"grace": "yes" | "no"}, so that a local model and the session's stand-in
-    (bridge.py, which hands back a JSON file) answer in one form."""
+    Asked in plain words, as it was measured (asked for a JSON object instead, the same model kept 121 of the 147
+    real grace notes, not 132). The answer is read in either form: the word a local model writes, or the
+    {"grace": "yes"} the session's stand-in hands back as a JSON file (bridge.py)."""
     import base64, urllib.request
-    body = dict(model=model, stream=False, think=False, format=GRACE_SCHEMA, options=dict(temperature=0, num_predict=20),
+    body = dict(model=model, stream=False, think=False, options=dict(temperature=0, num_predict=8),
                 messages=[dict(role='user', content=GRACE_Q, images=[base64.b64encode(open(img, 'rb').read()).decode()])])
     try:
         r = json.load(urllib.request.urlopen(urllib.request.Request(
             host + '/api/chat', json.dumps(body).encode(), {'Content-Type': 'application/json'}), timeout=600))
-        said = json.loads(r['message']['content'])['grace']
     except Exception as e:
         print(f'grace notes: {type(e).__name__}: {e}', flush=True)
         return None
-    return 'yes' if str(said).strip().lower() == 'yes' else 'no'
+    return grace_answer(r['message']['content'])
+
+
+def grace_answer(text):
+    """'yes' / 'no' from the model's words or from a JSON answer ({"grace": "yes"}, "yes", true)"""
+    try:
+        x = json.loads(text)
+        x = x.get('grace', x.get('answer')) if isinstance(x, dict) else x
+        text = 'yes' if x is True else 'no' if x is False else str(x)
+    except ValueError:
+        pass
+    return 'yes' if text.strip().strip('"\'.').lower().startswith('yes') else 'no'
 
 
 def grace_notes(fused, roles, work, host, model, cache, log, page):
@@ -89,7 +99,7 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
                     if at is None:
                         continue
                     iid = f'grace.p{s["page"]}.s{s["system"]}.st{k}.b{c}@{h["onset"]}'
-                    key = hashlib.sha1(json.dumps([iid, model, h['pos'], GRACE_Q, GRACE_SCHEMA, GRACE_CROP]).encode()).hexdigest()
+                    key = hashlib.sha1(json.dumps([iid, model, h['pos'], GRACE_Q, GRACE_CROP]).encode()).hexdigest()
                     asked += 1
                     if key in cache:
                         said = cache[key]['choice']

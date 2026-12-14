@@ -290,3 +290,10 @@ def test_grace_note_seen_by_the_model_stands():
         system = dict(staves=[dict(bars=[dict(a=[plain], h=[ev()], events=[ev(**mark)])])])
         corrections.grace_both(system, collections.Counter())
         assert ('grace' in system['staves'][0]['bars'][0]['events'][0]) is stands
+
+
+def test_grace_answer_is_read_in_words_and_in_json():
+    import arbitrate
+    for text, said in (('Yes.', 'yes'), ('no', 'no'), ('{"grace": "yes"}', 'yes'), ('{"grace": "no"}', 'no'), ('"yes"', 'yes'),
+                       ('{"grace": true}', 'yes'), ('I cannot tell', 'no')):
+        assert arbitrate.grace_answer(text) == said
