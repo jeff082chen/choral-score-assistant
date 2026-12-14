@@ -15,6 +15,7 @@ RULES = {
     'unread-system': 'a system no engine read is kept as empty bars, so later bar numbers hold',
     'repeat-sign': "a bar holding only the sign 'repeat the bar before' plays the bar before it",
     'even-length': 'a reading that fills a bar to a third or a fifth of a beat has no vote on the length of the bar',
+    'length-support': 'a bar has a length unlike the usual one when a part is read so by both engines, or two parts show it',
     'usual-length': "the system's usual bar length holds wherever two staves show it",
     'homr-silent': 'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
     'undot': 'a homr bar that overfills by the dots the image does not show is read without them',

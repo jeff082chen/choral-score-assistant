@@ -100,7 +100,7 @@ def read_homr(job_work, page, staves):
                 if e['pos'] is None:
                     continue
                 e = dict(e, bar=(pi, mi), clef=m['clefs'].get(e['staff']), repeat=(m['repeat_start'], m['repeat_end']), endings=m['endings'], key=m['key'],
-                         mlen=m['length'])
+                         mlen=m['length'], time=m['time'])
                 segs = lines[e['staff']]
                 if not segs or e['pos'][0] < max(x['pos'][0] for x in segs[-1]) - 0.2 * (staves[0]['x1'] - staves[0]['x0']):
                     segs.append([])

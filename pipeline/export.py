@@ -298,6 +298,31 @@ def odd_lengths(bars, per_voice):
     return out
 
 
+def doubtful_lengths(fused):
+    """Bars whose length rests on little: unlike most bars of their system, with no time signature read for it and no
+    staff that both engines read with that length; or longer than the others against the metre in force (bars run
+    together where a bar line was missed). -> [dict(bar, page, length, why)], bars counted from 1 through the piece"""
+    out, n = [], 0
+    fill = lambda ev: max([F(e['onset']) + F(e['dur']) for e in ev] or [F(0)])
+    notes = lambda ev: bool(ev) and any(not e['rest'] for e in ev)
+    for s in fused['systems']:
+        ls = [F(x) for x in s['lengths']]
+        usual = max(set(ls), key=ls.count) if ls else F(0)
+        for c, L in enumerate(ls):
+            force = {F(4 * t[0], t[1]) for t in ((s.get('metre_a') or [None] * len(ls))[c], (s.get('metre_h') or [None] * len(ls))[c]) if t}
+            agreed = any(notes(st['bars'][c].get('a')) and notes(st['bars'][c].get('h'))
+                         and fill(st['bars'][c]['a']) == fill(st['bars'][c]['h']) == L for st in s['staves'])
+            why = None
+            if L != usual and L not in force and not agreed:
+                why = f'{L} quarter notes where most bars of the system have {usual}: no time signature was read for it and no staff is read so by both engines'
+            elif L > usual and force and L not in force:
+                why = f'{L} quarter notes, longer than the other bars of the system ({usual}) and than the metre read there: a bar line may have been missed'
+            if why:
+                out.append(dict(bar=n + c + 1, page=s['page'], length=str(L), why=why))
+        n += len(ls)
+    return out
+
+
 def line_names(voice, k):
     """names of the k lines of a divided voice: -upper and -lower for two, -div1 ... (from the top) for more"""
     return [f'{voice}-upper', f'{voice}-lower'] if k == 2 else [f'{voice}-div{i + 1}' for i in range(k)]
@@ -520,7 +545,7 @@ def main():
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),
                audio_files=rendered, soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
-    rep['bar_lengths_to_check'] = odd_lengths(bars, per_voice)
+    rep['bar_lengths_to_check'] = sorted(odd_lengths(bars, per_voice) + doubtful_lengths(fused), key=lambda x: x['bar'])
     for x in rep['bar_lengths_to_check']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
     json.dump(rep, open(os.path.join(out, 'export_report.json'), 'w'), indent=1)
