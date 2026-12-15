@@ -51,6 +51,12 @@ def copy_job(job, to):
     return os.path.join(to, os.path.basename(job))
 
 
+def said(root):
+    """what the user set in their answer (answers.json "settings"), which run.py hands to the steps as options"""
+    p = os.path.join(root, 'answers.json')
+    return (json.load(open(p)) if os.path.exists(p) else {}).get('settings') or {}
+
+
 def midi(path):
     """a MIDI file as plain data: every message of every track with its time in ticks"""
     import mido
@@ -111,6 +117,8 @@ def make(a):
             log = []
             for step, script, args, ok in STEPS:
                 args = [x.format(out=os.path.join(root, 'out'), root=root) for x in args]
+                if step == 'export' and said(root).get('tempo'):        # as run.py does: the tempo the user set
+                    args += ['--tempo', str(said(root)['tempo'])]
                 r = subprocess.run([sys.executable, os.path.join(PIPE, script)] + ([] if script == 'review.py' else [j]) + args,
                                    capture_output=True, text=True)
                 log.append(dict(step=step, code=r.returncode,
