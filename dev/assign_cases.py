@@ -37,7 +37,7 @@ def main():
         if rows != [v['staves'] for v in voices['systems']] or names != voices['voices']:
             print(f'{name}: left out (the cut-down input is answered otherwise, or the user changed the staves)')
             continue
-        cases.append(dict(name=name.split('-')[0], systems=small['systems'], info=info, rows=rows, voices=names,
+        cases.append(dict(name=name, systems=small['systems'], info=info, rows=rows, voices=names,
                           flags=[f['note'] for f in flags]))
         print(f'{name}: {len(rows)} systems, voices {names}')
     json.dump(cases, open(out, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

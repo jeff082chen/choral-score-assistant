@@ -3,7 +3,7 @@
 again on a copy of each job (the engine outputs, the page images and the user's answers are the input) and keeps
 all that the steps write in one comparable form.
 
-  snapshot.py make OUTDIR JOB.json ...     run the steps and keep OUTDIR/<n>-<folder>/ (one JSON file per artefact)
+  snapshot.py make OUTDIR JOB.json ...     run the steps and keep OUTDIR/<parent>__<folder>/ (one JSON file per artefact)
   snapshot.py compare OLD NEW              what differs, artefact by artefact; exit 1 when anything does
 
 Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics. Not run: the engines
@@ -88,11 +88,21 @@ def collect(root, cfg, log):
     return art
 
 
+def job_name(job):
+    """the name a job's snapshot is kept under: its folder and the folder above it (NO/piece -> NO__piece), so the
+    same job has the same name whichever jobs are given with it and in whatever order"""
+    d = os.path.dirname(os.path.abspath(job))
+    return os.path.basename(os.path.dirname(d)) + '__' + os.path.basename(d)
+
+
 def make(a):
     os.makedirs(a.outdir, exist_ok=True)
     failed = 0
-    for i, job in enumerate(a.jobs):
-        name = f'{i + 1}-' + os.path.basename(os.path.dirname(os.path.abspath(job)))
+    names = [job_name(j) for j in a.jobs]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        sys.exit(f'two jobs would be kept under one name: {twice}')
+    for name, job in zip(names, a.jobs):
         cfg = json.load(open(job))
         with tempfile.TemporaryDirectory(prefix='csa-snap-') as tmp:
             root = os.path.join(tmp, 'job')
