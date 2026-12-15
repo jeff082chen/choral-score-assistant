@@ -6,16 +6,17 @@ all that the steps write in one comparable form.
   snapshot.py make OUTDIR JOB.json ...     run the steps and keep OUTDIR/<parent>__<folder>/ (one JSON file per artefact)
   snapshot.py compare OLD NEW              what differs, artefact by artefact; exit 1 when anything does
 
-Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics. Not run: the engines
-(their outputs are the input) and the steps that call a model (arbitrate, guide, roman, answer): those need the
-model's recorded answers (pipeline/bridge.py) and are added when a job has them.
+Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics; with --host also the
+arbitration, between the questions and the export, asking the model at that address (dev/model_tape.py replay
+answers there from a tape, without a model). Not run: the engines (their outputs are the input) and the other
+steps that call a model (guide, roman, answer).
 The job folder itself is never written to: its work folder is copied (page images and engine outputs by link).
 "The same" means the same in every field of every artefact below: a restructuring step must leave all of them
 equal; a step meant to change the reading is judged on the list of differences.
 Both snapshots of a comparison must come from the same machine: the text reading (tesseract) differs by version.
 OUTDIR is a folder of your own outside the repository when the jobs are scores that may not be published.
 """
-import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 PIPE = os.path.join(HERE, '..', 'pipeline')
 LINKED = ('pages', 'rect', 'omr')           # large inputs no step after the engines writes to
@@ -72,6 +73,16 @@ def midi(path):
     return out
 
 
+def timeless(x):
+    """an artefact without how long the model took (arbitrate.py keeps the seconds of each answer, review.py shows
+    them): the one thing in the outputs that is not the same from run to run"""
+    if isinstance(x, dict):
+        return {k: timeless(v) for k, v in x.items() if k != 'seconds'}
+    if isinstance(x, list):
+        return [timeless(v) for v in x]
+    return re.sub(r'("|&quot;)seconds\1: ?[0-9.]+(, ?)?', '', x) if isinstance(x, str) else x
+
+
 def collect(root, cfg, log):
     """every artefact of a finished run -> {name: data}"""
     work, out = os.path.join(root, cfg.get('work', 'work')), os.path.join(root, 'out')
@@ -91,7 +102,7 @@ def collect(root, cfg, log):
                 art[rel] = open(p, encoding='utf-8').read().replace(root, '<job>').splitlines()
             else:                                   # pictures and the like: only whether they are the same
                 art[rel] = dict(sha256=hashlib.sha256(open(p, 'rb').read()).hexdigest())
-    return art
+    return {k: timeless(v) for k, v in art.items()}
 
 
 def job_name(job):
@@ -115,7 +126,11 @@ def make(a):
             os.makedirs(root)
             j = copy_job(job, root)
             log = []
-            for step, script, args, ok in STEPS:
+            steps = list(STEPS)
+            if a.host:              # the model's part, where run.py has it: after the questions, before the export
+                at = [x[0] for x in steps].index('export')
+                steps.insert(at, ('arbitrate', 'arbitrate.py', ['--host', a.host] + (['--model', a.model] if a.model else []), (0,)))
+            for step, script, args, ok in steps:
                 args = [x.format(out=os.path.join(root, 'out'), root=root) for x in args]
                 if step == 'export' and said(root).get('tempo'):        # as run.py does: the tempo the user set
                     args += ['--tempo', str(said(root)['tempo'])]
@@ -179,6 +194,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     p = sub.add_parser('make'); p.add_argument('outdir'); p.add_argument('jobs', nargs='+')
+    p.add_argument('--host', help='where the model answers (dev/model_tape.py replay): the arbitration is then run too')
+    p.add_argument('--model', help='the model named in the questions, when it is not arbitrate.py\'s own default')
     p = sub.add_parser('compare'); p.add_argument('old'); p.add_argument('new')
     a = ap.parse_args()
     sys.exit(make(a) if a.cmd == 'make' else compare(a))
