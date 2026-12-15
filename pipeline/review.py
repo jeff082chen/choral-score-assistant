@@ -24,6 +24,8 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'benchmarks', 'suite'))
 from build_review import text
+sys.path.insert(0, HERE)
+from arbitrate import crop_of
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
@@ -32,7 +34,8 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'vote': 'the two engines differ; a third engine decided',
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (arbitrate.grace_notes)',
-       'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page'}
+       'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
+       'unseen': 'the local model was to look at this place but no picture of it could be cut from the page; the rules\' choice stands'}
 ORDER = list(WHY)
 
 
@@ -67,6 +70,8 @@ def main():
                         status = 'hand'
                     elif any(e.get('grace_mark') == 'seen' for e in b.get('events') or []):
                         status = 'grace'
+                    elif b.get('not_arbitrated'):
+                        status = 'unseen'
                     else:
                         continue
                 L = F(b['L']) if b.get('L') else None
@@ -90,6 +95,10 @@ def main():
                                          for e in seen]
                     it['why'] += '; grace notes the local model saw: ' + ', '.join(
                         f'{" ".join(x["grace"])} before {x["before"]} (beat {x["at_beat"]})' for x in it['grace_notes'])
+                if b.get('not_arbitrated'):      # arbitrate.crop_of: why the model was not shown it
+                    it['not_arbitrated'] = b['not_arbitrated']
+                    if status != 'unseen':
+                        it['why'] += '; the local model was not shown it: ' + b['not_arbitrated']
                 r = arb.get(iid) if status == 'model' else None
                 if r:
                     it['model'] = {x: r[x] for x in ('model', 'choice', 'seconds', 'error') if x in r}
@@ -100,15 +109,15 @@ def main():
                               if os.path.exists(os.path.join(d, n))), None)
                     pages[s['page']] = cv2.imread(f, 0) if f else None
                 g = pages[s['page']]
-                if g is not None:
-                    xa, xb = s['extents'][c]; sp = st['spacing']
-                    crop = g[int(max(0, st['top'] - 4.5 * sp)):int(st['bottom'] + 4.5 * sp), int(max(0, xa - 3 * sp)):int(xb + 3 * sp)]
-                    if crop.size:              # a bar the engines placed off the page has no picture
-                        kk = 1200 / max(crop.shape)
-                        if kk < 1:
-                            crop = cv2.resize(crop, None, fx=kk, fy=kk, interpolation=cv2.INTER_AREA)
-                        it['image'] = f'images/{iid}.png'
-                        cv2.imwrite(os.path.join(out, it['image']), crop)
+                sp = st['spacing']
+                crop, _ = crop_of(g, lambda: (st['top'] - 4.5 * sp, st['bottom'] + 4.5 * sp,
+                                              s['extents'][c][0] - 3 * sp, s['extents'][c][1] + 3 * sp))
+                if crop is not None:           # a bar the engines placed off the page has no picture
+                    kk = 1200 / max(crop.shape)
+                    if kk < 1:
+                        crop = cv2.resize(crop, None, fx=kk, fy=kk, interpolation=cv2.INTER_AREA)
+                    it['image'] = f'images/{iid}.png'
+                    cv2.imwrite(os.path.join(out, it['image']), crop)
                 items.append(it)
         bar0 += s['ncol']
     notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]

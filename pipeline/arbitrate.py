@@ -68,6 +68,41 @@ def grace_answer(text):
     return 'yes' if text.strip().strip('"\'.').lower().startswith('yes') else 'no'
 
 
+MIN_SIDE = 2      # pixels: see crop_of
+
+
+def crop_of(g, where):
+    """the part of a page image between those bounds -> (image, None), or (None, why) where there is nothing to
+    show: no page image (a page numbered anew after the pieces were cut again), bounds that are no numbers, bounds
+    the wrong way round, or bounds outside the image (a place measured on another page or another scale). Such a
+    place is not sent to the model; it is marked and listed (fused['not_arbitrated'], report.md)."""
+    import math
+    if g is None:
+        return None, 'no image of the page'
+    try:            # where(): (top, bottom, left, right), worked out from the staff and the bar, any of which may lack a value
+        y0, y1, x0, x1 = (float(v) for v in where())
+    except (TypeError, ValueError, KeyError, IndexError):
+        return None, 'no place on the page'
+    if not all(math.isfinite(v) for v in (y0, y1, x0, x1)):
+        return None, 'no place on the page'
+    h, w = g.shape[:2]
+    y0, y1, x0, x1 = max(0, int(y0)), min(h, int(y1)), max(0, int(x0)), min(w, int(x1))
+    # MIN_SIDE only tells nothing from something: a place the model is shown is at least a staff with its margins,
+    # 9 staff spaces high (about 100 px at the resolution pages are read at), so any value from 1 to that gives the
+    # same answers; 2 and not 1, so that a place that only touches the edge of the image (one row or column) is not
+    # taken for a picture of it.
+    if y1 - y0 < MIN_SIDE or x1 - x0 < MIN_SIDE:
+        return None, f'its place lies outside the page image ({w}x{h})'
+    return g[y0:y1, x0:x1], None
+
+
+def not_sent(fused, s, k, c, why, what='bar'):
+    """a place the model was not asked about, for the report: page, system and staff (from 1) and the bar of the piece"""
+    bar = sum(x['ncol'] for x in fused['systems'][:fused['systems'].index(s)]) + c + 1
+    fused.setdefault('not_arbitrated', []).append(dict(page=s['page'], system=s['system'] + 1, staff=k + 1, bar=bar,
+                                                       what=what, why=why))
+
+
 def grace_notes(fused, roles, work, host, model, cache, log, page):
     """Grace notes of the sung staves. homr reads most of them, and reads other small signs as grace notes too (about
     one in five of its grace notes is none); Audiveris reads few. So where homr read one, the model looks at the
@@ -104,8 +139,10 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
                     if key in cache:
                         said = cache[key]['choice']
                     else:
-                        x = h['pos'][0]; g = page(s['page'])
-                        crop = g[int(max(0, st['top'] - margin * sp)):int(st['bottom'] + margin * sp), int(max(0, x - left * sp)):int(x + right * sp)]
+                        x = h['pos'][0]
+                        crop, why = crop_of(page(s['page']), lambda: (st['top'] - margin * sp, st['bottom'] + margin * sp, x - left * sp, x + right * sp))
+                        if crop is None:        # the grace note stays as the rules leave it
+                            asked -= 1; b['not_arbitrated'] = why; not_sent(fused, s, k, c, why, 'grace note'); continue
                         crop = cv2.resize(crop, None, fx=height / crop.shape[0], fy=height / crop.shape[0], interpolation=cv2.INTER_LANCZOS4)
                         img = os.path.join(crops, iid.replace('/', '_') + '.png'); cv2.imwrite(img, crop)
                         said = grace_seen(host, model, img)
@@ -150,6 +187,11 @@ def main():
     vpath = os.path.join(work, 'voices.json')
     roles = json.load(open(vpath))['systems'] if os.path.exists(vpath) else None
     crops = os.path.join(work, 'arbitration'); os.makedirs(crops, exist_ok=True)
+    fused.pop('not_arbitrated', None)       # what this run could not show the model is listed anew
+    for s in fused['systems']:
+        for st in s['staves']:
+            for b in st['bars']:
+                b.pop('not_arbitrated', None)
     pages = {}
     n = changed = 0
     bar0 = 0
@@ -177,9 +219,11 @@ def main():
                         if s['page'] not in pages:
                             pages[s['page']] = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'), 0)
                         g = pages[s['page']]
-                        xa, xb = s['extents'][c]; sp = st['spacing']
-                        crop = g[int(max(0, st['top'] - 4.5 * sp)):int(st['bottom'] + 4.5 * sp),
-                                 int(max(0, xa - 1.2 * sp)):int(xb + 0.8 * sp)]
+                        sp = st['spacing']
+                        crop, why = crop_of(g, lambda: (st['top'] - 4.5 * sp, st['bottom'] + 4.5 * sp,
+                                                        s['extents'][c][0] - 1.2 * sp, s['extents'][c][1] + 0.8 * sp))
+                        if crop is None:        # the bar keeps the reading the rules chose, marked as not settled by the model
+                            n -= 1; b['not_arbitrated'] = why; not_sent(fused, s, k, c, why); continue
                         kk = 1568 / max(crop.shape)
                         if kk < 1:
                             crop = cv2.resize(crop, None, fx=kk, fy=kk, interpolation=cv2.INTER_AREA)
