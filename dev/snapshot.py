@@ -170,7 +170,9 @@ def compare(a):
         print(f'{name}: ' + ('same' if not notes else f'{len(notes)} artefacts differ\n    ' + '\n    '.join(notes)))
         differing += bool(notes)
     print(f'{len(jobs) - differing} of {len(jobs)} jobs the same')
-    return 1 if differing else 0
+    if not jobs:
+        print('nothing to compare: neither folder holds a job')
+    return 1 if differing or not jobs else 0
 
 
 def main():
