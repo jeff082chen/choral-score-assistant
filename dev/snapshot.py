@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Does a change alter what the whole pipeline writes for scores already read? Runs every step after the engines
+again on a copy of each job (the engine outputs, the page images and the user's answers are the input) and keeps
+all that the steps write in one comparable form.
+
+  snapshot.py make OUTDIR JOB.json ...     run the steps and keep OUTDIR/<n>-<folder>/ (one JSON file per artefact)
+  snapshot.py compare OLD NEW              what differs, artefact by artefact; exit 1 when anything does
+
+Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics. Not run: the engines
+(their outputs are the input) and the steps that call a model (arbitrate, guide, roman, answer): those need the
+model's recorded answers (pipeline/bridge.py) and are added when a job has them.
+The job folder itself is never written to: its work folder is copied (page images and engine outputs by link).
+"The same" means the same in every field of every artefact below: a restructuring step must leave all of them
+equal; a step meant to change the reading is judged on the list of differences.
+Both snapshots of a comparison must come from the same machine: the text reading (tesseract) differs by version.
+OUTDIR is a folder of your own outside the repository when the jobs are scores that may not be published.
+"""
+import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__))
+PIPE = os.path.join(HERE, '..', 'pipeline')
+LINKED = ('pages', 'rect', 'omr')           # large inputs no step after the engines writes to
+STEPS = [       # (name, script, arguments after the job, exit codes that are no failure)
+    ('fuse', 'fuse.py', [], (0,)),
+    ('percussion', 'percussion.py', [], (0,)),
+    ('voices', 'voices.py', [], (0,)),
+    ('questions', 'questions.py', ['--out', '{out}'], (0, 3)),
+    ('export', 'export.py', ['--out', '{out}', '--no-audio'], (0,)),
+    ('review', 'review.py', ['{root}'], (0,)),
+    ('lyrics', 'lyrics.py', [], (0,)),
+]
+
+
+def copy_job(job, to):
+    """the job folder as the steps need it, in `to`: nothing they write lands in the original"""
+    src = os.path.dirname(os.path.abspath(job))
+    cfg = json.load(open(job))
+    work = cfg.get('work', 'work')
+    os.makedirs(os.path.join(to, work))
+    for name in os.listdir(src):
+        p = os.path.join(src, name)
+        if name in (work, 'out') or os.path.isdir(p):
+            continue
+        (os.symlink if name.lower().endswith('.pdf') else shutil.copy)(p, os.path.join(to, name))
+    for name in os.listdir(os.path.join(src, work)):
+        p, q = os.path.join(src, work, name), os.path.join(to, work, name)
+        if name in LINKED:
+            os.symlink(p, q)
+        elif name in ('staves.json', 'page_info.json', 'pieces.json') or name == 'ocr':
+            (shutil.copytree if os.path.isdir(p) else shutil.copy)(p, q)
+        # everything else in the work folder is written by the steps run here
+    return os.path.join(to, os.path.basename(job))
+
+
+def midi(path):
+    """a MIDI file as plain data: every message of every track with its time in ticks"""
+    import mido
+    m = mido.MidiFile(path)
+    out = dict(ticks_per_beat=m.ticks_per_beat, tracks=[])
+    for tr in m.tracks:
+        t, rows = 0, []
+        for msg in tr:
+            t += msg.time
+            d = msg.dict(); d.pop('time')
+            rows.append([t, d])
+        out['tracks'].append(rows)
+    return out
+
+
+def collect(root, cfg, log):
+    """every artefact of a finished run -> {name: data}"""
+    work, out = os.path.join(root, cfg.get('work', 'work')), os.path.join(root, 'out')
+    art = {'steps': log}
+    for name in ('fused.json', 'voices.json', 'percussion.json', 'lyrics.json', 'lyric_notes.json'):
+        p = os.path.join(work, name)
+        if os.path.exists(p):
+            art[name] = json.load(open(p))
+    for base, _, files in os.walk(out):
+        for f in sorted(files):
+            p = os.path.join(base, f); rel = 'out/' + os.path.relpath(p, out)
+            if f.endswith('.mid'):
+                art[rel] = midi(p)
+            elif f.endswith('.json'):
+                art[rel] = json.load(open(p))
+            elif f.endswith(('.md', '.musicxml', '.txt', '.html')):
+                art[rel] = open(p, encoding='utf-8').read().replace(root, '<job>').splitlines()
+            else:                                   # pictures and the like: only whether they are the same
+                art[rel] = dict(sha256=hashlib.sha256(open(p, 'rb').read()).hexdigest())
+    return art
+
+
+def make(a):
+    os.makedirs(a.outdir, exist_ok=True)
+    failed = 0
+    for i, job in enumerate(a.jobs):
+        name = f'{i + 1}-' + os.path.basename(os.path.dirname(os.path.abspath(job)))
+        cfg = json.load(open(job))
+        with tempfile.TemporaryDirectory(prefix='csa-snap-') as tmp:
+            root = os.path.join(tmp, 'job')
+            os.makedirs(root)
+            j = copy_job(job, root)
+            log = []
+            for step, script, args, ok in STEPS:
+                args = [x.format(out=os.path.join(root, 'out'), root=root) for x in args]
+                r = subprocess.run([sys.executable, os.path.join(PIPE, script)] + ([] if script == 'review.py' else [j]) + args,
+                                   capture_output=True, text=True)
+                log.append(dict(step=step, code=r.returncode,
+                                stderr=[] if r.returncode in ok else r.stderr.replace(tmp, '<tmp>').splitlines()[-5:]))
+                if r.returncode not in ok and step in ('fuse', 'voices'):
+                    break                           # nothing after these can run without them
+            art = collect(root, cfg, log)
+        dst = os.path.join(a.outdir, name)
+        shutil.rmtree(dst, ignore_errors=True)
+        os.makedirs(dst)
+        for k, v in art.items():
+            p = os.path.join(dst, k.replace('/', '__') + ('' if k.endswith('.json') else '.json'))
+            json.dump(v, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
+        bad = [x['step'] for x in log if x['stderr']]
+        failed += bool(bad)
+        print(f'{name}: {len(art)} artefacts' + (f', FAILED steps: {bad}' if bad else ''), flush=True)
+    return 1 if failed else 0
+
+
+def fused_bars(old, new):
+    """how many staff-bars of two fused readings differ in any field, or None when the layout itself differs"""
+    shape = lambda f: [(s['page'], s['ncol'], len(s['staves'])) for s in f['systems']]
+    if shape(old) != shape(new):
+        return None
+    return sum(json.dumps(p, sort_keys=True) != json.dumps(q, sort_keys=True)
+               for s, t in zip(old['systems'], new['systems']) for x, y in zip(s['staves'], t['staves'])
+               for p, q in zip(x['bars'], y['bars']))
+
+
+def compare(a):
+    jobs = sorted(set(os.listdir(a.old)) | set(os.listdir(a.new)))
+    differing = 0
+    for name in jobs:
+        o, n = os.path.join(a.old, name), os.path.join(a.new, name)
+        if not (os.path.isdir(o) and os.path.isdir(n)):
+            print(f'{name}: only in {"old" if os.path.isdir(o) else "new"}'); differing += 1; continue
+        notes = []
+        for f in sorted(set(os.listdir(o)) | set(os.listdir(n))):
+            p, q = os.path.join(o, f), os.path.join(n, f)
+            if not (os.path.exists(p) and os.path.exists(q)):
+                notes.append(f'{f}: only in {"old" if os.path.exists(p) else "new"}'); continue
+            if open(p, 'rb').read() == open(q, 'rb').read():
+                continue
+            note = f
+            if f == 'fused.json':
+                d = fused_bars(json.load(open(p)), json.load(open(q)))
+                note += ': layout differs' if d is None else f': {d} staff-bars differ' if d else ': differs outside the bars'
+            notes.append(note)
+        print(f'{name}: ' + ('same' if not notes else f'{len(notes)} artefacts differ\n    ' + '\n    '.join(notes)))
+        differing += bool(notes)
+    print(f'{len(jobs) - differing} of {len(jobs)} jobs the same')
+    return 1 if differing else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    p = sub.add_parser('make'); p.add_argument('outdir'); p.add_argument('jobs', nargs='+')
+    p = sub.add_parser('compare'); p.add_argument('old'); p.add_argument('new')
+    a = ap.parse_args()
+    sys.exit(make(a) if a.cmd == 'make' else compare(a))
+
+
+if __name__ == '__main__':
+    main()
