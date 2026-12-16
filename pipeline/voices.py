@@ -16,6 +16,7 @@ os.environ.setdefault('OMP_THREAD_LIMIT', '1')      # see run.py: one thread per
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
@@ -559,7 +560,7 @@ def shared(full, j):
     for s, vst in full:
         for b in s['staves'][vst[j]]['bars']:
             at = collections.Counter()
-            for e in b.get('events') or []:
+            for e in BAR.adopted(b) or []:
                 at[str(e['onset'])] += len(e['pitches'])
             if any(at.values()):
                 bars += 1; two += max(at.values()) >= 2
