@@ -22,6 +22,7 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 REST = {'WHOLE_REST': None, 'HALF_REST': F(2), 'QUARTER_REST': F(1), 'EIGHTH_REST': F(1, 2), 'ONE_16TH_REST': F(1, 4), 'ONE_32ND_REST': F(1, 8)}
 PLAIN = 0.05            # what a change of note length, or a note under a sixteenth, costs against nearness (in quarters)
 DIRECTIONS = {'ad', 'lib', 'lib.', 'simile', 'sim.', 'cont.', 'continue', 'pattern', 'opt.', 'optional'}
@@ -84,7 +85,7 @@ def anchors(system, col, heads):
     sure = [st for st in system['staves'] if st['bars'][col].get('status') == 'agree']    # read alike by both engines
     for st in sure or system['staves']:
         sp = st['spacing']
-        onsets = sorted({F(e['onset']) for e in st['bars'][col].get('events') or [] if not e['rest'] and F(e['onset']) < L})
+        onsets = sorted({F(e['onset']) for e in BAR.adopted(st['bars'][col]) or [] if not e['rest'] and F(e['onset']) < L})
         xs = sorted(x for x, y in heads if xa <= x < xb and st['top'] - 4 * sp < y < st['bottom'] + 4 * sp)
         cols = []
         for x in xs:
