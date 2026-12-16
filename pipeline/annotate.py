@@ -13,6 +13,7 @@ import argparse, json, os, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import bars as BAR  # noqa: E402
 
 STEPS = 'CDEFGAB'
 SEMI = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -86,8 +87,8 @@ def main():
                 last_x = -1e9; row = 0
                 for c, b in enumerate(st['bars']):
                     xa, xb = s['extents'][c]; L = F(b['L']) or F(4)
-                    other = {str(e['onset']): e.get('pos') for e in (b.get('h') or []) if e.get('pos')}
-                    for e in sorted(b['events'], key=lambda e: F(e['onset'])):
+                    other = {str(e['onset']): e.get('pos') for e in (BAR.reading(b, 'homr') or []) if e.get('pos')}
+                    for e in sorted(BAR.adopted(b), key=lambda e: F(e['onset'])):
                         if e['rest'] or not e['pitches']:
                             continue
                         pos = e.get('pos') or other.get(str(e['onset']))
