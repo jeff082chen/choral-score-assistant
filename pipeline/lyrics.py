@@ -14,6 +14,7 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 
 def staff_notes(fused, voices):
@@ -29,8 +30,8 @@ def staff_notes(fused, voices):
             sp = st['spacing']; notes = []; tied = set()
             for c, b in enumerate(st['bars']):
                 xa, xb = s['extents'][c]; L = F(b['L']) if b.get('L') else F(4)
-                other = {str(e['onset']): e.get('pos') for e in (b.get('h') or []) if e.get('pos')}
-                for j, e in enumerate(sorted(b['events'], key=lambda e: F(e['onset']))):
+                other = {str(e['onset']): e.get('pos') for e in (BAR.reading(b, 'homr') or []) if e.get('pos')}
+                for j, e in enumerate(sorted(BAR.adopted(b), key=lambda e: F(e['onset']))):
                     if e['rest'] or not e['pitches']:
                         tied = set(); continue
                     pos = e.get('pos') or other.get(str(e['onset']))
