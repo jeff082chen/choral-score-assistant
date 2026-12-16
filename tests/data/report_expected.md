@@ -1,0 +1,67 @@
+# Run report
+
+- Voices: S, A
+- Bars: 5 written, 7 played with repeats
+- Tempo: 84 (the first tempo mark); marks at bars [1]
+- Fermatas: 1; repeat ends at bars [3]
+- Files: 6 MIDI, 0 mp3
+
+## How each voice bar was decided
+
+| decision | bars | share |
+|---|---|---|
+| both engines agree | 3 | 30.0% |
+| fixed preference (unchecked) | 1 | 10.0% |
+| local model | 1 | 10.0% |
+| no reading | 1 | 10.0% |
+| bar length rule | 1 | 10.0% |
+| one engine only, wrong length | 1 | 10.0% |
+| one engine only | 1 | 10.0% |
+| doubling rule | 1 | 10.0% |
+
+Local model: m:1.
+
+## Bars to check by ear or eye
+
+- bar 2 S (page 1): prior
+- bar 3 S (page 1): model
+- bar 3 A (page 1): missing
+- bar 5 S (page 2): single-invalid
+
+## Grace notes
+
+- homr read a grace note at 4 places of the sung staves; the local model (m:2) saw one at 3 and none at 1. Those that stand are listed in review/ (reason: grace). The model could not be asked for the rest.
+
+## Not shown to the local model (no picture of the place could be cut from the page)
+
+- bar 4 (page 2, system 1, staff 1): no image of the page; it keeps the reading the rules chose
+- bar 5 (page 2, system 1, staff 2), grace note: no place on the page; it keeps the reading the rules chose
+
+## Systems put together by your answer (the page was read as separate systems there)
+
+- page 2, system 1: 2 systems read as one
+
+## Notes written by hand (from your answers, not read from the page)
+
+- bar 3 (page 1): S
+
+Opening tempo: 84 is assumed (the first tempo mark). If the score prints a tempo at the beginning, give it with --tempo.
+
+More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and a note both hold is cut when either ends).
+
+## Voices that hold two notes at once (every voice file should be one line)
+
+- bar 2 (page 1): A
+
+## Bar lengths to check (one wrong length shifts every bar after it)
+
+- bar 4 (page 2): 3 against 4
+
+## Questions (out/questions.md shows each with its system)
+
+- page 1: which voice is on staff 2?
+
+## Layout notes
+
+- page 1: two staves without names
+- page 1 system 1: staff 2 bar 3: the engines read different lengths

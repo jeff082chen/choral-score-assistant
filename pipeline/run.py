@@ -3,6 +3,7 @@
 
 usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --no-model] [--tempo 96]
               [--homr /path/to/homr] [--lang eng] [--program 0] [--programs T2=cello] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--go] [--answer "..."] [--unpitched T2,B2:1-8]
+              [--dry-run]   (lists the steps a run in OUT_DIR would take now, from the results of an earlier run there)
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
 the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
@@ -46,24 +47,27 @@ os.environ.setdefault('OMP_THREAD_LIMIT', '1')
 
 
 # --dry-run: the steps are listed with their commands and not run (nothing is written either). The choices between
-# steps are made from what the output folder already holds (an earlier run), as a real run would make them there.
-# DRY is then a function called with each step instead of running it (tests give one that plays a step's part).
+# steps are made from what the output folder already holds (an earlier run), as a real run would make them there,
+# so it needs one. DRY is then a function called with each step instead of running it: DRY(name, cmd, env, ok_codes)
+# -> the exit code the step is taken to give (tests give one that plays a step's part and gives other codes).
 DRY = None
 
 
-def dry_print(name, cmd):
-    print(f'== {name}: ' + ' '.join(cmd), flush=True)
+def dry_print(name, cmd, env=None, ok_codes=(0,)):
+    extra = {k: v for k, v in (env or {}).items() if os.environ.get(k) != v}
+    print(f'== {name}: ' + ' '.join(cmd) + (f'  (env {extra})' if extra else ''), flush=True)
     return 0
 
 
 def step(name, cmd, env=None, ok_codes=(0,)):
     if DRY:
-        return DRY(name, cmd)
-    print(f'== {name}', flush=True)
-    r = subprocess.run(cmd, env=env)
-    if r.returncode not in ok_codes:
-        sys.exit(f'step failed ({r.returncode}): {name}')
-    return r.returncode
+        code = DRY(name, cmd, env, ok_codes)
+    else:
+        print(f'== {name}', flush=True)
+        code = subprocess.run(cmd, env=env).returncode
+    if code not in ok_codes:
+        sys.exit(f'step failed ({code}): {name}')
+    return code
 
 
 def main():
@@ -83,6 +87,9 @@ def main():
     global DRY
     if a.dry_run and not DRY:
         DRY = dry_print
+        need = os.path.join(a.out, 'work', 'fused.json') if a.pages else os.path.join(a.out, '_scan', 'work', 'pieces.json')
+        if not os.path.exists(need):
+            sys.exit(f'--dry-run lists the steps from the results of an earlier run in {a.out}, and there are none ({need})')
     if not DRY:
         os.makedirs(a.out, exist_ok=True)
     if not a.pages:
@@ -152,7 +159,7 @@ def main():
     step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3))
     if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):
         if DRY:
-            DRY('waits for the user', [])
+            DRY('waits for the user', [], None, ())
             sys.exit(WAITING)
         print(open(os.path.join(a.out, 'out', 'questions.md')).read())
         print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '
@@ -195,14 +202,12 @@ def main():
         voices = json.load(open(os.path.join(a.out, 'work', 'voices.json')))['voices']
         print('== 11 note names', flush=True)
         for v in voices:
-            if DRY:
-                DRY(f'11 note names {v}', [py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', names])
-                continue
-            r = subprocess.run([py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', names])
-            if r.returncode:
-                print(f'note names for {v} failed ({r.returncode})')
+            cmd = [py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', names]
+            code = DRY(f'11 note names {v}', cmd, None, range(256)) if DRY else subprocess.run(cmd).returncode
+            if code:
+                print(f'note names for {v} failed ({code})')
     if DRY:
-        DRY('report', [])
+        DRY('report', [], None, ())
         return
     report(a.out, used_model, a.model)
 
@@ -241,18 +246,17 @@ def whole(a):
         if a.no_model:
             cmd.append('--no-model')
         if DRY:
-            DRY(f'piece {pc["index"]}', cmd)
-            continue
-        print(f'#### piece {pc["index"]}: pages {pc["first"]}-{pc["last"]} -> {out}', flush=True)
-        rc = subprocess.run(cmd).returncode
+            rc = DRY(f'piece {pc["index"]}', cmd, None, range(256))
+        else:
+            print(f'#### piece {pc["index"]}: pages {pc["first"]}-{pc["last"]} -> {out}', flush=True)
+            rc = subprocess.run(cmd).returncode
         failed += rc not in (0, WAITING)
         L.append(f'| {pc["index"]} | {pc["first"]}-{pc["last"]} | {pc["title"] or ""} | {pc["slug"]} | '
                  f'{"ok" if rc == 0 else "waiting for you: out/questions.md" if rc == WAITING else "failed"} |')
-    if DRY:
-        return
-    L += [''] + [f'- {n}' for n in seg['notes']]
-    open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
-    print('pieces:', os.path.join(a.out, 'pieces.md'))
+    if not DRY:
+        L += [''] + [f'- {n}' for n in seg['notes']]
+        open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
+        print('pieces:', os.path.join(a.out, 'pieces.md'))
     sys.exit(1 if failed else 0)
 
 

@@ -150,3 +150,10 @@
 
 - 測試範圍：repo 根目錄的 pytest 只跑 tests/（pytest.ini 的 testpaths）。skill/tests 以同名模組（common、omr、lyrics 等）載入 skill/scripts，同一行程先載入的那份會被兩邊共用，tests/ 可能測到舊 skill 的程式，所以兩者不可同一行程跑；舊 skill 的測試要另外指名：python -m pytest skill/tests。skill/ 在階段 1 結束後整個刪除。
 - 有意差異：common.write_json_atomic 改走 jsonio.dump_atomic 後，它寫的檔（staves.json、page_info.json、引擎輸出的索引等）權限由 0600 變為依 umask（通常 0644），內容位元組不變。
+
+## 階段 1(d) 前：run.py 的步驟清單（2026-12-16）
+
+- run.py 加 --dry-run：列出每一步的指令、接受的結束碼與多加的環境變數，不執行也不寫檔。步驟之間的選擇依輸出資料夾現有的結果決定，所以需要先前跑過的結果；沒有時直接說明並結束。
+- tests/test_run_plan.py 以 41 個情況固定改寫前的步驟清單（tests/data/run_plans.json），含各步失敗時停止或繼續、整份 PDF 模式；tests/test_run_report.py 固定 report.md。
+- 已知吞錯，照舊保留：仲裁步驟包在 try/except Exception 裡，step 內任何不是 SystemExit 的例外都被當成「沒有 Ollama 伺服器」而略過（情況 "arbitrate raises: taken for no server" 固定了這個行為）。修正另案處理。
+- 快照工具不經過 run.py，改寫 run.main 的驗收除了清單測試，另由 Audrey 從 PDF 完整重跑至少三份（--go 有模型、先等待再 --answer、整份 PDF），work 與 out 對改寫前同指令的結果相同。
