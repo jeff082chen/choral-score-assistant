@@ -145,3 +145,8 @@
 - 有意的行為差異：review 的圖片原本至少 1 像素就裁，現在至少 2 像素（MIN_SIDE；只碰到影像邊緣一列或一行的位置不當成圖片）。右界為負時，舊寫法的切片會從影像右端算起而裁錯位置，新寫法視為影像外。
 - 驗收：001–121 的 137 份以 tape0 重放，對 baseline0m 全部相同、沒有帶子上沒有的請求。
 - 已知待辦（階段 2 建立判定紀錄時處理）：小節上的 not_arbitrated 是小節與裝飾音共用的；同一小節裝飾音位置裁不出、但小節本身有送模型時，review 會誤寫「模型沒看到」。應改用 fused['not_arbitrated'] 的 what 欄位區分。
+
+## 階段 1(c)：測試範圍與寫檔權限（2026-12-16）
+
+- 測試範圍：repo 根目錄的 pytest 只跑 tests/（pytest.ini 的 testpaths）。skill/tests 以同名模組（common、omr、lyrics 等）載入 skill/scripts，同一行程先載入的那份會被兩邊共用，tests/ 可能測到舊 skill 的程式，所以兩者不可同一行程跑；舊 skill 的測試要另外指名：python -m pytest skill/tests。skill/ 在階段 1 結束後整個刪除。
+- 有意差異：common.write_json_atomic 改走 jsonio.dump_atomic 後，它寫的檔（staves.json、page_info.json、引擎輸出的索引等）權限由 0600 變為依 umask（通常 0644），內容位元組不變。
