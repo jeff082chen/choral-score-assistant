@@ -145,3 +145,10 @@
 - 有意的行為差異：review 的圖片原本至少 1 像素就裁，現在至少 2 像素（MIN_SIDE；只碰到影像邊緣一列或一行的位置不當成圖片）。右界為負時，舊寫法的切片會從影像右端算起而裁錯位置，新寫法視為影像外。
 - 驗收：001–121 的 137 份以 tape0 重放，對 baseline0m 全部相同、沒有帶子上沒有的請求。
 - 已知待辦（階段 2 建立判定紀錄時處理）：小節上的 not_arbitrated 是小節與裝飾音共用的；同一小節裝飾音位置裁不出、但小節本身有送模型時，review 會誤寫「模型沒看到」。應改用 fused['not_arbitrated'] 的 what 欄位區分。
+
+## 階段 1(d) 前：run.py 的步驟清單（2026-12-16）
+
+- run.py 加 --dry-run：列出每一步的指令、接受的結束碼與多加的環境變數，不執行也不寫檔。步驟之間的選擇依輸出資料夾現有的結果決定，所以需要先前跑過的結果；沒有時直接說明並結束。
+- tests/test_run_plan.py 以 41 個情況固定改寫前的步驟清單（tests/data/run_plans.json），含各步失敗時停止或繼續、整份 PDF 模式；tests/test_run_report.py 固定 report.md。
+- 已知吞錯，照舊保留：仲裁步驟包在 try/except Exception 裡，step 內任何不是 SystemExit 的例外都被當成「沒有 Ollama 伺服器」而略過（情況 "arbitrate raises: taken for no server" 固定了這個行為）。修正另案處理。
+- 快照工具不經過 run.py，改寫 run.main 的驗收除了清單測試，另由 Audrey 從 PDF 完整重跑至少三份（--go 有模型、先等待再 --answer、整份 PDF），work 與 out 對改寫前同指令的結果相同。

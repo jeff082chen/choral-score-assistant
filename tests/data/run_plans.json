@@ -9,7 +9,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -20,7 +24,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -37,7 +45,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -52,7 +65,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -62,7 +80,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -72,7 +94,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -82,7 +108,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6a answer",
@@ -95,7 +125,11 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -112,7 +146,12 @@
      "smallHeads",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -127,7 +166,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -137,7 +181,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -147,7 +195,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -157,7 +209,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -167,16 +223,24 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "waits for the user",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 3
+  "exit": 3,
+  "output": []
  },
- "answer that names voices": {
+ "answer that names notation to look for, with --go": {
   "steps": [
    [
     "1 render",
@@ -186,7 +250,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -197,7 +265,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -214,7 +286,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -229,7 +306,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -239,7 +321,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -249,7 +335,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -259,7 +349,350 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6a answer",
+    [
+     "PY",
+     "PIPE/answer.py",
+     "OUT/job.json",
+     "look for small notes",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "smallHeads",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": []
+ },
+ "answer that names voices": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6a answer",
@@ -272,7 +705,11 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5 fuse (with the answer)",
@@ -282,7 +719,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -292,7 +733,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices (with the answer)",
@@ -302,7 +747,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -312,7 +761,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "7 arbitrate",
@@ -324,7 +778,11 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8 export",
@@ -336,7 +794,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -344,7 +806,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -354,7 +820,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "10 lyric guide",
@@ -366,7 +834,9 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -378,7 +848,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -390,16 +862,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": []
  },
- "command line tempo wins": {
+ "answer while the model server is down": {
   "steps": [
    [
     "1 render",
@@ -409,7 +886,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -420,7 +901,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -437,7 +922,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -452,7 +942,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -462,7 +957,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -472,7 +971,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -482,7 +985,70 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6a answer",
+    [
+     "PY",
+     "PIPE/answer.py",
+     "OUT/job.json",
+     "S A T B",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5 fuse (with the answer)",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices (with the answer)",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -492,7 +1058,808 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
+ },
+ "arbitrate fails: the run stops": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ]
+  ],
+  "exit": "step failed (1): 7 arbitrate",
+  "output": []
+ },
+ "arbitrate raises: taken for no server": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (RuntimeError)"
+  ]
+ },
+ "audiveris cannot read a page: the run goes on": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
+ },
+ "command line tempo wins": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -506,7 +1873,11 @@
      "0",
      "--tempo",
      "84.0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -514,7 +1885,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -524,7 +1899,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -536,7 +1913,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -548,14 +1927,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "confirmed in answers.json": {
   "steps": [
@@ -567,7 +1953,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -578,7 +1968,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -595,7 +1989,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -610,7 +2009,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -620,7 +2024,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -630,7 +2038,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -640,7 +2052,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -650,7 +2066,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -662,7 +2083,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -670,7 +2095,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -680,7 +2109,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -692,7 +2123,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -704,14 +2137,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "cross noteheads": {
   "steps": [
@@ -723,7 +2163,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -734,7 +2178,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -751,7 +2199,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -766,7 +2219,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -776,7 +2234,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5a audiveris looking for cross noteheads",
@@ -795,7 +2257,12 @@
      "crossHeads",
      "--pages",
      "1,3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse again",
@@ -805,7 +2272,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -815,7 +2286,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -825,7 +2300,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -835,7 +2314,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -847,7 +2331,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -855,7 +2343,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -865,7 +2357,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -877,7 +2371,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -889,14 +2385,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "cross noteheads already looked for": {
   "steps": [
@@ -908,7 +2411,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -919,7 +2426,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -936,7 +2447,12 @@
      "crossHeads",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -951,7 +2467,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -961,7 +2482,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -971,7 +2496,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -981,7 +2510,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -991,7 +2524,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -1003,7 +2541,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -1011,7 +2553,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -1021,7 +2567,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -1033,7 +2581,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -1045,16 +2595,23 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
- "export options": {
+ "export fails: the run stops": {
   "steps": [
    [
     "1 render",
@@ -1064,7 +2621,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -1075,7 +2636,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -1092,7 +2657,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -1107,7 +2677,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -1117,7 +2692,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -1127,7 +2706,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -1137,7 +2720,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -1147,7 +2734,164 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ]
+  ],
+  "exit": "step failed (1): 8 export",
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
+ },
+ "export options": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -1165,7 +2909,11 @@
      "T2:1-8",
      "--programs",
      "S=52"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -1173,7 +2921,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -1183,7 +2935,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -1195,7 +2949,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -1207,14 +2963,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "first run, waits for the user": {
   "steps": [
@@ -1226,7 +2989,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -1237,7 +3004,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -1254,7 +3025,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -1269,7 +3045,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -1279,7 +3060,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -1289,7 +3074,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -1299,7 +3088,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -1309,16 +3102,24 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "waits for the user",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 3
+  "exit": 3,
+  "output": []
  },
- "lyrics read, no model": {
+ "fuse fails: the run stops": {
   "steps": [
    [
     "1 render",
@@ -1328,7 +3129,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -1339,7 +3144,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -1356,6 +3165,107 @@
      "",
      "--pages",
      "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ]
+  ],
+  "exit": "step failed (1): 5 fuse",
+  "output": []
+ },
+ "homr from the environment": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HOMR",
+      "/env/homr"
+     ]
     ]
    ],
    [
@@ -1371,6 +3281,16 @@
      "1",
      "--pages",
      "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HOMR",
+      "/env/homr"
+     ]
     ]
    ],
    [
@@ -1381,7 +3301,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -1391,7 +3315,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -1401,7 +3329,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -1411,7 +3343,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -1423,7 +3360,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -1431,7 +3372,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -1441,7 +3386,439 @@
      "OUT/job.json",
      "--lang",
      "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
+ },
+ "homr named": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HOMR",
+      "/opt/homr/bin/homr"
+     ]
     ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HOMR",
+      "/opt/homr/bin/homr"
+     ]
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
+ },
+ "lyrics and the guide fail: the run goes on": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
    ],
    [
     "10 lyric guide",
@@ -1454,7 +3831,9 @@
      "--host",
      "http://localhost:11434",
      "--no-model"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -1466,7 +3845,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -1478,14 +3859,246 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
+ },
+ "lyrics read, no model": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--no-model"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "no note names": {
   "steps": [
@@ -1497,7 +4110,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -1508,7 +4125,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -1525,7 +4146,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -1540,7 +4166,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -1550,7 +4181,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -1560,7 +4195,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -1570,7 +4209,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -1580,7 +4223,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -1592,7 +4240,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -1600,7 +4252,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -1610,14 +4266,232 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
+ },
+ "note names fail for a voice: the run goes on": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)",
+   "note names for S failed (1)"
+  ]
  },
  "note names in the answer": {
   "steps": [
@@ -1629,7 +4503,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -1640,7 +4518,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -1657,7 +4539,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -1672,7 +4559,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -1682,7 +4574,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -1692,7 +4588,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -1702,7 +4602,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -1712,7 +4616,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -1724,7 +4633,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -1732,7 +4645,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -1742,7 +4659,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -1754,7 +4673,9 @@
      "S",
      "--style",
      "movable"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -1766,14 +4687,21 @@
      "A",
      "--style",
      "movable"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "other model and host": {
   "steps": [
@@ -1785,7 +4713,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -1796,7 +4728,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -1813,7 +4749,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -1828,7 +4769,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -1838,7 +4784,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -1848,7 +4798,11 @@
      "OUT/job.json",
      "--lang",
      "chi_tra"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -1858,7 +4812,11 @@
      "OUT/job.json",
      "--lang",
      "chi_tra"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -1868,7 +4826,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "7 arbitrate",
@@ -1880,7 +4843,11 @@
      "m:1",
      "--host",
      "http://h:1"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8 export",
@@ -1892,7 +4859,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -1900,7 +4871,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -1910,7 +4885,9 @@
      "OUT/job.json",
      "--lang",
      "chi_tra"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "10 lyric guide",
@@ -1922,7 +4899,9 @@
      "m:1",
      "--host",
      "http://h:1"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -1934,7 +4913,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -1946,14 +4927,229 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": []
+ },
+ "questions asked: the run goes on with --go": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "reading options in answers.json": {
   "steps": [
@@ -1965,7 +5161,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -1976,7 +5176,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -1993,7 +5197,12 @@
      "crossHeads,smallHeads",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -2008,7 +5217,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -2018,7 +5232,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -2028,7 +5246,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -2038,7 +5260,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -2048,7 +5274,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -2060,7 +5291,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -2068,7 +5303,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -2078,7 +5317,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -2090,7 +5331,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -2102,14 +5345,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "romanise asked, guide read": {
   "steps": [
@@ -2121,7 +5371,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -2132,7 +5386,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -2149,6 +5407,506 @@
      "",
      "--pages",
      "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    "any",
+    []
+   ],
+   [
+    "10b romanisation under the lyrics",
+    [
+     "PY",
+     "PIPE/roman.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": []
+ },
+ "romanise asked, no guide read": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": []
+ },
+ "romanise by a dictionary in the environment": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_TWBLG",
+      "/d/twblg"
+     ]
     ]
    ],
    [
@@ -2164,6 +5922,16 @@
      "1",
      "--pages",
      "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_TWBLG",
+      "/d/twblg"
+     ]
     ]
    ],
    [
@@ -2174,7 +5942,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -2184,7 +5956,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -2194,7 +5970,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -2204,7 +5984,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "7 arbitrate",
@@ -2216,7 +6001,11 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8 export",
@@ -2228,7 +6017,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -2236,7 +6029,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -2246,7 +6043,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "10 lyric guide",
@@ -2258,7 +6057,9 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "10b romanisation under the lyrics",
@@ -2270,7 +6071,9 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -2282,7 +6085,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -2294,14 +6099,281 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": []
+ },
+ "romanise by the Hakka dictionary": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HAKKA",
+      "/d/hakka"
+     ]
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HAKKA",
+      "/d/hakka"
+     ]
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ],
+    "any",
+    []
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    "any",
+    []
+   ],
+   [
+    "10b romanisation under the lyrics",
+    [
+     "PY",
+     "PIPE/roman.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ],
+    "any",
+    []
+   ],
+   [
+    "report",
+    [],
+    [],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": []
  },
  "romanise in the answer": {
   "steps": [
@@ -2313,7 +6385,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -2324,7 +6400,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -2341,7 +6421,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -2356,7 +6441,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -2366,7 +6456,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -2376,7 +6470,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -2386,7 +6484,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -2396,7 +6498,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "7 arbitrate",
@@ -2408,7 +6515,11 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8 export",
@@ -2420,7 +6531,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -2428,7 +6543,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -2438,7 +6557,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "10 lyric guide",
@@ -2450,7 +6571,9 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "10b romanisation under the lyrics",
@@ -2462,7 +6585,9 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -2474,7 +6599,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -2486,14 +6613,19 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": []
  },
  "romanise off in the answer": {
   "steps": [
@@ -2505,7 +6637,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -2516,7 +6652,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -2533,7 +6673,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -2548,7 +6693,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -2558,7 +6708,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -2568,7 +6722,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -2578,7 +6736,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -2588,7 +6750,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "7 arbitrate",
@@ -2600,7 +6767,11 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8 export",
@@ -2612,7 +6783,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -2620,7 +6795,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -2630,7 +6809,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "10 lyric guide",
@@ -2642,7 +6823,9 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -2654,7 +6837,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -2666,14 +6851,19 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": []
  },
  "straightened pages": {
   "steps": [
@@ -2685,7 +6875,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -2696,7 +6890,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -2713,7 +6911,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "3b audiveris on the straightened pages",
@@ -2732,7 +6935,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -2747,7 +6955,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -2757,7 +6970,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -2767,7 +6984,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -2777,7 +6998,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -2787,7 +7012,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -2799,7 +7029,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -2807,7 +7041,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -2817,7 +7055,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -2829,7 +7069,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -2841,14 +7083,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "tempo in the answer": {
   "steps": [
@@ -2860,7 +7109,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -2871,7 +7124,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -2888,7 +7145,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -2903,7 +7165,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -2913,7 +7180,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -2923,7 +7194,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -2933,7 +7208,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -2943,7 +7222,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -2957,7 +7241,11 @@
      "0",
      "--tempo",
      "72"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -2965,7 +7253,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -2975,7 +7267,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -2987,7 +7281,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -2999,14 +7295,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "tempo on the command line": {
   "steps": [
@@ -3018,7 +7321,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -3029,7 +7336,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -3046,7 +7357,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -3061,7 +7377,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -3071,7 +7392,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -3081,7 +7406,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -3091,7 +7420,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -3101,7 +7434,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -3115,7 +7453,11 @@
      "0",
      "--tempo",
      "84.0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -3123,7 +7465,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -3133,7 +7479,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -3145,7 +7493,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -3157,14 +7507,369 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
+ },
+ "whole PDF, a piece waits and one fails": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ]
+  ],
+  "exit": 1,
+  "output": []
+ },
+ "whole PDF, no music": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ]
+  ],
+  "exit": "no music found in this PDF",
+  "output": []
+ },
+ "whole PDF, pieces found": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2",
+     "--names",
+     "jianpu",
+     "--romanise",
+     "--go",
+     "--tempo",
+     "90.0",
+     "--homr",
+     "h",
+     "--soundfont",
+     "s",
+     "--unpitched",
+     "T2",
+     "--programs",
+     "S=52",
+     "--no-model"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2",
+     "--names",
+     "jianpu",
+     "--romanise",
+     "--go",
+     "--tempo",
+     "90.0",
+     "--homr",
+     "h",
+     "--soundfont",
+     "s",
+     "--unpitched",
+     "T2",
+     "--programs",
+     "S=52",
+     "--no-model"
+    ],
+    "any",
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": []
+ },
+ "whole PDF, plain": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": []
  },
  "with --go and the model": {
   "steps": [
@@ -3176,7 +7881,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -3187,7 +7896,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -3204,7 +7917,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -3219,7 +7937,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -3229,7 +7952,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -3239,7 +7966,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -3249,7 +7980,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -3259,7 +7994,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "7 arbitrate",
@@ -3271,7 +8011,11 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8 export",
@@ -3283,7 +8027,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -3291,7 +8039,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -3301,7 +8053,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "10 lyric guide",
@@ -3313,7 +8067,9 @@
      "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -3325,7 +8081,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -3337,14 +8095,19 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": []
  },
  "with --go, no model": {
   "steps": [
@@ -3356,7 +8119,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -3367,7 +8134,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -3384,7 +8155,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -3399,7 +8175,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -3409,7 +8190,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -3419,7 +8204,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -3429,7 +8218,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -3439,7 +8232,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -3451,7 +8249,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -3459,7 +8261,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -3469,7 +8275,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -3481,7 +8289,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -3493,14 +8303,21 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": [
+   "== 7 arbitrate skipped: no Ollama server at http://localhost:11434 (OSError)"
+  ]
  },
  "with --no-model": {
   "steps": [
@@ -3512,7 +8329,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "2 staves",
@@ -3523,7 +8344,11 @@
      "--no-overview",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "3 audiveris",
@@ -3540,7 +8365,12 @@
      "",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "4 homr",
@@ -3555,7 +8385,12 @@
      "1",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0,
+     1
+    ],
+    []
    ],
    [
     "5 fuse",
@@ -3565,7 +8400,11 @@
      "OUT/job.json",
      "--pages",
      "1-3"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "5b percussion staves",
@@ -3575,7 +8414,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6 voices",
@@ -3585,7 +8428,11 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "6b questions",
@@ -3595,7 +8442,12 @@
      "OUT/job.json",
      "--out",
      "OUT/out"
-    ]
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ],
    [
     "8 export",
@@ -3607,7 +8459,11 @@
      "OUT/out",
      "--program",
      "0"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "8b list the bars that need review",
@@ -3615,7 +8471,11 @@
      "PY",
      "PIPE/review.py",
      "OUT"
-    ]
+    ],
+    [
+     0
+    ],
+    []
    ],
    [
     "9 lyrics",
@@ -3625,7 +8485,9 @@
      "OUT/job.json",
      "--lang",
      "eng"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names S",
@@ -3637,7 +8499,9 @@
      "S",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "11 note names A",
@@ -3649,13 +8513,18 @@
      "A",
      "--style",
      "letter"
-    ]
+    ],
+    "any",
+    []
    ],
    [
     "report",
+    [],
+    [],
     []
    ]
   ],
-  "exit": 0
+  "exit": 0,
+  "output": []
  }
 }
