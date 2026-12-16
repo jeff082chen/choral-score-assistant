@@ -5,15 +5,20 @@ library, so the light steps (run.py, bridge.py) can use it too. The file comes o
 it: the same text encoding and the same permissions."""
 import json, os, tempfile
 
+# The umask, read once when the module is loaded: reading it means setting it, and a file another thread made in
+# between would get too wide permissions (bridge.py answers in threads).
+UMASK = os.umask(0)
+os.umask(UMASK)
 
-def dump_atomic(obj, path, **how):
-    """json.dump(obj, open(path, 'w'), **how), all or nothing: how is passed to json.dump unchanged"""
+
+def dump_atomic(obj, path, encoding=None, **how):
+    """json.dump(obj, open(path, 'w', encoding=encoding), **how), all or nothing: how is passed to json.dump unchanged.
+    A link at path is replaced by the file (open(path, 'w') would have written through it)."""
     d = os.path.dirname(os.path.abspath(path))
     fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=d)
     try:
-        mask = os.umask(0); os.umask(mask)
-        os.chmod(tmp, 0o666 & ~mask)          # mkstemp makes the file for its owner only
-        with os.fdopen(fd, 'w') as f:
+        os.chmod(tmp, 0o666 & ~UMASK)         # mkstemp makes the file for its owner only
+        with os.fdopen(fd, 'w', encoding=encoding) as f:
             json.dump(obj, f, **how)
             f.flush()
             os.fsync(f.fileno())

@@ -60,21 +60,11 @@ def _json_default(o):
 
 
 def write_json_atomic(path, obj, indent=None):
-    """unique temp file in the same folder, fsync'd, then renamed; a failed dump leaves no partial file"""
-    import tempfile
-    d = os.path.dirname(os.path.abspath(path))
-    os.makedirs(d, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=d)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(obj, f, ensure_ascii=False, indent=indent, default=_json_default)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
+    """unique temp file in the same folder, fsync'd, then renamed; a failed dump leaves no partial file
+    (jsonio.dump_atomic, with the folder made first)"""
+    from jsonio import dump_atomic
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    dump_atomic(obj, path, encoding='utf-8', ensure_ascii=False, indent=indent, default=_json_default)
 
 
 def parse_pages(spec, n):

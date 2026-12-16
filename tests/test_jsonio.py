@@ -44,3 +44,25 @@ def test_no_step_writes_json_into_an_open_file_any_more():
     left = [f'{os.path.basename(p)}:{i}' for p in glob.glob(os.path.join(PIPE, '*.py')) if not p.endswith('jsonio.py')
             for i, line in enumerate(open(p), 1) if re.search(r'json\.dump\((?!s\b)', line) and 'common.py' not in p]
     assert not left, left
+
+
+def test_the_old_writer_of_common_goes_through_jsonio_and_writes_the_same_bytes(tmp_path):
+    """common.write_json_atomic: utf-8, ensure_ascii=False, default=_json_default, its folder made; as it wrote
+    before it called dump_atomic"""
+    import numpy as np
+    from common import write_json_atomic, _json_default
+    obj = {'name': 'Sopran ä 女高音', 'n': np.int64(3), 'x': np.float32(0.5), 'a': np.arange(3)}
+    write_json_atomic(str(tmp_path / 'new' / 'a.json'), obj, indent=1)
+    with open(tmp_path / 'b.json', 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1, default=_json_default)
+    assert (tmp_path / 'new' / 'a.json').read_bytes() == (tmp_path / 'b.json').read_bytes()
+    mode = lambda p: stat.S_IMODE(os.stat(p).st_mode)
+    assert mode(tmp_path / 'new' / 'a.json') == mode(tmp_path / 'b.json')
+
+
+def test_the_umask_is_read_once_when_jsonio_is_loaded():
+    import jsonio
+    mask = os.umask(0); os.umask(mask)
+    assert jsonio.UMASK == mask
+    src = open(jsonio.__file__).read()
+    assert src.count('os.umask(') == 2          # the two calls at load time, none in dump_atomic
