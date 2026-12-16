@@ -45,7 +45,20 @@ WAITING = 3      # exit code: the reading is shown, the run waits for the user
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')
 
 
+# --dry-run: the steps are listed with their commands and not run (nothing is written either). The choices between
+# steps are made from what the output folder already holds (an earlier run), as a real run would make them there.
+# DRY is then a function called with each step instead of running it (tests give one that plays a step's part).
+DRY = None
+
+
+def dry_print(name, cmd):
+    print(f'== {name}: ' + ' '.join(cmd), flush=True)
+    return 0
+
+
 def step(name, cmd, env=None, ok_codes=(0,)):
+    if DRY:
+        return DRY(name, cmd)
     print(f'== {name}', flush=True)
     r = subprocess.run(cmd, env=env)
     if r.returncode not in ok_codes:
@@ -65,15 +78,20 @@ def main():
     ap.add_argument('--answer', help='your answer to the reading and its questions, in your own words')
     ap.add_argument('--unpitched', help='voices whose notes have no pitch (cross noteheads): T2,B2:1-8 (see export.py)')
     ap.add_argument('--names', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
+    ap.add_argument('--dry-run', action='store_true', help='list the steps and their commands without running them')
     a = ap.parse_args()
-    os.makedirs(a.out, exist_ok=True)
+    global DRY
+    if a.dry_run and not DRY:
+        DRY = dry_print
+    if not DRY:
+        os.makedirs(a.out, exist_ok=True)
     if not a.pages:
         return whole(a)
     pdf = os.path.join(a.out, 'score.pdf')
-    if not os.path.exists(pdf):
+    if not os.path.exists(pdf) and not DRY:
         shutil.copy(a.pdf, pdf)
     job = os.path.join(a.out, 'job.json')
-    if not os.path.exists(job):
+    if not os.path.exists(job) and not DRY:
         dump_atomic(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages=a.pages, dpi='omr'), job)
     py = sys.executable
     env = dict(os.environ)
@@ -133,6 +151,9 @@ def main():
             step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
     step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3))
     if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):
+        if DRY:
+            DRY('waits for the user', [])
+            sys.exit(WAITING)
         print(open(os.path.join(a.out, 'out', 'questions.md')).read())
         print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '
               f'Answer in your own words with --answer "..." (or edit {apath}), then run the same command with --go.')
@@ -174,9 +195,15 @@ def main():
         voices = json.load(open(os.path.join(a.out, 'work', 'voices.json')))['voices']
         print('== 11 note names', flush=True)
         for v in voices:
+            if DRY:
+                DRY(f'11 note names {v}', [py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', names])
+                continue
             r = subprocess.run([py, os.path.join(HERE, 'annotate.py'), job, '--voices', v, '--style', names])
             if r.returncode:
                 print(f'note names for {v} failed ({r.returncode})')
+    if DRY:
+        DRY('report', [])
+        return
     report(a.out, used_model, a.model)
 
 
@@ -184,12 +211,13 @@ def whole(a):
     """the whole PDF: find the pieces by rule, then one run per piece"""
     py = sys.executable
     scan = os.path.join(a.out, '_scan')
-    os.makedirs(scan, exist_ok=True)
     pdf = os.path.join(scan, 'score.pdf')
-    if not os.path.exists(pdf):
-        shutil.copy(a.pdf, pdf)
     job = os.path.join(scan, 'job.json')
-    if not os.path.exists(job):
+    if not DRY:
+        os.makedirs(scan, exist_ok=True)
+    if not os.path.exists(pdf) and not DRY:
+        shutil.copy(a.pdf, pdf)
+    if not os.path.exists(job) and not DRY:
         dump_atomic(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages='', dpi=150), job)
     step('0a render every page (150 dpi)', [py, os.path.join(HERE, 'render.py'), job])
     step('0b staves on every page', [py, os.path.join(HERE, 'staves.py'), job, '--no-overview'])
@@ -212,11 +240,16 @@ def whole(a):
                 cmd += [flag, str(val)]
         if a.no_model:
             cmd.append('--no-model')
+        if DRY:
+            DRY(f'piece {pc["index"]}', cmd)
+            continue
         print(f'#### piece {pc["index"]}: pages {pc["first"]}-{pc["last"]} -> {out}', flush=True)
         rc = subprocess.run(cmd).returncode
         failed += rc not in (0, WAITING)
         L.append(f'| {pc["index"]} | {pc["first"]}-{pc["last"]} | {pc["title"] or ""} | {pc["slug"]} | '
                  f'{"ok" if rc == 0 else "waiting for you: out/questions.md" if rc == WAITING else "failed"} |')
+    if DRY:
+        return
     L += [''] + [f'- {n}' for n in seg['notes']]
     open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
     print('pieces:', os.path.join(a.out, 'pieces.md'))

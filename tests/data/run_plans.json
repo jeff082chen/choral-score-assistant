@@ -1,0 +1,3661 @@
+{
+ "answer that names notation to look for": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6a answer",
+    [
+     "PY",
+     "PIPE/answer.py",
+     "OUT/job.json",
+     "look for small notes",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "smallHeads",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "waits for the user",
+    []
+   ]
+  ],
+  "exit": 3
+ },
+ "answer that names voices": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6a answer",
+    [
+     "PY",
+     "PIPE/answer.py",
+     "OUT/job.json",
+     "S A T B",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "5 fuse (with the answer)",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices (with the answer)",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "command line tempo wins": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0",
+     "--tempo",
+     "84.0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "confirmed in answers.json": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "cross noteheads": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5a audiveris looking for cross noteheads",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--tag",
+     "heads",
+     "--jobs",
+     "2",
+     "--switches",
+     "crossHeads",
+     "--pages",
+     "1,3"
+    ]
+   ],
+   [
+    "5 fuse again",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "cross noteheads already looked for": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "crossHeads",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "export options": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "19",
+     "--soundfont",
+     "sf.sf2",
+     "--unpitched",
+     "T2:1-8",
+     "--programs",
+     "S=52"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "first run, waits for the user": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "waits for the user",
+    []
+   ]
+  ],
+  "exit": 3
+ },
+ "lyrics read, no model": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--no-model"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "no note names": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "note names in the answer": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "movable"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "movable"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "other model and host": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "4",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "chi_tra"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "chi_tra"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "m:1",
+     "--host",
+     "http://h:1"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "chi_tra"
+    ]
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "m:1",
+     "--host",
+     "http://h:1"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "reading options in answers.json": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "crossHeads,smallHeads",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "romanise asked, guide read": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "10b romanisation under the lyrics",
+    [
+     "PY",
+     "PIPE/roman.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "romanise in the answer": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "10b romanisation under the lyrics",
+    [
+     "PY",
+     "PIPE/roman.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "romanise off in the answer": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "straightened pages": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3b audiveris on the straightened pages",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--source",
+     "rect",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "tempo in the answer": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0",
+     "--tempo",
+     "72"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "tempo on the command line": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0",
+     "--tempo",
+     "84.0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "with --go and the model": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "7 arbitrate",
+    [
+     "PY",
+     "PIPE/arbitrate.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "10 lyric guide",
+    [
+     "PY",
+     "PIPE/guide.py",
+     "OUT/job.json",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "with --go, no model": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ },
+ "with --no-model": {
+  "steps": [
+   [
+    "1 render",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "2 staves",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/job.json",
+     "--no-overview",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "3 audiveris",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "4 homr",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "homr",
+     "--jobs",
+     "1",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5 fuse",
+    [
+     "PY",
+     "PIPE/fuse.py",
+     "OUT/job.json",
+     "--pages",
+     "1-3"
+    ]
+   ],
+   [
+    "5b percussion staves",
+    [
+     "PY",
+     "PIPE/percussion.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6 voices",
+    [
+     "PY",
+     "PIPE/voices.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "6b questions",
+    [
+     "PY",
+     "PIPE/questions.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out"
+    ]
+   ],
+   [
+    "8 export",
+    [
+     "PY",
+     "PIPE/export.py",
+     "OUT/job.json",
+     "--out",
+     "OUT/out",
+     "--program",
+     "0"
+    ]
+   ],
+   [
+    "8b list the bars that need review",
+    [
+     "PY",
+     "PIPE/review.py",
+     "OUT"
+    ]
+   ],
+   [
+    "9 lyrics",
+    [
+     "PY",
+     "PIPE/lyrics.py",
+     "OUT/job.json",
+     "--lang",
+     "eng"
+    ]
+   ],
+   [
+    "11 note names S",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "S",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "11 note names A",
+    [
+     "PY",
+     "PIPE/annotate.py",
+     "OUT/job.json",
+     "--voices",
+     "A",
+     "--style",
+     "letter"
+    ]
+   ],
+   [
+    "report",
+    []
+   ]
+  ],
+  "exit": 0
+ }
+}
