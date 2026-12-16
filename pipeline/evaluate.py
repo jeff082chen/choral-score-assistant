@@ -7,6 +7,7 @@ import argparse, collections, json, os, sys
 from fractions import Fraction as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mxl
+import bars as BAR  # noqa: E402
 
 
 def notes(events, with_ties=False):
@@ -49,22 +50,22 @@ def main():
                 if bar0 + c >= len(gm):
                     tot['beyond_reference'] += 1; continue
                 g = notes(gm[bar0 + c]['events'])
-                if not g and not notes(b['events']):
+                if not g and not notes(BAR.adopted(b)):
                     tot['rest_bars_ok'] += 1; continue
                 tot['bars'] += 1
-                ok = notes(b['events']) == g
+                ok = notes(BAR.adopted(b)) == g
                 tot['fused_ok'] += ok
-                tot['fused_ok_with_ties'] += notes(b['events'], True) == notes(gm[bar0 + c]['events'], True)
+                tot['fused_ok_with_ties'] += notes(BAR.adopted(b), True) == notes(gm[bar0 + c]['events'], True)
                 by[b['status']]['n'] += 1; by[b['status']]['ok'] += ok
-                for eng in 'ah':
-                    if b.get(eng) is not None:
-                        tot[eng + '_n'] += 1; tot[eng + '_ok'] += notes(b[eng]) == g
-                tot['either_ok'] += any(b.get(e) is not None and notes(b[e]) == g for e in 'ah')
+                for eng, k in (('audiveris', 'a'), ('homr', 'h')):
+                    if BAR.reading(b, eng) is not None:
+                        tot[k + '_n'] += 1; tot[k + '_ok'] += notes(BAR.reading(b, eng)) == g
+                tot['either_ok'] += any(BAR.reading(b, e) is not None and notes(BAR.reading(b, e)) == g for e in ('audiveris', 'homr'))
                 if not ok and shown < a.show:
                     shown += 1
                     print(f'p{s["page"]} sys{s["system"]} {pmap[pos]} bar {bar0 + c}: {b["status"]}/{b["source"]} L={b["L"]}',
-                          '\n  missing', sorted((str(x[0]), str(x[1]), x[2], x[3], x[4]) for x in g - notes(b['events'])),
-                          '\n  extra  ', sorted((str(x[0]), str(x[1]), x[2], x[3], x[4]) for x in notes(b['events']) - g))
+                          '\n  missing', sorted((str(x[0]), str(x[1]), x[2], x[3], x[4]) for x in g - notes(BAR.adopted(b))),
+                          '\n  extra  ', sorted((str(x[0]), str(x[1]), x[2], x[3], x[4]) for x in notes(BAR.adopted(b)) - g))
         bar0 += s['ncol']
     print(json.dumps(dict(total=dict(tot), by_status={k: dict(v) for k, v in by.items()}, bars_in_piece=bar0,
                           reference_bars=len(next(iter(ref.values())))), indent=None))
