@@ -187,3 +187,5 @@
 - 測試固定兩件事：pipeline 內以 `'x.py'` 啟動別的 pipeline 腳本的地方都登記在 LAUNCHES；pipeline/ 下除了 README.md 只有 .py（模組若開始讀資料檔，要一併雜湊）。pipeline 內沒有 __import__、importlib、runpy。
 - 各模組的 import 清單以檔案內容為鍵保留，一次執行的雜湊約 0.2 秒。
 - 紀錄欄位改名，59f2694 的 steps.json 在第一次執行時全部重跑一次（實跑 016：與改寫前同指令結果相同，第二次 11 步跳過）。
+- 表內步驟若解析不出 pipeline 腳本就丟錯，不會靜默地不追蹤程式版本。
+- 已知（留到階段 2 之後）：export、questions、voices 的閉包經 questions 含 omr，改 omr.py 時它們也重跑（相依方向）。指令含絕對路徑，搬 repo 或換虛擬環境後第一次全部重跑，屬預期。

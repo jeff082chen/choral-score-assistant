@@ -177,9 +177,11 @@ def code_digest(cmd):
     a change elsewhere in the pipeline does not touch it"""
     import hashlib
     script = os.path.basename(cmd[1])[:-3] if len(cmd) > 1 and cmd[1].endswith('.py') else None
+    if script is None or not os.path.exists(os.path.join(CODE_DIR, script + '.py')):
+        raise ValueError(f'a step of the table must run a pipeline script, so its code can be followed: {cmd[:2]}')
     if script not in _CODE:
         h = hashlib.sha256()
-        for m in code_of(script) if script else []:
+        for m in code_of(script):
             h.update(m.encode() + b'\0' + open(os.path.join(CODE_DIR, m + '.py'), 'rb').read())
         _CODE[script] = h.hexdigest()
     return _CODE[script]

@@ -237,3 +237,11 @@ def test_a_dry_run_does_not_stop_a_later_run_in_the_same_process_from_keeping_it
     assert not (out / 'work' / 'steps.json').exists()
     run_once(out, monkeypatch)
     assert (out / 'work' / 'steps.json').exists() and run.KEEP
+
+
+def test_a_step_of_the_table_that_runs_no_pipeline_script_is_an_error():
+    import pytest, run
+    with pytest.raises(ValueError):
+        run.code_digest(['python', '-c', 'print(1)'])
+    with pytest.raises(ValueError):
+        run.code_digest(['python', '/elsewhere/not_in_the_pipeline.py'])
