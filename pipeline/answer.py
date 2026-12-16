@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gm, guide, omr, questions
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 SCHEMA = dict(type='object', required=['voices', 'renames', 'reading_options', 'settings', 'confirmed', 'unclear'], properties=dict(
     settings=dict(type='object', required=list(questions.SETTINGS), properties={
@@ -238,7 +239,7 @@ def bar_changes(said, fused, voices, out):
 
     def moment(s, k, col, nth, n):
         """when the nth note of staff k begins in bar col (rests are not counted) -> the onset, or None"""
-        ons = sorted({F(e['onset']) for e in s['staves'][k]['bars'][col]['events'] if not e['rest'] and e['pitches']})
+        ons = sorted({F(e['onset']) for e in BAR.adopted(s['staves'][k]['bars'][col]) if not e['rest'] and e['pitches']})
         if nth > len(ons):
             bad.append(f'bar {n}: staff {k + 1} has {len(ons)} notes there, not {nth}'); return None
         return ons[nth - 1]
@@ -283,7 +284,7 @@ def bar_changes(said, fused, voices, out):
         col = n - fb[si]; nth = m.group('nth'); on = F(0); where = ''
         if nth:
             # the note is counted on the topmost staff whose voices change
-            has_notes = lambda k: any(not e['rest'] and e['pitches'] for e in s['staves'][k]['bars'][col]['events'])
+            has_notes = lambda k: any(not e['rest'] and e['pitches'] for e in BAR.adopted(s['staves'][k]['bars'][col]))
             k = next((k for k, (old, t) in enumerate(zip(standing(si, col), names))
                       if questions.role_of(t)['voices'] != old and has_notes(k)), None)
             k = next((k for k, t in enumerate(names) if questions.role_of(t)['role'] == 'voice' and has_notes(k)), 0) if k is None else k
