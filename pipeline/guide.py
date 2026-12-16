@@ -14,7 +14,7 @@ staves well enough); the guide is then written from that reading. It is a draft 
 words as read are printed after the guide, voice by voice with page numbers, so that each line can be checked
 against the print. Without a model (no server) the guide holds the tesseract draft of the words only.
 """
-import argparse, base64, collections, json, os, re, sys, urllib.request
+import argparse, base64, collections, json, os, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lexicon

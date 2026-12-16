@@ -21,7 +21,7 @@ characters with the line's own text as the guide. The syllables go under the cha
 otherwise the whole line is printed at the left end of the staff and marked as not placed. Lines with a
 printed romanisation are left alone, and so is a score that prints one for most of its lines (--all: romanise all).
 """
-import argparse, collections, json, os, re, sys, unicodedata
+import argparse, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import guide, lexicon, questions

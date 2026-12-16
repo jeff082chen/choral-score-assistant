@@ -9,7 +9,6 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mxl
-import rules
 from page_image import dot_seen
 
 

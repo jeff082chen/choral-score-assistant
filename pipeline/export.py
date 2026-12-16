@@ -252,7 +252,7 @@ def build(fused, voices, default_tempo):
 
 def flatten(bars, order, bar_events):
     """-> [(start, duration, pitch)] in quarter notes on the played timeline; ties joined; plus fermata spans"""
-    t0 = {}; t = F(0); played = []
+    t = F(0); played = []
     for k, i in enumerate(order):
         played.append((t, i)); t += bars[i]['L']
     notes, open_ties, ferm = [], {}, []

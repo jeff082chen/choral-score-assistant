@@ -168,7 +168,6 @@ def main():
                 b.pop('not_arbitrated', None)
     pages = {}
     n = changed = 0
-    bar0 = 0
     think = False if a.think == 'false' else a.think
     with open(log_path, 'a') as log:
         for si, s in enumerate(fused['systems']):
