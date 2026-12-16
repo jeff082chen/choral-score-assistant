@@ -131,7 +131,7 @@ def plan(tmp, c, monkeypatch):
                 return b'{}'
         return R()
     monkeypatch.setattr(run, 'DRY', dry)
-    monkeypatch.setattr(run, 'KEEP', False)       # no work/steps.json: every step as if never run (the skips: test_run_steps.py)
+    monkeypatch.setattr(run, 'RECORD', False)       # no work/steps.json: every step as if never run (the skips: test_run_steps.py)
     monkeypatch.setattr(urllib.request, 'urlopen', urlopen)
     monkeypatch.setattr(run.shutil, 'which', lambda name: None)
     monkeypatch.setattr(sys, 'argv', ['run.py', str(tmp / 'score.pdf'), str(out)] + (['--pages', c['pages']] if c['pages'] else []) + c['args'])

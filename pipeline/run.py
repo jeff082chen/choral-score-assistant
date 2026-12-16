@@ -13,7 +13,9 @@ voice (one PDF each), the soundfont is searched in the usual places, homr is tak
 
 Steps (a step of the table run.IO is skipped when what it reads, its command and what it wrote are as when it last
 ran there, kept in work/steps.json; the engines and render.py also keep the pages they did; so an interrupted run
-can be started again, and a second run only does what changed):
+can be started again, and a second run only does what changed; a folder of an older version without
+work/steps.json takes what it holds as the start, even engine readings older than the page images: to be sure, delete
+work/omr there or run anew):
   1 render the pages                      pipeline/render.py
   2 find the staves in the image          pipeline/staves.py
   3 read the pages with Audiveris         pipeline/omr.py run --engine audiveris
@@ -68,6 +70,8 @@ def dry_print(name, cmd, env=None, ok_codes=(0,)):
 # since it last ran is run with --force, as it keeps the pages it read before otherwise; one whose output alone
 # changed is not run (see step). Not in the table, and run
 # every time as before: the steps that ask the local model (they keep their own answers), the lyrics, the note names.
+# Not listed: work/ocr, the cache of text read from the page images (fuse.py and voices.py read and write it); it
+# follows from the page images, which are listed, and tells by their time whether an entry is still good.
 # A third item names the environment variables whose value changes the result (which homr reads). ARGS_AS_SUCH:
 # arguments that do not change the result (how many pages are read at once).
 IO = {
@@ -85,17 +89,19 @@ IO = {
     'questions': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
                   ['work/questions.json', 'out/questions.md', 'out/questions']),
     'export': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'answers.json', 'job.json'],
-               ['out/export_report.json', 'out/midi', 'out/audio']),
+               ['out/export_report.json', 'out/midi', 'out/audio', 'out/score.musicxml']),
     'review': (['work/fused.json', 'work/voices.json', 'work/arbitration.jsonl', 'work/pages', 'work/rect', 'job.json'],
                ['out/review']),
 }
 ARGS_AS_SUCH = ('--jobs',)
 FORCE = ('audiveris', 'audiveris-rect', 'audiveris-heads', 'homr')
-OUT = None          # the output folder of the piece (main sets it)
-KEEP = True         # write work/steps.json (not for --dry-run)
+RECORD = True       # keep work/steps.json (the tests of the step lists turn it off); main reads it, never sets it
+OUT = None          # set anew by every main(): the output folder of the piece (None for a whole PDF)
+KEEP = True         # set anew by every main(): RECORD, and not --dry-run
 
 
-_SEEN = {}          # (file, size, time written) -> sha256 of its content: a file is read once per run while unchanged
+_SEEN = {}          # (file, size, time written) -> sha256 of its content: a file is read once per run while unchanged;
+                    # emptied by every main()
 
 
 def file_digest(f):
@@ -131,6 +137,31 @@ def said(cmd, env, names=()):
     return json.dumps([keep, [[n, (env or os.environ).get(n)] for n in names]])
 
 
+CODE_DIR = HERE
+_CODE = {}
+
+
+def code_digest():
+    """sha256 over every module of the pipeline: a step that ran with other code runs again"""
+    import glob, hashlib
+    if CODE_DIR not in _CODE:
+        h = hashlib.sha256()
+        for f in sorted(glob.glob(os.path.join(CODE_DIR, '*.py'))):
+            h.update(os.path.basename(f).encode() + b'\0' + open(f, 'rb').read())
+        _CODE[CODE_DIR] = h.hexdigest()
+    return _CODE[CODE_DIR]
+
+
+def files_under(paths):
+    """the files under these paths of the output folder, as names relative to it"""
+    out = []
+    for rel in paths:
+        top = os.path.join(OUT, rel)
+        out += sorted(os.path.relpath(os.path.join(d, f), OUT) for d, _, fs in os.walk(top) for f in fs) if os.path.isdir(top) \
+            else [rel] if os.path.exists(top) else []
+    return out
+
+
 def records():
     path = os.path.join(OUT, 'work', 'steps.json')
     return json.load(open(path)) if OUT and os.path.exists(path) else {}
@@ -140,14 +171,22 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
     if key and OUT:
         ins, outs, names = (IO[key] + ((),))[:3]
         before = records().get(key)
-        now = dict(cmd=said(cmd, env, names), input=digest(ins))
-        # an engine's reading may be put there from elsewhere (read on another machine): one whose command and input
-        # are as before is not run again however its output changed; what reads it runs again
-        if before and {k: before.get(k) for k in now} == now and (key in FORCE or before.get('output') == digest(outs)):
+        now = dict(code_of_the_pipeline=code_digest(), cmd=said(cmd, env, names), input=digest(ins))
+        same = bool(before) and {k: before.get(k) for k in now} == now
+        # an engine that could not read a page (exit 1) runs again, and tries that page again
+        if same and before.get('output') == digest(outs) and (key not in FORCE or before['code'] == 0):
             print(f'== {name}: unchanged since it last ran, skipped', flush=True)
             return before['code']
-        if before and key in FORCE:
-            cmd = cmd + ['--force']         # its input changed: the pages it read before are read again
+        # An engine's reading may be put there from elsewhere (read on another machine): an engine whose code,
+        # command and input are as before, that read every page the last time (exit 0) and whose files are all still
+        # there is not run again however their content changed; what reads it runs again. Where files are missing
+        # or a page could not be read, it runs as usual and reads only what it lacks.
+        if same and key in FORCE and before['code'] == 0 and set(before.get('files', [])) <= set(files_under(outs)) \
+                and all(os.path.isdir(os.path.join(OUT, o)) for o in outs):
+            print(f'== {name}: unchanged since it last ran (its reading was replaced), skipped', flush=True)
+            return before['code']
+        if before and key in FORCE and not same:
+            cmd = cmd + ['--force']         # its code, command or input changed: the pages it read are read again
     if DRY:
         code = DRY(name, cmd, env, ok_codes)
     else:
@@ -157,7 +196,7 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
         sys.exit(f'step failed ({code}): {name}')
     if key and OUT and KEEP:
         rec = records()
-        rec[key] = dict(now, output=digest(outs), code=code)
+        rec[key] = dict(now, output=digest(outs), code=code, **({'files': files_under(outs)} if key in FORCE else {}))
         dump_atomic(rec, os.path.join(OUT, 'work', 'steps.json'), indent=1)
     return code
 
@@ -176,7 +215,9 @@ def main():
     ap.add_argument('--names', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     ap.add_argument('--dry-run', action='store_true', help='list the steps and their commands without running them')
     a = ap.parse_args()
-    global DRY
+    global DRY, OUT, KEEP
+    OUT, KEEP = None, RECORD and not a.dry_run
+    _SEEN.clear()
     if a.dry_run and not DRY:
         DRY = dry_print
         need = os.path.join(a.out, 'work', 'fused.json') if a.pages else os.path.join(a.out, '_scan', 'work', 'pieces.json')
@@ -186,9 +227,7 @@ def main():
         os.makedirs(a.out, exist_ok=True)
     if not a.pages:
         return whole(a)
-    global OUT, KEEP
     OUT = a.out
-    KEEP = KEEP and not a.dry_run
     pdf = os.path.join(a.out, 'score.pdf')
     if not os.path.exists(pdf) and not DRY:
         shutil.copy(a.pdf, pdf)

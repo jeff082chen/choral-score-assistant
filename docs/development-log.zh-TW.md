@@ -163,5 +163,11 @@
 - run.IO 列出不靠模型的步驟（render、staves、三種 Audiveris 讀法、homr、fuse、percussion、voices、questions、export、review）各自讀與寫的檔。一步的指令、讀的檔、寫的檔都與上次在該資料夾跑完時相同（work/steps.json），就跳過。讀的檔變了，它與之後讀它的步驟重跑；它寫的檔被別的步驟改過（arbitrate 改 fused.json），也重跑，所以仲裁後 fuse 照舊重跑。
 - 引擎：輸入變了而之前跑過，加 --force 重讀（否則 omr.py 會保留舊頁面的讀法）；只有輸出變了（例如放進在別台機器讀的結果）不重跑引擎，只重跑之後讀它的步驟。--jobs 不影響結果，不計入；homr 的路徑（CSA_HOMR）只計入 homr。
 - 不在表內、每次照舊執行：answer、arbitrate、guide、roman（呼叫模型，各有自己的快取）、lyrics、annotate。
+- 紀錄含 pipeline/*.py 全部內容的雜湊：程式改了，既有資料夾上每一步都重跑（引擎加 --force），修正的效果才看得到。
+- 引擎只在一種情況下輸出變了也不重跑：程式、指令、輸入都相同，上次結束碼 0，紀錄時的檔案都還在，只是內容被換成別處讀的結果。輸出資料夾不在、少了檔案、或上次有頁面沒讀成（結束碼 1），照常執行（不加 --force，只讀缺的頁面）。
+- export 的輸出含 out/score.musicxml。work/ocr 不列入：它是由頁面影像導出的文字辨識快取，fuse 與 voices 都讀寫它，以頁面影像的時間判斷新舊。
+- 沒有 work/steps.json 的舊資料夾（第三輪的 233 份都是）第一次跑時不加 --force，把當下內容記成起點，即使引擎讀法比頁面影像舊。要保證一致，刪掉 work/omr 或整個重跑。
+- run.py 的執行狀態（OUT、KEEP、雜湊快取）每次 main 開頭重設；RECORD 是常數開關，只有清單測試把它關掉。
+- 驗收準則改為「增量重跑的結果等於同樣輸入下全新重跑的結果」（Athena）。
 - 實跑 016（--go --no-model --names none）：與改寫前同指令的結果逐檔相同（只差資料夾名稱寫進 page_info.json 與 MusicXML 標題）；第二次執行 11 步跳過，206 秒變 13 秒。雜湊每個檔在一次執行內只讀一次，一首約 0.05 秒。
 - 已知限制：export 的 soundfont 只以路徑計入，換了同路徑的檔不會察覺；同一檔案在同一奈秒內被改寫而大小不變時，一次執行內的雜湊快取會沿用舊值。

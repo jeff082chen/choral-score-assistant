@@ -13,10 +13,10 @@ WRITES = {'1 render': ['work/page_info.json', 'work/pages/p-001.png'], '2 staves
           '3 audiveris': ['work/omr/audiveris/p-001/a.mxl'], '3b audiveris on the straightened pages': ['work/omr/audiveris-rect/p-001/a.mxl'],
           '4 homr': ['work/omr/homr/p-001/a.musicxml'], '5 fuse': ['work/fused.json'], '5b percussion staves': ['work/percussion.json'],
           '6 voices': ['work/voices.json'], '6b questions': ['work/questions.json', 'out/questions.md'],
-          '8 export': ['out/export_report.json', 'out/midi/all.mid'], '8b list the bars that need review': ['out/review/review.json']}
+          '8 export': ['out/export_report.json', 'out/midi/all.mid', 'out/score.musicxml'], '8b list the bars that need review': ['out/review/review.json']}
 
 
-def run_once(out, monkeypatch, args=('--go',)):
+def run_once(out, monkeypatch, args=('--go',), codes=None):
     """runs run.py in out with every step played: a step writes its outputs from what it reads -> [steps run]"""
     import run, urllib.request
     ran = []
@@ -36,9 +36,9 @@ def run_once(out, monkeypatch, args=('--go',)):
             # each output follows from what the step read, as a real step's does; fused and voices keep their shape
             base = dict(systems=[]) if rel == 'work/fused.json' else dict(voices=['S']) if rel == 'work/voices.json' else {}
             p.write_text(json.dumps(dict(base, src=src)))
-        return 0
+        return (codes or {}).get(name, 0)
     monkeypatch.setattr(run, 'DRY', dry)
-    monkeypatch.setattr(run, 'KEEP', True)
+    monkeypatch.setattr(run, 'RECORD', True)
     monkeypatch.setattr(urllib.request, 'urlopen', lambda *x, **k: (_ for _ in ()).throw(OSError('no server')))
     monkeypatch.setattr(run.shutil, 'which', lambda name: None)
     monkeypatch.delenv('CSA_HOMR', raising=False)
@@ -130,3 +130,58 @@ def test_which_homr_counts_for_homr_alone(tmp_path, monkeypatch):
     assert run_once(out, monkeypatch, ('--go', '--homr', '/other/homr')) == ['4 homr --force', '5 fuse', '5b percussion staves',
                                                                          '6 voices', '6b questions', '8 export',
                                                                          '8b list the bars that need review']
+
+
+def test_other_code_of_the_pipeline_runs_every_step_again(tmp_path, monkeypatch):
+    import glob, shutil, run
+    code = tmp_path / 'code'; code.mkdir()
+    for f in glob.glob(os.path.join(os.path.dirname(run.__file__), '*.py')):
+        shutil.copy(f, code)
+    monkeypatch.setattr(run, 'CODE_DIR', str(code))
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    assert run_once(out, monkeypatch) == []
+    with open(code / 'voices.py', 'a') as f:
+        f.write('\n# changed\n')
+    run._CODE.clear()
+    assert run_once(out, monkeypatch) == ['1 render', '2 staves', '3 audiveris --force', '4 homr --force', '5 fuse',
+                                          '5b percussion staves', '6 voices', '6b questions', '8 export',
+                                          '8b list the bars that need review']
+
+
+def test_the_score_export_writes_is_one_of_its_outputs(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    (out / 'out' / 'score.musicxml').unlink()
+    assert run_once(out, monkeypatch) == ['8 export']
+
+
+def test_an_engine_whose_output_folder_is_gone_runs_as_usual(tmp_path, monkeypatch):
+    import shutil
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    shutil.rmtree(out / 'work' / 'omr' / 'homr')
+    assert run_once(out, monkeypatch)[0] == '4 homr'          # without --force: it reads what it lacks
+
+
+def test_an_engine_that_lacks_a_file_it_had_runs_as_usual(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    (out / 'work' / 'omr' / 'homr' / 'p-001' / 'a.musicxml').unlink()
+    assert run_once(out, monkeypatch)[0] == '4 homr'
+
+
+def test_an_engine_that_could_not_read_a_page_tries_again(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch, codes={'4 homr': 1})
+    assert run_once(out, monkeypatch)[0] == '4 homr'
+    assert run_once(out, monkeypatch) == []
+
+
+def test_a_dry_run_does_not_stop_a_later_run_in_the_same_process_from_keeping_its_records(tmp_path, monkeypatch):
+    import run
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch, ('--go', '--dry-run'))
+    assert not (out / 'work' / 'steps.json').exists()
+    run_once(out, monkeypatch)
+    assert (out / 'work' / 'steps.json').exists() and run.KEEP
