@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 from bar_text import text
 from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
@@ -62,12 +63,12 @@ def main():
         for k, st in enumerate(s['staves']):
             sv = vj['systems'][si]['staves'][k]
             for c, b in enumerate(st['bars']):
-                status = b.get('status') or ('missing' if not b.get('events') and b.get('a') is None and b.get('h') is None else None)
+                status = b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
                 hand = [x for x in sv.get('edits') or [] if x.get('col') == c]
                 if status not in want:
                     if hand:
                         status = 'hand'
-                    elif any(e.get('grace_mark') == 'seen' for e in b.get('events') or []):
+                    elif any(e.get('grace_mark') == 'seen' for e in BAR.adopted(b) or []):
                         status = 'grace'
                     elif b.get('not_arbitrated'):
                         status = 'unseen'
@@ -80,13 +81,13 @@ def main():
                           role=sv['role'], part='/'.join(sv['voices']) or None, reason=status, why=WHY[status],
                           clef='bass' if clef[0] == 'F' else 'treble, sounding an octave lower' if st.get('shift') == -1 else 'treble',
                           key_fifths=b.get('key', st.get('key')) or 0, time=f'{L.numerator}/{4 * L.denominator}' if L else None,
-                          kept=text(b.get('events')), kept_from=b.get('source'),
-                          readings={'audiveris': text(b['a']) if b.get('a') is not None else None,
-                                    'homr': text(b['h']) if b.get('h') is not None else None},
+                          kept=text(BAR.adopted(b)), kept_from=b.get('source'),
+                          readings={'audiveris': text(BAR.reading(b, 'audiveris')) if BAR.reading(b, 'audiveris') is not None else None,
+                                    'homr': text(BAR.reading(b, 'homr')) if BAR.reading(b, 'homr') is not None else None},
                           verdict=None, correction=None)
                 if hand:        # what the user wrote: the kept reading above is the page's, before these
                     it['by_hand'] = [dict(op=x['op'], at_beat=str(F(x['onset']) + 1), notes=x.get('pitches'), length=x.get('dur')) for x in hand]
-                seen = [e for e in b.get('events') or [] if e.get('grace_mark') == 'seen']
+                seen = [e for e in BAR.adopted(b) or [] if e.get('grace_mark') == 'seen']
                 if seen:        # which grace notes, before which note: the text of the reading does not show them
                     acc = {0: '', 1: '#', -1: 'b', 2: '##', -2: 'bb'}
                     name = lambda p: f'{p[0]}{acc.get(int(p[1]), "")}{p[2]}'
