@@ -117,14 +117,19 @@ def file_digest(f):
     return _SEEN[key]
 
 
+def under(top):
+    """the files under a folder of the output, without the .log files: those are records of how a program ran
+    (omr.py's run.log, Audiveris's own log), never read by any step, and differ from run to run"""
+    return sorted(os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs if not f.endswith('.log'))
+
+
 def digest(paths):
     """sha256 over the files under these paths of the output folder, names and contents; a missing one counts too"""
     import hashlib
     h = hashlib.sha256()
     for rel in paths:
         top = os.path.join(OUT, rel)
-        files = sorted(os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs) if os.path.isdir(top) else \
-            [top] if os.path.exists(top) else []
+        files = under(top) if os.path.isdir(top) else [top] if os.path.exists(top) else []
         h.update(f'{rel}:{len(files)}\n'.encode())
         for f in files:
             h.update(os.path.relpath(f, OUT).encode() + b'\0' + file_digest(f).encode())
@@ -192,8 +197,7 @@ def files_under(paths):
     out = []
     for rel in paths:
         top = os.path.join(OUT, rel)
-        out += sorted(os.path.relpath(os.path.join(d, f), OUT) for d, _, fs in os.walk(top) for f in fs) if os.path.isdir(top) \
-            else [rel] if os.path.exists(top) else []
+        out += [os.path.relpath(f, OUT) for f in under(top)] if os.path.isdir(top) else [rel] if os.path.exists(top) else []
     return out
 
 

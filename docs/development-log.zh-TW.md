@@ -189,3 +189,9 @@
 - 紀錄欄位改名，59f2694 的 steps.json 在第一次執行時全部重跑一次（實跑 016：與改寫前同指令結果相同，第二次 11 步跳過）。
 - 表內步驟若解析不出 pipeline 腳本就丟錯，不會靜默地不追蹤程式版本。
 - 已知（留到階段 2 之後）：export、questions、voices 的閉包經 questions 含 omr，改 omr.py 時它們也重跑（相依方向）。指令含絕對路徑，搬 repo 或換虛擬環境後第一次全部重跑，屬預期。
+
+## 雜湊不計 .log（2026-12-16，Audrey 驗收 d 找到）
+
+- 刪 work/omr/homr 重跑時 homr 重新執行，run.log 內容不同，而 run.log 被算進 fuse 等步驟的輸入，使下游全部重跑。.log 是程式執行紀錄（omr.py 的 run.log、Audiveris 自己的 log），沒有步驟讀它（Athena 以追蹤確認 fuse、percussion 在 work/omr 下只開 .mxl、.musicxml、.omr）；雜湊的輸入與輸出、引擎的檔案清單都不計 .log。status.json、.png 仍計入。測試：只改或刪 run.log 時什麼都不重跑；pipeline 內開啟含 log 的路徑只用來寫。
+- Audiveris 重跑時 .mxl 含編碼日期，下游重跑是正確的。
+- 已知、不在本次範圍（文字層階段）：MusicXML 的 work-title 取自資料夾名稱，同一份譜放在不同資料夾結果不同；改寫前就如此。

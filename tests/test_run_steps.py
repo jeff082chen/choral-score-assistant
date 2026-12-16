@@ -11,7 +11,7 @@ from test_run_plan import _folder  # noqa: E402
 # what each step writes in this play of it (its real output is not needed: only that it changes with its input)
 WRITES = {'1 render': ['work/page_info.json', 'work/pages/p-001.png'], '2 staves': ['work/staves.json'],
           '3 audiveris': ['work/omr/audiveris/p-001/a.mxl'], '3b audiveris on the straightened pages': ['work/omr/audiveris-rect/p-001/a.mxl'],
-          '4 homr': ['work/omr/homr/p-001/a.musicxml'], '5 fuse': ['work/fused.json'], '5b percussion staves': ['work/percussion.json'],
+          '4 homr': ['work/omr/homr/p-001/a.musicxml', 'work/omr/homr/p-001/run.log'], '5 fuse': ['work/fused.json'], '5b percussion staves': ['work/percussion.json'],
           '6 voices': ['work/voices.json'], '6b questions': ['work/questions.json', 'out/questions.md'],
           '8 export': ['out/export_report.json', 'out/midi/all.mid', 'out/score.musicxml'], '8b list the bars that need review': ['out/review/review.json']}
 
@@ -245,3 +245,28 @@ def test_a_step_of_the_table_that_runs_no_pipeline_script_is_an_error():
         run.code_digest(['python', '-c', 'print(1)'])
     with pytest.raises(ValueError):
         run.code_digest(['python', '/elsewhere/not_in_the_pipeline.py'])
+
+
+def test_a_changed_run_log_runs_nothing_again(tmp_path, monkeypatch):
+    """run.log records how an engine ran; no step reads it"""
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    (out / 'work' / 'omr' / 'homr' / 'p-001' / 'run.log').write_text('another run, another time')
+    assert run_once(out, monkeypatch) == []
+    (out / 'work' / 'omr' / 'homr' / 'p-001' / 'run.log').unlink()
+    assert run_once(out, monkeypatch) == []
+
+
+def test_no_module_of_the_pipeline_reads_a_log():
+    """the hashes leave .log files out; a module that read one would make it an input. The only .log the pipeline
+    names is omr.py's run.log (Audiveris names its own), opened for writing"""
+    import re, run
+    here = os.path.dirname(run.__file__)
+    named, opened = set(), []
+    for f in sorted(os.listdir(here)):
+        if f.endswith('.py'):
+            src = open(os.path.join(here, f)).read()
+            named |= {(f, x) for x in re.findall(r"""([\w-]+\.log)\b""", src)}
+            opened += [(f, m.group(0)) for m in re.finditer(r"open\(([^()]|\([^()]*\))*\)", src) if '.log' in m.group(0)]
+    assert {x for _, x in named} == {'run.log'} and {f for f, _ in named} == {'omr.py', 'run.py'}   # run.py: the comment of under()
+    assert opened and all(re.search(r""", ['"][wa]['"]\)$""", o) for _, o in opened), opened
