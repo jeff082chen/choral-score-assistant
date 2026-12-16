@@ -17,6 +17,7 @@ import questions
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 FERMATA_FACTOR = 2.0        # a held note lasts this many times its written length
@@ -173,7 +174,7 @@ def build(fused, voices, default_tempo):
             bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=keys[si], repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
-                             ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in st['bars'][c]['events']
+                             ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in BAR.adopted(st['bars'][c])
                                           if e.get('fermata')})))   # also the ones over rests: the pause is the same
             # What each staff is, note by note: the voices of a line of music may change staff inside a system, from
             # a bar or from a note of a bar on (questions.role_at).
@@ -185,8 +186,8 @@ def build(fused, voices, default_tempo):
             for v in names:
                 per_voice[v].append([])
             for sk, (st, role0) in enumerate(zip(s['staves'], vs['staves'])):
-                written = by_hand(st['bars'][c]['events'], [x for x in role0.get('edits') or [] if x['col'] == c])
-                if written is not st['bars'][c]['events']:      # notes the user wrote: said so in the report
+                written = by_hand(BAR.adopted(st['bars'][c]), [x for x in role0.get('edits') or [] if x['col'] == c])
+                if written is not BAR.adopted(st['bars'][c]):      # notes the user wrote: said so in the report
                     bars[-1].setdefault('by_hand', []).extend(v for v in role0.get('voices') or [] if v not in bars[-1].get('by_hand', []))
                 played = [(e, x) for e in written if not e['rest'] and e['pitches'] for x in sounded(e)]
                 # every note of the staff in this bar, to see what sounds together: (start, duration, pitch, its event, tie)
@@ -230,7 +231,7 @@ def build(fused, voices, default_tempo):
                             ps = [(UNPITCHED, any(t for _, t in ps))]
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
                                                      spell={midi_pitch(p): p for p in pitches}, grace=pitches is not e['pitches'],
-                                                     sure=st['bars'][c].get('status') == 'agree' or written is not st['bars'][c]['events']))
+                                                     sure=st['bars'][c].get('status') == 'agree' or written is not BAR.adopted(st['bars'][c])))
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
     # anywhere else is not one (the engines take other lines for brackets).
     for i, b in enumerate(bars):
@@ -460,10 +461,12 @@ def doubtful_lengths(fused):
         doubted, loose = set(), []
         for c, L in enumerate(ls):
             force = {F(4 * t[0], t[1]) for t in ((s.get('metre_a') or [None] * len(ls))[c], (s.get('metre_h') or [None] * len(ls))[c]) if t}
-            agreed = any(notes(st['bars'][c].get('a')) and notes(st['bars'][c].get('h'))
-                         and fill(st['bars'][c]['a']) == fill(st['bars'][c]['h']) == L for st in s['staves'])
+            agreed = any(notes(BAR.reading(st['bars'][c], 'audiveris')) and notes(BAR.reading(st['bars'][c], 'homr'))
+                         and fill(BAR.reading(st['bars'][c], 'audiveris')) == fill(BAR.reading(st['bars'][c], 'homr')) == L
+                         for st in s['staves'])
             # how many parts fill the bar exactly in some reading, and what other length several parts fill
-            ends = [{fill(ev) for ev in (st['bars'][c].get('a'), st['bars'][c].get('h')) if notes(ev)} for st in s['staves']]
+            ends = [{fill(ev) for ev in (BAR.reading(st['bars'][c], 'audiveris'), BAR.reading(st['bars'][c], 'homr')) if notes(ev)}
+                    for st in s['staves']]
             fits = sum(L in e for e in ends)
             others = collections.Counter(x for e in ends for x in e if x != L)
             other = max(others, key=others.get) if others and max(others.values()) >= 2 else None
