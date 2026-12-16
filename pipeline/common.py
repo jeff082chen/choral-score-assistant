@@ -18,6 +18,8 @@ def load_job(path):
     job = json.load(open(path, encoding='utf-8'))
     root = os.path.dirname(os.path.abspath(path))
     job['_path'] = os.path.abspath(path)
+    if 'pdf' not in job:        # as the old skill's check said it; without it render fails on a KeyError
+        die('job.json is invalid:\n  "pdf" is required')
     if not os.path.isabs(job.get('pdf', '')) and 'pdf' in job:
         job['pdf'] = os.path.join(root, job['pdf'])
     job['work'] = os.path.join(root, job.get('work', 'work')) if not os.path.isabs(job.get('work', '')) else job['work']
