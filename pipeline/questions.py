@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lexicon, omr
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
@@ -207,7 +208,7 @@ def find(fused, voices, answers):
         for k, x in enumerate(s['staves']):
             role = vs[si]['staves'][k]
             if role['role'] == 'voice' and len(role['voices']) == 1 and k < len(ev) \
-                    and sum(not e['rest'] for b in x['bars'] for e in b.get('events') or []) >= 4:
+                    and sum(not e['rest'] for b in x['bars'] for e in BAR.adopted(b) or []) >= 4:
                 busy[role['voices'][0]] += 1; sung[role['voices'][0]] += ev[k].get('lyrics', 0) >= 2
     sings = {v for v in busy if sung[v] >= 2 and sung[v] * 4 >= busy[v]}
     spans = collections.defaultdict(list); bar0 = 0
@@ -218,9 +219,9 @@ def find(fused, voices, answers):
             role = vs[si]['staves'][k]
             if (role['role'] == 'voice' and len(role['voices']) == 1 and worded and k < len(ev) and not ev[k].get('lyrics')
                     and not role.get('answered') and role['voices'][0] not in unp and role['voices'][0] not in sings
-                    and (n := sum(not e['rest'] for b in x['bars'] for e in b.get('events') or [])) >= 4
+                    and (n := sum(not e['rest'] for b in x['bars'] for e in BAR.adopted(b) or [])) >= 4
                     # nor where the noteheads are crosses: the image has settled that the line has no pitch (fuse.py)
-                    and not all(b.get('unpitched') for b in x['bars'] if any(not e['rest'] for e in b.get('events') or []))
+                    and not all(b.get('unpitched') for b in x['bars'] if any(not e['rest'] for e in BAR.adopted(b) or []))
                     # nor a row of letter-sized marks under it (words in a script the text reading does not know)
                     and ev[k].get('ink', 0) < max(3, n / 2)):
                 r = spans[role['voices'][0]]
