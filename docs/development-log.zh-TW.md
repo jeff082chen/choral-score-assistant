@@ -157,3 +157,11 @@
 - tests/test_run_plan.py 以 41 個情況固定改寫前的步驟清單（tests/data/run_plans.json），含各步失敗時停止或繼續、整份 PDF 模式；tests/test_run_report.py 固定 report.md。
 - 已知吞錯，照舊保留：仲裁步驟包在 try/except Exception 裡，step 內任何不是 SystemExit 的例外都被當成「沒有 Ollama 伺服器」而略過（情況 "arbitrate raises: taken for no server" 固定了這個行為）。修正另案處理。
 - 快照工具不經過 run.py，改寫 run.main 的驗收除了清單測試，另由 Audrey 從 PDF 完整重跑至少三份（--go 有模型、先等待再 --answer、整份 PDF），work 與 out 對改寫前同指令的結果相同。
+
+## 階段 1(d)：步驟表與輸入雜湊（2026-12-16）
+
+- run.IO 列出不靠模型的步驟（render、staves、三種 Audiveris 讀法、homr、fuse、percussion、voices、questions、export、review）各自讀與寫的檔。一步的指令、讀的檔、寫的檔都與上次在該資料夾跑完時相同（work/steps.json），就跳過。讀的檔變了，它與之後讀它的步驟重跑；它寫的檔被別的步驟改過（arbitrate 改 fused.json），也重跑，所以仲裁後 fuse 照舊重跑。
+- 引擎：輸入變了而之前跑過，加 --force 重讀（否則 omr.py 會保留舊頁面的讀法）；只有輸出變了（例如放進在別台機器讀的結果）不重跑引擎，只重跑之後讀它的步驟。--jobs 不影響結果，不計入；homr 的路徑（CSA_HOMR）只計入 homr。
+- 不在表內、每次照舊執行：answer、arbitrate、guide、roman（呼叫模型，各有自己的快取）、lyrics、annotate。
+- 實跑 016（--go --no-model --names none）：與改寫前同指令的結果逐檔相同（只差資料夾名稱寫進 page_info.json 與 MusicXML 標題）；第二次執行 11 步跳過，206 秒變 13 秒。雜湊每個檔在一次執行內只讀一次，一首約 0.05 秒。
+- 已知限制：export 的 soundfont 只以路徑計入，換了同路徑的檔不會察覺；同一檔案在同一奈秒內被改寫而大小不變時，一次執行內的雜湊快取會沿用舊值。

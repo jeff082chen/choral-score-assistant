@@ -5,7 +5,9 @@ tests/test_run_plan.py writes them anew); the rewrite must give the same lists.
 
 No step is run: run.DRY is given each step instead. It gives the exit code the case sets for the step (0 otherwise),
 or raises what the case says, and plays the part of those steps whose result decides what comes next (the answer
-step writes answers.json, the step that finds the pieces writes pieces.json)."""
+step writes answers.json, the step that finds the pieces writes pieces.json). Nothing is kept in work/steps.json, so
+no step is skipped as unchanged: these are the steps of a run in a folder where none ran before (test_run_steps.py
+tests the skipping)."""
 import json, os, sys
 
 import pytest
@@ -129,6 +131,7 @@ def plan(tmp, c, monkeypatch):
                 return b'{}'
         return R()
     monkeypatch.setattr(run, 'DRY', dry)
+    monkeypatch.setattr(run, 'KEEP', False)       # no work/steps.json: every step as if never run (the skips: test_run_steps.py)
     monkeypatch.setattr(urllib.request, 'urlopen', urlopen)
     monkeypatch.setattr(run.shutil, 'which', lambda name: None)
     monkeypatch.setattr(sys, 'argv', ['run.py', str(tmp / 'score.pdf'), str(out)] + (['--pages', c['pages']] if c['pages'] else []) + c['args'])

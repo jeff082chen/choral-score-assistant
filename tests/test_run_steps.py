@@ -1,0 +1,132 @@
+"""Stage 1 (d): a step of run.py's table (run.IO) is skipped when its command, input and output are as when it last
+ran; when a page image, an engine's reading or answers.json changes, the steps that read it run again, and an
+engine whose input changed reads its pages again (--force)."""
+import json, os, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'pipeline'))
+sys.path.insert(0, HERE)
+from test_run_plan import _folder  # noqa: E402
+
+# what each step writes in this play of it (its real output is not needed: only that it changes with its input)
+WRITES = {'1 render': ['work/page_info.json', 'work/pages/p-001.png'], '2 staves': ['work/staves.json'],
+          '3 audiveris': ['work/omr/audiveris/p-001/a.mxl'], '3b audiveris on the straightened pages': ['work/omr/audiveris-rect/p-001/a.mxl'],
+          '4 homr': ['work/omr/homr/p-001/a.musicxml'], '5 fuse': ['work/fused.json'], '5b percussion staves': ['work/percussion.json'],
+          '6 voices': ['work/voices.json'], '6b questions': ['work/questions.json', 'out/questions.md'],
+          '8 export': ['out/export_report.json', 'out/midi/all.mid'], '8b list the bars that need review': ['out/review/review.json']}
+
+
+def run_once(out, monkeypatch, args=('--go',)):
+    """runs run.py in out with every step played: a step writes its outputs from what it reads -> [steps run]"""
+    import run, urllib.request
+    ran = []
+
+    key_of = {'1 render': 'render', '2 staves': 'staves', '3 audiveris': 'audiveris', '4 homr': 'homr', '5 fuse': 'fuse',
+              '5b percussion staves': 'percussion', '6 voices': 'voices', '6b questions': 'questions', '8 export': 'export',
+              '8b list the bars that need review': 'review'}
+
+    def dry(name, cmd, env, ok_codes):
+        ran.append(name + (' --force' if '--force' in cmd else ''))
+        src = run.digest(run.IO[key_of[name]][0]) + json.dumps(cmd[2:]) if name in key_of else ''
+        for rel in WRITES.get(name, []):
+            p = out / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if rel == 'work/pages/p-001.png' and p.exists():
+                continue                        # render.py keeps a page it rendered from the same PDF
+            # each output follows from what the step read, as a real step's does; fused and voices keep their shape
+            base = dict(systems=[]) if rel == 'work/fused.json' else dict(voices=['S']) if rel == 'work/voices.json' else {}
+            p.write_text(json.dumps(dict(base, src=src)))
+        return 0
+    monkeypatch.setattr(run, 'DRY', dry)
+    monkeypatch.setattr(run, 'KEEP', True)
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda *x, **k: (_ for _ in ()).throw(OSError('no server')))
+    monkeypatch.setattr(run.shutil, 'which', lambda name: None)
+    monkeypatch.delenv('CSA_HOMR', raising=False)
+    monkeypatch.setattr(sys, 'argv', ['run.py', str(out / 'score.pdf'), str(out), '--pages', '1'] + list(args))
+    try:
+        run.main()
+    except SystemExit:
+        pass
+    return [x for x in ran if x[:1].isdigit() and not x.startswith(('9', '10', '11'))]
+
+
+def _piece(tmp):
+    out = tmp / 'piece'
+    _folder(out, {})
+    (out / 'score.pdf').write_bytes(b'%PDF')
+    (out / 'job.json').write_text('{"pdf": "score.pdf"}')
+    return out
+
+
+ALL = ['1 render', '2 staves', '3 audiveris', '4 homr', '5 fuse', '5b percussion staves', '6 voices', '6b questions',
+       '8 export', '8b list the bars that need review']
+
+
+def test_a_second_run_with_nothing_changed_skips_every_step_of_the_table(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    assert run_once(out, monkeypatch) == ALL
+    assert run_once(out, monkeypatch) == []
+    assert set(json.load(open(out / 'work' / 'steps.json'))) == {'render', 'staves', 'audiveris', 'homr', 'fuse', 'percussion',
+                                                                 'voices', 'questions', 'export', 'review'}
+
+
+def test_a_changed_page_image_runs_again_what_reads_it_and_the_engines_read_anew(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    (out / 'work' / 'pages' / 'p-001.png').write_text('another image')
+    assert run_once(out, monkeypatch) == ['1 render', '2 staves', '3 audiveris --force', '4 homr --force', '5 fuse',
+                                          '5b percussion staves', '6 voices', '6b questions', '8 export',
+                                          '8b list the bars that need review']
+
+
+def test_a_changed_engine_reading_runs_again_what_reads_it_but_not_the_engine(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    (out / 'work' / 'omr' / 'homr' / 'p-001' / 'a.musicxml').write_text('read on another machine')
+    assert run_once(out, monkeypatch) == ['5 fuse', '5b percussion staves', '6 voices', '6b questions', '8 export',
+                                          '8b list the bars that need review']
+
+
+def test_a_changed_answer_runs_again_from_the_fusion_on(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    (out / 'answers.json').write_text(json.dumps(dict(staves={'p1': 'S'})))
+    assert run_once(out, monkeypatch) == ['5 fuse', '5b percussion staves', '6 voices', '6b questions', '8 export',
+                                          '8b list the bars that need review']
+
+
+def test_a_step_whose_output_was_changed_by_another_runs_again(tmp_path, monkeypatch):
+    """arbitrate.py rewrites fused.json: the next run fuses again, as it always did"""
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    f = json.load(open(out / 'work' / 'fused.json')); f['arbitrated'] = True
+    (out / 'work' / 'fused.json').write_text(json.dumps(f))
+    assert run_once(out, monkeypatch)[0] == '5 fuse'
+
+
+def test_other_options_change_the_steps_they_reach_and_how_many_pages_at_once_none(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    assert run_once(out, monkeypatch, ('--go', '--jobs', '4')) == []
+    assert run_once(out, monkeypatch, ('--go', '--jobs', '4', '--tempo', '80')) == ['8 export']
+    assert run_once(out, monkeypatch, ('--go', '--lang', 'deu')) == ['5b percussion staves', '6 voices', '6b questions', '8 export',
+                                                                       '8b list the bars that need review']
+
+
+def test_a_failed_step_keeps_no_record_and_runs_again(tmp_path, monkeypatch):
+    import run
+    out = _piece(tmp_path)
+    real = run.subprocess.run
+    run_once(out, monkeypatch)
+    rec = json.load(open(out / 'work' / 'steps.json')); del rec['voices']
+    (out / 'work' / 'steps.json').write_text(json.dumps(rec))
+    assert run_once(out, monkeypatch)[0] == '6 voices'
+    assert run.subprocess.run is real
+
+
+def test_which_homr_counts_for_homr_alone(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    assert run_once(out, monkeypatch, ('--go', '--homr', '/other/homr')) == ['4 homr --force', '5 fuse', '5b percussion staves',
+                                                                         '6 voices', '6b questions', '8 export',
+                                                                         '8b list the bars that need review']

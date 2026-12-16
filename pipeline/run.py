@@ -11,7 +11,9 @@ OUT_DIR/pieces.md lists them. With --pages exactly those pages are processed as 
 Nothing has to be supplied by hand: voices are found and named from the score, note names are printed for every
 voice (one PDF each), the soundfont is searched in the usual places, homr is taken from PATH or CSA_HOMR.
 
-Steps (each one is skipped when its result is already there, so an interrupted run can be started again):
+Steps (a step of the table run.IO is skipped when what it reads, its command and what it wrote are as when it last
+ran there, kept in work/steps.json; the engines and render.py also keep the pages they did; so an interrupted run
+can be started again, and a second run only does what changed):
   1 render the pages                      pipeline/render.py
   2 find the staves in the image          pipeline/staves.py
   3 read the pages with Audiveris         pipeline/omr.py run --engine audiveris
@@ -59,7 +61,93 @@ def dry_print(name, cmd, env=None, ok_codes=(0,)):
     return 0
 
 
-def step(name, cmd, env=None, ok_codes=(0,)):
+# The steps whose result follows from their input alone: what each reads and writes (paths in the output folder; a
+# folder stands for every file in it). Such a step is skipped when its command, its input and its output are what
+# they were when it last ran there (work/steps.json): nothing it reads has changed, and nobody has changed what it
+# wrote (arbitrate.py rewrites fused.json, so fuse.py runs again after it, as before). An engine whose input changed
+# since it last ran is run with --force, as it keeps the pages it read before otherwise; one whose output alone
+# changed is not run (see step). Not in the table, and run
+# every time as before: the steps that ask the local model (they keep their own answers), the lyrics, the note names.
+# A third item names the environment variables whose value changes the result (which homr reads). ARGS_AS_SUCH:
+# arguments that do not change the result (how many pages are read at once).
+IO = {
+    'render': (['score.pdf', 'job.json'], ['work/page_info.json', 'work/pages']),
+    'staves': (['work/pages', 'work/page_info.json', 'job.json'], ['work/staves.json', 'work/rect']),
+    'audiveris': (['work/pages', 'work/staves.json', 'work/page_info.json', 'job.json'], ['work/omr/audiveris']),
+    'audiveris-rect': (['work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-rect']),
+    'audiveris-heads': (['work/pages', 'work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-heads']),
+    'homr': (['work/pages', 'work/page_info.json', 'job.json'], ['work/omr/homr'], ('CSA_HOMR',)),
+    'fuse': (['work/omr', 'work/staves.json', 'work/page_info.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
+             ['work/fused.json']),
+    'percussion': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'answers.json', 'job.json'], ['work/percussion.json']),
+    'voices': (['work/fused.json', 'work/pages', 'work/rect', 'work/page_info.json', 'answers.json', 'job.json'],
+               ['work/voices.json']),
+    'questions': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
+                  ['work/questions.json', 'out/questions.md', 'out/questions']),
+    'export': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'answers.json', 'job.json'],
+               ['out/export_report.json', 'out/midi', 'out/audio']),
+    'review': (['work/fused.json', 'work/voices.json', 'work/arbitration.jsonl', 'work/pages', 'work/rect', 'job.json'],
+               ['out/review']),
+}
+ARGS_AS_SUCH = ('--jobs',)
+FORCE = ('audiveris', 'audiveris-rect', 'audiveris-heads', 'homr')
+OUT = None          # the output folder of the piece (main sets it)
+KEEP = True         # write work/steps.json (not for --dry-run)
+
+
+_SEEN = {}          # (file, size, time written) -> sha256 of its content: a file is read once per run while unchanged
+
+
+def file_digest(f):
+    import hashlib
+    st = os.stat(f)
+    key = (f, st.st_size, st.st_mtime_ns)
+    if key not in _SEEN:
+        h = hashlib.sha256()
+        with open(f, 'rb') as fh:
+            for b in iter(lambda: fh.read(1 << 20), b''):
+                h.update(b)
+        _SEEN[key] = h.hexdigest()
+    return _SEEN[key]
+
+
+def digest(paths):
+    """sha256 over the files under these paths of the output folder, names and contents; a missing one counts too"""
+    import hashlib
+    h = hashlib.sha256()
+    for rel in paths:
+        top = os.path.join(OUT, rel)
+        files = sorted(os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs) if os.path.isdir(top) else \
+            [top] if os.path.exists(top) else []
+        h.update(f'{rel}:{len(files)}\n'.encode())
+        for f in files:
+            h.update(os.path.relpath(f, OUT).encode() + b'\0' + file_digest(f).encode())
+    return h.hexdigest()
+
+
+def said(cmd, env, names=()):
+    """the command without the arguments that do not change the result, and the variables named of its environment"""
+    keep = [x for k, x in enumerate(cmd) if x not in ARGS_AS_SUCH and (k == 0 or cmd[k - 1] not in ARGS_AS_SUCH)]
+    return json.dumps([keep, [[n, (env or os.environ).get(n)] for n in names]])
+
+
+def records():
+    path = os.path.join(OUT, 'work', 'steps.json')
+    return json.load(open(path)) if OUT and os.path.exists(path) else {}
+
+
+def step(name, cmd, env=None, ok_codes=(0,), key=None):
+    if key and OUT:
+        ins, outs, names = (IO[key] + ((),))[:3]
+        before = records().get(key)
+        now = dict(cmd=said(cmd, env, names), input=digest(ins))
+        # an engine's reading may be put there from elsewhere (read on another machine): one whose command and input
+        # are as before is not run again however its output changed; what reads it runs again
+        if before and {k: before.get(k) for k in now} == now and (key in FORCE or before.get('output') == digest(outs)):
+            print(f'== {name}: unchanged since it last ran, skipped', flush=True)
+            return before['code']
+        if before and key in FORCE:
+            cmd = cmd + ['--force']         # its input changed: the pages it read before are read again
     if DRY:
         code = DRY(name, cmd, env, ok_codes)
     else:
@@ -67,6 +155,10 @@ def step(name, cmd, env=None, ok_codes=(0,)):
         code = subprocess.run(cmd, env=env).returncode
     if code not in ok_codes:
         sys.exit(f'step failed ({code}): {name}')
+    if key and OUT and KEEP:
+        rec = records()
+        rec[key] = dict(now, output=digest(outs), code=code)
+        dump_atomic(rec, os.path.join(OUT, 'work', 'steps.json'), indent=1)
     return code
 
 
@@ -94,6 +186,9 @@ def main():
         os.makedirs(a.out, exist_ok=True)
     if not a.pages:
         return whole(a)
+    global OUT, KEEP
+    OUT = a.out
+    KEEP = KEEP and not a.dry_run
     pdf = os.path.join(a.out, 'score.pdf')
     if not os.path.exists(pdf) and not DRY:
         shutil.copy(a.pdf, pdf)
@@ -106,8 +201,8 @@ def main():
     if homr:
         env['CSA_HOMR'] = homr
     pg = ['--pages', a.pages] if a.pages else []
-    step('1 render', [py, os.path.join(HERE, 'render.py'), job] + pg)
-    step('2 staves', [py, os.path.join(HERE, 'staves.py'), job, '--no-overview'] + pg)
+    step('1 render', [py, os.path.join(HERE, 'render.py'), job] + pg, key='render')
+    step('2 staves', [py, os.path.join(HERE, 'staves.py'), job, '--no-overview'] + pg, key='staves')
     apath = os.path.join(a.out, 'answers.json')
 
     def options():      # kinds of notation Audiveris reads only when told to: answers.json "reading_options"
@@ -120,15 +215,15 @@ def main():
         sw = ['--switches', ','.join(options())]
         # a page an engine cannot read is reported by exit code 1; the other engine still covers it.
         step('3 audiveris', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris', '--jobs', str(a.jobs)] + sw + pg,
-             env, ok_codes=(0, 1))
+             env, ok_codes=(0, 1), key='audiveris')
         # Bent pages (photo, book scan: staves.py wrote work/rect/p-NNN.png for them) are read by Audiveris a second
         # time straightened; fuse.py takes, bar by bar, the reading that homr or a rule confirms. homr straightens
         # pages itself and reads only the page as it is.
         if any(f.endswith('.png') for f in os.listdir(os.path.join(a.out, 'work', 'rect'))) if os.path.isdir(os.path.join(a.out, 'work', 'rect')) else False:
             step('3b audiveris on the straightened pages', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris',
-                 '--source', 'rect', '--jobs', str(a.jobs)] + sw + pg, env, ok_codes=(0, 1))
-        step('4 homr', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1))
-        step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
+                 '--source', 'rect', '--jobs', str(a.jobs)] + sw + pg, env, ok_codes=(0, 1), key='audiveris-rect')
+        step('4 homr', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1), key='homr')
+        step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg, key='fuse')
         # Noteheads drawn as crosses (spoken rhythm, claps, percussion on a five-line staff): fuse.py sees them in
         # the image. Audiveris reads the rhythm of such bars far better when told to look for crosses, but that
         # changes a few bars of ordinary pages, so only the pages that have them are read once more that way and
@@ -138,10 +233,10 @@ def main():
         if crosses and 'crossHeads' not in options():
             step('5a audiveris looking for cross noteheads', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris',
                  '--tag', 'heads', '--jobs', str(a.jobs), '--switches', ','.join(options() + ['crossHeads']),
-                 '--pages', ','.join(map(str, crosses))], env, ok_codes=(0, 1))
-            step('5 fuse again', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
-        step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang])
-        step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
+                 '--pages', ','.join(map(str, crosses))], env, ok_codes=(0, 1), key='audiveris-heads')
+            step('5 fuse again', [py, os.path.join(HERE, 'fuse.py'), job] + pg, key='fuse')
+        step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
+        step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
 
     read()
     # The reading of the score (voices, layouts, what is not settled) is shown and the run waits: scores have many
@@ -153,10 +248,10 @@ def main():
         if options() != before:     # the answer names notation that was not looked for: the pages are read again
             read()
         else:                       # the lines of music follow the staves as the user names them (corrections.name_lines)
-            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job] + pg)
-            step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang])
-            step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang])
-    step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3))
+            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job] + pg, key='fuse')
+            step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
+            step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
+    step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3), key='questions')
     if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):
         if DRY:
             DRY('waits for the user', [], None, ())
@@ -183,8 +278,8 @@ def main():
         ex += ['--unpitched', a.unpitched]
     if a.programs:
         ex += ['--programs', a.programs]
-    step('8 export', ex)
-    step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out])
+    step('8 export', ex, key='export')
+    step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out], key='review')
     # the words: read under every voice staff (OCR draft), then the guide (text, romanisation, translation, notes)
     # by the local model; neither may stop the run, the music is already written
     step('9 lyrics', [py, os.path.join(HERE, 'lyrics.py'), job, '--lang', a.lang], ok_codes=range(256))
