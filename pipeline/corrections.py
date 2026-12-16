@@ -249,7 +249,6 @@ def ottavas(job_work, systems):
     an octave lower. The mark belongs to the staff under it, below the last staff of a system to that one; it holds for the notes under its dashed line,
     or, without a line, for the notes right at it. Where a note stands on the page is known from homr; a bar homr did
     not read cannot be placed and is marked unsure. -> number of notes moved"""
-    import cv2
     n = 0
     pages = collections.defaultdict(list)
     for s in systems:

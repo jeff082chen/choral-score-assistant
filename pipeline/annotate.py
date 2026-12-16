@@ -29,7 +29,7 @@ def tonic_pc(fifths):
 
 
 def name(p, style, key):
-    step, alter, octave = p[0], int(p[1]), int(p[2])
+    step, alter, _octave = p[0], int(p[1]), int(p[2])
     if style == 'letter':
         return step + ACC.get(alter, '')
     if style == 'fixed':

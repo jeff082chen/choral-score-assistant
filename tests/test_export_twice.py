@@ -2,7 +2,6 @@
 one score were kept in module lists and written into the next score's files too)."""
 import json, os, sys
 
-import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 

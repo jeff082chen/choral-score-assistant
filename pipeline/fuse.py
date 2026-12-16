@@ -520,7 +520,7 @@ def settle_clefs(systems):
 
 
 def run(job_path, pages=None):
-    from common import load_job, wpath, parse_pages
+    from common import load_job, wpath
     job = load_job(job_path)
     work = wpath(job)
     staves = json.load(open(os.path.join(work, 'staves.json')))
