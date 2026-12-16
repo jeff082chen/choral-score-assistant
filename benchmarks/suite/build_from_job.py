@@ -20,7 +20,6 @@ import argparse, hashlib, json, os, random, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'pipeline'))
-sys.path.insert(0, os.path.join(HERE, '..', '..', 'skill', 'scripts'))
 import mxl
 from arbitrate import as_probe_events
 from evaluate import notes

@@ -31,20 +31,9 @@ python3 benchmarks/reading_probe/report.py PATH/TO/items_m1/results.jsonl > repo
 
 ## 建立題目
 
-題目由 `build_items.py` 從一個已完成 OMR 匯入的 job 與一份校對過的 MusicXML 產生：
-
-```bash
-python3 benchmarks/reading_probe/build_items.py JOB/job.json REFERENCE.musicxml OUT_DIR \
-    --map "P1=S,P2=A,P3=T,P4=Bar,P5=B" --n 500
-```
-
-job 的 `score.json` 只提供譜表位置與小節邊界，音符內容不會被用來當答案。小節以索引對應，所以 job 必須從第一小節起連續匯入。同一譜表上有多個 voice 的小節，以及含有不支援時值（例如 64 分音符）的小節會被略過；裝飾音不列入答案。`--pages 3-8` 可以只取連續匯入的頁面，`--notes-only` 會略過整小節休止。程式結束時會印出逐頁的對齊檢查：OMR 讀到的音名字母與參考答案相同的小節比例，某一頁接近 0 就表示小節沒有對上。
+題目原由 `build_items.py`（整小節）與 `build_note_items.py`（單一音符，對應 `position` 任務）從舊 skill 匯入 OMR 的 job 與一份校對過的 MusicXML 產生。兩者需要舊 skill 的 job 格式，已隨舊 skill 移除（2026-12-16）；題目早已建好，程式見 git 歷史。新的題目由 `../suite/build_from_job.py` 從本地流程的輸出產生。
 
 題目目錄含有樂譜裁圖與轉錄內容，受原譜著作權限制，不要提交到這個 repository（`.gitignore` 已排除 `items*/` 與 `results*.jsonl`）。
-
-`build_items.py` 的 `--scale 2 --vmargin 3.5 --max-side 2800` 會產生放大的小節圖，用來檢查影像解析度對結果的影響。
-
-單一音符的題目由 `build_note_items.py` 產生，參數相同。它只取 OMR 讀法與參考答案完全一致的小節，因為只有這樣才能確定 OMR 的符頭框對應到哪一個參考音；和弦不取。對這種題目，`run_probe.py` 會自動改跑 `position` 任務。
 
 `--num-predict 1500` 為每個請求設輸出上限。關閉 thinking 時建議加上，實測曾有一題進入重複輸出的迴圈，耗時 13 分鐘。
 

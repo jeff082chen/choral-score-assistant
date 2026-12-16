@@ -1,18 +1,16 @@
 # 兩套 OMR 的交叉比對
 
-`compare_omr.py` 以逐小節方式，把 Audiveris（已匯入 choral-score-annotator job 的讀數）與 [homr](https://github.com/liebharc/homr) 的讀數各自和一份複核過的參考 MusicXML 比較，並計算「兩套引擎讀數不同」作為「Audiveris 讀錯」旗標的召回率與精確率。
+比較 Audiveris 與 [homr](https://github.com/liebharc/homr) 兩套引擎的讀數，以及以兩者不同作為讀錯旗標的效果。
 
-## 執行
+逐小節比對 Audiveris（取自舊 skill 匯入的 job）與 homr 的 `compare_omr.py`，以及據此出題的 `build_arbitration_items.py`，需要舊 skill 的 job 格式，已隨舊 skill 移除（2026-12-16）；題目早已建好，結果見開發紀錄，程式見 git 歷史（tag `skill-v3.0.1` 與移除前的提交）。
+
+## homr
 
 ```
 # homr 需要 Python 3.11 或 3.12，建議裝在獨立的虛擬環境
 uv venv -p 3.12 homr-venv && uv pip install -p homr-venv/bin/python 'homr[cpu]'
 homr-venv/bin/homr --no-title work/pages/p-003.png        # 產生 p-003.musicxml，每頁一次
-
-python compare_omr.py JOB.json REFERENCE.musicxml HOMR_DIR --map "P1=S,P2=A,P3=T,P4=Bar,P5=B" --pages 3-8
 ```
-
-homr 在每個音符旁寫入影像座標，程式用這個座標把音符放進 job 的譜表與小節，所以不依賴 homr 自己的小節編號。小節與參考答案以索引對應，`--pages` 必須停在第一個未匯入的頁面之前。高八度或低八度譜號在各引擎的讀法不同，程式對每個（引擎，聲部）選一個八度位移。
 
 ## 限制
 
@@ -23,6 +21,5 @@ homr 在每個音符旁寫入影像座標，程式用這個座標把音符放進
 
 ## 其他腳本
 
-- `eval_homr_pages.py`：沒有 job 幾何資料的頁面（例如匯入被拒絕的頁面）只評估 homr，譜表與小節取自 homr 自己的輸出。
-- `build_arbitration_items.py`：把兩套引擎讀數不同的小節做成二選一題目，交給 `../reading_probe/run_probe.py` 的 `arbitrate` 任務。
+- `eval_homr_pages.py`：只評估 homr，譜表與小節取自 homr 自己的輸出（原本用於匯入被拒絕的頁面）。
 - `build_structure_items.py`：以系統為單位裁圖，題目是列出該系統由上到下的每一行譜表（譜號與種類），對應 `structure` 任務。

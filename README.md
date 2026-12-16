@@ -34,9 +34,9 @@ python pipeline/run.py SCORE.pdf OUT_DIR
 ## 目錄
 
 - `pipeline/`：本地流程。`run.py` 是入口，步驟列在它的開頭。
-- `skill/`：前身 choral-score-annotator 3.0.1（由 Claude 逐步操作的 skill）。`pipeline/` 沿用其中 `scripts/` 的頁面影像、五線譜定位與 OMR 呼叫；歷史版本以 tag `skill-v2.3.0` 到 `skill-v3.0.1` 保存。
 - `tests/`：流程的關鍵行為測試（全部使用程式產生的小節與圖形，不含任何樂譜）。
 - `dev/`：開發工具。`ablate.py` 量每條規則的作用，`regress.py` 比對修改前後在自己樂譜上的讀法，`cloud_setup.sh` 準備雲端環境。
+- 前身 choral-score-annotator 3.0.1（由 Claude 逐步操作的 skill）已從 repo 移除；`pipeline/` 沿用其中的頁面影像、五線譜定位與 OMR 呼叫。歷史版本以 tag `skill-v2.3.0` 到 `skill-v3.0.1` 保存。
 - `benchmarks/`：評估本地模型讀譜能力與比較 OMR 引擎時用的工具（題目與結果含樂譜內容，不在 repo 內）。
 
 ## 測試
@@ -44,8 +44,7 @@ python pipeline/run.py SCORE.pdf OUT_DIR
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-python -m pytest -q tests            # 流程的關鍵行為，數秒
-python -m pytest -q skill/tests      # 沿用的 skill 腳本，需要 poppler
+python -m pytest -q                  # 流程的關鍵行為，數秒
 ```
 
 修改融合規則後，先跑 `tests`，再用 `dev/regress.py` 看自己手上的樂譜有哪些小節的讀法變了（見使用說明）。

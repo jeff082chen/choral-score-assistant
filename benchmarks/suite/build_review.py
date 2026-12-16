@@ -17,7 +17,6 @@ import argparse, glob, json, os, random, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'pipeline'))
-sys.path.insert(0, os.path.join(HERE, '..', '..', 'skill', 'scripts'))
 from bar_text import NAMES, ACC, dur_name, text  # noqa: E402,F401  (moved to the pipeline, which uses it)
 
 

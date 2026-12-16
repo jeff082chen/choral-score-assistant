@@ -21,7 +21,7 @@ def test_no_import_in_the_pipeline_names_a_module_of_skill_or_benchmarks():
     """imports inside functions too, which importing the modules does not run"""
     import ast
     here = {os.path.basename(p)[:-3] for p in glob.glob(os.path.join(ROOT, 'pipeline', '*.py'))}
-    old = {os.path.basename(p)[:-3] for d in ('skill/scripts', 'benchmarks/*') for p in glob.glob(os.path.join(ROOT, d, '*.py'))}
+    old = {os.path.basename(p)[:-3] for d in ('benchmarks/*',) for p in glob.glob(os.path.join(ROOT, d, '*.py'))}
     bad = []
     for p in sorted(glob.glob(os.path.join(ROOT, 'pipeline', '*.py'))):
         for n in ast.walk(ast.parse(open(p).read())):

@@ -1,5 +1,5 @@
-"""Tests of the lyric detection moved from the old skill (skill/tests/test_v22_tryerror.py and
-skill/tests/test_v30_musescore.py), unchanged but for the module they import."""
+"""Tests of the lyric detection moved from the old skill (its tests/test_v22_tryerror.py and
+tests/test_v30_musescore.py, tag skill-v3.0.1), unchanged but for the module they import."""
 import os, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))

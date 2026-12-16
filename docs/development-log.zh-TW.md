@@ -171,3 +171,12 @@
 - 驗收準則改為「增量重跑的結果等於同樣輸入下全新重跑的結果」（Athena）。
 - 實跑 016（--go --no-model --names none）：與改寫前同指令的結果逐檔相同（只差資料夾名稱寫進 page_info.json 與 MusicXML 標題）；第二次執行 11 步跳過，206 秒變 13 秒。雜湊每個檔在一次執行內只讀一次，一首約 0.05 秒。
 - 已知限制：export 的 soundfont 只以路徑計入，換了同路徑的檔不會察覺；同一檔案在同一奈秒內被改寫而大小不變時，一次執行內的雜湊快取會沿用舊值。
+
+## 移除舊 skill（2026-12-16，階段 1 結束後，Jeffrey 確認範圍）
+
+- 刪除 skill/ 整個資料夾（前身 choral-score-annotator 3.0.1；歷史版本見 tag skill-v2.3.0 到 skill-v3.0.1）。
+- benchmarks 刪除 4 個需要舊 skill job 格式的檔：omr_compare/compare_omr.py、omr_compare/build_arbitration_items.py、reading_probe/build_items.py、reading_probe/build_note_items.py；題目早已建好，對應 README 段落改為說明已移除。
+- eval_homr_pages.py 原本向 compare_omr.py 借用 homr 讀檔與比對的小函式（不經舊 skill），已原樣搬進它本身，所以保留的檔都還能用。
+- suite/build_from_job.py、suite/build_review.py 刪除加入 skill/scripts 的路徑（它們匯入的模組都在 pipeline）。
+- 文件：README 目錄與測試指令、usage 的 doctor.py 一句、features 的找譜行路徑、pytest.ini 的說明、pipeline 模組開頭「搬自」的說明；CI 改跑 `python -m pytest -q`；requirements.txt 的說明改為 pipeline，刪除不再使用的 pdfplumber。
+- 驗收：根目錄 pytest 154 通過；test_no_old_modules 通過；benchmarks 其餘 12 個檔都能匯入。

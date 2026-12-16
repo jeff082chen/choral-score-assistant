@@ -1,6 +1,6 @@
 """Shared helpers: job config, work paths, page images, staff geometry, fonts.
 
-Moved from skill/scripts/common.py with only what the pipeline uses; the code of each function is as it was there,
+Moved from the old skill's scripts/common.py (removed; tag skill-v3.0.1) with only what the pipeline uses; the code of each function is as it was there,
 except load_job, which no longer fills in or checks the settings of the old skill (naming, style, parts...), as no
 step of the pipeline reads them.
 """
@@ -177,7 +177,7 @@ def register_text_font(name, sample, path=None, lang=None):
     an image: not searchable - say so in the delivery note), or (None, None) when nothing covers it."""
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    from PIL import ImageFont  # noqa: F401  (kept as it was in skill/scripts/common.py)
+    from PIL import ImageFont  # noqa: F401  (kept as it was in the old skill)
     cands = ([path] if path else []) + (_fc_files(lang) if lang else [])
     need = {ord(ch) for ch in sample if not ch.isspace()}
     if need and max(need) < 0x0530:

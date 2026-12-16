@@ -4,8 +4,8 @@ usage:
   omr.py run job.json [--pages 3-12] [--engine audiveris|homr] [--jobs 2] [--force]
       -> work/omr/p-NNN/  (engine output: .mxl and, for Audiveris, the .omr book with symbol geometry; run.log)
          one page per engine call, so one crashing page does not lose the others; exit 1 if any page failed
-(moved from skill/scripts/omr.py with only the run command, which the pipeline uses; import, fill-layout and
-capabilities stay in the old skill)
+(moved from the old skill's scripts/omr.py with only the run command, which the pipeline uses; the old skill was
+removed, see tag skill-v3.0.1)
 
 Engines (references/omr.md has the comparison):
   audiveris  Java app (AGPL-3.0), MusicXML + .omr symbol graph with pixel bounds. Default.

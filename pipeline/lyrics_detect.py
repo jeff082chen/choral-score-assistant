@@ -4,8 +4,8 @@ usage:
   lyrics_detect.py detect job.json --notes notes_final.json [--verse 0]
                    [--lang chi_tra] [--roman-band 1 --roman-lang vie] [--source auto|pdftext|ocr]
        -> work/lyrics_template.json {sid: {page, s, band, bands, syllables:[{x, text, roman, hy, note, align}]}}
-Moved from skill/scripts/lyrics.py with only the detect command on the notes the pipeline gives (pipeline/lyrics.py);
-the score route (--score, --voice) and the commands set, sheets, text and mark stay in the old skill.
+Moved from the old skill's scripts/lyrics.py (removed; tag skill-v3.0.1) with only the detect command on the notes the pipeline gives (pipeline/lyrics.py);
+the score route (--score, --voice) and the commands set, sheets, text and mark were removed with it.
 Coordinates are pixels of work/pages/p-NNN.png (original page). Alignment: syllables -> notes by an
 order-preserving dynamic programme (cost = x distance; notes may stay without syllable = melisma, a syllable
 without a note is flagged "align": "none"). A missing verse is an ERROR (v1 silently used the last line).
