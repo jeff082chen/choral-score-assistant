@@ -514,19 +514,17 @@ def unpitched_bars(spec, n):
     return out
 
 
-KEYS = []           # [(time in quarters, fifths)]: every change of key signature, the score's own (none: C)
-METRE = []          # [(time in quarters on the played timeline, (beats, beat unit))]: every change of time signature
-
-
-def write_midi(path, tracks, tempo_map, total, program=0, tpb=480):
-    """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]; program: one for all, or
+def write_midi(path, tracks, tempo_map, total, metre, keys, program=0, tpb=480):
+    """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]; metre: [(time in quarters on the
+    played timeline, (beats, beat unit))], every change of time signature; keys: [(time in quarters, fifths)], every
+    change of key signature, the score's own (none: C); program: one for all, or
     {track name: program, '': the default} (a divided voice's halves, 'S-upper', take the voice's)"""
     import mido
     prog = program if isinstance(program, dict) else {'': program}
     mid = mido.MidiFile(ticks_per_beat=tpb)
     meta = mido.MidiTrack(); mid.tracks.append(meta)
     last = 0
-    for t, kind, x in sorted([(t, 1, bpm) for t, bpm in tempo_map] + [(t, 0, m) for t, m in METRE] + [(t, -1, k) for t, k in KEYS]):
+    for t, kind, x in sorted([(t, 1, bpm) for t, bpm in tempo_map] + [(t, 0, m) for t, m in metre] + [(t, -1, k) for t, k in keys]):
         tick = int(round(t * tpb))
         if kind < 0:        # without it a notation program guesses a key from the notes and spells them by its guess
             name = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'][max(-7, min(7, x)) + 7]
@@ -643,16 +641,17 @@ def main():
         t += bars[i]['L']
     # the time signature of every played bar, written where it changes: a notation program opening the MIDI file then
     # bars it as the score does (without any, it assumes 4/4 throughout)
+    metre, keys = [], []
     t = F(0); now = None
     for i in order:
         if bars[i]['metre'] and bars[i]['metre'] != now:
-            now = bars[i]['metre']; METRE.append((t, now))
+            now = bars[i]['metre']; metre.append((t, now))
         t += bars[i]['L']
     t = F(0); now = None                   # and the key signature, the score's own: C where it has none
     for i in order:
         k = bars[i].get('key') or 0
         if k != now:
-            now = k; KEYS.append((t, k))
+            now = k; keys.append((t, k))
         t += bars[i]['L']
     pts = sorted(tmap.items())
     def tempo_at(x):
@@ -689,20 +688,20 @@ def main():
     # ...and a voice that is not divided but holds two notes somewhere (a chord one engine read once) is in this file
     # by its upper line: a track here never sounds two notes. The voice's own file keeps both, and the report lists them.
     leaves = [(x, lines_of(tracks[x], 1)[0] if overlaps(tracks[x]) else tracks[x]) for x in single_lines(names, numbered, voice_of)]
-    write_midi(os.path.join(out, 'midi', 'all.mid'), [(x, n, 90) for x, n in leaves], tempo_map, total, prog)
+    write_midi(os.path.join(out, 'midi', 'all.mid'), [(x, n, 90) for x, n in leaves], tempo_map, total, metre, keys, prog)
     # The sound is made from one track for every voice, as before: with a track for every line, what a divided voice
     # sings in unison would sound twice, louder than where it divides.
     heard = {'all': [(v, parts[v], 90) for v in names if v not in section_of]}
     shared = len(leaves) > 15               # more tracks than channels: some share one, and its timbre
     files.append('all')
     for v, notes in tracks.items():
-        write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, prog); files.append(v)
+        write_midi(os.path.join(out, 'midi', f'{v}.mid'), [(v, notes, 96)], tempo_map, total, metre, keys, prog); files.append(v)
         own = voice_of.get(v, v)
         kin = {own, section_of.get(own)} | set(numbered.get(own, ()))
         # the others, softly: not the voice's own section or parts, whose notes it already has; of another section
         # with parts, the section and not its parts
         others = [(o, parts[o], 45) for o in names if o not in kin and (o not in section_of or section_of[o] == section_of.get(own))]
-        write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, prog)
+        write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, metre, keys, prog)
         files.append(f'{v}_guide')
     # percussion staves (pipeline/percussion.py): each its own file, sounding as the drum its name stands for
     perc = {}
@@ -725,20 +724,20 @@ def main():
         if notes:
             acc[name] = notes
     for name, notes in perc.items():
-        write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 100)], tempo_map, total, prog); files.append(name)
+        write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 100)], tempo_map, total, metre, keys, prog); files.append(name)
     if perc:
         write_midi(os.path.join(out, 'midi', 'all_with_percussion.mid'),
-                   [(v, parts[v], 90) for v in names] + [(n, x, 80) for n, x in perc.items()], tempo_map, total, prog)
+                   [(v, parts[v], 90) for v in names] + [(n, x, 80) for n, x in perc.items()], tempo_map, total, metre, keys, prog)
         files.append('all_with_percussion')
         for v, notes in tracks.items():      # each voice against the percussion: the beat to sing to
             write_midi(os.path.join(out, 'midi', f'{v}_with_percussion.mid'),
-                       [(v, notes, 105)] + [(n, x, 75) for n, x in perc.items()], tempo_map, total, prog)
+                       [(v, notes, 105)] + [(n, x, 75) for n, x in perc.items()], tempo_map, total, metre, keys, prog)
             files.append(f'{v}_with_percussion')
     for name, notes in acc.items():
-        write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 90)], tempo_map, total, {**prog, '': 0}); files.append(name)
+        write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 90)], tempo_map, total, metre, keys, {**prog, '': 0}); files.append(name)
     if acc:
         write_midi(os.path.join(out, 'midi', 'all_with_accompaniment.mid'),
-                   [(x, n, 95) for x, n in leaves] + [(n, x, 70) for n, x in acc.items()], tempo_map, total,
+                   [(x, n, 95) for x, n in leaves] + [(n, x, 70) for n, x in acc.items()], tempo_map, total, metre, keys,
                    {**{n: 0 for n in acc}, **prog})
         files.append('all_with_accompaniment')
         heard['all_with_accompaniment'] = [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()]
@@ -750,7 +749,7 @@ def main():
     for g, vs in (answers.get('groups') or {}).items():
         vs = [v for v in vs if v in parts]
         if vs:
-            write_midi(os.path.join(out, 'midi', f'group_{g}.mid'), [(v, parts[v], 90) for v in vs], tempo_map, total, prog)
+            write_midi(os.path.join(out, 'midi', f'group_{g}.mid'), [(v, parts[v], 90) for v in vs], tempo_map, total, metre, keys, prog)
             files.append(f'group_{g}')
     # files of an earlier run that this one does not write (a group of an earlier answer, a staff read under another name)
     for old in glob.glob(os.path.join(out, 'midi', '*.mid')) + glob.glob(os.path.join(out, 'audio', '*.mp3')):
@@ -763,7 +762,7 @@ def main():
             src = os.path.join(out, 'midi', f + '.mid')
             if f in heard:
                 src = os.path.join(out, 'audio', f + '.sound.mid')
-                write_midi(src, heard[f], tempo_map, total, {**{n: 0 for n in acc}, **prog} if f != 'all' else prog)
+                write_midi(src, heard[f], tempo_map, total, metre, keys, {**{n: 0 for n in acc}, **prog} if f != 'all' else prog)
             rendered += render(src, os.path.join(out, 'audio', f + '.mp3'), sf)
             if f in heard:
                 os.remove(src)
