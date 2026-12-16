@@ -25,6 +25,7 @@ import argparse, glob, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lexicon, omr
+from jsonio import dump_atomic  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
@@ -354,7 +355,7 @@ def main():
           for k, d in SETTINGS.items()] + ['']
     L += ['Answer in your own words (--answer "..."), or write answers.json next to job.json; then run the same command with --go.']
     open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
-    json.dump(qs, open(os.path.join(work, 'questions.json'), 'w'), ensure_ascii=False, indent=1)
+    dump_atomic(qs, os.path.join(work, 'questions.json'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(questions=len(qs), kinds=dict(collections.Counter(q['kind'] for q in qs)))))
     sys.exit(3 if qs else 0)
 

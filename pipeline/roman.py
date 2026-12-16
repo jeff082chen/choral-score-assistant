@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import guide, lexicon, questions
 from lexicon import latin, tokens
+from jsonio import dump_atomic  # noqa: E402
 
 FIT = 0.5        # mean misfit per token up to which a line counts as placed (see characters)
 SCHEMA = dict(type='object', required=['lines'], properties=dict(lines=dict(type='array', items=dict(
@@ -184,8 +185,7 @@ def main():
                                                     fit=round(float(found[2]), 2) if found else None,
                                                     items=[dict(x=x, text=t, pron=q, unsure=k in unsure.get(r['lyrics'], []))
                                                            for k, (x, t, q) in enumerate(zip(xs, want[r['lyrics']], syl))])
-    tmp = os.path.join(work, 'roman.json.tmp')
-    json.dump(out, open(tmp, 'w'), ensure_ascii=False, indent=1); os.replace(tmp, os.path.join(work, 'roman.json'))
+    dump_atomic(out, os.path.join(work, 'roman.json'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(lines=len(want), romanised=len(pron), syllables=sum(len(v) for v in pron.values()),
                           unsure=sum(len(unsure.get(t, [])) for t in pron), **count), ensure_ascii=False))
 

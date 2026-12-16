@@ -18,6 +18,7 @@ import argparse, base64, collections, json, os, re, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lexicon
+from jsonio import dump_atomic  # noqa: E402
 
 SCHEMA = dict(type='object', required=['language', 'lines', 'analysis'], properties=dict(
     language=dict(type='string'), work=dict(type='string'),
@@ -113,8 +114,8 @@ def read_systems(work, host, model, timeout):
                 ans = dict(staves=[dict(lyrics=draft.get(f'{key}.st{k}', ''), romanisation='') for k, _ in vs])
             done[key] = [dict(voice=v, lyrics=(r.get('lyrics') or '').strip(), romanisation=(r.get('romanisation') or '').strip())
                          for (_, v), r in zip(vs, ans['staves'])]
-            json.dump({k: v for k, v in done.items() if not any(f.startswith(k + ':') for f in failed)}, open(path, 'w'),
-                      ensure_ascii=False, indent=1)       # a failed system is tried again by the next run
+            dump_atomic({k: v for k, v in done.items() if not any(f.startswith(k + ':') for f in failed)}, path,
+                        ensure_ascii=False, indent=1)       # a failed system is tried again by the next run
         for r in done[key]:
             if r['lyrics']:
                 out[r['voice']].append((s['page'], r['lyrics'], r['romanisation']))
@@ -250,8 +251,8 @@ def main():
                 g['language_why'] = why
         except Exception as e:
             err = f'{type(e).__name__}: {e}'
-    json.dump(dict(model=a.model if g else None, error=err, answer=g, read={v: l for v, l in texts.items()}),
-              open(os.path.join(work, 'guide.json'), 'w'), ensure_ascii=False, indent=1)
+    dump_atomic(dict(model=a.model if g else None, error=err, answer=g, read={v: l for v, l in texts.items()}),
+                os.path.join(work, 'guide.json'), ensure_ascii=False, indent=1)
     md = markdown(g, texts, a.model)
     if unread:
         md += '\n## 模型沒有讀完的系統（這幾處用的是 OCR 草稿）\n\n' + '\n'.join(f'- {u}' for u in unread) + '\n'

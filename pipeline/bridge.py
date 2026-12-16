@@ -14,6 +14,7 @@ A question asked before is answered from the folder without asking again, so a r
 DIR/ID/: prompt.txt, schema.json, image-N.png, and answer.json once answered."""
 import argparse, base64, hashlib, json, os, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from jsonio import dump_atomic  # noqa: E402
 
 
 def missing(answer, schema):
@@ -50,8 +51,8 @@ def serve(folder, port):
                 open(os.path.join(d, 'prompt.txt'), 'w').write(msg['content'])
                 for i, b64 in enumerate(images, 1):
                     open(os.path.join(d, f'image-{i}.png'), 'wb').write(base64.b64decode(b64))
-                json.dump(dict(asked=time.time()), open(os.path.join(d, 'asked.json'), 'w'))
-                json.dump(body.get('format') or {}, open(os.path.join(d, 'schema.json'), 'w'), ensure_ascii=False, indent=1)
+                dump_atomic(dict(asked=time.time()), os.path.join(d, 'asked.json'))
+                dump_atomic(body.get('format') or {}, os.path.join(d, 'schema.json'), ensure_ascii=False, indent=1)
             ans = os.path.join(d, 'answer.json')
             while not os.path.exists(ans):
                 time.sleep(1)
@@ -88,9 +89,7 @@ def main():
         lack = missing(answer, json.load(open(os.path.join(d, 'schema.json'))))
         if lack:
             sys.exit(f'the answer lacks: {", ".join(lack)}')
-        tmp = os.path.join(d, 'answer.json.tmp')
-        json.dump(answer, open(tmp, 'w'), ensure_ascii=False)
-        os.replace(tmp, os.path.join(d, 'answer.json'))
+        dump_atomic(answer, os.path.join(d, 'answer.json'), ensure_ascii=False)
         print(f'answered {a.id}; {len(pending(a.dir))} waiting')
 
 

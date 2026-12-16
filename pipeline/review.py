@@ -24,6 +24,7 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 from bar_text import text
 from page_image import crop_of
+from jsonio import dump_atomic  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
@@ -121,8 +122,8 @@ def main():
     notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]
     items.sort(key=lambda i: (ORDER.index(i['reason']), i['bar'], i['staff']))
     total = sum(len(st['bars']) for s in fused['systems'] for st in s['staves'])
-    json.dump(dict(bars_total=total, listed=len(items), system_notes=notes, items=items),
-              open(os.path.join(out, 'review.json'), 'w'), ensure_ascii=False, indent=1, default=str)
+    dump_atomic(dict(bars_total=total, listed=len(items), system_notes=notes, items=items),
+                os.path.join(out, 'review.json'), ensure_ascii=False, indent=1, default=str)
     e = html.escape
     rows = []
     for i in items:

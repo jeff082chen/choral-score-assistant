@@ -10,6 +10,7 @@ The data is not part of this repository (Ministry of Education dictionaries, CC 
 usage (to see what is decided for a job): lexicon.py JOB.json
 """
 import collections, json, os, re, sys, unicodedata
+from jsonio import dump_atomic  # noqa: E402
 
 KINDS = dict(
     taiwanese=dict(name='Taiwanese (Hokkien)', roman='Tâi-lô', env='CSA_TWBLG', label=re.compile(r'hokkien|taiwanese(?! hakka)|min.?nan|台語|臺語|閩南', re.I)),
@@ -130,8 +131,8 @@ def kept(work, scheme_, want):
 
     def keep():
         rest = {k: v for k, v in old.items() if k.lstrip('?') not in want}       # lines of the other step (guide, score)
-        json.dump(dict(rest, **pron, **{'?' + t: u for t, u in unsure.items() if t in pron and u}, **{'#': scheme_}),
-                  open(path, 'w'), ensure_ascii=False, indent=1)
+        dump_atomic(dict(rest, **pron, **{'?' + t: u for t, u in unsure.items() if t in pron and u}, **{'#': scheme_}),
+                    path, ensure_ascii=False, indent=1)
     return pron, unsure, keep
 
 

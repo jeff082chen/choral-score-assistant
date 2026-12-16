@@ -30,6 +30,7 @@ from page_image import group_systems, image_barlines, cross_head, repeat_glyph, 
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
 from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
+from jsonio import dump_atomic  # noqa: E402
 
 PREFER = 'homr'          # fixed preference when no rule decides
 
@@ -628,8 +629,7 @@ def main():
         tidied['note under an 8va'] = ottavas(work, res['systems'])
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
-    json.dump(res, open(out + '.tmp', 'w'), default=to_json, ensure_ascii=False)
-    os.replace(out + '.tmp', out)
+    dump_atomic(res, out, default=to_json, ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '
           f'{dict(collections.Counter(len(s["staves"]) for s in res["systems"]))}; bars by status: {dict(st)}')

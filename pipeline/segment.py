@@ -23,6 +23,7 @@ The title is the largest line of text above the first staff (tesseract); it only
 import argparse, csv, io, json, os, re, statistics, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from jsonio import dump_atomic  # noqa: E402
 
 GAP, INDENT = 8.0, 3.0          # staff spaces
 MIN_WIDTH = 0.5                 # a music staff covers at least this share of the page width
@@ -210,7 +211,7 @@ def main():
     a = ap.parse_args()
     res, work = run(a.job, a.lang)
     out = a.out or os.path.join(work, 'pieces.json')
-    json.dump(res, open(out, 'w'), ensure_ascii=False, indent=1)
+    dump_atomic(res, out, ensure_ascii=False, indent=1)
     for pc in res['pieces']:
         print(f'piece {pc["index"]}: pages {pc["first"]}-{pc["last"]}  {pc["title"] or "(no title read)"}  [{"; ".join(pc["cues"])}]')
     for n in res['notes']:

@@ -18,6 +18,7 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gm, guide, omr, questions
+from jsonio import dump_atomic  # noqa: E402
 
 SCHEMA = dict(type='object', required=['voices', 'renames', 'reading_options', 'settings', 'confirmed', 'unclear'], properties=dict(
     settings=dict(type='object', required=list(questions.SETTINGS), properties={
@@ -472,7 +473,7 @@ def main():
     changed = state_of() != before
     out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed
     out['unclear'] = ans['unclear']
-    json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), 'w'), ensure_ascii=False, indent=1)
+    dump_atomic(out, os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
     print('Understood from your answer:')
     for name in voices['voices']:
         v = kinds.get(name)

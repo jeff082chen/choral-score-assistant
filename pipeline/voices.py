@@ -15,6 +15,7 @@ import argparse, collections, csv, io, json, os, re, statistics, subprocess, sys
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')      # see run.py: one thread per tesseract call
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from jsonio import dump_atomic  # noqa: E402
 
 EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
@@ -51,7 +52,7 @@ def ocr_words(image_path, lang='eng', max_side=3000, cache=None):
             out.append((t, conf, x, y, x + w, y + h))
     if cache:
         os.makedirs(os.path.dirname(cache), exist_ok=True)
-        json.dump(out, open(cache, 'w'), ensure_ascii=False)
+        dump_atomic(out, cache, ensure_ascii=False)
     return out
 
 
@@ -302,7 +303,7 @@ def analyse(job_path, fused, lang='eng'):
         info.append(dict(staves=rec, tempo=events,
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     os.makedirs(os.path.dirname(mpath), exist_ok=True)
-    json.dump(margins, open(mpath, 'w'), ensure_ascii=False)
+    dump_atomic(margins, mpath, ensure_ascii=False)
     return info
 
 
@@ -722,7 +723,7 @@ def main():
     tempos = [(s['page'], s['system'], e['col'], e.get('printed', e['kind'])) for s, i in zip(fused['systems'], info) for e in i['tempo']]
     res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i, layout_read=k)
                                       for s, r, i, k in zip(fused['systems'], rows, info, raw)], flags=flags, tempos=tempos)
-    json.dump(res, open(a.out or os.path.join(work, 'voices.json'), 'w'), ensure_ascii=False, indent=1)
+    dump_atomic(res, a.out or os.path.join(work, 'voices.json'), ensure_ascii=False, indent=1)
     print('voices:', names, '| tempo marks:', tempos)
     print('layouts:', dict(collections.Counter(' '.join((x['role'][0] + ':' + '+'.join(x['voices'])) if x['voices'] else x['role'][0]
                                                          for x in r) for r in rows)))

@@ -13,6 +13,7 @@ import argparse, json, os, subprocess, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from jsonio import dump_atomic  # noqa: E402
 
 
 def staff_notes(fused, voices):
@@ -55,7 +56,7 @@ def main():
     job = load_job(a.job); work = wpath(job)
     fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
     recs = staff_notes(fused, voices)
-    json.dump(recs, open(os.path.join(work, 'lyric_notes.json'), 'w'))
+    dump_atomic(recs, os.path.join(work, 'lyric_notes.json'))
     cmd = [sys.executable, os.path.join(HERE, 'lyrics_detect.py'), 'detect', a.job, '--notes', 'lyric_notes.json', '--lang', a.lang,
            '--verse', str(a.verse), '--source', 'auto', '--out', 'lyrics.json']
     if a.roman_band is not None:

@@ -36,6 +36,7 @@ OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/re
 import argparse, collections, json, os, shutil, subprocess, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from jsonio import dump_atomic  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -73,7 +74,7 @@ def main():
         shutil.copy(a.pdf, pdf)
     job = os.path.join(a.out, 'job.json')
     if not os.path.exists(job):
-        json.dump(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages=a.pages, dpi='omr'), open(job, 'w'))
+        dump_atomic(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages=a.pages, dpi='omr'), job)
     py = sys.executable
     env = dict(os.environ)
     homr = a.homr or shutil.which('homr') or os.environ.get('CSA_HOMR')
@@ -189,7 +190,7 @@ def whole(a):
         shutil.copy(a.pdf, pdf)
     job = os.path.join(scan, 'job.json')
     if not os.path.exists(job):
-        json.dump(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages='', dpi=150), open(job, 'w'))
+        dump_atomic(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages='', dpi=150), job)
     step('0a render every page (150 dpi)', [py, os.path.join(HERE, 'render.py'), job])
     step('0b staves on every page', [py, os.path.join(HERE, 'staves.py'), job, '--no-overview'])
     step('0c find the pieces', [py, os.path.join(HERE, 'segment.py'), job, '--lang', a.lang])

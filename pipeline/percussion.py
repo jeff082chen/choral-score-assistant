@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from jsonio import dump_atomic  # noqa: E402
 REST = {'WHOLE_REST': None, 'HALF_REST': F(2), 'QUARTER_REST': F(1), 'EIGHTH_REST': F(1, 2), 'ONE_16TH_REST': F(1, 4), 'ONE_32ND_REST': F(1, 8)}
 PLAIN = 0.05            # what a change of note length, or a note under a sixteenth, costs against nearness (in quarters)
 DIRECTIONS = {'ad', 'lib', 'lib.', 'simile', 'sim.', 'cont.', 'continue', 'pattern', 'opt.', 'optional'}
@@ -261,7 +262,7 @@ def main():
             i['continued'].append(dict(from_bar=src, to_bar=stop, printed_number=n, beat=beat, page=r['page'], system=r['system'], text=r['text']))
     out = dict(instruments=[dict(i, bars={str(k): v for k, v in sorted(i['bars'].items())}) for i in inst.values()],
                unsolved=unsolved, first_bar_number=off, second_voice_not_read={spelled.get(k.lower(), k): sorted(v) for k, v in unread.items()})
-    json.dump(out, open(os.path.join(work, 'percussion.json'), 'w'), ensure_ascii=False, indent=1)
+    dump_atomic(out, os.path.join(work, 'percussion.json'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(staves={i['name']: dict(printed=len(i['printed']), bars=len(i['bars']), continued=[(c['from_bar'], c['to_bar']) for c in i['continued']])
                                   for i in inst.values()}, unsolved=len(unsolved), first_bar_number=off), ensure_ascii=False))
 

@@ -14,6 +14,7 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from page_image import MIN_SIDE, crop_of  # noqa: E402,F401  (in page_image, so that review need not load arbitration)
+from jsonio import dump_atomic  # noqa: E402
 
 TYPES = {F(4): 'whole', F(2): 'half', F(1): 'quarter', F(1, 2): 'eighth', F(1, 4): '16th', F(1, 8): '32nd'}
 ACC = {0: '', 1: '#', -1: 'b', 2: '##', -2: 'bb'}
@@ -235,9 +236,7 @@ def main():
         corrections.tidy(s)                 # a reading taken over from an engine brings its own marks and ties
     corrections.sung_anew(fused['systems'])
     corrections.repeat_signs(fused['systems'])
-    tmp = path + '.tmp'                   # written beside and moved, so a failure cannot leave half a file
-    json.dump(fused, open(tmp, 'w'), ensure_ascii=False, default=fuse.to_json)
-    os.replace(tmp, path)
+    dump_atomic(fused, path, ensure_ascii=False, default=fuse.to_json)
     print(f'{n} bars sent or reused, {changed} readings changed')
 
 
