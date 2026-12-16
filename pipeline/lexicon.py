@@ -212,7 +212,7 @@ def decide(label, lines, stated='', accent='sixian', have=None):
 
 if __name__ == '__main__':
     HERE = os.path.dirname(os.path.abspath(__file__))
-    sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+    sys.path.insert(0, HERE)
     from common import load_job, wpath
     work = wpath(load_job(sys.argv[1]))
     read = json.load(open(os.path.join(work, 'guide_read.json')))

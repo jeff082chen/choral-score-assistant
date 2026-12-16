@@ -315,3 +315,30 @@ def fermata_marks(gray, spacing, staff_rows):
             out.append((float(inside[0][0]), float(inside[0][1])))
     return out
 
+
+MIN_SIDE = 2      # pixels: see crop_of
+
+
+def crop_of(g, where):
+    """the part of a page image between those bounds -> (image, None), or (None, why) where there is nothing to
+    show: no page image (a page numbered anew after the pieces were cut again), bounds that are no numbers, bounds
+    the wrong way round, or bounds outside the image (a place measured on another page or another scale). Such a
+    place is not sent to the model; it is marked and listed (fused['not_arbitrated'], report.md)."""
+    import math
+    if g is None:
+        return None, 'no image of the page'
+    try:            # where(): (top, bottom, left, right), worked out from the staff and the bar, any of which may lack a value
+        y0, y1, x0, x1 = (float(v) for v in where())
+    except (TypeError, ValueError, KeyError, IndexError):
+        return None, 'no place on the page'
+    if not all(math.isfinite(v) for v in (y0, y1, x0, x1)):
+        return None, 'no place on the page'
+    h, w = g.shape[:2]
+    y0, y1, x0, x1 = max(0, int(y0)), min(h, int(y1)), max(0, int(x0)), min(w, int(x1))
+    # MIN_SIDE only tells nothing from something: a place the model is shown is at least a staff with its margins,
+    # 9 staff spaces high (about 100 px at the resolution pages are read at), so any value from 1 to that gives the
+    # same answers; 2 and not 1, so that a place that only touches the edge of the image (one row or column) is not
+    # taken for a picture of it.
+    if y1 - y0 < MIN_SIDE or x1 - x0 < MIN_SIDE:
+        return None, f'its place lies outside the page image ({w}x{h})'
+    return g[y0:y1, x0:x1], None

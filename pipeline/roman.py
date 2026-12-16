@@ -23,7 +23,7 @@ printed romanisation are left alone, and so is a score that prints one for most 
 """
 import argparse, collections, json, os, re, sys, unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+sys.path.insert(0, HERE)
 import guide, lexicon, questions
 from lexicon import latin, tokens
 

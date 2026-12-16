@@ -19,13 +19,11 @@ Reasons, strongest first:
   grace            a grace note stands on the word of homr and the local model (the bar itself may be settled)
 Bars decided by agreement or by a length or doubling rule are not listed.
 """
-import argparse, html, json, os, sys
+import argparse, html, json, os
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'benchmarks', 'suite'))
-from build_review import text
-sys.path.insert(0, HERE)
-from arbitrate import crop_of
+from bar_text import text
+from page_image import crop_of
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
@@ -95,7 +93,7 @@ def main():
                                          for e in seen]
                     it['why'] += '; grace notes the local model saw: ' + ', '.join(
                         f'{" ".join(x["grace"])} before {x["before"]} (beat {x["at_beat"]})' for x in it['grace_notes'])
-                if b.get('not_arbitrated'):      # arbitrate.crop_of: why the model was not shown it
+                if b.get('not_arbitrated'):      # page_image.crop_of: why the model was not shown it
                     it['not_arbitrated'] = b['not_arbitrated']
                     if status != 'unseen':
                         it['why'] += '; the local model was not shown it: ' + b['not_arbitrated']

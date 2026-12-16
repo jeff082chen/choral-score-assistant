@@ -12,7 +12,8 @@ Every answer is kept in work/arbitration.jsonl; a re-run reuses them.
 import argparse, hashlib, json, os, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts'), os.path.join(HERE, '..', 'benchmarks', 'reading_probe')]
+sys.path.insert(0, HERE)
+from page_image import MIN_SIDE, crop_of  # noqa: E402,F401  (in page_image, so that review need not load arbitration)
 
 TYPES = {F(4): 'whole', F(2): 'half', F(1): 'quarter', F(1, 2): 'eighth', F(1, 4): '16th', F(1, 8): '32nd'}
 ACC = {0: '', 1: '#', -1: 'b', 2: '##', -2: 'bb'}
@@ -66,34 +67,6 @@ def grace_answer(text):
     except ValueError:
         pass
     return 'yes' if text.strip().strip('"\'.').lower().startswith('yes') else 'no'
-
-
-MIN_SIDE = 2      # pixels: see crop_of
-
-
-def crop_of(g, where):
-    """the part of a page image between those bounds -> (image, None), or (None, why) where there is nothing to
-    show: no page image (a page numbered anew after the pieces were cut again), bounds that are no numbers, bounds
-    the wrong way round, or bounds outside the image (a place measured on another page or another scale). Such a
-    place is not sent to the model; it is marked and listed (fused['not_arbitrated'], report.md)."""
-    import math
-    if g is None:
-        return None, 'no image of the page'
-    try:            # where(): (top, bottom, left, right), worked out from the staff and the bar, any of which may lack a value
-        y0, y1, x0, x1 = (float(v) for v in where())
-    except (TypeError, ValueError, KeyError, IndexError):
-        return None, 'no place on the page'
-    if not all(math.isfinite(v) for v in (y0, y1, x0, x1)):
-        return None, 'no place on the page'
-    h, w = g.shape[:2]
-    y0, y1, x0, x1 = max(0, int(y0)), min(h, int(y1)), max(0, int(x0)), min(w, int(x1))
-    # MIN_SIDE only tells nothing from something: a place the model is shown is at least a staff with its margins,
-    # 9 staff spaces high (about 100 px at the resolution pages are read at), so any value from 1 to that gives the
-    # same answers; 2 and not 1, so that a place that only touches the edge of the image (one row or column) is not
-    # taken for a picture of it.
-    if y1 - y0 < MIN_SIDE or x1 - x0 < MIN_SIDE:
-        return None, f'its place lies outside the page image ({w}x{h})'
-    return g[y0:y1, x0:x1], None
 
 
 def not_sent(fused, s, k, c, why, what='bar'):
@@ -171,7 +144,7 @@ def main():
     ap.add_argument('--think', default='false'); ap.add_argument('--num-predict', type=int, default=1500)
     a = ap.parse_args()
     import cv2
-    import run_probe as RP
+    import arbitrate_prompt as RP
     from common import load_job, wpath
     work = wpath(load_job(a.job))
     path = os.path.join(work, 'fused.json')

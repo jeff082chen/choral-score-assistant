@@ -24,8 +24,7 @@ The rules are named in rules.py.
 import argparse, collections, glob, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPTS = os.path.join(HERE, '..', 'skill', 'scripts')
-sys.path[:0] = [HERE, SCRIPTS]
+sys.path.insert(0, HERE)
 import readings, rules
 from page_image import group_systems, image_barlines, cross_head, repeat_glyph, eight_under_clef
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,

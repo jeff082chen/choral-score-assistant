@@ -22,7 +22,7 @@ The title is the largest line of text above the first staff (tesseract); it only
 """
 import argparse, csv, io, json, os, re, statistics, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'skill', 'scripts'))
+sys.path.insert(0, HERE)
 
 GAP, INDENT = 8.0, 3.0          # staff spaces
 MIN_WIDTH = 0.5                 # a music staff covers at least this share of the page width

@@ -23,7 +23,7 @@ An answered question is not asked again.
 """
 import argparse, glob, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+sys.path.insert(0, HERE)
 import lexicon, omr
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.

@@ -16,7 +16,7 @@ against the print. Without a model (no server) the guide holds the tesseract dra
 """
 import argparse, base64, collections, json, os, re, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+sys.path.insert(0, HERE)
 import lexicon
 
 SCHEMA = dict(type='object', required=['language', 'lines', 'analysis'], properties=dict(

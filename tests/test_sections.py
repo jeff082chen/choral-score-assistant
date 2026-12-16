@@ -302,45 +302,45 @@ def _page():
 
 
 def test_crop_of_cuts_the_place_to_the_page():
-    import arbitrate
-    assert arbitrate.crop_of(_page(), lambda: (10, 50, 20, 80))[0].shape == (40, 60)
-    assert arbitrate.crop_of(_page(), lambda: (-30, 20, -10, 30))[0].shape == (20, 30)
+    import page_image
+    assert page_image.crop_of(_page(), lambda: (10, 50, 20, 80))[0].shape == (40, 60)
+    assert page_image.crop_of(_page(), lambda: (-30, 20, -10, 30))[0].shape == (20, 30)
 
 
 def test_crop_of_without_an_image_of_the_page():
-    import arbitrate
-    assert arbitrate.crop_of(None, lambda: (10, 50, 20, 80)) == (None, 'no image of the page')
+    import page_image
+    assert page_image.crop_of(None, lambda: (10, 50, 20, 80)) == (None, 'no image of the page')
 
 
 def test_crop_of_with_a_value_missing():
-    import arbitrate
+    import page_image
     st, s = dict(top=None, bottom=60, spacing=10), dict(extents=[[20, 80]])
-    assert arbitrate.crop_of(_page(), lambda: (st['top'] - 4.5 * st['spacing'], 60, 20, 80)) == (None, 'no place on the page')
-    assert arbitrate.crop_of(_page(), lambda: (10, 50, s['extents'][1][0], 80)) == (None, 'no place on the page')   # fewer extents than bars
-    assert arbitrate.crop_of(_page(), lambda: (10, 50, dict()['x'], 80)) == (None, 'no place on the page')
+    assert page_image.crop_of(_page(), lambda: (st['top'] - 4.5 * st['spacing'], 60, 20, 80)) == (None, 'no place on the page')
+    assert page_image.crop_of(_page(), lambda: (10, 50, s['extents'][1][0], 80)) == (None, 'no place on the page')   # fewer extents than bars
+    assert page_image.crop_of(_page(), lambda: (10, 50, dict()['x'], 80)) == (None, 'no place on the page')
 
 
 def test_crop_of_with_a_value_that_is_no_finite_number():
-    import arbitrate
+    import page_image
     for v in (float('nan'), float('inf'), -float('inf')):
-        assert arbitrate.crop_of(_page(), lambda: (10, 50, v, 80)) == (None, 'no place on the page')
+        assert page_image.crop_of(_page(), lambda: (10, 50, v, 80)) == (None, 'no place on the page')
 
 
 def test_crop_of_with_bounds_the_wrong_way_round():
-    import arbitrate
-    assert arbitrate.crop_of(_page(), lambda: (10, 50, 80, 20))[0] is None
-    assert arbitrate.crop_of(_page(), lambda: (50, 10, 20, 80))[0] is None
+    import page_image
+    assert page_image.crop_of(_page(), lambda: (10, 50, 80, 20))[0] is None
+    assert page_image.crop_of(_page(), lambda: (50, 10, 20, 80))[0] is None
 
 
 def test_crop_of_outside_the_image():
-    import arbitrate
-    assert arbitrate.crop_of(_page(), lambda: (120, 180, 20, 80))[1] == 'its place lies outside the page image (200x100)'
-    assert arbitrate.crop_of(_page(), lambda: (10, 50, 250, 300))[0] is None
+    import page_image
+    assert page_image.crop_of(_page(), lambda: (120, 180, 20, 80))[1] == 'its place lies outside the page image (200x100)'
+    assert page_image.crop_of(_page(), lambda: (10, 50, 250, 300))[0] is None
 
 
 def test_crop_of_smaller_than_two_pixels():
-    import arbitrate
-    assert arbitrate.MIN_SIDE == 2
-    assert arbitrate.crop_of(_page(), lambda: (10, 50, 199, 260))[0] is None       # one column inside the image
-    assert arbitrate.crop_of(_page(), lambda: (99, 150, 20, 80))[0] is None        # one row
-    assert arbitrate.crop_of(_page(), lambda: (98, 150, 198, 260))[0].shape == (2, 2)
+    import page_image
+    assert page_image.MIN_SIDE == 2
+    assert page_image.crop_of(_page(), lambda: (10, 50, 199, 260))[0] is None       # one column inside the image
+    assert page_image.crop_of(_page(), lambda: (99, 150, 20, 80))[0] is None        # one row
+    assert page_image.crop_of(_page(), lambda: (98, 150, 198, 260))[0].shape == (2, 2)

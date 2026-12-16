@@ -14,7 +14,7 @@ Evidence, all from the page image through OCR (tesseract) and from the layout:
 import argparse, collections, csv, io, json, os, re, statistics, subprocess, sys
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')      # see run.py: one thread per tesseract call
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+sys.path.insert(0, HERE)
 
 EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress

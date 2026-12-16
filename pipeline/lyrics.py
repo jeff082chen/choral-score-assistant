@@ -4,7 +4,7 @@
 usage: lyrics.py JOB.json [--lang eng] [--verse 0] [--roman-band N --roman-lang LANG]
 writes: work/lyric_notes.json     the sung notes of every voice staff with their x position (from fused.json)
         work/lyrics.json          per staff: text line found, syllables (text, x, note id, alignment), from
-                                  skill/scripts/lyrics.py detect (text band under the staff -> tesseract ->
+                                  lyrics_detect.py detect (text band under the staff -> tesseract ->
                                   order-preserving alignment of syllables to notes)
 The text is an OCR draft (status "ocr"). --roman-band reads a second printed line (a romanisation printed under
 or above the lyric line, counted from the lyric line) and pairs it with the syllables.
@@ -12,12 +12,11 @@ or above the lyric line, counted from the lyric line) and pairs it with the syll
 import argparse, json, os, subprocess, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
-SK = os.path.join(HERE, '..', 'skill', 'scripts')
-sys.path.insert(0, SK)
+sys.path.insert(0, HERE)
 
 
 def staff_notes(fused, voices):
-    """one record per voice staff of every system, in the format skill/scripts/lyrics.py reads"""
+    """one record per voice staff of every system, in the format lyrics_detect.py reads"""
     recs = []; bar0 = 0
     for si, s in enumerate(fused['systems']):
         if si:
@@ -57,7 +56,7 @@ def main():
     fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
     recs = staff_notes(fused, voices)
     json.dump(recs, open(os.path.join(work, 'lyric_notes.json'), 'w'))
-    cmd = [sys.executable, os.path.join(SK, 'lyrics.py'), 'detect', a.job, '--notes', 'lyric_notes.json', '--lang', a.lang,
+    cmd = [sys.executable, os.path.join(HERE, 'lyrics_detect.py'), 'detect', a.job, '--notes', 'lyric_notes.json', '--lang', a.lang,
            '--verse', str(a.verse), '--source', 'auto', '--out', 'lyrics.json']
     if a.roman_band is not None:
         cmd += ['--roman-band', str(a.roman_band), '--roman-lang', a.roman_lang]

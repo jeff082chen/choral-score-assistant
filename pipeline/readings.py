@@ -7,8 +7,7 @@
 import collections, glob, os, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPTS = os.path.join(HERE, '..', 'skill', 'scripts')
-sys.path[:0] = [HERE, SCRIPTS]
+sys.path.insert(0, HERE)
 import mxl
 import rules
 from page_image import dot_seen

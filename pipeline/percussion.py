@@ -20,7 +20,7 @@ import argparse, collections, io, json, os, re, subprocess, sys, zipfile
 import xml.etree.ElementTree as ET
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+sys.path.insert(0, HERE)
 REST = {'WHOLE_REST': None, 'HALF_REST': F(2), 'QUARTER_REST': F(1), 'EIGHTH_REST': F(1, 2), 'ONE_16TH_REST': F(1, 4), 'ONE_32ND_REST': F(1, 8)}
 PLAIN = 0.05            # what a change of note length, or a note under a sixteenth, costs against nearness (in quarters)
 DIRECTIONS = {'ad', 'lib', 'lib.', 'simile', 'sim.', 'cont.', 'continue', 'pattern', 'opt.', 'optional'}

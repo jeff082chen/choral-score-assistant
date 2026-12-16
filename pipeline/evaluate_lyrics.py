@@ -13,7 +13,7 @@ Only staves that carry exactly one voice are scored.
 import argparse, collections, json, os, re, sys, unicodedata
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'skill', 'scripts'))
+sys.path.insert(0, HERE)
 import mxl
 
 

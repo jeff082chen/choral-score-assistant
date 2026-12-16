@@ -321,8 +321,7 @@ def test_cross_noteheads_are_not_looked_for_on_keyboard_staves():
 def test_staff_lines_one_row_thicker_than_the_page_lines_still_make_a_staff():
     import os, sys
     import numpy as np
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'skill', 'scripts'))
-    import staves
+    import staves                    # pipeline/staves.py
     def page(thick):
         hm = np.zeros((200, 300), bool)
         for k in range(5):
@@ -339,8 +338,7 @@ def test_staff_lines_one_row_thicker_than_the_page_lines_still_make_a_staff():
 
 def test_a_staff_does_not_step_to_the_neighbouring_line_between_two_strips():
     import os, sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'skill', 'scripts'))
-    import staves
+    import staves                    # pipeline/staves.py
     d, sw = 20, 140
     def group(y):
         return [y + d * k for k in range(5)]

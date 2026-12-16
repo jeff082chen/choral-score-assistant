@@ -12,7 +12,7 @@ jianpu = scale degree numbers on the same basis.
 import argparse, json, os, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..', 'skill', 'scripts')]
+sys.path.insert(0, HERE)
 
 STEPS = 'CDEFGAB'
 SEMI = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)

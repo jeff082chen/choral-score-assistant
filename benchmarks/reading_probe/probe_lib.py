@@ -1,5 +1,8 @@
 """Shared pieces of the reading probe: the answer format, ground truth from MusicXML, comparison."""
 from fractions import Fraction as F
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'pipeline'))
+from arbitrate_prompt import describe  # noqa: E402,F401  (moved to the pipeline, which uses it)
 
 DUR_TYPES = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd']
 
@@ -93,18 +96,6 @@ def norm_event(e):
 def norm_pitch(s):
     s = str(s).strip().replace('♯', '#').replace('♭', 'b').replace('♮', '')
     return s[:1].upper() + s[1:]
-
-
-def describe(events):
-    """candidate reading as text, one numbered line per event"""
-    lines = []
-    for i, e in enumerate(events):
-        d = e['type'] + ('.' * int(e.get('dots', 0))) + (' (triplet)' if e.get('triplet') else '')
-        if e.get('rest'):
-            lines.append(f'{i}: rest, {d}')
-        else:
-            lines.append(f'{i}: {"+".join(e["pitches"])}, {d}' + (', tied to the next note' if e.get('tie') else ''))
-    return '\n'.join(lines)
 
 
 def compare(gt, ans):
