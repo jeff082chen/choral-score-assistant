@@ -132,21 +132,73 @@ def test_which_homr_counts_for_homr_alone(tmp_path, monkeypatch):
                                                                          '8b list the bars that need review']
 
 
-def test_other_code_of_the_pipeline_runs_every_step_again(tmp_path, monkeypatch):
+def _code_copy(tmp_path, monkeypatch):
     import glob, shutil, run
     code = tmp_path / 'code'; code.mkdir()
     for f in glob.glob(os.path.join(os.path.dirname(run.__file__), '*.py')):
         shutil.copy(f, code)
     monkeypatch.setattr(run, 'CODE_DIR', str(code))
+    return code
+
+
+def _change(code, module):
+    with open(code / module, 'a') as f:
+        f.write('\n# changed\n')
+
+
+def test_other_code_runs_again_the_steps_whose_scripts_use_it(tmp_path, monkeypatch):
+    """voices.py is imported by fuse.py: fusion and voices run again, and what reads their output; not the engines"""
+    code = _code_copy(tmp_path, monkeypatch)
     out = _piece(tmp_path)
     run_once(out, monkeypatch)
     assert run_once(out, monkeypatch) == []
-    with open(code / 'voices.py', 'a') as f:
-        f.write('\n# changed\n')
-    run._CODE.clear()
+    _change(code, 'voices.py')
+    ran = run_once(out, monkeypatch)
+    assert ran == ['5 fuse', '6 voices']          # fuse wrote the same here, so percussion is not reached by it
+    assert not [x for x in ran if x.startswith(('1 ', '2 ', '3 ', '4 '))]
+
+
+def test_other_engine_code_reads_the_pages_again(tmp_path, monkeypatch):
+    code = _code_copy(tmp_path, monkeypatch)
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    _change(code, 'omr.py')
+    ran = run_once(out, monkeypatch)
+    assert ran[:3] == ['3 audiveris --force', '4 homr --force', '5 fuse']
+    assert '1 render' not in ran and '2 staves' not in ran
+
+
+def test_code_shared_by_every_step_runs_every_step_again(tmp_path, monkeypatch):
+    code = _code_copy(tmp_path, monkeypatch)
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch)
+    _change(code, 'jsonio.py')
     assert run_once(out, monkeypatch) == ['1 render', '2 staves', '3 audiveris --force', '4 homr --force', '5 fuse',
                                           '5b percussion staves', '6 voices', '6b questions', '8 export',
                                           '8b list the bars that need review']
+
+
+def test_every_pipeline_script_a_module_starts_is_named_in_launches():
+    """code_of follows imports; a script started as a program (sys.executable, os.path.join(HERE, 'x.py')) is not
+    an import, so it must be in run.LAUNCHES"""
+    import re, run
+    here = os.path.dirname(run.__file__)
+    have = {f[:-3] for f in os.listdir(here) if f.endswith('.py')}
+    found = {}
+    for f in sorted(os.listdir(here)):
+        if f.endswith('.py') and f != 'run.py':      # run.py starts every step; the steps are what is hashed
+            started = sorted(set(re.findall(r"""['"](\w+)\.py['"]""", open(os.path.join(here, f)).read())) & have - {f[:-3]})
+            if started:
+                found[f[:-3]] = started
+    assert found == run.LAUNCHES
+
+
+def test_the_pipeline_holds_only_code():
+    """the code hash covers .py files only: a data file read by a module (a table, a word list) would have to be
+    hashed too"""
+    import run
+    here = os.path.dirname(run.__file__)
+    assert {f for f in os.listdir(here) if not f.endswith('.py') and not f.startswith('.')} <= {'README.md', '__pycache__'}
 
 
 def test_the_score_export_writes_is_one_of_its_outputs(tmp_path, monkeypatch):

@@ -138,18 +138,51 @@ def said(cmd, env, names=()):
 
 
 CODE_DIR = HERE
-_CODE = {}
+_CODE = {}          # script -> sha256 of the code it runs; emptied by every main()
+# pipeline scripts a module starts as a program of its own (its imports do not show them); a test keeps this list
+# whole: a module that starts another must be named here
+LAUNCHES = {'lyrics': ['lyrics_detect']}
+_IMPORTS = {}       # content of a module -> the names it imports: depends on the content alone, so it is kept
 
 
-def code_digest():
-    """sha256 over every module of the pipeline: a step that ran with other code runs again"""
-    import glob, hashlib
-    if CODE_DIR not in _CODE:
+def imports_of(text):
+    import ast
+    if text not in _IMPORTS:
+        names = []
+        for n in ast.walk(ast.parse(text)):
+            if isinstance(n, ast.Import):
+                names += [x.name.split('.')[0] for x in n.names]
+            elif isinstance(n, ast.ImportFrom) and n.module and not n.level:
+                names.append(n.module.split('.')[0])
+        _IMPORTS[text] = names
+    return _IMPORTS[text]
+
+
+def code_of(script):
+    """the pipeline modules a script runs: itself, what it imports from the pipeline (also inside functions), what
+    it starts (LAUNCHES), and so on"""
+    have = {f[:-3] for f in os.listdir(CODE_DIR) if f.endswith('.py')}
+    seen, todo = set(), [script]
+    while todo:
+        m = todo.pop()
+        if m in seen or m not in have:
+            continue
+        seen.add(m)
+        todo += imports_of(open(os.path.join(CODE_DIR, m + '.py'), 'rb').read()) + LAUNCHES.get(m, [])
+    return sorted(seen)
+
+
+def code_digest(cmd):
+    """sha256 over the pipeline modules the step's script runs (code_of): a step that ran with other code runs again;
+    a change elsewhere in the pipeline does not touch it"""
+    import hashlib
+    script = os.path.basename(cmd[1])[:-3] if len(cmd) > 1 and cmd[1].endswith('.py') else None
+    if script not in _CODE:
         h = hashlib.sha256()
-        for f in sorted(glob.glob(os.path.join(CODE_DIR, '*.py'))):
-            h.update(os.path.basename(f).encode() + b'\0' + open(f, 'rb').read())
-        _CODE[CODE_DIR] = h.hexdigest()
-    return _CODE[CODE_DIR]
+        for m in code_of(script) if script else []:
+            h.update(m.encode() + b'\0' + open(os.path.join(CODE_DIR, m + '.py'), 'rb').read())
+        _CODE[script] = h.hexdigest()
+    return _CODE[script]
 
 
 def files_under(paths):
@@ -171,7 +204,7 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
     if key and OUT:
         ins, outs, names = (IO[key] + ((),))[:3]
         before = records().get(key)
-        now = dict(code_of_the_pipeline=code_digest(), cmd=said(cmd, env, names), input=digest(ins))
+        now = dict(code_of_the_step=code_digest(cmd), cmd=said(cmd, env, names), input=digest(ins))
         same = bool(before) and {k: before.get(k) for k in now} == now
         # an engine that could not read a page (exit 1) runs again, and tries that page again
         if same and before.get('output') == digest(outs) and (key not in FORCE or before['code'] == 0):
@@ -218,6 +251,7 @@ def main():
     global DRY, OUT, KEEP
     OUT, KEEP = None, RECORD and not a.dry_run
     _SEEN.clear()
+    _CODE.clear()
     if a.dry_run and not DRY:
         DRY = dry_print
         need = os.path.join(a.out, 'work', 'fused.json') if a.pages else os.path.join(a.out, '_scan', 'work', 'pieces.json')

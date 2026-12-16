@@ -180,3 +180,10 @@
 - suite/build_from_job.py、suite/build_review.py 刪除加入 skill/scripts 的路徑（它們匯入的模組都在 pipeline）。
 - 文件：README 目錄與測試指令、usage 的 doctor.py 一句、features 的找譜行路徑、pytest.ini 的說明、pipeline 模組開頭「搬自」的說明；CI 改跑 `python -m pytest -q`；requirements.txt 的說明改為 pipeline，刪除不再使用的 pdfplumber。
 - 驗收：根目錄 pytest 154 通過；test_no_old_modules 通過；benchmarks 其餘 12 個檔都能匯入。
+
+## 每步各自的程式雜湊（2026-12-16，階段 2 前）
+
+- 步驟紀錄的程式雜湊改為每步一份（code_of_the_step）：由該步腳本出發，靜態解析 pipeline 內的 import（含函式內）取遞移閉包，再加上以子行程啟動的 pipeline 腳本（run.LAUNCHES，目前只有 lyrics → lyrics_detect）。改 voices.py 時 fuse 與 voices 重跑，render、staves 與引擎不動；改 omr.py 時引擎加 --force 重讀；改 jsonio 這種各步共用的模組時全部重跑。
+- 測試固定兩件事：pipeline 內以 `'x.py'` 啟動別的 pipeline 腳本的地方都登記在 LAUNCHES；pipeline/ 下除了 README.md 只有 .py（模組若開始讀資料檔，要一併雜湊）。pipeline 內沒有 __import__、importlib、runpy。
+- 各模組的 import 清單以檔案內容為鍵保留，一次執行的雜湊約 0.2 秒。
+- 紀錄欄位改名，59f2694 的 steps.json 在第一次執行時全部重跑一次（實跑 016：與改寫前同指令結果相同，第二次 11 步跳過）。
