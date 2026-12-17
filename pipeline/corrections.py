@@ -19,12 +19,13 @@ def cross(staff):
     (a single stroke, a 'repeat the bar before' sign) goes with the bar before it. Not on the staves of a keyboard:
     its chords are heads one on another, which the image test takes for crosses now and then, and a bar so marked
     sends its page through Audiveris once more."""
-    if staff.get('kind') == 'keyboard' and rules.on('keyboard-no-cross'):
+    if not rules.on('cross-heads') or (staff.get('kind') == 'keyboard' and rules.on('keyboard-no-cross')):
         return [False] * len(staff['bars'])
     out = []
     for b in staff['bars']:
         k, m = b.get('heads') or (0, 0)
-        out.append(k >= 2 and k * 2 >= m if m >= 2 else bool(k == m and out and out[-1]))
+        out.append(k >= rules.value('cross-heads', 'heads') and k >= rules.value('cross-heads', 'share') * m
+                   if m >= rules.value('cross-heads', 'notes') else bool(k == m and out and out[-1]))
     return out
 
 
@@ -123,10 +124,11 @@ TIDY = (('fermata-vote', fermata_vote), ('grace-both', grace_both), ('silent-bar
 def tidy(system, step='fuse'):
     """the rules that look at one system, in this order -> counts of what was changed"""
     n = collections.Counter()
-    for st in system['staves']:
-        for b, x in zip(st['bars'], cross(st)):
-            if x:
-                b['unpitched'] = True
+    with decisions.watch('cross-heads', [system], step):
+        for st in system['staves']:
+            for b, x in zip(st['bars'], cross(st)):
+                if x:
+                    b['unpitched'] = True
     for name, rule in TIDY:
         if rules.on(name):
             with decisions.watch(name, [system], step):

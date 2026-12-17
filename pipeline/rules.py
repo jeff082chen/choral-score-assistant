@@ -77,6 +77,12 @@ register('cut-to-metre',
 register('single-reading-length',
          'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length',
          thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length')
+register('cross-heads',
+         "a bar whose noteheads are crosses (half its notes or more, two at least) is sounded without pitch; a bar with "
+         "too few notes to judge goes with the bar before it (off: no bar is taken for one without pitch)",
+         thresholds=[('heads', 2, 'cross noteheads in the bar', UNMEASURED), ('share', 0.5, 'notes of the bar', UNMEASURED),
+                     ('notes', 2, 'notes of the bar to judge by', UNMEASURED)],
+         reads=[], evidence=['image:cross-heads'], makes='mark')
 register('keyboard-no-cross',
          'the staves of a keyboard are not looked at for cross noteheads',
          thresholds=[], reads=[], evidence=['image:cross-heads'], makes='mark')

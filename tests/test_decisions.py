@@ -78,3 +78,14 @@ def test_a_watched_rule_leaves_a_decision_for_each_value_it_changes_and_none_for
     assert [(r['rule'], r['field'], r['at'].get('col'), r['at'].get('onset'), r['before'], r['after']) for r in got] == [
         ('tie-union', 'ties', 0, '1', [False], [True]), ('silent-bar', 'events', 1, None, 2, 1)]
     assert got[0]['from'] == ['audiveris', 'homr', 'adopted']
+
+
+def test_a_watched_rule_leaves_a_decision_for_each_field_of_the_bar_it_changes():
+    s = system()
+    fuse.decide(s)
+    decisions.clear([s])
+    b = s['staves'][0]['bars'][2]
+    with decisions.watch('repeat-sign', [s]):
+        b.update(events=[dict(e) for e in s['staves'][0]['bars'][1]['events']], status='repeat-sign', unpitched=False)
+    got = [(r['field'], r['before'], r['after']) for r in decisions.collect([s], fuse.to_json)]
+    assert got == [('status', 'prior', 'repeat-sign'), ('unpitched', None, False), ('events', 1, 2)]

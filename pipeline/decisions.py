@@ -12,9 +12,14 @@ A record: {"rule", "step", "at": {"page", "system", "staff", "col", "onset"}, "f
   from     the readings and evidence it rests on, by reference: audiveris, homr, adopted, staff:<k>, image:<detector>
   field    the value changed (ties, pitches, fermata, ...; events for a bar filled whole, source for a choice of reading)
 Only a change is a decision: a rule that looks and leaves every value as it was records nothing, and the counts of
-the rules are counts of these records."""
+the rules are counts of these records.
+
+work/decisions.json holds the decisions of fuse.py; those of arbitrate.py are in work/adopted.json under decisions
+(pipeline/bars.py). Read them in that order: where the model had a bar take the other engine's reading, the decisions
+fuse.py left about that bar describe the version it replaced; what stands now is described by adopted.json's."""
 
 KEY = '_why'
+OWN = {KEY, 'a', 'h', 'events'}       # what watch() does not compare as a field of the bar: the readings, the events
 
 
 def path_beside(out, default):
@@ -84,13 +89,17 @@ class watch:
         import bars
         from frozen import copied
         self.before = [copied(bars.adopted(b) or []) for b in self.bars()]
+        self.fields = [{k: copied(v) for k, v in b.items() if k not in OWN} for b in self.bars()]
         return self
 
     def __exit__(self, kind, *_):
         if kind is not None:
             return False
         import bars
-        for b, old in zip(self.bars(), self.before):
+        for b, old, was in zip(self.bars(), self.before, self.fields):
+            for f in sorted(set(was) | {k for k in b if k not in OWN}):
+                if was.get(f) != b.get(f):
+                    note(b, self.rule, f, was.get(f), b.get(f), self.origin, step=self.step)
             new = bars.adopted(b) or []
             if new == old:
                 continue
