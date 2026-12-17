@@ -109,13 +109,15 @@ def joins_of(answers, page):
     return {int(m.group(2)) for m in (re.fullmatch(r'p(\d+)\.g(\d+)', j) for j in (answers or {}).get('joins') or []) if m and int(m.group(1)) == page}
 
 
-def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=()):
+def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None):
     import cv2
+    shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
     staves = sorted(staves_all, key=mid_y)
+    added = []                  # staves an engine measured that the image detector did not find (staff-from-engine)
     for extra in audiveris_staves(job_work, page):
         # a five-line staff an engine measured where the image detector found none
         if rules.on('staff-from-engine') and staves and all(abs(mid_y(extra) - mid_y(s)) > rules.value('staff-from-engine', 'apart') * s['spacing'] for s in staves):
-            staves.append(extra)
+            staves.append(extra); added.append(id(extra))
     staves = sorted(staves, key=mid_y)
     # staves.json is measured on the straightened page when staves.py made one (x is the same in both)
     rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
@@ -151,6 +153,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
     for si, idx in enumerate(groups):
         # bar columns of the system
         ext = None; conflict = None; own = False
+        made = []                   # decisions about the system, noted on it once it is made: (rule, field, before, after, from)
         cands = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents'])
         if cands:
             ext = list(cands.most_common(1)[0][0])
@@ -171,6 +174,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 # homr reads every staff on its own: three or more staves with the same count are independent
                 # observations; otherwise the image count decides between the two engines
                 if (len(singles) >= rules.value('bar-count', 'independent_staves') and len(set(singles)) == 1) or ni == len(ext_h):
+                    made.append(('bar-count', 'ncol', len(ext), len(ext_h), ('audiveris', 'homr', 'image:barlines')))
                     ext = ext_h; own = True
                 conflict = note + f' -> kept {len(ext)}'
         if own:
@@ -178,6 +182,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             # the bar lines measured there are the exact ones.
             ext_i = image_barlines(binimg, [staves[j] for j in idx])
             if ext_i and len(ext_i) == len(ext) and rules.on('image-bar-lines'):
+                if [list(e) for e in ext_i] != [list(e) for e in ext]:
+                    made.append(('image-bar-lines', 'extents', 'homr', 'image', ('homr', 'image:barlines')))
                 ext = ext_i
         if ext is None:
             # no engine read this system. Dropping it would shift every later bar number, so its bars are kept
@@ -186,6 +192,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             if not ext:
                 continue
             ext = [list(e) for e in ext]
+            made.append(('unread-system', 'ncol', None, len(ext), ('image:barlines',)))
             conflict = f'no engine read this system: {len(ext)} bars counted in the image and left empty'
         ncol = len(ext)
         rows = []
@@ -199,10 +206,15 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             # bar before it (repeat_signs)
             st = staves[j]
             sign = [rules.on('repeat-sign') and repeat_glyph(img, st['lines'][0], st['lines'][4], xa, xb, st['spacing']) for xa, xb in ext]
+            aside = collections.defaultdict(list)        # what was set aside, by bar: noted on the bar once it is made
             if any(sign):
+                for k, bs in (('audiveris', a_bars), ('homr', h_bars)):
+                    for c, g in enumerate(sign):
+                        if g and bs and bs[c]:
+                            aside[c].append((k, bs[c]))
                 a_bars = a_bars and [[] if g else b for b, g in zip(a_bars, sign)]
                 h_bars = h_bars and [[] if g else b for b, g in zip(h_bars, sign)]
-            rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars, sign=sign))
+            rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars, sign=sign, aside=aside))
         sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], length_by=[], repeats=[], endings=[], conflicts=[])
         # where the systems of the page stand as the image shows them, for an answer that joins two of them
         sysrec['group'] = first_group[si]
@@ -212,6 +224,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             sysrec['joined'] = joins[tuple(idx)]          # the sizes of the groups of staves this system was put together from
         if conflict:
             sysrec['conflicts'].append(conflict)
+        if tuple(idx) in joins:
+            made.append(('join-groups', 'joined', None, joins[tuple(idx)], ('image:barlines', 'image:staves')))
+        made += [('staff-from-engine', 'staff', None, pos, ('audiveris', 'image:staves')) for pos, j in enumerate(idx) if id(staves[j]) in added]
         # What belongs to the whole system (the length of a bar, the key, a fermata) is decided by the staves
         # together: each staff gives one vote to every value one of its readings shows, the value most staves show
         # wins (staff_vote). One engine's mistake repeated on several staves then counts once per staff, and a staff
@@ -226,10 +241,13 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         # length, and in one where no staff shows a length, the usual length of the system before
         before = (carry or {}).get('usual')
         usual = collections.Counter(top(v, h_len[c]) for c, v in enumerate(col_votes) if v)
+        own_usual = max(usual, key=lambda L: usual[L]) if usual else F(0)
         if before and rules.on('usual-carried') and (not usual or (max(usual.values()) < rules.value('usual-carried', 'same_length') and len(usual) > 1)):
             usual = before                # no two bars of the system have the same length: nothing is usual in it
+            if usual != own_usual:
+                made.append(('usual-carried', 'usual', own_usual, usual, ('audiveris', 'homr', 'other-systems')))
         else:
-            usual = max(usual, key=lambda L: usual[L]) if usual else F(0)
+            usual = own_usual
         if carry is not None and usual:
             carry['usual'] = usual
         # the metre each engine has in force at each bar (the last time signature it read), as most staves have it
@@ -265,10 +283,17 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             # length (change of metre, pickup) and the staves vote.
             v = col_votes[c]
             return v, usual if not v or (v[usual] >= rules.value('usual-length', 'staves') and rules.on('usual-length')) else top(v, usual if v[usual] == max(v.values()) else h_len[c])
+        def by_count(c):
+            """the length of bar c as the staves voted it, where usual-length did not decide it"""
+            v = col_votes[c]
+            return top(v, usual if v[usual] == max(v.values()) else h_len[c]) if v else usual
         first_count = [voted(c)[1] for c in range(ncol)]
         for c in range(ncol):
             v, L = voted(c)
             by = None
+            if v and L != by_count(c):
+                made.append(('usual-length', 'length', by_count(c), L, ('audiveris', 'homr', 'other-staves'), c))
+            L0 = L
             if v:
                 sa, sh = shown(c, 'a_bars'), shown(c, 'h_bars')
                 # A part both engines read with the same length is the strongest witness. Where no part is read so
@@ -309,6 +334,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 by = 'rest-length'
             sysrec['length_by'].append(by)
             sysrec['lengths'].append(L)
+            if by and L != L0:
+                made.append((by, 'length', L0, L, decisions_from[by], c))
             rs = re_ = 0
             for r in rows:
                 if r['a'] and r['a_bars']:
@@ -328,13 +355,18 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 L = sysrec['lengths'][c]
                 ea = r['a_bars'][c] if r['a_bars'] else None
                 eh = r['h_bars'][c] if r['h_bars'] else None
+                why = {}                                    # the bar's decisions, noted on it once it is made
+                was = lambda: dict(a=ea, h=eh)
+                def changed(rule, before, origin=None):
+                    why.setdefault('list', []).append((rule, before, dict(a=ea, h=eh), origin))
+                octave = []                                 # (engine, shift): one decision for the whole bar
                 if eh is not None and shift:
-                    eh = [octaves(e, shift) for e in eh]
+                    eh = [octaves(e, shift) for e in eh]; octave.append(('homr', shift))
                 # Audiveris misses the small 8 of an octave clef on some pages, or the whole clef (its notes are then
                 # at written pitch): bring those to the slot's usual reading
                 da = shift - (a_oct or 0) if shifts is not None and r['slot'] in shifts else 0
                 if ea is not None and da:
-                    ea = [octaves(e, da) for e in ea]
+                    ea = [octaves(e, da) for e in ea]; octave.append(('audiveris', da))
                 if eh and len(eh) == 1 and not eh[0]['rest'] and F(eh[0]['onset']) == 0 and F(eh[0]['dur']) == rules.value('breve', 'whole') and L == rules.value('breve', 'bar') \
                         and not (ea and notes_of(ea)) and rules.on('breve') \
                         and any(len(b[c]) > 1 and notes_of(b[c]) and fill_of(b[c]) == L
@@ -343,16 +375,27 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                     # a breve, read as the longest note it knows. Only where Audiveris reads no note in the bar (where
                     # it does, the bar is a whole note and a rest homr missed: its reading stands), and where another
                     # part fills the eight quarters with several notes (the length is not this bar's own doing).
-                    eh = [dict(eh[0], dur=type(eh[0]['dur'])(L))]
+                    w = was(); eh = [dict(eh[0], dur=type(eh[0]['dur'])(L))]; changed('breve', w, ('homr', 'audiveris', 'other-staves'))
                 if eh is not None and not eh and ea and rules.on('homr-silent'):
-                    eh = None                       # homr has nothing in this bar: no reading, not an empty one
+                    w = was(); eh = None            # homr has nothing in this bar: no reading, not an empty one
+                    changed('homr-silent', w)
                 if eh and rules.on('undot'):
-                    eh = undot(img, eh, L, staves[r['staff']]['spacing'])
+                    w = was(); eh = undot(img, eh, L, staves[r['staff']]['spacing']); changed('undot', w, ('homr', 'image:dots'))
                 heads = [x for x in (cross_head(img, e['pos'][0], e['pos'][1], staves[r['staff']]['spacing'])
                                      for e in eh or [] if not e['rest'] and e.get('pos')) if x is not None]
                 # from here on the two readings stay as they are (frozen.py): what is adopted is a copy (decide)
                 bars.append(dict(a=freeze(ea), h=freeze(eh), L=L, heads=(sum(heads), len(heads)),
                                  again=bool(r['sign'][c] or r['a_bars'] and r['a']['again'][c]), sign=r['sign'][c]))
+                for k, d in octave:
+                    if (ea if k == 'audiveris' else eh):
+                        decisions.note(bars[-1], shift_by.get(r['slot'], 'octave-vote'), k[0] + '.octave', 0, d, (k, 'other-systems'))
+                for k, evs in r['aside'].get(c, ()):
+                    decisions.reading(bars[-1], 'repeat-sign', k, evs, [], (k, 'image:repeat-sign'))
+                for rule, w, now, origin in why.get('list', ()):
+                    for k in ('audiveris', 'homr'):
+                        x = k[0]
+                        if w[x] is not now[x]:
+                            decisions.reading(bars[-1], rule, k, w[x], now[x], origin)
             ca, ch = (r['a'] or {}).get('clef'), (r['h'] or {}).get('clef')
             clef = ca or ch
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
@@ -369,10 +412,18 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                                          top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4],
                                          eight=eight_under_clef(img, staves[r['staff']]) if shifts is None else None))
         sysrec['extents'] = ext
+        for rule, field, x, y, origin, *col in made:
+            decisions.note(sysrec, rule, field, x, y, origin, col=col[0] if col else None)
         times = collections.Counter(tuple(t) for r in rows if r['a'] and r['a_bars'] for t in r['a']['time'] if t)
         sysrec['time'] = list(times.most_common(1)[0][0]) if times else None
         systems.append(sysrec)
     return systems
+
+
+decisions_from = {'both-read-length': ('audiveris', 'homr', 'other-staves'),
+                  'cut-to-metre': ('audiveris', 'homr', 'other-staves', 'time-signature'),
+                  'single-reading-length': ('audiveris', 'homr', 'other-staves', 'time-signature'),
+                  'rest-length': ('audiveris', 'homr', 'other-systems', 'time-signature')}
 
 
 def lengths_from_later(systems):
@@ -387,6 +438,7 @@ def lengths_from_later(systems):
         for c in s.get('rest_lengths') or ():
             if not F(s['lengths'][c]):
                 L = next((u for u in map(usual, systems[i + 1:]) if u), F(4))
+                decisions.note(s, 'rest-length', 'length', s['lengths'][c], L, ('other-systems',), col=c)
                 s['lengths'][c] = L; n += 1
                 for st in s['staves']:
                     st['bars'][c]['L'] = L
@@ -449,7 +501,7 @@ def decide(system):
             continue
         prefer = 'homr' if rules.on('prefer-homr') else 'audiveris'
         b.update(events=copied(ea if prefer == 'audiveris' else eh), status='prior', source=prefer, uncertain=True)
-        decisions.note(b, 'prefer-homr', 'source', None, prefer, ('audiveris', 'homr'))
+        decisions.note(b, 'prefer-homr' if prefer == 'homr' else decisions.NO_RULE, 'source', None, prefer, ('audiveris', 'homr'))
 
 
 def signed(step, key):
@@ -483,7 +535,7 @@ def system_key(systems):
     n = 0
     for s, k in zip(systems, cons):
         for i, st in enumerate(s['staves']):
-            if k is None or 2 * apart[(len(s['staves']), i)] >= max(1, seen[(len(s['staves']), i)]):
+            if k is None or apart[(len(s['staves']), i)] >= rules.value('system-key', 'apart') * max(1, seen[(len(s['staves']), i)]):
                 continue
             for b in st['bars']:
                 keys = {e['key'] for e in b.get('events') or [] if e.get('key') is not None}
@@ -529,6 +581,8 @@ def settle_clefs(systems):
         for k, st in enumerate(s['staves']):
             top = votes[len(s['staves']), k].most_common(1)
             if st['clef_h'] and top and top[0][0] == st['clef_h'][0] and rules.on('clef-vote'):
+                if st['clef'] != st['clef_h']:
+                    decisions.note(st, 'clef-vote', 'clef', st['clef'], st['clef_h'], ('audiveris', 'homr', 'other-systems'))
                 st['clef'] = st['clef_h']
 
 
@@ -573,17 +627,18 @@ def run(job_path, pages=None):
                     votes[role['voices'][0]][st['a_oct']] += 1
                 if st.get('eight') is not None:
                     seen[role['voices'][0]].append(st['eight'])
-    voice_shift = {}
+    voice_shift = {}; voice_by = {}
     for v in names:
         c = votes.get(v)
         voice_shift[v] = -1 if v.startswith('T') and rules.on('tenor-octave') else c.most_common(1)[0][0] if c else 0
+        voice_by[v] = 'tenor-octave' if v.startswith('T') and rules.on('tenor-octave') else 'octave-vote'
         if not voice_shift[v] and rules.on('octave-clef-image') and len(seen[v]) >= rules.value('octave-clef-image', 'staves') \
                 and sum(seen[v]) >= rules.value('octave-clef-image', 'seen') * len(seen[v]):
-            voice_shift[v] = -1
+            voice_shift[v] = -1; voice_by[v] = 'octave-clef-image'
     # A staff takes the octave of its voice. One that several voices share (also from a bar of the system on) is the
     # tenor's staff when they are all men's voices with a tenor among them (the basses written with the tenor on a
     # treble staff sound an octave lower as the tenor does); otherwise it has the octave they all have, if they agree.
-    shifts = {}
+    shifts = {}; shift_by = {}
     for s, r in zip(first, rows):
         for st, role in zip(s['staves'], r):
             sung = list(dict.fromkeys(v for x in [role] + (role.get('changes') or []) for v in x['voices']))
@@ -591,12 +646,12 @@ def run(job_path, pages=None):
                 continue
             if len(sung) > 1 and rules.on('tenor-octave') and any(v.startswith('T') for v in sung) \
                     and all(V.pool_of_voice(v) in ('tenor', 'low') for v in sung):
-                shifts[tuple(st['slot'])] = -1
-            elif len({voice_shift.get(v, 0) for v in sung}) == 1:
-                shifts[tuple(st['slot'])] = voice_shift.get(sung[0], 0)
+                shifts[tuple(st['slot'])] = -1; shift_by[tuple(st['slot'])] = 'tenor-octave'
+            elif len({voice_shift.get(v, 0) for v in sung}) == 1 and (voice_by.get(sung[0]) != 'octave-vote' or rules.on('octave-vote')):
+                shifts[tuple(st['slot'])] = voice_shift.get(sung[0], 0); shift_by[tuple(st['slot'])] = voice_by.get(sung[0], 'octave-vote')
     systems = []; carry = {}
     for p in plist:
-        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p)):
+        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by):
             if (s['page'], s['system']) not in out_of_piece:
                 systems.append(s)
     lengths_from_later(systems)
