@@ -65,3 +65,15 @@ def test_a_rule_follows_only_rules_registered_before_it():
     with pytest.raises(ValueError):
         rules.register('test-follows', **dict(GOOD, follows=['no-such-rule']))
     assert rules.REGISTRY['prefer-homr'].follows == ('length', 'rest-or-notes', 'doubling')
+
+
+def test_every_value_named_as_evidence_is_the_field_of_some_decision():
+    """a name in rules.FIELDS that no decision of the code is made under is a slip of the pen"""
+    import glob, re
+    code = ''.join(open(p, encoding='utf-8').read() for p in glob.glob(os.path.join(os.path.dirname(rules.__file__), '*.py')))
+    made = set(re.findall(r"note\([^,()]+, [^,()]+, '([a-z_]+)'", code))                       # decisions.note(obj, rule, field
+    made |= set(re.findall(r"\(\('?[a-z-]+'?, '([a-z_]+)', ", code))                              # made.append((rule, field, ...
+    made |= set(re.findall(r"made\.append\(\('[a-z-]+', '([a-z_]+)'", code))
+    made |= set(re.findall(r"\['([a-z_]+)'\] = ", code))                                         # a field a watched rule sets
+    assert rules.FIELDS <= made, sorted(rules.FIELDS - made)
+    assert all(set(r.evidence) <= rules.EVIDENCE | {e for e in r.evidence if e.startswith('image:')} for r in rules.REGISTRY.values())

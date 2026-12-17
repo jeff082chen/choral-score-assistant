@@ -9,11 +9,15 @@ A rule is registered with
   thresholds  every number it uses: (name, value, what the value is relative to in the document, where it comes from:
               a convention of notation, a measurement, or UNMEASURED: nobody has measured it yet)
   reads       the readings it looks at: audiveris, homr, adopted (the version adopted so far)
-  evidence    what else it looks at: image:<detector>, other-staves, other-systems, lyrics, time-signature, answers, model,
-              clef (the clef decided for the staff, clef-vote's among them), length (the length the system decided for
-              the bar's column), neighbour-bars (the adopted versions of the bars next to it on its staff, in its
-              system and the systems next to it), unpitched and extents (the fields of those names: bars of cross
-              noteheads, where the system's bar lines are), line (the lines of music a staff carries, voice-lines')
+  evidence    what else it looks at, of two kinds.
+              Where it looks (WHERE): other-staves (the same bar column of its system), other-systems (anywhere),
+              neighbour-bars (the adopted versions of the bars next to it on its line, in its system and the systems
+              next to it).
+              A value decided before it (FIELDS), named as the field of the decisions that set it: clef (the clef
+              decided for the staff), length (the length the system decided for the bar's column), unpitched (a bar
+              of cross noteheads), extents (where the system's bar lines are), line (the lines of music a staff
+              carries, voice-lines').
+              And: image:<detector>, lyrics, time-signature, answers, model.
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
@@ -27,8 +31,9 @@ import collections, os, re
 
 UNMEASURED = 'UNMEASURED'
 READS = {'audiveris', 'homr', 'adopted'}
-EVIDENCE = {'other-staves', 'other-systems', 'lyrics', 'time-signature', 'answers', 'model', 'clef', 'length', 'neighbour-bars',
-            'unpitched', 'extents', 'line'}     # and image:<detector>
+WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else it looks
+FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line'}          # a value decided before it: the field of those decisions
+EVIDENCE = WHERE | FIELDS | {'lyrics', 'time-signature', 'answers', 'model'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
 Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
 REGISTRY = {}
