@@ -175,6 +175,7 @@ def main():
                 b.update(a=freeze(BAR.reading(b, 'audiveris')), h=freeze(BAR.reading(b, 'homr')))   # the engines' readings stay as they are
     pages = {}
     n = changed = 0
+    moved = set()           # the bars the model had take the other engine's reading: (page, system, staff, col)
     think = False if a.think == 'false' else a.think
     with open(log_path, 'a') as log:
         for si, s in enumerate(fused['systems']):
@@ -225,7 +226,7 @@ def main():
                     if choice in ('A', 'B'):
                         src = ('homr' if swap else 'audiveris') if choice == 'A' else ('audiveris' if swap else 'homr')
                         if src != b['source']:
-                            changed += 1
+                            changed += 1; moved.add((s['page'], s['system'], k, c))
                         now = BAR.current(b, src)
                         b.update(events=now if now is BAR.adopted(b) else copied(now), source=src, status='model', decided_from=b['status'])
                     elif choice == 'NEITHER':
@@ -239,12 +240,26 @@ def main():
             fused['grace_checks'] = grace_notes(fused, roles, work, a.host, a.grace_model, cache, log, page)
             print('grace notes:', fused['grace_checks'])
     import fuse
+    # The corrections are run again for the readings the model had taken over: they bring their own marks and ties.
+    # Only those bars take what the second run makes of them; every other bar stays as it was before it (as fused,
+    # with the grace notes the model saw). The run cannot be trusted to give the others what the fusion gave them:
+    # a rule may have judged a bar by its neighbour as it stood then (slur-new-word by homr's positions in the next
+    # bar), and the rules that ran after these in the fusion are not run again. The price: a rule that reaches over
+    # from a bar the model changed to one it did not (chord-tie, slur-new-word) leaves the unchanged side as it was.
+    kept = {(s['page'], s['system'], k, c): {f: v if f in ('a', 'h') else copied(v) for f, v in b.items()}
+            for s in fused['systems'] for k, st in enumerate(s['staves']) for c, b in enumerate(st['bars'])
+            if (s['page'], s['system'], k, c) not in moved}
     for s in fused['systems']:
-        corrections.tidy(s, 'arbitrate')    # a reading taken over from an engine brings its own marks and ties
+        corrections.tidy(s, 'arbitrate')
     with decisions.watch('slur-new-word', fused['systems'], 'arbitrate'):
         corrections.sung_anew(fused['systems'])
     with decisions.watch('repeat-sign', fused['systems'], 'arbitrate'):
         corrections.repeat_signs(fused['systems'])
+    for s in fused['systems']:
+        for k, st in enumerate(s['staves']):
+            for c, b in enumerate(st['bars']):
+                if (s['page'], s['system'], k, c) in kept:
+                    b.clear(); b.update(kept[s['page'], s['system'], k, c])
     made = decisions.collect(fused['systems'], fuse.to_json)     # the decisions of this step, beside what it changed
     dump_atomic(dict(made_from, decisions=made, **BAR.record(before, fused, fuse.to_json)), os.path.join(work, BAR.ADOPTED),
                 ensure_ascii=False, default=fuse.to_json)
