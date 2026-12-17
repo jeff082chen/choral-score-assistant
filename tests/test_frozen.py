@@ -53,3 +53,39 @@ def test_seen_is_the_list_the_adopted_reading_was():
     assert corrections.seen(b, 'a') is b['events'] and corrections.seen(b, 'h') is None
     b['events'] = []                    # a rule that puts a new list in place: the reading stays the list it was
     assert corrections.seen(b, 'a') == [note(0, 1)]
+
+
+SCRIPT = r'''
+import json, sys
+from fractions import Fraction as F
+sys.path.insert(0, sys.argv[1])
+import corrections, frozen, fuse
+def note(on, dur, step="C", tie=False, **k):
+    return dict(onset=F(on), dur=F(dur), rest=False, pitches=[[step, 0, 4]], ties=[tie], voice=1, **k)
+def rest(on, dur, **k):
+    return dict(onset=F(on), dur=F(dur), rest=True, pitches=[], voice=1, **k)
+def bar(a, h, L=2):
+    return dict(a=frozen.freeze(a), h=frozen.freeze(h), L=F(L), heads=[], again=False, sign=None)
+staves = [
+    [bar([note(0, 1, tie=True), note(1, 1)], [note(0, 1), note(1, 1)]),                       # a tie one engine saw
+     bar([note(0, 1, fermata=True), note(1, 1)], [note(0, 1), note(1, 1, "D")]),             # a lone fermata, a doubt
+     bar([rest(0, 1), rest(1, 1)], None)],                                                    # a silent bar
+    [bar([note(0, 1), note(1, 1, grace=[["B", 0, 3]])], [note(0, 1), note(1, 1)]),            # one engine's grace note
+     bar([note(0, 1), note(1, 1)], [note(0, 1), note(1, 1)]),
+     bar(None, [rest(0, 2)])]]
+system = dict(ncol=3, staves=[dict(bars=b, kind="single") for b in staves])
+fuse.decide(system)
+corrections.tidy(system)
+corrections.drop_seen([system])
+print(json.dumps(system, default=fuse.to_json, sort_keys=True))
+'''
+
+
+def test_the_guard_changes_nothing():
+    """a user's run (guard off) decides and corrects exactly as the tests and dev tools do (guard on)"""
+    import subprocess
+    pipe = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')
+    out = {on: subprocess.run([sys.executable, '-c', SCRIPT, pipe], capture_output=True, text=True,
+                              env=dict(os.environ, CSA_GUARD_READINGS=on)) for on in ('0', '1')}
+    assert out['0'].returncode == out['1'].returncode == 0, out['0'].stderr + out['1'].stderr
+    assert out['0'].stdout == out['1'].stdout and '"events"' in out['0'].stdout

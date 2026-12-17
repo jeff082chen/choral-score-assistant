@@ -195,3 +195,15 @@
 - 刪 work/omr/homr 重跑時 homr 重新執行，run.log 內容不同，而 run.log 被算進 fuse 等步驟的輸入，使下游全部重跑。.log 是程式執行紀錄（omr.py 的 run.log、Audiveris 自己的 log），沒有步驟讀它（Athena 以追蹤確認 fuse、percussion 在 work/omr 下只開 .mxl、.musicxml、.omr）；雜湊的輸入與輸出、引擎的檔案清單都不計 .log。status.json、.png 仍計入。測試：只改或刪 run.log 時什麼都不重跑；pipeline 內開啟含 log 的路徑只用來寫。
 - Audiveris 重跑時 .mxl 含編碼日期，下游重跑是正確的。
 - 已知、不在本次範圍（文字層階段）：MusicXML 的 work-title 取自資料夾名稱，同一份譜放在不同資料夾結果不同；改寫前就如此。
+
+## 階段 2A 第 1、2 步：讀數只經存取函式讀，且不再被改寫（2026-12-17）
+
+- 第 1 步：pipeline/bars.py 只有兩個存取函式，reading(bar, engine) 與 adopted(bar)。fuse 之後的模組（export、percussion、questions、voices、lyrics、annotate、review、answer、evaluate）改經它們讀小節的音符，行為不變。tests/test_bar_access.py 固定邊界：除 fuse、corrections、arbitrate、readings、bars 外，不得以 ['a']、['h']、['events'] 讀小節；不是小節的同名用法逐一列為例外並附說明。
+- 第 2 步：過去 fuse.decide 與 arbitrate 直接採用被選中的讀數本身，於是 events 的每一次修正也寫進了那份讀數。001–121 中有 3,081 個小節讀數在 fuse 結束時已和建立時不同（Athena 的 dev/readings_ref.py 與 dev/readings_check.py 計數一致）。現在兩處都採用複本，讀數放進小節後不再改變。
+- 測試期防護（pipeline/frozen.py）：在測試（tests/conftest.py）與 dev/snapshot.py 下設 CSA_GUARD_READINGS=1，讀數放在拒絕任何寫入的容器裡，之後若有修正又寫到讀數，會在測試中失敗。使用者實際執行時防護關閉，不付這個成本；測試固定「開與關的結果相同」，16 份抽樣也實跑對照過。
+- 相容層，暫時性：corrections.seen() 與只存在記憶體的 b['_seen']，讓 decide 之後讀 a、h 的地方仍讀到「過去那份讀數實際是哪個 list」，使每條規則的判定不變。2B 登記規則時，逐處決定要引擎讀數還是採用版本，全部決定後刪除 seen、keep_seen、drop_seen 與 _seen（2B 驗收條件）。
+- 有意的差異：fused.json 的 a、h 回到引擎讀到的內容；審閱頁顯示的兩種讀法也從「被修正過的」變回「引擎讀到的」。
+- 驗收（001–121，137 份）：
+  - 無模型：fused.json 全部等於 baseline0 的投影（把 a、h 換成建立時的讀數）；review 有變的 51 份，等於第 1 步的 review.py 在投影上的結果；其餘產物逐檔相同。
+  - tape0 重放：133/137 完全符合，沒有 miss。另外 4 個小節（033、073、083、109 各 1）不同，都出在 fermata_vote 已先換掉 list 的小節：過去 arbitrate 讀回的是換掉那一刻的舊讀數，現在讀不到它。其中 3 處是 page_ties 加的跨行連結線，過去被 arbitrate 的 tie_union 拿掉，現在保留；1 處（109）是 grace_both 拿掉的倚音，過去因為舊讀數還留著它而去問模型，現在不問，倚音檢查少 1 題。Athena 選擇不把舊讀數寫進磁碟，4 處由 Audrey 對照譜面判定。若 109 舊版才對，就是 2A 造成的已知退步，排為辨識修正批次的第一項（與「grace_notes 改讀原讀數會多問 36 題」同一件事）。
+- 模型的候選：被採用的一邊送 events，另一邊送讀數（選項 A），在 001–121 上 365 題全部和過去相同。

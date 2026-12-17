@@ -16,7 +16,9 @@ def seen(b, k):
     adopted by fuse.decide was the adopted list itself, so a correction made to the adopted events showed in that
     reading too, until a rule put a new list in its place (fermata_vote, silent_bar, repeat_signs). The readings now
     stay as the engines gave them (frozen.py), and b['_seen'] keeps, in memory only, the list that reading was:
-    reading it here leaves every rule's result as it was. Stage 2B decides, rule by rule, which of the two it wants."""
+    reading it here leaves every rule's result as it was.
+    TEMPORARY (stage 2A only): in stage 2B every place that calls seen() decides, rule by rule, whether it wants the
+    engine's reading or the adopted version; then seen, keep_seen, drop_seen and b['_seen'] are removed."""
     return (b.get('_seen') or {}).get(k, b.get(k))
 
 
