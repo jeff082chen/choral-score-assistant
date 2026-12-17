@@ -13,33 +13,6 @@ from page_image import tie_arrives, ottava_marks, fermata_marks
 from readings import notes_of
 
 
-def seen(b, k):
-    """An engine's reading of bar b ('a' or 'h') as the corrections have always seen it. Until stage 2A the reading
-    adopted by fuse.decide was the adopted list itself, so a correction made to the adopted events showed in that
-    reading too, until a rule put a new list in its place (fermata_vote, silent_bar, repeat_signs). The readings now
-    stay as the engines gave them (frozen.py), and b['_seen'] keeps, in memory only, the list that reading was:
-    reading it here leaves every rule's result as it was.
-    TEMPORARY (stage 2A only): in stage 2B every place that calls seen() decides, rule by rule, whether it wants the
-    engine's reading or the adopted version; then seen, keep_seen, drop_seen and b['_seen'] are removed."""
-    return (b.get('_seen') or {}).get(k, b.get(k))
-
-
-
-def keep_seen(b):
-    """b's adopted events were just taken from the reading of b['source'] (fuse.decide, arbitrate.py): that is the
-    reading seen() gives for that engine from now on (as long as no rule puts a new list in the place of the events)"""
-    if b.get('source') in ('audiveris', 'homr'):
-        b['_seen'] = dict(b.get('_seen') or {}, **{'a' if b['source'] == 'audiveris' else 'h': b['events']})
-
-
-def drop_seen(systems):
-    """what seen() keeps is for this process only: not written to fused.json"""
-    for s in systems:
-        for st in s['staves']:
-            for b in st['bars']:
-                b.pop('_seen', None)
-
-
 def cross(staff):
     """-> per bar of a staff in one system: are its notes sounds without pitch, drawn with crosses for heads
     (cross_head)? Two such heads that are half the bar's notes or more say so; a bar with fewer notes to judge

@@ -54,11 +54,11 @@ def collect(systems, to_json=str):
                 where['onset'] = rec.pop('onset')
             out.append(plain(dict(rec, at=where)))
     for s in systems:
-        take(s, dict(page=s['page'], system=s['system']))
+        take(s, dict(page=s.get('page'), system=s.get('system')))
         for k, st in enumerate(s['staves']):
-            take(st, dict(page=s['page'], system=s['system'], staff=k))
+            take(st, dict(page=s.get('page'), system=s.get('system'), staff=k))
             for c, b in enumerate(st['bars']):
-                take(b, dict(page=s['page'], system=s['system'], staff=k, col=c))
+                take(b, dict(page=s.get('page'), system=s.get('system'), staff=k, col=c))
     return out
 
 

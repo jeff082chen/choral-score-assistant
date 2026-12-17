@@ -173,8 +173,6 @@ def main():
             for b in st['bars']:
                 b.pop('not_arbitrated', None)
                 b.update(a=freeze(BAR.reading(b, 'audiveris')), h=freeze(BAR.reading(b, 'homr')))   # the engines' readings stay as they are
-                if b.get('status') != 'repeat-sign':     # events taken from another bar (corrections.repeat_signs)
-                    corrections.keep_seen(b)
     pages = {}
     n = changed = 0
     think = False if a.think == 'false' else a.think
@@ -230,7 +228,6 @@ def main():
                             changed += 1
                         now = BAR.current(b, src)
                         b.update(events=now if now is BAR.adopted(b) else copied(now), source=src, status='model', decided_from=b['status'])
-                        corrections.keep_seen(b)
                     elif choice == 'NEITHER':
                         b['model_says_neither'] = True
         def page(pg):
@@ -248,7 +245,6 @@ def main():
         corrections.sung_anew(fused['systems'])
     with decisions.watch('repeat-sign', fused['systems'], 'arbitrate'):
         corrections.repeat_signs(fused['systems'])
-    corrections.drop_seen(fused['systems'])
     made = decisions.collect(fused['systems'], fuse.to_json)     # the decisions of this step, beside what it changed
     dump_atomic(dict(made_from, decisions=made, **BAR.record(before, fused, fuse.to_json)), os.path.join(work, BAR.ADOPTED),
                 ensure_ascii=False, default=fuse.to_json)

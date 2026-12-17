@@ -42,17 +42,14 @@ def test_decide_adopts_a_copy_and_the_corrections_leave_the_readings_as_read():
     assert bar['status'] == 'agree' and bar['events'] == a and bar['events'] is not bar['a']
     corrections.tie_union(system, __import__('collections').Counter())     # the tie Audiveris saw, on homr's notes too
     assert bar['a'] == a and bar['h'] == h
-    corrections.drop_seen([system])
-    assert '_seen' not in bar
 
 
-def test_seen_is_the_list_the_adopted_reading_was():
-    b = dict(a=frozen.freeze([note(0, 1)]), h=None, events=[note(0, 1)], source='audiveris')
-    corrections = __import__('corrections')
-    corrections.keep_seen(b)
-    assert corrections.seen(b, 'a') is b['events'] and corrections.seen(b, 'h') is None
-    b['events'] = []                    # a rule that puts a new list in place: the reading stays the list it was
-    assert corrections.seen(b, 'a') == [note(0, 1)]
+def test_current_is_the_adopted_events_for_their_engine_and_the_reading_for_the_other():
+    import bars
+    b = dict(a=frozen.freeze([note(0, 1)]), h=frozen.freeze([note(0, 1, 'D')]), events=[note(0, 1)], source='audiveris')
+    assert bars.current(b, 'audiveris') is b['events'] and bars.current(b, 'homr') is b['h']
+    b['events'] = []                    # a rule that puts a new list in place: that is what stands for Audiveris now
+    assert bars.current(b, 'audiveris') == []
 
 
 SCRIPT = r'''
@@ -76,7 +73,7 @@ staves = [
 system = dict(ncol=3, staves=[dict(bars=b, kind="single") for b in staves])
 fuse.decide(system)
 corrections.tidy(system)
-corrections.drop_seen([system])
+__import__("decisions").clear([system])
 print(json.dumps(system, default=fuse.to_json, sort_keys=True))
 '''
 

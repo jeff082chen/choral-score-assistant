@@ -30,7 +30,6 @@ from frozen import freeze, copied
 from page_image import group_systems, image_barlines, cross_head, repeat_glyph, eight_under_clef
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
-import corrections  # noqa: E402
 import decisions  # noqa: E402
 import bars as BAR  # noqa: E402
 from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
@@ -451,9 +450,6 @@ def decide(system):
         prefer = 'homr' if rules.on('prefer-homr') else 'audiveris'
         b.update(events=copied(ea if prefer == 'audiveris' else eh), status='prior', source=prefer, uncertain=True)
         decisions.note(b, 'prefer-homr', 'source', None, prefer, ('audiveris', 'homr'))
-    for st in system['staves']:
-        for b in st['bars']:
-            corrections.keep_seen(b)
 
 
 def signed(step, key):
@@ -653,7 +649,6 @@ def main():
             tidied['note under an 8va'] = ottavas(work, sy)
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
-    corrections.drop_seen(res['systems'])
     made = decisions.collect(res['systems'], to_json)
     dump_atomic(dict(decisions=made), decisions.path_beside(out, a.out is None), ensure_ascii=False)
     dump_atomic(res, out, default=to_json, ensure_ascii=False)
