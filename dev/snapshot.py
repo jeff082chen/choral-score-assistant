@@ -4,7 +4,8 @@ again on a copy of each job (the engine outputs, the page images and the user's 
 all that the steps write in one comparable form.
 
   snapshot.py make OUTDIR JOB.json ...     run the steps and keep OUTDIR/<parent>__<folder>/ (one JSON file per artefact)
-  snapshot.py compare OLD NEW              what differs, artefact by artefact; exit 1 when anything does
+  snapshot.py compare OLD NEW [--added decisions.json]   what differs, artefact by artefact; exit 1 when anything
+                                           does. --added: artefacts only NEW may hold (newer code adds them)
 
 Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics; with --host also the
 arbitration, between the questions and the export, asking the model at that address (dev/model_tape.py replay
@@ -115,7 +116,7 @@ def collect(root, cfg, log):
     """every artefact of a finished run -> {name: data}"""
     work, out = os.path.join(root, cfg.get('work', 'work')), os.path.join(root, 'out')
     art = {'steps': log}
-    for name in ('fused.json', 'voices.json', 'percussion.json', 'lyrics.json', 'lyric_notes.json'):
+    for name in ('fused.json', 'decisions.json', 'voices.json', 'percussion.json', 'lyrics.json', 'lyric_notes.json'):
         p = os.path.join(work, name)
         if os.path.exists(p):
             art[name] = json.load(open(p))
@@ -204,6 +205,8 @@ def compare(a):
         for f in sorted(set(os.listdir(o)) | set(os.listdir(n))):
             p, q = os.path.join(o, f), os.path.join(n, f)
             if not (os.path.exists(p) and os.path.exists(q)):
+                if os.path.exists(q) and f in a.added:       # an artefact the newer code is meant to add
+                    continue
                 notes.append(f'{f}: only in {"old" if os.path.exists(p) else "new"}'); continue
             if open(p, 'rb').read() == open(q, 'rb').read():
                 continue
@@ -227,6 +230,9 @@ def main():
     p.add_argument('--host', help='where the model answers (dev/model_tape.py replay): the arbitration is then run too')
     p.add_argument('--model', help='the model named in the questions, when it is not arbitrate.py\'s own default')
     p = sub.add_parser('compare'); p.add_argument('old'); p.add_argument('new')
+    p.add_argument('--added', default='', type=lambda x: [n for n in x.split(',') if n],
+                   help='artefacts NEW may hold that OLD lacks, by their file name in the snapshot (decisions.json): no '
+                        'difference; one that both hold is compared as any other')
     a = ap.parse_args()
     sys.exit(make(a) if a.cmd == 'make' else compare(a))
 
