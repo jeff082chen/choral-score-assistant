@@ -98,20 +98,20 @@ register('single-reading-length',
          thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length', follows=['both-read-length', 'cut-to-metre'])
 register('keyboard-no-cross',
          'the staves of a keyboard are not looked at for cross noteheads',
-         thresholds=[], reads=[], evidence=['image:cross-heads'], makes='mark')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:cross-heads'], makes='mark')
 register('cross-heads',
          "a bar whose noteheads are crosses (half its notes or more, two at least) is sounded without pitch; a bar with "
          "too few notes to judge goes with the bar before it (off: no bar is taken for one without pitch)",
          thresholds=[('heads', 2, 'cross noteheads in the bar', UNMEASURED), ('share', 0.5, 'notes of the bar', UNMEASURED),
                      ('notes', 2, 'notes of the bar to judge by', UNMEASURED)],
-         reads=[], evidence=['image:cross-heads', 'neighbour-bars'], makes='mark',
+         reads=['homr'], evidence=['image:cross-heads', 'neighbour-bars'], makes='mark',
          follows=['keyboard-no-cross'])
 register('usual-length',
          "the system's usual bar length holds wherever two staves show it",
          thresholds=[('staves', 2, 'staves of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
 register('homr-silent',
          'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
-         thresholds=[], reads=['homr'], evidence=[], makes='fill')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='fill')
 register('undot',
          'a homr bar that overfills by the dots the image does not show is read without them',
          thresholds=[], reads=['homr'], evidence=['image:dots', 'length'], makes='length')
