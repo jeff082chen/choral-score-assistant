@@ -17,6 +17,7 @@ from page_image import MIN_SIDE, crop_of  # noqa: E402,F401  (in page_image, so 
 from jsonio import dump_atomic  # noqa: E402
 import corrections  # noqa: E402
 import decisions  # noqa: E402
+import rules  # noqa: E402
 import bars as BAR  # noqa: E402
 from frozen import freeze, copied  # noqa: E402
 
@@ -138,8 +139,12 @@ def grace_notes(fused, roles, work, host, model, cache, log, page, moved=()):
                         # in the octave of the reading in use, when the two name the same note an octave apart
                         top = lambda ev: max(ev['pitches'], key=lambda p: (p[2], 'CDEFGAB'.index(p[0])))
                         up = top(e)[2] - top(h)[2] if top(e)[0] == top(h)[0] else 0
+                        was = {f: e.get(f) for f in ('grace', 'grace_mark')}
                         e['grace'] = [[p[0], p[1], p[2] + up] for p in h['grace']]
                         e['grace_mark'] = 'seen'; seen += 1
+                        for f in ('grace', 'grace_mark'):
+                            if was[f] != e[f]:
+                                decisions.note(b, 'grace-seen', f, was[f], e[f], ('homr', 'adopted', 'model'), onset=e['onset'], step='arbitrate')
     return dict(asked=asked, seen=seen, model=model)
 
 
@@ -248,19 +253,22 @@ def main():
                         print(f'{iid}: {choice or r.get("error")} ({r.get("seconds")}s)', flush=True)
                         if n == 1 and not choice:
                             sys.exit(f'first request failed: {r.get("error")}')
-                    if choice in ('A', 'B'):
+                    if choice in ('A', 'B') and rules.on('model-choice'):
                         src = ('homr' if swap else 'audiveris') if choice == 'A' else ('audiveris' if swap else 'homr')
+                        was = dict(source=b['source'], status=b['status'])
                         if src != b['source']:
                             changed += 1; moved.add((s['page'], s['system'], k, c))
                         now = BAR.current(b, src)
                         b.update(events=now if now is BAR.adopted(b) else copied(now), source=src, status='model', decided_from=b['status'])
+                        for f in ('source', 'status'):
+                            if was[f] != b[f]:
+                                decisions.note(b, 'model-choice', f, was[f], b[f], ('audiveris', 'homr', 'model'), step='arbitrate')
                     elif choice == 'NEITHER':
                         b['model_says_neither'] = True
         def page(pg):
             if pg not in pages:
                 pages[pg] = cv2.imread(os.path.join(work, 'pages', f'p-{pg:03d}.png'), 0)
             return pages[pg]
-        import rules
         if rules.on('grace-seen'):
             fused['grace_checks'] = grace_notes(fused, roles, work, a.host, a.grace_model, cache, log, page, moved)
             print('grace notes:', fused['grace_checks'])

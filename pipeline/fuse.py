@@ -61,7 +61,9 @@ def bar_lengths(cols, usual, before=None):
     whose reading by that engine shows it}), in_force (the lengths the time signatures in force give), rests
     (Counter of the lengths of the whole rests read there); usual: the system's usual length; before: the usual
     length of the system before. -> one dict per bar: length, by (the rule that set it, or None), count (the length
-    by the count of staves, usual-length applied) and counted (the length by the count alone)."""
+    by the count of staves, usual-length applied) and counted (the length by the count alone).
+    Not all of the length is decided here: a bar rest-length leaves without one (a system nothing is read in, at the
+    head of a piece) gets it from the systems that follow, in lengths_from_later."""
     def counted(x):
         v = x['votes']
         return top(v, usual if v[usual] == max(v.values()) else x['homr']) if v else usual

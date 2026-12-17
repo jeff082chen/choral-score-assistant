@@ -180,6 +180,9 @@ register('grace-seen',
                  "having compared them, left with Audiveris; those are still asked about, only so that the questions stay "
                  "those of the baseline: whether they should not be is left to the recognition fixes, with the real model "
                  "and the pages")
+register('model-choice',
+         'on a sung staff, a bar the rules decided between two readings takes the one the local model picks in the picture',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['model'], makes='choice')
 register('system-key',
          'a staff read with fewer signs in its key than most readings of its system have takes them',
          thresholds=[('votes', 3, 'key readings of the system', UNMEASURED), ('majority', 0.5, 'key readings of the system', UNMEASURED),

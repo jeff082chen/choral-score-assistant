@@ -38,3 +38,14 @@ def test_a_bar_audiveris_had_in_the_fusion_is_asked_about_as_before():
 
 def test_a_bar_the_model_moved_to_homr_is_asked_about():
     assert asked(fused('homr', 'model'), moved={(1, 0, 0, 0)}) == 1
+
+
+def test_a_grace_note_the_model_sees_is_a_decision_at_its_event():
+    import decisions
+    f = fused('audiveris', 'agree')
+    iid = 'grace.p1.s0.st0.b0@1'
+    key = hashlib.sha1(json.dumps([iid, 'm', [100, 50], arbitrate.GRACE_Q, arbitrate.GRACE_CROP]).encode()).hexdigest()
+    arbitrate.grace_notes(f, [dict(staves=[dict(role='voice')])], '/nonexistent', None, 'm', {key: dict(choice='yes')},
+                          io.StringIO(), None, set())
+    made = decisions.collect(f['systems'])
+    assert {(r['rule'], r['field'], r['at']['onset']) for r in made} == {('grace-seen', 'grace', '1'), ('grace-seen', 'grace_mark', '1')}
