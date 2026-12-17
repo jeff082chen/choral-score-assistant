@@ -6,6 +6,7 @@ Every rule here changes the chosen reading, so every one is listed in rules.py a
 what it is worth (dev/ablate.py)."""
 import collections, os
 from fractions import Fraction as F
+import bars as BAR
 import decisions
 import rules
 from page_image import tie_arrives, ottava_marks, fermata_marks
@@ -74,7 +75,7 @@ def grace_both(system, n):
     saw in the picture stands as well (arbitrate.grace_notes)."""
     for st in system['staves']:
         for b in st['bars']:
-            both = [{F(e['onset']) for e in seen(b, k) or [] if e.get('grace')} for k in 'ah']
+            both = [{F(e['onset']) for e in BAR.reading(b, k) or [] if e.get('grace')} for k in ('audiveris', 'homr')]
             for i, e in enumerate(b.get('events') or []):
                 if e.get('grace') and e.get('grace_mark') != 'seen' and F(e['onset']) not in both[0] & both[1]:
                     b['events'][i] = {k: v for k, v in e.items() if k != 'grace'}; n['grace note of one engine dropped'] += 1
@@ -304,7 +305,7 @@ def ottavas(job_work, systems):
             for b, (xa, xb) in zip(st['bars'], s.get('extents') or []):
                 if xb < lo or xa > hi or not b.get('events') or b.get('unpitched'):
                     continue
-                where = {F(e['onset']): e['pos'][0] for e in seen(b, 'h') or [] if e.get('pos')}
+                where = {F(e['onset']): e['pos'][0] for e in BAR.reading(b, 'homr') or [] if e.get('pos')}
                 for i, e in enumerate(b['events']):
                     if e['rest'] or e.get('ottava'):
                         continue
@@ -358,7 +359,7 @@ def fermatas(job_work, systems):
             if at == 'end':
                 i = max(range(len(evs)), key=lambda i: F(evs[i]['onset']) + F(evs[i]['dur']), default=None)
             else:
-                near = [(abs(e['pos'][0] - x), F(e['onset'])) for e in seen(b, 'h') or [] if e.get('pos')]
+                near = [(abs(e['pos'][0] - x), F(e['onset'])) for e in BAR.reading(b, 'homr') or [] if e.get('pos')]
                 on = min(near)[1] if near and min(near)[0] <= rules.value('fermata-image', 'to_note') * sp else None
                 i = next((i for i, e in enumerate(evs) if F(e['onset']) == on), None)
             if i is not None:

@@ -32,6 +32,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
                       undot)
 import corrections  # noqa: E402
 import decisions  # noqa: E402
+import bars as BAR  # noqa: E402
 from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
 from jsonio import dump_atomic  # noqa: E402
 
@@ -471,7 +472,7 @@ def system_key(systems):
     for s in systems:
         # a system in which the key changes (the bars of homr, which reads the key bar by bar, do not all have one
         # key) is left as read: what Audiveris read after the change is not known
-        col = [collections.Counter(e['key'] for st in s['staves'] for e in corrections.seen(st['bars'][c], 'h') or [] if e.get('key') is not None)
+        col = [collections.Counter(e['key'] for st in s['staves'] for e in BAR.reading(st['bars'][c], 'homr') or [] if e.get('key') is not None)
                for c in range(s['ncol'])]
         if len({x.most_common(1)[0][0] for x in col if x}) > 1:
             cons.append(None); continue
@@ -496,7 +497,7 @@ def system_key(systems):
                 other = st.get('key_h') if b.get('source') == 'audiveris' else st.get('key_a')
                 if read is None or read == k or other != k:
                     continue
-                theirs = corrections.seen(b, 'h' if b.get('source') == 'audiveris' else 'a')
+                theirs = BAR.reading(b, 'homr' if b.get('source') == 'audiveris' else 'audiveris')
                 said = {(str(F(x['onset'])), y[0], y[2]): y[1] for x in theirs or [] if not x['rest'] for y in x['pitches']}
                 changed = False
                 for e in b['events']:
