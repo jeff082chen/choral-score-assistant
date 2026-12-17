@@ -58,7 +58,7 @@ def top(votes, prefer):
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
-def merge(main, alt, heads=False):
+def merge(main, alt, heads=False, variants=('', '')):
     """Two fusions of the same pages that differ only in which Audiveris reading was used. Audiveris reads bent
     pages better when they are straightened and flat pages better as they are, and no measure of the bend
     separates the two cases reliably, so both readings are made and each bar takes the fusion in which it was
@@ -78,7 +78,7 @@ def merge(main, alt, heads=False):
             agree = [sum(b['status'] == 'agree' for s in f for st in s['staves'] for b in st['bars']) for f in (m, a)]
             out += a if agree[1] > agree[0] else m
             for x in (a if agree[1] > agree[0] else []):         # the main reading's page stands as it is: no decision
-                decisions.note(x, 'second-reading', 'audiveris_page', None, 'alt', ('audiveris',))
+                decisions.note(x, 'second-reading', 'agreeing_bars', agree[0], agree[1], tuple('audiveris' + x for x in variants))
             note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
             continue
         for x, y in zip(m, a):
@@ -86,7 +86,7 @@ def merge(main, alt, heads=False):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
                     if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
                         sx['bars'][i] = dict(by, audiveris_page='alt'); decisions.follow(sx['bars'][i], by); note['bars_from_alt'] += 1
-                        decisions.note(sx['bars'][i], 'second-reading', 'audiveris_page', None, 'alt', ('audiveris',))
+                        decisions.note(sx['bars'][i], 'second-reading', 'status', bx['status'], by['status'], tuple('audiveris' + x for x in variants))
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
 
@@ -627,7 +627,7 @@ def main():
     res = run(a.job, a.pages)
     for v in have[1:]:
         readings.AUD_VARIANT = v
-        res = merge(res, run(a.job, a.pages), v == '-heads')
+        res = merge(res, run(a.job, a.pages), v == '-heads', (have[0], v))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     seen = fermatas(work, res['systems']) if rules.on('fermata-image') else 0
     tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
@@ -646,8 +646,8 @@ def main():
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     corrections.drop_seen(res['systems'])
-    made = decisions.collect(res['systems'], to_json)        # beside the fusion: work/decisions.json
-    dump_atomic(dict(decisions=made), os.path.join(os.path.dirname(os.path.abspath(out)), 'decisions.json'), ensure_ascii=False)
+    made = decisions.collect(res['systems'], to_json)
+    dump_atomic(dict(decisions=made), decisions.path_beside(out, a.out is None), ensure_ascii=False)
     dump_atomic(res, out, default=to_json, ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '

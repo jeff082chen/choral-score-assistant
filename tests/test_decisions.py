@@ -56,3 +56,8 @@ def test_the_onset_goes_into_where():
     s = system()
     decisions.note(s['staves'][0]['bars'][1], 'tie-union', 'ties', [False], [True], ('audiveris', 'homr'), onset=F(1))
     assert decisions.collect([s], fuse.to_json)[0]['at'] == dict(page=3, system=1, staff=0, col=1, onset='1')
+
+
+def test_decisions_beside_a_named_fusion_carry_its_name():
+    assert decisions.path_beside('/w/work/fused.json', True) == '/w/work/decisions.json'
+    assert decisions.path_beside('/tmp/x/without-doubling.json', False) == '/tmp/x/without-doubling.decisions.json'

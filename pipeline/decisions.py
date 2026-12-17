@@ -17,6 +17,14 @@ the rules are counts of these records."""
 KEY = '_why'
 
 
+def path_beside(out, default):
+    """where the decisions of a fusion written to out go: work/decisions.json beside work/fused.json; beside any other
+    out, its name with .decisions (x.json: x.decisions.json), so that fusions written to one folder keep their own"""
+    import os
+    d, f = os.path.split(os.path.abspath(out))
+    return os.path.join(d, 'decisions.json' if default else os.path.splitext(f)[0] + '.decisions.json')
+
+
 def note(obj, rule, field, before, after, origin=(), onset=None, step='fuse'):
     """a decision about obj (a bar, a staff of a system, a system)"""
     rec = dict(rule=rule, step=step, field=field, before=before, after=after, **{'from': list(origin)})
