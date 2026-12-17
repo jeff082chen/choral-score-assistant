@@ -12,7 +12,8 @@ them only through these two, by where they stand in the run:
 
   rules(work)      the fusion as fuse.py's rules left it: the steps before arbitrate.py (percussion, voices, answer,
                    questions, run.py's check for cross noteheads), which never see an earlier run's model
-  fusion(work)     the version adopted at the end, the model's changes merged in: arbitrate.py and every step after it
+  fusion(work)     the version adopted at the end, the model's changes merged in: every step after arbitrate.py
+                   (arbitrate.py itself starts from rules(work) and writes the record)
 
 adopted.json: {"fused": sha256 of the fused.json it was made from, "voices": the same of voices.json,
 "top": {key: value}, "bars": {"page.system.staff.col": {key: value}}}: the keys of the fusion and of its bars whose

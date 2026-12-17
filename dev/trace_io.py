@@ -13,6 +13,10 @@ again for a lost output when it misses an output; this is the check of the table
 
 Known and meant: fuse and voices read and write work/ocr, a cache made from the page images (kept by the time the
 image was written), which the table does not name.
+
+The model is not asked here, so before the steps after it (export, review) a work/adopted.json with no changes is
+put in place, made from the files there then, as arbitrate.py writes one when nothing changed: that the steps which
+read it are told so in the table is checked too.
 """
 import argparse, os, re, shutil, subprocess, sys, tempfile
 
@@ -67,6 +71,12 @@ def main():
         shutil.copytree(a.job_dir, job)
         out = os.path.join(job, 'out'); os.makedirs(out, exist_ok=True)
         for key, cmd in commands(job, out, a.lang):
+            if key == 'export':          # where arbitrate.py would have written its record
+                import bars, json
+                work = os.path.join(job, 'work')
+                rec = dict(fused=bars.digest(os.path.join(work, bars.FUSED)), voices=bars.digest(os.path.join(work, 'voices.json')),
+                           top={}, bars={})
+                json.dump(rec, open(os.path.join(work, bars.ADOPTED), 'w'))
             trace = os.path.join(tmp, key + '.strace')
             r = subprocess.run(['strace', '-f', '-q', '-e', 'trace=' + CALLS, '-o', trace] + cmd, capture_output=True, text=True)
             if r.returncode not in (0, 3):

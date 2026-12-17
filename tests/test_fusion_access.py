@@ -24,6 +24,7 @@ def test_each_step_reads_the_fusion_of_its_place_in_the_run():
             seen[f] = calls(ast.parse(open(os.path.join(PIPELINE, f), encoding='utf-8').read()))
     assert {f for f, c in seen.items() if 'rules' in c} == RULES
     assert {f for f, c in seen.items() if 'fusion' in c} == FUSION
+    assert seen['arbitrate.py'] == {'rules'}         # it starts from fuse.py's fusion and writes the record
 
 
 def test_no_module_but_bars_opens_fused_json():
