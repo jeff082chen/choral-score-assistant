@@ -141,6 +141,29 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
     return dict(asked=asked, seen=seen, model=model)
 
 
+def rerun_corrections(systems, moved):
+    """The corrections are run again for the readings the model had taken over: they bring their own marks and ties.
+    Only those bars (moved: (page, system, staff, col)) take what the second run makes of them; every other bar stays
+    as it was before it (as fused, with the grace notes the model saw), with its decisions. The run cannot be trusted
+    to give the others what the fusion gave them: a rule may have judged a bar by its neighbour as it stood then
+    (slur-new-word by homr's positions in the next bar), and the rules that ran after these in the fusion are not
+    run again. The price: a rule that reaches over from a bar the model changed to one it did not (chord-tie,
+    slur-new-word) leaves the unchanged side as it was."""
+    where = lambda: ((s['page'], s['system'], k, c, b) for s in systems for k, st in enumerate(s['staves'])
+                     for c, b in enumerate(st['bars']))
+    kept = {(p, q, k, c): {f: v if f in ('a', 'h') else copied(v) for f, v in b.items()}
+            for p, q, k, c, b in where() if (p, q, k, c) not in moved}
+    for s in systems:
+        corrections.tidy(s, 'arbitrate')
+    with decisions.watch('slur-new-word', systems, 'arbitrate'):
+        corrections.sung_anew(systems)
+    with decisions.watch('repeat-sign', systems, 'arbitrate'):
+        corrections.repeat_signs(systems)
+    for p, q, k, c, b in where():
+        if (p, q, k, c) in kept:
+            b.clear(); b.update(kept[p, q, k, c])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M'); ap.add_argument('--status', default='prior')
@@ -240,26 +263,7 @@ def main():
             fused['grace_checks'] = grace_notes(fused, roles, work, a.host, a.grace_model, cache, log, page)
             print('grace notes:', fused['grace_checks'])
     import fuse
-    # The corrections are run again for the readings the model had taken over: they bring their own marks and ties.
-    # Only those bars take what the second run makes of them; every other bar stays as it was before it (as fused,
-    # with the grace notes the model saw). The run cannot be trusted to give the others what the fusion gave them:
-    # a rule may have judged a bar by its neighbour as it stood then (slur-new-word by homr's positions in the next
-    # bar), and the rules that ran after these in the fusion are not run again. The price: a rule that reaches over
-    # from a bar the model changed to one it did not (chord-tie, slur-new-word) leaves the unchanged side as it was.
-    kept = {(s['page'], s['system'], k, c): {f: v if f in ('a', 'h') else copied(v) for f, v in b.items()}
-            for s in fused['systems'] for k, st in enumerate(s['staves']) for c, b in enumerate(st['bars'])
-            if (s['page'], s['system'], k, c) not in moved}
-    for s in fused['systems']:
-        corrections.tidy(s, 'arbitrate')
-    with decisions.watch('slur-new-word', fused['systems'], 'arbitrate'):
-        corrections.sung_anew(fused['systems'])
-    with decisions.watch('repeat-sign', fused['systems'], 'arbitrate'):
-        corrections.repeat_signs(fused['systems'])
-    for s in fused['systems']:
-        for k, st in enumerate(s['staves']):
-            for c, b in enumerate(st['bars']):
-                if (s['page'], s['system'], k, c) in kept:
-                    b.clear(); b.update(kept[s['page'], s['system'], k, c])
+    rerun_corrections(fused['systems'], moved)
     made = decisions.collect(fused['systems'], fuse.to_json)     # the decisions of this step, beside what it changed
     dump_atomic(dict(made_from, decisions=made, **BAR.record(before, fused, fuse.to_json)), os.path.join(work, BAR.ADOPTED),
                 ensure_ascii=False, default=fuse.to_json)
