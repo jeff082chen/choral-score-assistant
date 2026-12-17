@@ -67,7 +67,9 @@ def silent_bar(system, n):
 
 def tie_union(system, n):
     """Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
-    sees far more often than it invents one (a curve that is a slur: see ties_by_the_page)."""
+    sees far more often than it invents one (a curve that is a slur: see ties_by_the_page). On a bar without pitch,
+    only a tie both saw. Where neither saw one, the rule says nothing: a tie another rule found in the image (over a
+    line break, in a chord, against a new word) is not undone when arbitrate.py runs the rules again."""
     def flags(evs):
         return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
                 for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
@@ -87,6 +89,8 @@ def tie_union(system, n):
             if not x:
                 continue
             b, i, k, a, h = x
+            if not (a or h):
+                continue        # neither engine saw a tie here: nothing for this rule to say (one another rule set stays)
             want = (h and a) if b.get('unpitched') else (h or a)
             e = b['events'][i]
             ties = list(e.get('ties') or [False] * len(e['pitches']))
