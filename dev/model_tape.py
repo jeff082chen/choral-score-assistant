@@ -16,7 +16,7 @@ pictures, options, schema), so a tape of the user's scores stays outside the rep
 The same request asked several times is kept once per time it was asked and replayed in that order (the last
 answer again after that): a model at temperature 0 need not answer the same twice.
 """
-import argparse, collections, hashlib, json, os, sys, threading, urllib.error, urllib.request
+import argparse, collections, hashlib, json, os, threading, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
