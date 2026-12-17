@@ -10,7 +10,10 @@ A rule is registered with
               a convention of notation, a measurement, or UNMEASURED: nobody has measured it yet)
   reads       the readings it looks at: audiveris, homr, adopted (the version adopted so far)
   evidence    what else it looks at: image:<detector>, other-staves, other-systems, lyrics, time-signature, answers, model,
-              clef (the clef decided for the staff, clef-vote's among them)
+              clef (the clef decided for the staff, clef-vote's among them), length (the length the system decided for
+              the bar's column), neighbour-bars (the adopted versions of the bars next to it on its staff, in its
+              system and the systems next to it), unpitched and extents (the fields of those names: bars of cross
+              noteheads, where the system's bar lines are)
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
@@ -24,7 +27,8 @@ import collections, os, re
 
 UNMEASURED = 'UNMEASURED'
 READS = {'audiveris', 'homr', 'adopted'}
-EVIDENCE = {'other-staves', 'other-systems', 'lyrics', 'time-signature', 'answers', 'model', 'clef'}     # and image:<detector>
+EVIDENCE = {'other-staves', 'other-systems', 'lyrics', 'time-signature', 'answers', 'model', 'clef', 'length', 'neighbour-bars',
+            'unpitched', 'extents'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
 Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
 REGISTRY = {}
@@ -73,7 +77,7 @@ register('unread-system',
          thresholds=[], reads=[], evidence=['image:barlines'], makes='layout')
 register('repeat-sign',
          "a bar holding only the sign 'repeat the bar before' plays the bar before it",
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-sign'], makes='fill')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-sign', 'length', 'neighbour-bars', 'unpitched', 'extents'], makes='fill')
 register('usual-carried',
          'a system in which no two bars have the same length has the usual length of the system before',
          thresholds=[('same_length', 2, 'bars of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='length')
@@ -86,15 +90,16 @@ register('cut-to-metre',
 register('single-reading-length',
          'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length',
          thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length', follows=['both-read-length', 'cut-to-metre'])
+register('keyboard-no-cross',
+         'the staves of a keyboard are not looked at for cross noteheads',
+         thresholds=[], reads=[], evidence=['image:cross-heads'], makes='mark')
 register('cross-heads',
          "a bar whose noteheads are crosses (half its notes or more, two at least) is sounded without pitch; a bar with "
          "too few notes to judge goes with the bar before it (off: no bar is taken for one without pitch)",
          thresholds=[('heads', 2, 'cross noteheads in the bar', UNMEASURED), ('share', 0.5, 'notes of the bar', UNMEASURED),
                      ('notes', 2, 'notes of the bar to judge by', UNMEASURED)],
-         reads=[], evidence=['image:cross-heads'], makes='mark')
-register('keyboard-no-cross',
-         'the staves of a keyboard are not looked at for cross noteheads',
-         thresholds=[], reads=[], evidence=['image:cross-heads'], makes='mark')
+         reads=[], evidence=['image:cross-heads', 'neighbour-bars'], makes='mark',
+         follows=['keyboard-no-cross'])
 register('usual-length',
          "the system's usual bar length holds wherever two staves show it",
          thresholds=[('staves', 2, 'staves of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
@@ -103,7 +108,7 @@ register('homr-silent',
          thresholds=[], reads=['homr'], evidence=[], makes='fill')
 register('undot',
          'a homr bar that overfills by the dots the image does not show is read without them',
-         thresholds=[], reads=['homr'], evidence=['image:dots'], makes='length')
+         thresholds=[], reads=['homr'], evidence=['image:dots', 'length'], makes='length')
 register('tenor-octave',
          'a tenor on a treble staff sounds an octave lower, whether or not the 8 was read',
          thresholds=[], reads=[], evidence=['other-staves', 'clef'], makes='octave')
@@ -119,46 +124,46 @@ register('clef-vote',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
 register('second-reading',
          'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='choice')
 register('length',
          'the one reading that fills the bar stands',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice')
 register('rest-or-notes',
          'neither fills the bar: a whole-bar rest stands against notes that do not add up',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice', follows=['length'])
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice', follows=['length'])
 register('doubling',
          'the reading whose notes another staff has at the same moment stands',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='choice', follows=['length', 'rest-or-notes'])
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='choice', follows=['length', 'rest-or-notes'])
 register('fermata-vote',
          'a fermata fewer than half the staves show is dropped',
          thresholds=[('share', 0.5, 'staves of the system with a reading', UNMEASURED)], reads=['adopted'], evidence=['other-staves'], makes='mark')
 register('silent-bar',
          'a bar of rests only is one rest of the whole bar',
-         thresholds=[], reads=['adopted'], evidence=[], makes='fill')
+         thresholds=[], reads=['adopted'], evidence=['length'], makes='fill')
 register('tie-union',
          'where both engines read the same notes, a tie either saw is kept',
-         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='tie')
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['unpitched'], makes='tie')
 register('slur-new-word',
          'a tie leading to a note with a new word under it is a slur',
-         thresholds=[('centre', 0.5, 'staff spacing', UNMEASURED), ('before', 1.5, 'staff spacing', UNMEASURED), ('after', 2.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['lyrics'], makes='tie')
+         thresholds=[('centre', 0.5, 'staff spacing', UNMEASURED), ('before', 1.5, 'staff spacing', UNMEASURED), ('after', 2.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['lyrics', 'length', 'neighbour-bars', 'unpitched'], makes='tie')
 register('chord-tie',
          'a chord tied in part to the same chord is tied whole',
-         thresholds=[], reads=['adopted'], evidence=[], makes='tie')
+         thresholds=[], reads=['adopted'], evidence=['length', 'neighbour-bars'], makes='tie')
 register('page-tie',
          'a curve arriving at the first note of a page from the same pitch before it is a tie',
-         thresholds=[], reads=['homr', 'adopted'], evidence=['image:tie-arrives'], makes='tie')
+         thresholds=[], reads=['homr', 'adopted'], evidence=['image:tie-arrives', 'length', 'neighbour-bars', 'unpitched', 'extents'], makes='tie')
 register('voice-lines',
          'what reaches over a line break follows the voice, not the position of the staff (off: by position)',
          thresholds=[], reads=[], evidence=['other-systems'], makes='layout')
 register('ottava',
          'notes under an 8va mark the image shows sound an octave higher (lower for a mark below the staff)',
-         thresholds=[('reach', 1, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:ottava'], makes='octave')
+         thresholds=[('reach', 1, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:ottava', 'unpitched', 'extents'], makes='octave')
 register('line-tie',
          'a tie over a line break inside a page is found as one over a page break is (off: page breaks only)',
-         thresholds=[], reads=['homr', 'adopted'], evidence=['image:tie-arrives'], makes='tie')
+         thresholds=[], reads=['homr', 'adopted'], evidence=['image:tie-arrives', 'length', 'neighbour-bars', 'unpitched', 'extents'], makes='tie')
 register('fermata-image',
          'a fermata the image shows and no engine read is set, also one over a bar line',
-         thresholds=[('on_bar_line', 0.8, 'staff spacing', UNMEASURED), ('to_note', 1.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:fermata'], makes='mark')
+         thresholds=[('on_bar_line', 0.8, 'staff spacing', UNMEASURED), ('to_note', 1.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:fermata', 'extents'], makes='mark')
 register('grace-both',
          'a grace note stands only where both engines read one before the same note',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='mark')
@@ -167,10 +172,10 @@ register('rest-length',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems', 'time-signature'], makes='length')
 register('breve',
          'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
-         thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
+         thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
 register('grace-seen',
          'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
-         thresholds=[], reads=['homr', 'adopted'], evidence=['model'], makes='mark',
+         thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark',
          departs="by its reason it asks about every grace note homr read; it asks only about those that stand for homr's "
                  "reading now (bars.current: the adopted events where they came from homr, so not those grace-both took "
                  "out). Reading homr's own would ask about 36 more in the scores we test on, which needs the real model and a check "
@@ -182,17 +187,17 @@ register('grace-seen',
                  "and the pages")
 register('model-choice',
          'on a sung staff, a bar the rules decided between two readings takes the one the local model picks in the picture',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['model'], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['model', 'length', 'extents'], makes='choice')
 register('system-key',
          'a staff read with fewer signs in its key than most readings of its system have takes them',
          thresholds=[('votes', 3, 'key readings of the system', UNMEASURED), ('majority', 0.5, 'key readings of the system', UNMEASURED),
                             ('apart', 0.5, 'systems the staff has (a staff that differs this often is left alone)', UNMEASURED)], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves'], makes='pitch')
 register('tied-pitch',
          'a note a tie leads to over a bar line keeps the accidental of the note it comes from',
-         thresholds=[], reads=['adopted'], evidence=[], makes='pitch')
+         thresholds=[], reads=['adopted'], evidence=['length', 'neighbour-bars'], makes='pitch')
 register('prefer-homr',
          "where no rule decides between two readings of a bar, homr's stands (off: Audiveris' stands)",
-         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice', follows=['length', 'rest-or-notes', 'doubling'])
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice', follows=['length', 'rest-or-notes', 'doubling'])
 
 
 VALUES = {(r.name, t[0]): t[1] for r in REGISTRY.values() for t in r.thresholds}

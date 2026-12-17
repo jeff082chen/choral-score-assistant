@@ -19,7 +19,7 @@ def rec(rule, col, after, field='ties'):
 
 def run(tmp_path, off, records, name='tie-union', clef='G2'):
     d = tmp_path / 'out' / 'job'; os.makedirs(d, exist_ok=True)
-    fusion(d, '_all', [['x'], ['y']], [rec('tie-union', 0, 1), rec('chord-tie', 1, 1)])
+    fusion(d, '_all', [['x'], ['y']], [rec('tie-union', 0, 1), rec('fermata-vote', 1, 1)])
     fusion(d, name, off, records, clef)
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     row = [l for l in r.stdout.splitlines() if l.startswith(name)][0].split()
@@ -27,38 +27,38 @@ def run(tmp_path, off, records, name='tie-union', clef='G2'):
 
 
 def test_a_rule_that_takes_only_its_own_decision_with_it_passes(tmp_path):
-    code, n, _ = run(tmp_path, [['x0'], ['y']], [rec('chord-tie', 1, 1)])
+    code, n, _ = run(tmp_path, [['x0'], ['y']], [rec('fermata-vote', 1, 1)])
     assert code == 0 and n == dict(own=1, left=0, handed=0, downstr=0, undecl=0, bars=1, unowned=0, layout=0)
 
 
 def test_a_decision_still_made_with_the_rule_off_fails(tmp_path):
-    code, n, _ = run(tmp_path, [['x'], ['y']], [rec('tie-union', 0, 1), rec('chord-tie', 1, 1)])
+    code, n, _ = run(tmp_path, [['x'], ['y']], [rec('tie-union', 0, 1), rec('fermata-vote', 1, 1)])
     assert code == 1 and n['left'] == 1
 
 
 def test_a_bar_that_changes_where_no_decision_went_or_came_fails(tmp_path):
-    code, n, out = run(tmp_path, [['x0'], ['y0']], [rec('chord-tie', 1, 1)])
+    code, n, out = run(tmp_path, [['x0'], ['y0']], [rec('fermata-vote', 1, 1)])
     assert code == 1 and n['bars'] == 2 and n['unowned'] == 1 and 'bar 1' in out
 
 
 def test_another_rule_whose_decision_changes_without_being_declared_to_follow_fails(tmp_path):
-    code, n, out = run(tmp_path, [['x0'], ['y0']], [rec('chord-tie', 1, 2)])
-    assert code == 1 and n['undecl'] == 2 and n['handed'] == 0 and 'chord-tie (undeclared) 2' in out
+    code, n, out = run(tmp_path, [['x0'], ['y0']], [rec('fermata-vote', 1, 2)])
+    assert code == 1 and n['undecl'] == 2 and n['handed'] == 0 and 'fermata-vote (undeclared) 2' in out
 
 
 def test_no_rule_taking_over_is_a_declared_handing_on(tmp_path):
-    code, n, out = run(tmp_path, [['x0'], ['y']], [rec('chord-tie', 1, 1), rec('no-rule', 0, 1, 'source')])
+    code, n, out = run(tmp_path, [['x0'], ['y']], [rec('fermata-vote', 1, 1), rec('no-rule', 0, 1, 'source')])
     assert code == 0 and n['handed'] == 1 and n['undecl'] == 0
 
 
 def test_a_clef_that_changes_without_a_decision_fails(tmp_path):
-    code, n, out = run(tmp_path, [['x0'], ['y']], [rec('chord-tie', 1, 1)], clef='F4')
+    code, n, out = run(tmp_path, [['x0'], ['y']], [rec('fermata-vote', 1, 1)], clef='F4')
     assert code == 1 and n['unowned'] == 1 and '(clef)' in out
 
 
 def test_a_rule_that_reads_the_adopted_version_may_change_at_a_bar_the_rule_decided_and_nowhere_else(tmp_path):
     d = tmp_path / 'out' / 'job'; os.makedirs(d)
-    fusion(d, '_all', [['x'], ['y']], [rec('length', 0, 'homr', 'source'), rec('chord-tie', 0, 1), rec('chord-tie', 1, 1)])
+    fusion(d, '_all', [['x'], ['y']], [rec('length', 0, 'homr', 'source'), rec('fermata-vote', 0, 1), rec('fermata-vote', 1, 1)])
     fusion(d, 'length', [['x0'], ['y0']], [])
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     row = [l for l in r.stdout.splitlines() if l.startswith('length')][0].split()
@@ -83,11 +83,11 @@ def at(col, staff=0, **more):
 
 
 def test_what_a_change_explains_is_followed_round_by_round(tmp_path):
-    # undot changes homr's reading of bar 0; the choice there, which reads homr, falls otherwise; chord-tie, which
-    # reads the adopted version, then decides otherwise in that bar. chord-tie in bar 1 has no such reason.
+    # undot changes homr's reading of bar 0; the choice there, which reads homr, falls otherwise; fermata-vote, which
+    # reads the adopted version, then decides otherwise in that bar. fermata-vote in bar 1 has no such reason.
     R = lambda rule, col, field, after: dict(rule=rule, step='fuse', at=at(col), field=field, before=None, after=after, **{'from': []})
     n = table(tmp_path, 'undot', [R('undot', 0, 'h.dur', '1'), R('length', 0, 'source', 'homr')],
-              [R('length', 0, 'source', 'audiveris'), R('chord-tie', 0, 'ties', [True]), R('chord-tie', 1, 'ties', [True])])
+              [R('length', 0, 'source', 'audiveris'), R('fermata-vote', 0, 'ties', [True]), R('fermata-vote', 1, 'ties', [True])])
     assert n == dict(own=1, left=0, handed=0, downstr=3, undecl=1)
 
 
