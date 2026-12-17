@@ -64,3 +64,41 @@ def collect(systems, to_json=str):
 
 def clear(systems):
     collect(systems)
+
+
+class watch:
+    """with watch(rule, systems): every value of an event the rule changes in these systems is one decision of it,
+    noted on its bar with the onset of the event. A bar whose events the rule replaces by others (not the same onsets
+    in the same order: a bar filled whole) is one decision about the bar: field events, the number of events before
+    and after. What the rule leaves as it was is no decision."""
+    def __init__(self, rule, systems, step='fuse'):
+        import rules
+        self.rule, self.systems, self.step = rule, systems, step
+        r = rules.REGISTRY[rule]
+        self.origin = r.reads + r.evidence        # what it rests on, as registered
+
+    def bars(self):
+        return [b for s in self.systems for st in s['staves'] for b in st['bars']]
+
+    def __enter__(self):
+        import bars
+        from frozen import copied
+        self.before = [copied(bars.adopted(b) or []) for b in self.bars()]
+        return self
+
+    def __exit__(self, kind, *_):
+        if kind is not None:
+            return False
+        import bars
+        for b, old in zip(self.bars(), self.before):
+            new = bars.adopted(b) or []
+            if new == old:
+                continue
+            if len(new) != len(old) or any(x['onset'] != y['onset'] for x, y in zip(old, new)):
+                note(b, self.rule, 'events', len(old), len(new), self.origin, step=self.step)
+                continue
+            for x, y in zip(old, new):
+                for f in sorted(set(x) | set(y)):
+                    if x.get(f) != y.get(f):
+                        note(b, self.rule, f, x.get(f), y.get(f), self.origin, onset=y['onset'], step=self.step)
+        return False

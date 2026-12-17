@@ -16,6 +16,7 @@ sys.path.insert(0, HERE)
 from page_image import MIN_SIDE, crop_of  # noqa: E402,F401  (in page_image, so that review need not load arbitration)
 from jsonio import dump_atomic  # noqa: E402
 import corrections  # noqa: E402
+import decisions  # noqa: E402
 import bars as BAR  # noqa: E402
 from frozen import freeze, copied  # noqa: E402
 
@@ -242,11 +243,14 @@ def main():
             print('grace notes:', fused['grace_checks'])
     import fuse
     for s in fused['systems']:
-        corrections.tidy(s)                 # a reading taken over from an engine brings its own marks and ties
-    corrections.sung_anew(fused['systems'])
-    corrections.repeat_signs(fused['systems'])
+        corrections.tidy(s, 'arbitrate')    # a reading taken over from an engine brings its own marks and ties
+    with decisions.watch('slur-new-word', fused['systems'], 'arbitrate'):
+        corrections.sung_anew(fused['systems'])
+    with decisions.watch('repeat-sign', fused['systems'], 'arbitrate'):
+        corrections.repeat_signs(fused['systems'])
     corrections.drop_seen(fused['systems'])
-    dump_atomic(dict(made_from, **BAR.record(before, fused, fuse.to_json)), os.path.join(work, BAR.ADOPTED),
+    made = decisions.collect(fused['systems'], fuse.to_json)     # the decisions of this step, beside what it changed
+    dump_atomic(dict(made_from, decisions=made, **BAR.record(before, fused, fuse.to_json)), os.path.join(work, BAR.ADOPTED),
                 ensure_ascii=False, default=fuse.to_json)
     print(f'{n} bars sent or reused, {changed} readings changed')
 

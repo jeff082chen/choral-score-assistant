@@ -61,3 +61,20 @@ def test_the_onset_goes_into_where():
 def test_decisions_beside_a_named_fusion_carry_its_name():
     assert decisions.path_beside('/w/work/fused.json', True) == '/w/work/decisions.json'
     assert decisions.path_beside('/tmp/x/without-doubling.json', False) == '/tmp/x/without-doubling.decisions.json'
+
+
+def test_a_watched_rule_leaves_a_decision_for_each_value_it_changes_and_none_for_the_rest():
+    s = system()
+    fuse.decide(s)
+    decisions.clear([s])
+    bars_ = s['staves'][0]['bars']
+    with decisions.watch('tie-union', [s]):
+        bars_[0]['events'][1] = dict(bars_[0]['events'][1], ties=[True])
+    with decisions.watch('silent-bar', [s]):
+        bars_[1]['events'] = [dict(onset=F(0), dur=F(2), rest=True, pitches=[], voice=1)]
+    with decisions.watch('chord-tie', [s]):
+        bars_[2]['events'] = [dict(e) for e in bars_[2]['events']]          # the same values: no decision
+    got = decisions.collect([s], fuse.to_json)
+    assert [(r['rule'], r['field'], r['at'].get('col'), r['at'].get('onset'), r['before'], r['after']) for r in got] == [
+        ('tie-union', 'ties', 0, '1', [False], [True]), ('silent-bar', 'events', 1, None, 2, 1)]
+    assert got[0]['from'] == ['audiveris', 'homr', 'adopted']

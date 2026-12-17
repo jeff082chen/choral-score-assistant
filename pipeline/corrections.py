@@ -6,6 +6,7 @@ Every rule here changes the chosen reading, so every one is listed in rules.py a
 what it is worth (dev/ablate.py)."""
 import collections, os
 from fractions import Fraction as F
+import decisions
 import rules
 from page_image import tie_arrives, ottava_marks, fermata_marks
 from readings import notes_of
@@ -144,7 +145,7 @@ TIDY = (('fermata-vote', fermata_vote), ('grace-both', grace_both), ('silent-bar
         ('chord-tie', chord_tie))
 
 
-def tidy(system):
+def tidy(system, step='fuse'):
     """the rules that look at one system, in this order -> counts of what was changed"""
     n = collections.Counter()
     for st in system['staves']:
@@ -153,7 +154,8 @@ def tidy(system):
                 b['unpitched'] = True
     for name, rule in TIDY:
         if rules.on(name):
-            rule(system, n)
+            with decisions.watch(name, [system], step):
+                rule(system, n)
     return n
 
 
@@ -211,6 +213,9 @@ def page_ties(job_work, systems):
         if prev and s.get('extents') and (prev['page'] != s['page'] or rules.on('line-tie')):
             rect = os.path.join(job_work, 'rect', f'p-{s["page"]:03d}.png')
             gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{s["page"]:03d}.png'), 0)
+            watched = decisions.watch('page-tie' if prev['page'] != s['page'] else 'line-tie',
+                                      [dict(staves=[p for ps in came for p in ps])])      # the staves the line came from
+            watched.__enter__()
             for p, q in [(p, q) for q, ps in zip(s['staves'], came) for p in ps] if gray is not None else ():
                 b0, b1 = (p['bars'] or [None])[-1], (q['bars'] or [None])[0]
                 if not b0 or not b1 or not b0.get('L') or b0.get('unpitched') or b1.get('unpitched'):
@@ -231,6 +236,7 @@ def page_ties(job_work, systems):
                                 tie_arrives(gray, where[key][0], where[key][1], q['spacing'], s['extents'][0][0], first[key], reach):
                             ties[k] = True; n += 1
                     b0['events'][i] = dict(e, ties=ties)
+            watched.__exit__(None)
         prev = s
     return n
 

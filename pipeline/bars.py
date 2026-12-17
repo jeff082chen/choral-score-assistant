@@ -19,7 +19,9 @@ adopted.json: {"fused": sha256 of the fused.json it was made from, "voices": the
 "top": {key: value}, "bars": {"page.system.staff.col": {key: value}}}: the keys of the fusion and of its bars whose
 value arbitrate.py changed, with their new value (null: the key was taken out). Written even when nothing changed,
 so that a missing file means that the model did not run. One that was not made from the fused.json and voices.json
-there now is not merged (run.py's report says so)."""
+there now is not merged (run.py's report says so). "decisions": the decisions of the rules arbitrate.py applied
+(the model's choices, the corrections it runs again), in the form of work/decisions.json (pipeline/decisions.py);
+merge() does not read them."""
 import hashlib, json, os, sys
 
 ENGINES = {'audiveris': 'a', 'homr': 'h'}

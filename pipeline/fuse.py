@@ -629,20 +629,27 @@ def main():
         readings.AUD_VARIANT = v
         res = merge(res, run(a.job, a.pages), v == '-heads', (have[0], v))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
-    seen = fermatas(work, res['systems']) if rules.on('fermata-image') else 0
-    tidied = sum((tidy(s) for s in res['systems']), collections.Counter())
+    sy = res['systems']
+    with decisions.watch('fermata-image', sy):
+        seen = fermatas(work, sy) if rules.on('fermata-image') else 0
+    tidied = sum((tidy(s) for s in sy), collections.Counter())
     tidied['fermata the image shows'] = seen
     if rules.on('slur-new-word'):
-        tidied['slur with a new word, not a tie'] = sung_anew(res['systems'])
-    tidied['bar repeated by sign'] = repeat_signs(res['systems'])
+        with decisions.watch('slur-new-word', sy):
+            tidied['slur with a new word, not a tie'] = sung_anew(sy)
+    with decisions.watch('repeat-sign', sy):
+        tidied['bar repeated by sign'] = repeat_signs(sy)
     if rules.on('system-key'):
-        tidied['bar set to the key of its system'] = system_key(res['systems'])
+        with decisions.watch('system-key', sy):
+            tidied['bar set to the key of its system'] = system_key(sy)
     if rules.on('page-tie'):
-        tidied['tie over a page break'] = page_ties(work, res['systems'])
+        tidied['tie over a page break'] = page_ties(work, sy)      # page-tie and line-tie watched there, line by line
     if rules.on('tied-pitch'):
-        tidied['accidental kept over a tie'] = tied_pitch(res['systems'])
+        with decisions.watch('tied-pitch', sy):
+            tidied['accidental kept over a tie'] = tied_pitch(sy)
     if rules.on('ottava'):
-        tidied['note under an 8va'] = ottavas(work, res['systems'])
+        with decisions.watch('ottava', sy):
+            tidied['note under an 8va'] = ottavas(work, sy)
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     corrections.drop_seen(res['systems'])
