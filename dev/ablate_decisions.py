@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Does switching one rule off take away its own decisions and nothing else?
+
+    python dev/ablate_decisions.py OUTDIR [--list N]
+
+OUTDIR is what dev/ablate.py wrote: OUTDIR/<job>/_all.json with _all.decisions.json (every rule on) and, for each
+rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, over all jobs:
+
+  own       decisions of the rule with every rule on (how often it fires)
+  left      decisions of the rule that are still there with it off: must be 0, else the switch does not reach
+            every place the rule acts
+  others-   decisions of other rules that are gone with it off   } the rules that depend on it: each one is a
+  others+   decisions of other rules that are new with it off    } dependency to be declared in the registry
+  bars      staff-bars whose adopted reading changed, and staves whose clef changed (as ablate.py counts them)
+  unowned   changed staff-bars at which the rule had no decision and no other rule's decision came or went: a
+            change no record explains
+
+A decision is the same one when rule, place, field, before and after are the same. A job in which the systems
+themselves are other with the rule off (another layout) is counted under "layout" and left out of the rest: places
+cannot be compared there. Exit 1 when any "left" or "unowned" is not 0."""
+import argparse, collections, glob, json, os, sys
+
+
+def decisions(path):
+    """-> {identity of a decision: its record}"""
+    if not os.path.exists(path):
+        sys.exit(f'{path}: no decisions beside the fusion (made before stage 2B?)')
+    return {json.dumps([r['rule'], r['at'], r['field'], r['before'], r['after']], sort_keys=True): r
+            for r in json.load(open(path))['decisions']}
+
+
+def bars(path):
+    """-> (the layout, {(page, system, staff, col): what was adopted there})"""
+    f = json.load(open(path))
+    out = {}
+    for s in f['systems']:
+        for k, st in enumerate(s['staves']):
+            out[s['page'], s['system'], k, None] = json.dumps(st.get('clef'))      # the staff itself: its clef
+            for c, b in enumerate(st['bars']):
+                out[s['page'], s['system'], k, c] = json.dumps(
+                    [b.get('events'), b.get('L'), b.get('key'), b.get('unpitched'), s['repeats'][c], s['endings'][c]], sort_keys=True)
+    return [(s['page'], s['system'], s['ncol'], len(s['staves'])) for s in f['systems']], out
+
+
+def place(r):
+    """the staff-bars a decision is about: its bar, or every bar of its staff or system"""
+    at = r['at']
+    return (at['page'], at['system'], at.get('staff'), at.get('col'))
+
+
+def covers(p, bar):
+    return p[:2] == bar[:2] and p[2] in (None, bar[2]) and (p[3] is None or p[3] == bar[3])
+
+
+def compare(base, off, rule):
+    """one job, one rule -> counts, the dependent rules, the unexplained bars"""
+    (lay0, b0), (lay1, b1) = bars(base + '.json'), bars(off + '.json')
+    d0, d1 = decisions(base + '.decisions.json'), decisions(off + '.decisions.json')
+    n = collections.Counter(own=sum(r['rule'] == rule for r in d0.values()))
+    if lay0 != lay1:
+        n['layout'] = 1
+        return n, collections.Counter(), []
+    n['left'] = sum(r['rule'] == rule for r in d1.values())
+    gone = [r for k, r in d0.items() if k not in d1 and r['rule'] != rule]
+    new = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule]
+    n['others-'], n['others+'] = len(gone), len(new)
+    dep = collections.Counter(r['rule'] for r in gone + new)
+    explained = [place(r) for r in gone + new] + [place(r) for r in d0.values() if r['rule'] == rule]
+    changed = [k for k in b0 if b0[k] != b1.get(k)]
+    n['bars'] = len(changed)
+    unowned = [k for k in changed if not any(covers(p, k) for p in explained)]
+    n['unowned'] = len(unowned)
+    return n, dep, unowned
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('outdir'); ap.add_argument('--list', type=int, default=5)
+    a = ap.parse_args()
+    jobs = sorted(d for d in glob.glob(os.path.join(a.outdir, '*')) if os.path.exists(os.path.join(d, '_all.json')))
+    if not jobs:
+        sys.exit(f'{a.outdir}: no job with _all.json')
+    names = sorted({os.path.basename(p)[:-5] for d in jobs for p in glob.glob(os.path.join(d, '*.json'))
+                    if not p.endswith('.decisions.json')} - {'_all'})
+    cols = ('own', 'left', 'others-', 'others+', 'bars', 'unowned', 'layout')
+    print(f'{len(jobs)} jobs\n{"rule":20}' + ''.join(f'{c:>9}' for c in cols) + '  depends on it')
+    bad = False
+    for rule in names:
+        total, deps, shown = collections.Counter(), collections.Counter(), []
+        for d in jobs:
+            if not os.path.exists(os.path.join(d, rule + '.json')):
+                continue
+            n, dep, unowned = compare(os.path.join(d, '_all'), os.path.join(d, rule), rule)
+            total += n; deps += dep
+            shown += [(os.path.basename(d),) + k for k in unowned]
+        bad |= bool(total['left'] or total['unowned'])
+        print(f'{rule:20}' + ''.join(f'{total[c]:>9}' for c in cols) + '  ' + ', '.join(f'{k} {v}' for k, v in deps.most_common()))
+        for x in shown[:a.list]:
+            print('    unowned: job %s page %s system %s staff %s bar %s' % (x[:4] + ('(clef)' if x[4] is None else x[4],)))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == '__main__':
+    main()
