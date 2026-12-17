@@ -83,7 +83,7 @@ IO = {
     'audiveris-heads': (['work/pages', 'work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-heads']),
     'homr': (['work/pages', 'work/page_info.json', 'job.json'], ['work/omr/homr'], ('CSA_HOMR',)),
     'fuse': (['work/omr', 'work/staves.json', 'work/page_info.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
-             ['work/fused.json']),
+             ['work/fused.json', 'work/decisions.json']),
     'percussion': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'answers.json', 'job.json'], ['work/percussion.json']),
     'voices': (['work/fused.json', 'work/pages', 'work/rect', 'work/page_info.json', 'answers.json', 'job.json'],
                ['work/voices.json']),

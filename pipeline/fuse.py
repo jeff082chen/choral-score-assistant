@@ -31,10 +31,10 @@ from page_image import group_systems, image_barlines, cross_head, repeat_glyph, 
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
 import corrections  # noqa: E402
+import decisions  # noqa: E402
 from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
 from jsonio import dump_atomic  # noqa: E402
 
-PREFER = 'homr'          # fixed preference when no rule decides
 
 
 def octaves(e, n):
@@ -77,13 +77,16 @@ def merge(main, alt, heads=False):
         if not same:
             agree = [sum(b['status'] == 'agree' for s in f for st in s['staves'] for b in st['bars']) for f in (m, a)]
             out += a if agree[1] > agree[0] else m
+            for x in (a if agree[1] > agree[0] else []):         # the main reading's page stands as it is: no decision
+                decisions.note(x, 'second-reading', 'audiveris_page', None, 'alt', ('audiveris',))
             note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
             continue
         for x, y in zip(m, a):
             for sx, sy in zip(x['staves'], y['staves']):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
                     if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
-                        sx['bars'][i] = dict(by, audiveris_page='alt'); note['bars_from_alt'] += 1
+                        sx['bars'][i] = dict(by, audiveris_page='alt'); decisions.follow(sx['bars'][i], by); note['bars_from_alt'] += 1
+                        decisions.note(sx['bars'][i], 'second-reading', 'audiveris_page', None, 'alt', ('audiveris',))
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
 
@@ -415,12 +418,14 @@ def decide(system):
                 b.update(events=copied(ea if src == 'audiveris' else eh), status='agree', source=src); continue
             va, vh = valid(ea, L) and bool(na), valid(eh, L) and bool(nh)
             if va != vh and rules.on('length'):
-                b.update(events=copied(ea if va else eh), status='rule-length', source='audiveris' if va else 'homr'); continue
+                b.update(events=copied(ea if va else eh), status='rule-length', source='audiveris' if va else 'homr')
+                decisions.note(b, 'length', 'source', None, b['source'], ('audiveris', 'homr')); continue
             # neither reading has notes that fill the bar: a whole-bar rest one engine saw stands against notes of the
             # other that do not add up (a rest sign taken for a note, notes made up on an empty staff)
             ra, rh = bool(ea) and not na, bool(eh) and not nh
             if ra != rh and not (va or vh) and rules.on('rest-or-notes'):
-                b.update(events=copied(ea if ra else eh), status='rule-length', source='audiveris' if ra else 'homr'); continue
+                b.update(events=copied(ea if ra else eh), status='rule-length', source='audiveris' if ra else 'homr')
+                decisions.note(b, 'rest-or-notes', 'source', None, b['source'], ('audiveris', 'homr')); continue
             pending.append((c, st))
     for c, st in pending:
         b = st['bars'][c]; ea, eh = b['a'], b['h']
@@ -439,8 +444,12 @@ def decide(system):
         sh = sum((t, s_, al) in others for t, d, s_, al, o in nh - na)
         if sa != sh and rules.on('doubling'):
             b.update(events=copied(ea if sa > sh else eh), status='rule-doubling', source='audiveris' if sa > sh else 'homr',
-                     uncertain=True); continue
-        b.update(events=copied(ea if PREFER == 'audiveris' else eh), status='prior', source=PREFER, uncertain=True)
+                     uncertain=True)
+            decisions.note(b, 'doubling', 'source', None, b['source'], ['audiveris', 'homr'] + [f'staff:{k}' for k, o in enumerate(system['staves']) if o is not st])
+            continue
+        prefer = 'homr' if rules.on('prefer-homr') else 'audiveris'
+        b.update(events=copied(ea if prefer == 'audiveris' else eh), status='prior', source=prefer, uncertain=True)
+        decisions.note(b, 'prefer-homr', 'source', None, prefer, ('audiveris', 'homr'))
     for st in system['staves']:
         for b in st['bars']:
             corrections.keep_seen(b)
@@ -637,6 +646,8 @@ def main():
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     corrections.drop_seen(res['systems'])
+    made = decisions.collect(res['systems'], to_json)        # beside the fusion: work/decisions.json
+    dump_atomic(dict(decisions=made), os.path.join(os.path.dirname(os.path.abspath(out)), 'decisions.json'), ensure_ascii=False)
     dump_atomic(res, out, default=to_json, ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '

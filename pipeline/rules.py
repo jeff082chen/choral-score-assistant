@@ -155,6 +155,9 @@ register('system-key',
 register('tied-pitch',
          'a note a tie leads to over a bar line keeps the accidental of the note it comes from',
          thresholds=[], reads=['adopted'], evidence=[], makes='pitch')
+register('prefer-homr',
+         "where no rule decides between two readings of a bar, homr's stands (off: Audiveris' stands)",
+         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
 
 
 VALUES = {(r.name, t[0]): t[1] for r in REGISTRY.values() for t in r.thresholds}
