@@ -1,0 +1,110 @@
+job	page	system	col	rule	before	current_output	correct_on_page
+004__01-in-estonian-from-parish	4	1	1	usual-length	3	2	3
+004__01-in-estonian-from-parish	7	1		usual-carried	1/2	9	3
+004__01-in-estonian-from-parish	8	0		usual-carried	2	9	2
+007__01-piece	14	1		usual-carried	3	4	4
+009__01-piece	15	1	1	single-reading-length	9/2	4	4
+013__01-piece	3	1	2	single-reading-length	13/3	4	4
+021__01-sanctus	1	1	1	usual-length	4	8	8
+021__01-sanctus	1	2	2	usual-length	8	4	8
+025__01-piece	8	1	3	usual-length	11/2	4	4
+029__01-piece	2	0	3	single-reading-length	6	4	4
+049__01-missa-brevis	2	0	1	usual-length	11/2	6	6
+049__01-missa-brevis	2	0	1	both-read-length	6	11/2	6
+049__03-missa-brevis	32	1		usual-carried	11/2	6	6
+049__03-missa-brevis	34	0	1	usual-length	6	3	6
+049__03-missa-brevis	34	0	1	both-read-length	3	6	6
+049__04-missa-brevis	47	0		usual-carried	3/2	4	4
+053__01-gloria	3	0	0	single-reading-length	11/2	7/2	3
+053__01-gloria	4	1	3	usual-length	5/2	3	3
+053__01-gloria	5	2	3	usual-length	3	7/2	3
+053__01-gloria	5	2	3	both-read-length	7/2	3	3
+053__01-gloria	6	1	1	usual-length	3	7/2	3
+053__01-gloria	6	1	1	both-read-length	7/2	3	3
+053__01-gloria	7	1	1	both-read-length	7/2	3	3
+053__01-gloria	7	2	1	both-read-length	7/2	3	3
+053__01-gloria	8	0	1	usual-length	3	7/2	3
+053__01-gloria	8	0	1	both-read-length	7/2	3	3
+053__01-gloria	9	0	1	usual-length	3	7/2	3
+053__01-gloria	9	2	1	usual-length	3/2	3	3/2
+053__01-gloria	9	2	1	both-read-length	3	3/2	3/2
+055__01-magnum-mysterium	4	2		usual-carried	10	4	4
+055__01-magnum-mysterium	4	2	0	single-reading-length	10	4	7
+055__01-magnum-mysterium	5	0	1	single-reading-length	4	3	4
+059__01-she-walks-in-beauty	2	1	3	usual-length	4	3	4
+059__01-she-walks-in-beauty	2	1	3	cut-to-metre	3	4	4
+060__01-piece	6	1	2	usual-length	3	4	3
+060__01-piece	8	1	0	single-reading-length	5	4	4
+065__01-ai-king-ku-tshi-lian-tsin-al	8	1	2	single-reading-length	25/6	4	4
+066__01-piece	10	1	0	single-reading-length	9/2	4	4
+067__01-piece	4	0		usual-carried	17/2	3	3
+067__01-piece	4	0	1	single-reading-length	9	3	3
+067__01-piece	8	0	1	usual-length	2	3	3
+067__01-piece	9	1		usual-carried	6	3	6
+067__01-piece	10	1		usual-carried	9/2	6	6
+071__01-piece	1	0	0	rest-length	0	3	4
+071__01-piece	2	0	0	usual-length	4	3	4
+071__01-piece	2	0	0	both-read-length	3	4	4
+071__01-piece	4	1	2	usual-length	5	4	5
+071__01-piece	4	1	2	cut-to-metre	4	5	5
+072__01-piece	6	1		usual-carried	0	3	3
+072__01-piece	9	0	0	both-read-length	6	5	5
+073__01-piece	5	0		usual-carried	6	4	4
+075__01-piece	1	0	0	rest-length	0	4	4
+075__01-piece	1	0	1	rest-length	0	4	4
+075__01-piece	1	0	2	rest-length	0	4	4
+075__01-piece	1	0	3	rest-length	0	4	4
+077__01-piece	1	0	0	rest-length	0	3	3
+077__01-piece	1	1	0	rest-length	0	3	3
+077__01-piece	1	2	0	rest-length	0	3	3
+080__01-piece	1	0	0	rest-length	0	3	3
+080__01-piece	1	1	0	rest-length	0	3	3
+081__01-piece	1	0	0	rest-length	0	4	4
+082__01-piece	1	0	0	rest-length	0	4	4
+082__01-piece	1	1	0	rest-length	0	4	4
+083__02-piece	8	0	0	rest-length	0	3	4
+083__02-piece	9	0	0	usual-length	4	3	4
+083__02-piece	9	0	0	both-read-length	3	4	4
+083__02-piece	11	1	2	usual-length	5	4	5
+083__02-piece	11	1	2	cut-to-metre	4	5	5
+083__03-piece	20	1		usual-carried	0	3	3
+083__03-piece	23	0	0	both-read-length	6	5	5
+083__04-piece	28	0		usual-carried	6	4	4
+083__06-piece	36	0	0	rest-length	0	4	4
+083__06-piece	36	0	1	rest-length	0	4	4
+083__06-piece	36	0	2	rest-length	0	4	4
+083__06-piece	36	0	3	rest-length	0	4	4
+083__08-piece	53	0	0	rest-length	0	3	3
+083__08-piece	53	1	0	rest-length	0	3	3
+083__08-piece	53	2	0	rest-length	0	3	3
+083__11-piece	85	0	0	rest-length	0	3	3
+083__11-piece	85	1	0	rest-length	0	3	3
+083__12-piece	91	0	0	rest-length	0	4	4
+083__13-piece	94	0	0	rest-length	0	4	4
+083__13-piece	94	1	0	rest-length	0	4	4
+086__01-sing-joyfully-to-god-our-strength	8	0	1	usual-length	4	3	4
+086__01-sing-joyfully-to-god-our-strength	8	0	3	usual-length	4	3	4
+087__01-sing-sing-sing	2	0	0	rest-length	0	4	4
+087__01-sing-sing-sing	2	0	1	rest-length	0	4	4
+087__01-sing-sing-sing	2	0	2	rest-length	0	4	4
+091__01-piece	5	0	3	usual-length	2	4	2
+091__01-piece	5	0	3	both-read-length	4	2	2
+091__01-piece	8	1	2	usual-length	3	4	3
+091__01-piece	8	1	2	both-read-length	4	3	3
+091__01-piece	12	1	1	usual-length	5	3	5
+091__01-piece	12	1	1	cut-to-metre	3	5	5
+093__01-piece	9	1	2	single-reading-length	5	4	4
+095__01-birthday-madrigals	8	1	1	usual-length	3	4	4
+098__01-the-lamb	2	1		usual-carried	11	4	無
+098__01-the-lamb	3	2		usual-carried	11/2	4	無
+105__01-piece	12	0	0	single-reading-length	5	4	4
+106__01-piece	13	1		usual-carried	2	4	4
+106__01-piece	13	1	1	usual-length	6	4	6
+106__01-piece	13	1	1	cut-to-metre	4	6	6
+108__01-pastime-with-good-company	2	0	0	single-reading-length	5	4	4
+109__01-hurricane	6	0	0	usual-length	2	3	2
+109__01-hurricane	6	0	0	both-read-length	3	2	2
+109__03-glacier	20	1	0	both-read-length	4	5	4
+110__01-piece	3	0		usual-carried	17/4	4	4
+110__01-piece	3	0	0	usual-length	17/4	4	4
+110__01-piece	3	1		usual-carried	9/2	4	4
