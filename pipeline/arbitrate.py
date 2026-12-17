@@ -81,7 +81,7 @@ def not_sent(fused, s, k, c, why, what='bar'):
                                                        what=what, why=why))
 
 
-def grace_notes(fused, roles, work, host, model, cache, log, page):
+def grace_notes(fused, roles, work, host, model, cache, log, page, moved=()):
     """Grace notes of the sung staves. homr reads most of them, and reads other small signs as grace notes too (about
     one in five of its grace notes is none); Audiveris reads few. So where homr read one, the model looks at the
     place: a grace note it sees stands (grace_mark='seen' keeps it through corrections.grace_both), on the note of
@@ -91,6 +91,8 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
     is nine staff spaces wide, so a real grace note beside a misread one confirms it. Not asked: keyboard staves
     (homr finds few of their grace notes and misplaces them: of about 29 on two pages it placed none rightly), bars of
     cross noteheads (homr reads whole passages of them as grace notes).
+    Not asked either in a bar the model moved to Audiveris (moved: (page, system, staff, col)): having compared the
+    two readings there, it turned homr's down, and a grace note is not taken from it onto Audiveris's notes.
     Every place asked is counted in fused['grace_checks'] and each grace note that stands is listed for review
     (review.py). -> the counts"""
     import cv2
@@ -102,7 +104,7 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
                 continue
             sp = st['spacing']
             for c, b in enumerate(st['bars']):
-                if b.get('unpitched'):
+                if b.get('unpitched') or ((s['page'], s['system'], k, c) in moved and b['source'] == 'audiveris'):
                     continue
                 for h in BAR.current(b, 'homr') or []:
                     if not h.get('grace') or not h.get('pos') or h['rest']:
@@ -260,7 +262,7 @@ def main():
             return pages[pg]
         import rules
         if rules.on('grace-seen'):
-            fused['grace_checks'] = grace_notes(fused, roles, work, a.host, a.grace_model, cache, log, page)
+            fused['grace_checks'] = grace_notes(fused, roles, work, a.host, a.grace_model, cache, log, page, moved)
             print('grace notes:', fused['grace_checks'])
     import fuse
     rerun_corrections(fused['systems'], moved)

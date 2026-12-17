@@ -162,7 +162,8 @@ register('grace-seen',
                  "reading now (bars.current: the adopted events where they came from homr, so not those grace-both took "
                  "out). Reading homr's own would ask about 36 more in the scores we test on, which needs the real model and a check "
                  "page by page, and which staff a grace note belongs to is not settled yet: left to the recognition fixes. "
-                 "In a bar the model gave to Audiveris it asks about the grace notes of homr's reading as read")
+                 "Not asked either in a bar the model, having compared the two readings, gave to Audiveris: homr's reading "
+                 "was turned down there, so no grace note is taken from it")
 register('system-key',
          'a staff read with fewer signs in its key than most readings of its system have takes them',
          thresholds=[('votes', 3, 'key readings of the system', UNMEASURED), ('majority', 0.5, 'key readings of the system', UNMEASURED)], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves'], makes='pitch')
