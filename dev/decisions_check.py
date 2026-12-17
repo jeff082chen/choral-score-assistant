@@ -56,7 +56,7 @@ def check(work):
     have = collections.defaultdict(set)         # (page, system, staff, col) -> {(field, onset or None)}
     for d in made:
         at = d['at']
-        if 'col' in at:
+        if 'col' in at and 'staff' in at:       # of one bar; one of a staff, a system or a column of a system explains no event
             have[at['page'], at['system'], at['staff'], at['col']].add((d['field'], onset(at['onset']) if 'onset' in at else None))
     missing = []
     for s in fused['systems']:

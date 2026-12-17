@@ -35,3 +35,11 @@ def test_events_that_are_not_the_readings_need_a_decision_for_the_whole_bar(tmp_
     bar = dict(a=[E('0'), E('1')], h=None, events=[E('0', dur='2', rest=True, pitches=[])], status='single', source='audiveris')
     assert [m[0] for m in decisions_check.check(_work(tmp_path, bar, []))] == ['events']
     assert decisions_check.check(_work(tmp_path, bar, [dict(rule='silent-bar', field='events', at=AT)])) == []
+
+
+def test_a_decision_about_a_system_a_staff_or_a_column_is_read_and_explains_no_event(tmp_path):
+    bar = dict(a=[E('0')], h=[E('0')], events=[E('0', ties=[True])], status='agree', source='audiveris')
+    wider = [dict(rule='bar-count', field='ncol', at=dict(page=1, system=0)),
+             dict(rule='clef-vote', field='clef', at=dict(page=1, system=0, staff=0)),
+             dict(rule='usual-length', field='ties', at=dict(page=1, system=0, col=0))]
+    assert [m[0] for m in decisions_check.check(_work(tmp_path, bar, wider))] == ['ties']
