@@ -100,8 +100,9 @@ def tie_union(system, n):
     for st in system['staves']:
         seq = []                                      # notes of the comparable bars in order: [bar, event, pitch, a, h]
         for b in st['bars']:
-            fa, fh, fe = flags(seen(b, 'a') or []), flags(seen(b, 'h') or []), flags(b.get('events') or [])
-            if not (seen(b, 'a') and seen(b, 'h') and b.get('events')) or not (set(fa) == set(fh) == set(fe)):
+            ra, rh = BAR.reading(b, 'audiveris'), BAR.reading(b, 'homr')       # what each engine saw
+            fa, fh, fe = flags(ra or []), flags(rh or []), flags(b.get('events') or [])
+            if not (ra and rh and b.get('events')) or not (set(fa) == set(fh) == set(fe)):
                 seq.append(None); continue
             for i in sorted(range(len(b['events'])), key=lambda i: F(b['events'][i]['onset'])):
                 e = b['events'][i]
