@@ -87,6 +87,8 @@ def merge(main, alt, heads=False, variants=('', '')):
                     if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
                         sx['bars'][i] = dict(by, audiveris_page='alt'); decisions.follow(sx['bars'][i], by); note['bars_from_alt'] += 1
                         decisions.note(sx['bars'][i], 'second-reading', 'status', bx['status'], by['status'], tuple('audiveris' + x for x in variants))
+                        if bx['L'] != by['L']:     # its length is the other fusion's (the system's record is of the first)
+                            decisions.note(sx['bars'][i], 'second-reading', 'L', bx['L'], by['L'], tuple('audiveris' + x for x in variants))
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
 
@@ -351,22 +353,23 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             shift = shifts.get(r['slot'], 0) if shifts is not None else 0
             a_oct = r['a']['clef'][2] if r['a'] and r['a']['clef'] else None
             bars = []
+            octave = {}                                     # engine -> the shift its reading of this staff got
             for c in range(ncol):
                 L = sysrec['lengths'][c]
                 ea = r['a_bars'][c] if r['a_bars'] else None
                 eh = r['h_bars'][c] if r['h_bars'] else None
-                why = {}                                    # the bar's decisions, noted on it once it is made
-                was = lambda: dict(a=ea, h=eh)
-                def changed(rule, before, origin=None):
-                    why.setdefault('list', []).append((rule, before, dict(a=ea, h=eh), origin))
-                octave = []                                 # (engine, shift): one decision for the whole bar
+                why = []                    # (rule, engine, reading before, after, from): noted on the bar once it is made
                 if eh is not None and shift:
-                    eh = [octaves(e, shift) for e in eh]; octave.append(('homr', shift))
+                    eh = [octaves(e, shift) for e in eh]
+                    if eh:
+                        octave['homr'] = shift
                 # Audiveris misses the small 8 of an octave clef on some pages, or the whole clef (its notes are then
                 # at written pitch): bring those to the slot's usual reading
                 da = shift - (a_oct or 0) if shifts is not None and r['slot'] in shifts else 0
                 if ea is not None and da:
-                    ea = [octaves(e, da) for e in ea]; octave.append(('audiveris', da))
+                    ea = [octaves(e, da) for e in ea]
+                    if ea:
+                        octave['audiveris'] = da
                 if eh and len(eh) == 1 and not eh[0]['rest'] and F(eh[0]['onset']) == 0 and F(eh[0]['dur']) == rules.value('breve', 'whole') and L == rules.value('breve', 'bar') \
                         and not (ea and notes_of(ea)) and rules.on('breve') \
                         and any(len(b[c]) > 1 and notes_of(b[c]) and fill_of(b[c]) == L
@@ -375,27 +378,23 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                     # a breve, read as the longest note it knows. Only where Audiveris reads no note in the bar (where
                     # it does, the bar is a whole note and a rest homr missed: its reading stands), and where another
                     # part fills the eight quarters with several notes (the length is not this bar's own doing).
-                    w = was(); eh = [dict(eh[0], dur=type(eh[0]['dur'])(L))]; changed('breve', w, ('homr', 'audiveris', 'other-staves'))
+                    why.append(('breve', 'homr', eh, [dict(eh[0], dur=type(eh[0]['dur'])(L))], ('homr', 'audiveris', 'other-staves')))
+                    eh = why[-1][3]
                 if eh is not None and not eh and ea and rules.on('homr-silent'):
-                    w = was(); eh = None            # homr has nothing in this bar: no reading, not an empty one
-                    changed('homr-silent', w)
+                    why.append(('homr-silent', 'homr', eh, None, ('homr', 'audiveris')))
+                    eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 if eh and rules.on('undot'):
-                    w = was(); eh = undot(img, eh, L, staves[r['staff']]['spacing']); changed('undot', w, ('homr', 'image:dots'))
+                    why.append(('undot', 'homr', eh, undot(img, eh, L, staves[r['staff']]['spacing']), ('homr', 'image:dots')))
+                    eh = why[-1][3]
                 heads = [x for x in (cross_head(img, e['pos'][0], e['pos'][1], staves[r['staff']]['spacing'])
                                      for e in eh or [] if not e['rest'] and e.get('pos')) if x is not None]
                 # from here on the two readings stay as they are (frozen.py): what is adopted is a copy (decide)
                 bars.append(dict(a=freeze(ea), h=freeze(eh), L=L, heads=(sum(heads), len(heads)),
                                  again=bool(r['sign'][c] or r['a_bars'] and r['a']['again'][c]), sign=r['sign'][c]))
-                for k, d in octave:
-                    if (ea if k == 'audiveris' else eh):
-                        decisions.note(bars[-1], shift_by.get(r['slot'], 'octave-vote'), k[0] + '.octave', 0, d, (k, 'other-systems'))
                 for k, evs in r['aside'].get(c, ()):
                     decisions.reading(bars[-1], 'repeat-sign', k, evs, [], (k, 'image:repeat-sign'))
-                for rule, w, now, origin in why.get('list', ()):
-                    for k in ('audiveris', 'homr'):
-                        x = k[0]
-                        if w[x] is not now[x]:
-                            decisions.reading(bars[-1], rule, k, w[x], now[x], origin)
+                for rule, k, old, new, origin in why:
+                    decisions.reading(bars[-1], rule, k, old, new, origin)
             ca, ch = (r['a'] or {}).get('clef'), (r['h'] or {}).get('clef')
             clef = ca or ch
             kinds = {x['kind'] for x in (r['a'], r['h']) if x and x['kind']}
@@ -411,6 +410,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                                          spacing=staves[r['staff']]['spacing'],
                                          top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4],
                                          eight=eight_under_clef(img, staves[r['staff']]) if shifts is None else None))
+            for k, d in octave.items():     # the octave is the slot's: one decision for the staff of this system
+                decisions.note(sysrec['staves'][-1], shift_by.get(r['slot'], 'octave-vote'), k[0] + '.octave', 0, d, (k, 'other-systems'))
         sysrec['extents'] = ext
         for rule, field, x, y, origin, *col in made:
             decisions.note(sysrec, rule, field, x, y, origin, col=col[0] if col else None)

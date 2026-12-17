@@ -58,7 +58,14 @@ def reading(obj, rule, engine, old, new, origin=None):
     """a rule changed an engine's reading of a bar before it was frozen (fuse.fuse_page): field 'a.dur', 'h.pitches'
     ...; 'a' or 'h' alone where it put other events in its place"""
     k = 'a' if engine == 'audiveris' else 'h'
-    for f, x, y, on in changes(old or [], new or []) if (old is None) == (new is None) else [(None, len(old or []), new and len(new), None)]:
+    if old is not None and new is not None and len(old) == len(new) and [e['onset'] for e in old] != [e['onset'] for e in new]:
+        # the same events, some made shorter or longer (undot): each change but that of the onsets after it, at the
+        # event's onset as it was read
+        found = [(f, x.get(f), y.get(f), x['onset']) for x, y in zip(old, new) for f in sorted(set(x) | set(y))
+                 if f != 'onset' and x.get(f) != y.get(f)]
+    else:
+        found = changes(old or [], new or []) if (old is None) == (new is None) else [(None, len(old or []), new and len(new), None)]
+    for f, x, y, on in found:
         note(obj, rule, k if f is None else f'{k}.{f}', x, y, [engine] if origin is None else origin, onset=on)
 
 
