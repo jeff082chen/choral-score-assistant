@@ -15,6 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from page_image import MIN_SIDE, crop_of  # noqa: E402,F401  (in page_image, so that review need not load arbitration)
 from jsonio import dump_atomic  # noqa: E402
+import corrections  # noqa: E402
+from frozen import freeze, copied  # noqa: E402
 
 TYPES = {F(4): 'whole', F(2): 'half', F(1): 'quarter', F(1, 2): 'eighth', F(1, 4): '16th', F(1, 8): '32nd'}
 ACC = {0: '', 1: '#', -1: 'b', 2: '##', -2: 'bb'}
@@ -100,7 +102,7 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
             for c, b in enumerate(st['bars']):
                 if b.get('unpitched'):
                     continue
-                for h in b.get('h') or []:
+                for h in corrections.seen(b, 'h') or []:
                     if not h.get('grace') or not h.get('pos') or h['rest']:
                         continue
                     at = next((i for i, e in enumerate(b.get('events') or [])
@@ -166,6 +168,9 @@ def main():
         for st in s['staves']:
             for b in st['bars']:
                 b.pop('not_arbitrated', None)
+                b.update(a=freeze(b.get('a')), h=freeze(b.get('h')))   # the engines' readings stay as they are
+                if b.get('status') != 'repeat-sign':     # events taken from another bar (corrections.repeat_signs)
+                    corrections.keep_seen(b)
     pages = {}
     n = changed = 0
     think = False if a.think == 'false' else a.think
@@ -184,7 +189,7 @@ def main():
                     clef = st['clef'] or ['G', 2, 0]
                     up = 1 if clef[0] == 'G' and st.get('shift') == -1 else 0
                     swap = int(hashlib.sha1(iid.encode()).hexdigest(), 16) % 2 == 1
-                    cand = {'A': b['h'] if swap else b['a'], 'B': b['a'] if swap else b['h']}
+                    cand = {'A': corrections.seen(b, 'h' if swap else 'a'), 'B': corrections.seen(b, 'a' if swap else 'h')}
                     key = hashlib.sha1(json.dumps([iid, a.model, cand], sort_keys=True, default=str).encode()).hexdigest()
                     if key in cache:
                         choice = cache[key]['choice']
@@ -219,7 +224,9 @@ def main():
                         src = ('homr' if swap else 'audiveris') if choice == 'A' else ('audiveris' if swap else 'homr')
                         if src != b['source']:
                             changed += 1
-                        b.update(events=b['h'] if src == 'homr' else b['a'], source=src, status='model', decided_from=b['status'])
+                        now = corrections.seen(b, 'h' if src == 'homr' else 'a')
+                        b.update(events=now if now is b['events'] else copied(now), source=src, status='model', decided_from=b['status'])
+                        corrections.keep_seen(b)
                     elif choice == 'NEITHER':
                         b['model_says_neither'] = True
         def page(pg):
@@ -230,11 +237,12 @@ def main():
         if rules.on('grace-seen'):
             fused['grace_checks'] = grace_notes(fused, roles, work, a.host, a.grace_model, cache, log, page)
             print('grace notes:', fused['grace_checks'])
-    import corrections, fuse
+    import fuse
     for s in fused['systems']:
         corrections.tidy(s)                 # a reading taken over from an engine brings its own marks and ties
     corrections.sung_anew(fused['systems'])
     corrections.repeat_signs(fused['systems'])
+    corrections.drop_seen(fused['systems'])
     dump_atomic(fused, path, ensure_ascii=False, default=fuse.to_json)
     print(f'{n} bars sent or reused, {changed} readings changed')
 

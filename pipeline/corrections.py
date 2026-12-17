@@ -11,6 +11,31 @@ from page_image import tie_arrives, ottava_marks, fermata_marks
 from readings import notes_of
 
 
+def seen(b, k):
+    """An engine's reading of bar b ('a' or 'h') as the corrections have always seen it. Until stage 2A the reading
+    adopted by fuse.decide was the adopted list itself, so a correction made to the adopted events showed in that
+    reading too, until a rule put a new list in its place (fermata_vote, silent_bar, repeat_signs). The readings now
+    stay as the engines gave them (frozen.py), and b['_seen'] keeps, in memory only, the list that reading was:
+    reading it here leaves every rule's result as it was. Stage 2B decides, rule by rule, which of the two it wants."""
+    return (b.get('_seen') or {}).get(k, b.get(k))
+
+
+
+def keep_seen(b):
+    """b's adopted events were just taken from the reading of b['source'] (fuse.decide, arbitrate.py): that is the
+    reading seen() gives for that engine from now on (as long as no rule puts a new list in the place of the events)"""
+    if b.get('source') in ('audiveris', 'homr'):
+        b['_seen'] = dict(b.get('_seen') or {}, **{'a' if b['source'] == 'audiveris' else 'h': b['events']})
+
+
+def drop_seen(systems):
+    """what seen() keeps is for this process only: not written to fused.json"""
+    for s in systems:
+        for st in s['staves']:
+            for b in st['bars']:
+                b.pop('_seen', None)
+
+
 def cross(staff):
     """-> per bar of a staff in one system: are its notes sounds without pitch, drawn with crosses for heads
     (cross_head)? Two such heads that are half the bar's notes or more say so; a bar with fewer notes to judge
@@ -46,7 +71,7 @@ def grace_both(system, n):
     saw in the picture stands as well (arbitrate.grace_notes)."""
     for st in system['staves']:
         for b in st['bars']:
-            both = [{F(e['onset']) for e in b.get(k) or [] if e.get('grace')} for k in 'ah']
+            both = [{F(e['onset']) for e in seen(b, k) or [] if e.get('grace')} for k in 'ah']
             for i, e in enumerate(b.get('events') or []):
                 if e.get('grace') and e.get('grace_mark') != 'seen' and F(e['onset']) not in both[0] & both[1]:
                     b['events'][i] = {k: v for k, v in e.items() if k != 'grace'}; n['grace note of one engine dropped'] += 1
@@ -71,8 +96,8 @@ def tie_union(system, n):
     for st in system['staves']:
         seq = []                                      # notes of the comparable bars in order: [bar, event, pitch, a, h]
         for b in st['bars']:
-            fa, fh, fe = (flags(b.get(k) or []) for k in ('a', 'h', 'events'))
-            if not (b.get('a') and b.get('h') and b.get('events')) or not (set(fa) == set(fh) == set(fe)):
+            fa, fh, fe = flags(seen(b, 'a') or []), flags(seen(b, 'h') or []), flags(b.get('events') or [])
+            if not (seen(b, 'a') and seen(b, 'h') and b.get('events')) or not (set(fa) == set(fh) == set(fe)):
                 seq.append(None); continue
             for i in sorted(range(len(b['events'])), key=lambda i: F(b['events'][i]['onset'])):
                 e = b['events'][i]
@@ -188,7 +213,7 @@ def page_ties(job_work, systems):
                 b0, b1 = (p['bars'] or [None])[-1], (q['bars'] or [None])[0]
                 if not b0 or not b1 or not b0.get('L') or b0.get('unpitched') or b1.get('unpitched'):
                     continue
-                where = {(x[0], x[2]): e['pos'] for e in b1.get('h') or [] if not e['rest'] and e.get('pos') and F(e['onset']) == 0
+                where = {(x[0], x[2]): e['pos'] for e in seen(b1, 'h') or [] if not e['rest'] and e.get('pos') and F(e['onset']) == 0
                          for x in e['pitches']}
                 first = {(x[0], x[2]): t for e in b1.get('events') or [] if not e['rest'] and F(e['onset']) == 0
                          for x, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
@@ -270,7 +295,7 @@ def ottavas(job_work, systems):
             for b, (xa, xb) in zip(st['bars'], s.get('extents') or []):
                 if xb < lo or xa > hi or not b.get('events') or b.get('unpitched'):
                     continue
-                where = {F(e['onset']): e['pos'][0] for e in b.get('h') or [] if e.get('pos')}
+                where = {F(e['onset']): e['pos'][0] for e in seen(b, 'h') or [] if e.get('pos')}
                 for i, e in enumerate(b['events']):
                     if e['rest'] or e.get('ottava'):
                         continue
@@ -323,7 +348,7 @@ def fermatas(job_work, systems):
             if at == 'end':
                 i = max(range(len(evs)), key=lambda i: F(evs[i]['onset']) + F(evs[i]['dur']), default=None)
             else:
-                near = [(abs(e['pos'][0] - x), F(e['onset'])) for e in b.get('h') or [] if e.get('pos')]
+                near = [(abs(e['pos'][0] - x), F(e['onset'])) for e in seen(b, 'h') or [] if e.get('pos')]
                 on = min(near)[1] if near and min(near)[0] <= 1.5 * sp else None
                 i = next((i for i, e in enumerate(evs) if F(e['onset']) == on), None)
             if i is not None:
@@ -344,8 +369,8 @@ def sung_anew(systems):
             seq = []                                    # the notes of the line in order: (bar, event index, x, y)
             for b in st['bars']:
                 # homr's positions place the notes only where homr read the notes that stand
-                same = notes_of(b.get('h') or []) == notes_of(b.get('events') or [])
-                where = {F(e['onset']): e['pos'] for e in (b.get('h') or [] if same else []) if e.get('pos') and not e['rest']}
+                same = notes_of(seen(b, 'h') or []) == notes_of(b.get('events') or [])
+                where = {F(e['onset']): e['pos'] for e in (seen(b, 'h') or [] if same else []) if e.get('pos') and not e['rest']}
                 seq += [(b, i, *where.get(F(e['onset']), (None, None))) for i, e in
                         sorted(enumerate(b.get('events') or []), key=lambda t: F(t[1]['onset'])) if not e['rest']]
             xs = [x for _, _, x, _ in seq if x is not None]

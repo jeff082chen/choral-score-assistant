@@ -26,9 +26,11 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import readings, rules
+from frozen import freeze, copied
 from page_image import group_systems, image_barlines, cross_head, repeat_glyph, eight_under_clef
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
                       undot)
+import corrections  # noqa: E402
 from corrections import cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
 from jsonio import dump_atomic  # noqa: E402
 
@@ -344,7 +346,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                     eh = undot(img, eh, L, staves[r['staff']]['spacing'])
                 heads = [x for x in (cross_head(img, e['pos'][0], e['pos'][1], staves[r['staff']]['spacing'])
                                      for e in eh or [] if not e['rest'] and e.get('pos')) if x is not None]
-                bars.append(dict(a=ea, h=eh, L=L, heads=(sum(heads), len(heads)),
+                # from here on the two readings stay as they are (frozen.py): what is adopted is a copy (decide)
+                bars.append(dict(a=freeze(ea), h=freeze(eh), L=L, heads=(sum(heads), len(heads)),
                                  again=bool(r['sign'][c] or r['a_bars'] and r['a']['again'][c]), sign=r['sign'][c]))
             ca, ch = (r['a'] or {}).get('clef'), (r['h'] or {}).get('clef')
             clef = ca or ch
@@ -391,7 +394,8 @@ def valid(events, L):
 
 
 def decide(system):
-    """choose one reading per staff and bar; adds 'events', 'status', 'source' to every bar"""
+    """choose one reading per staff and bar; adds 'events', 'status', 'source' to every bar. 'events' is a copy of the
+    reading chosen: the corrections change it, never the readings"""
     ncol = system['ncol']
     pending = []
     for c in range(ncol):
@@ -402,20 +406,20 @@ def decide(system):
                 b.update(events=[], status='missing', source=None, uncertain=True); continue
             if ea is None or eh is None:
                 ev = ea if ea is not None else eh
-                b.update(events=ev, status='single' if valid(ev, L) else 'single-invalid',
+                b.update(events=copied(ev), status='single' if valid(ev, L) else 'single-invalid',
                          source='audiveris' if ea is not None else 'homr', uncertain=not valid(ev, L)); continue
             na, nh = notes_of(ea), notes_of(eh)
             if na == nh:
                 src = 'audiveris' if valid(ea, L) or not valid(eh, L) else 'homr'
-                b.update(events=ea if src == 'audiveris' else eh, status='agree', source=src); continue
+                b.update(events=copied(ea if src == 'audiveris' else eh), status='agree', source=src); continue
             va, vh = valid(ea, L) and bool(na), valid(eh, L) and bool(nh)
             if va != vh and rules.on('length'):
-                b.update(events=ea if va else eh, status='rule-length', source='audiveris' if va else 'homr'); continue
+                b.update(events=copied(ea if va else eh), status='rule-length', source='audiveris' if va else 'homr'); continue
             # neither reading has notes that fill the bar: a whole-bar rest one engine saw stands against notes of the
             # other that do not add up (a rest sign taken for a note, notes made up on an empty staff)
             ra, rh = bool(ea) and not na, bool(eh) and not nh
             if ra != rh and not (va or vh) and rules.on('rest-or-notes'):
-                b.update(events=ea if ra else eh, status='rule-length', source='audiveris' if ra else 'homr'); continue
+                b.update(events=copied(ea if ra else eh), status='rule-length', source='audiveris' if ra else 'homr'); continue
             pending.append((c, st))
     for c, st in pending:
         b = st['bars'][c]; ea, eh = b['a'], b['h']
@@ -433,9 +437,12 @@ def decide(system):
         sa = sum((t, s_, al) in others for t, d, s_, al, o in na - nh)
         sh = sum((t, s_, al) in others for t, d, s_, al, o in nh - na)
         if sa != sh and rules.on('doubling'):
-            b.update(events=ea if sa > sh else eh, status='rule-doubling', source='audiveris' if sa > sh else 'homr',
+            b.update(events=copied(ea if sa > sh else eh), status='rule-doubling', source='audiveris' if sa > sh else 'homr',
                      uncertain=True); continue
-        b.update(events=ea if PREFER == 'audiveris' else eh, status='prior', source=PREFER, uncertain=True)
+        b.update(events=copied(ea if PREFER == 'audiveris' else eh), status='prior', source=PREFER, uncertain=True)
+    for st in system['staves']:
+        for b in st['bars']:
+            corrections.keep_seen(b)
 
 
 def signed(step, key):
@@ -454,7 +461,7 @@ def system_key(systems):
     for s in systems:
         # a system in which the key changes (the bars of homr, which reads the key bar by bar, do not all have one
         # key) is left as read: what Audiveris read after the change is not known
-        col = [collections.Counter(e['key'] for st in s['staves'] for e in st['bars'][c].get('h') or [] if e.get('key') is not None)
+        col = [collections.Counter(e['key'] for st in s['staves'] for e in corrections.seen(st['bars'][c], 'h') or [] if e.get('key') is not None)
                for c in range(s['ncol'])]
         if len({x.most_common(1)[0][0] for x in col if x}) > 1:
             cons.append(None); continue
@@ -479,7 +486,7 @@ def system_key(systems):
                 other = st.get('key_h') if b.get('source') == 'audiveris' else st.get('key_a')
                 if read is None or read == k or other != k:
                     continue
-                theirs = b.get('h') if b.get('source') == 'audiveris' else b.get('a')
+                theirs = corrections.seen(b, 'h' if b.get('source') == 'audiveris' else 'a')
                 said = {(str(F(x['onset'])), y[0], y[2]): y[1] for x in theirs or [] if not x['rest'] for y in x['pitches']}
                 changed = False
                 for e in b['events']:
@@ -629,6 +636,7 @@ def main():
         tidied['note under an 8va'] = ottavas(work, res['systems'])
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
+    corrections.drop_seen(res['systems'])
     dump_atomic(res, out, default=to_json, ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '

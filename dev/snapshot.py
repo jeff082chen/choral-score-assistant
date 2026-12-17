@@ -17,6 +17,8 @@ Both snapshots of a comparison must come from the same machine: the text reading
 OUTDIR is a folder of your own outside the repository when the jobs are scores that may not be published.
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
+# the steps run here hold the engines' readings so that a change to them fails (pipeline/frozen.py)
+os.environ.setdefault('CSA_GUARD_READINGS', '1')
 HERE = os.path.dirname(os.path.abspath(__file__))
 PIPE = os.path.join(HERE, '..', 'pipeline')
 LINKED = ('pages', 'rect', 'omr')           # large inputs no step after the engines writes to
