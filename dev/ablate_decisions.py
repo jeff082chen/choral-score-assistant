@@ -9,16 +9,26 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
   own       decisions of the rule with every rule on (how often it fires)
   left      decisions of the rule that are still there with it off: must be 0, else the switch does not reach
             every place the rule acts
-  others-   decisions of other rules that are gone with it off   } the rules that depend on it: each one is a
-  others+   decisions of other rules that are new with it off    } dependency to be declared in the registry
+  handed    decisions of other rules that went or came with it off, where the other rule is registered as following
+            this one (rules.REGISTRY[other].follows: it decides only where this one did not), or is no-rule (no rule
+            decided): the dependency is declared
+  undecl    decisions of other rules that went or came with it off without such a declaration: must be 0, each is a
+            dependency between rules that the registry does not show
   bars      staff-bars whose adopted reading changed, and staves whose clef changed (as ablate.py counts them)
   unowned   changed staff-bars at which the rule had no decision and no other rule's decision came or went: a
             change no record explains
 
 A decision is the same one when rule, place, field, before and after are the same. A job in which the systems
 themselves are other with the rule off (another layout) is counted under "layout" and left out of the rest: places
-cannot be compared there. Exit 1 when any "left" or "unowned" is not 0."""
+cannot be compared there. Exit 1 when any "left", "undecl" or "unowned" is not 0."""
 import argparse, collections, glob, json, os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
+import rules
+
+
+def follows(other, rule):
+    """is the other rule declared to decide only where this one did not?"""
+    return other == 'no-rule' or rule in (getattr(rules.REGISTRY.get(other), 'follows', None) or ())
 
 
 def decisions(path):
@@ -63,8 +73,9 @@ def compare(base, off, rule):
     n['left'] = sum(r['rule'] == rule for r in d1.values())
     gone = [r for k, r in d0.items() if k not in d1 and r['rule'] != rule]
     new = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule]
-    n['others-'], n['others+'] = len(gone), len(new)
-    dep = collections.Counter(r['rule'] for r in gone + new)
+    n['handed'] = sum(follows(r['rule'], rule) for r in gone + new)
+    n['undecl'] = len(gone + new) - n['handed']
+    dep = collections.Counter(r['rule'] + ('' if follows(r['rule'], rule) else ' (undeclared)') for r in gone + new)
     explained = [place(r) for r in gone + new] + [place(r) for r in d0.values() if r['rule'] == rule]
     changed = [k for k in b0 if b0[k] != b1.get(k)]
     n['bars'] = len(changed)
@@ -82,7 +93,7 @@ def main():
         sys.exit(f'{a.outdir}: no job with _all.json')
     names = sorted({os.path.basename(p)[:-5] for d in jobs for p in glob.glob(os.path.join(d, '*.json'))
                     if not p.endswith('.decisions.json')} - {'_all'})
-    cols = ('own', 'left', 'others-', 'others+', 'bars', 'unowned', 'layout')
+    cols = ('own', 'left', 'handed', 'undecl', 'bars', 'unowned', 'layout')
     print(f'{len(jobs)} jobs\n{"rule":20}' + ''.join(f'{c:>9}' for c in cols) + '  depends on it')
     bad = False
     for rule in names:
@@ -93,7 +104,7 @@ def main():
             n, dep, unowned = compare(os.path.join(d, '_all'), os.path.join(d, rule), rule)
             total += n; deps += dep
             shown += [(os.path.basename(d),) + k for k in unowned]
-        bad |= bool(total['left'] or total['unowned'])
+        bad |= bool(total['left'] or total['undecl'] or total['unowned'])
         print(f'{rule:20}' + ''.join(f'{total[c]:>9}' for c in cols) + '  ' + ', '.join(f'{k} {v}' for k, v in deps.most_common()))
         for x in shown[:a.list]:
             print('    unowned: job %s page %s system %s staff %s bar %s' % (x[:4] + ('(clef)' if x[4] is None else x[4],)))

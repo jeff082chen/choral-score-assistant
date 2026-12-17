@@ -23,12 +23,12 @@ def run(tmp_path, off, records, name='tie-union', clef='G2'):
     fusion(d, name, off, records, clef)
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     row = [l for l in r.stdout.splitlines() if l.startswith(name)][0].split()
-    return r.returncode, dict(zip(('own', 'left', 'others-', 'others+', 'bars', 'unowned', 'layout'), map(int, row[1:8]))), r.stdout
+    return r.returncode, dict(zip(('own', 'left', 'handed', 'undecl', 'bars', 'unowned', 'layout'), map(int, row[1:8]))), r.stdout
 
 
 def test_a_rule_that_takes_only_its_own_decision_with_it_passes(tmp_path):
     code, n, _ = run(tmp_path, [['x0'], ['y']], [rec('chord-tie', 1, 1)])
-    assert code == 0 and n == dict(own=1, left=0, **{'others-': 0, 'others+': 0}, bars=1, unowned=0, layout=0)
+    assert code == 0 and n == dict(own=1, left=0, handed=0, undecl=0, bars=1, unowned=0, layout=0)
 
 
 def test_a_decision_still_made_with_the_rule_off_fails(tmp_path):
@@ -41,9 +41,14 @@ def test_a_bar_that_changes_where_no_decision_went_or_came_fails(tmp_path):
     assert code == 1 and n['bars'] == 2 and n['unowned'] == 1 and 'bar 1' in out
 
 
-def test_another_rule_whose_decision_changes_is_named_as_depending_on_it(tmp_path):
+def test_another_rule_whose_decision_changes_without_being_declared_to_follow_fails(tmp_path):
     code, n, out = run(tmp_path, [['x0'], ['y0']], [rec('chord-tie', 1, 2)])
-    assert code == 0 and n['others-'] == 1 and n['others+'] == 1 and 'chord-tie 2' in out
+    assert code == 1 and n['undecl'] == 2 and n['handed'] == 0 and 'chord-tie (undeclared) 2' in out
+
+
+def test_no_rule_taking_over_is_a_declared_handing_on(tmp_path):
+    code, n, out = run(tmp_path, [['x0'], ['y']], [rec('chord-tie', 1, 1), rec('no-rule', 0, 1, 'source')])
+    assert code == 0 and n['handed'] == 1 and n['undecl'] == 0
 
 
 def test_a_clef_that_changes_without_a_decision_fails(tmp_path):
