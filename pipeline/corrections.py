@@ -191,7 +191,7 @@ def page_ties(job_work, systems):
     n = 0
     prev = None
     for s, came in zip(systems, before(systems)):
-        if prev and s.get('extents') and (prev['page'] != s['page'] or rules.on('line-tie')):
+        if prev and s.get('extents') and rules.on('page-tie' if prev['page'] != s['page'] else 'line-tie'):
             rect = os.path.join(job_work, 'rect', f'p-{s["page"]:03d}.png')
             gray = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{s["page"]:03d}.png'), 0)
             watched = decisions.watch('page-tie' if prev['page'] != s['page'] else 'line-tie',

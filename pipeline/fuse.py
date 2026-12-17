@@ -712,8 +712,8 @@ def main():
     if rules.on('system-key'):
         with decisions.watch('system-key', sy):
             tidied['bar set to the key of its system'] = system_key(sy)
-    if rules.on('page-tie'):
-        tidied['tie over a page break'] = page_ties(work, sy)      # page-tie and line-tie watched there, line by line
+    if rules.on('page-tie') or rules.on('line-tie'):
+        tidied['tie over a page break'] = page_ties(work, sy)      # page-tie and line-tie switched and watched there
     if rules.on('tied-pitch'):
         with decisions.watch('tied-pitch', sy):
             tidied['accidental kept over a tie'] = tied_pitch(sy)
