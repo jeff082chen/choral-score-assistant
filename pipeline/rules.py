@@ -9,7 +9,8 @@ A rule is registered with
   thresholds  every number it uses: (name, value, what the value is relative to in the document, where it comes from:
               a convention of notation, a measurement, or UNMEASURED: nobody has measured it yet)
   reads       the readings it looks at: audiveris, homr, adopted (the version adopted so far)
-  evidence    what else it looks at: image:<detector>, other-staves, other-systems, lyrics, time-signature, answers, model
+  evidence    what else it looks at: image:<detector>, other-staves, other-systems, lyrics, time-signature, answers, model,
+              clef (the clef decided for the staff, clef-vote's among them)
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
@@ -23,7 +24,7 @@ import collections, os, re
 
 UNMEASURED = 'UNMEASURED'
 READS = {'audiveris', 'homr', 'adopted'}
-EVIDENCE = {'other-staves', 'other-systems', 'lyrics', 'time-signature', 'answers', 'model'}     # and image:<detector>
+EVIDENCE = {'other-staves', 'other-systems', 'lyrics', 'time-signature', 'answers', 'model', 'clef'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
 Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
 REGISTRY = {}
@@ -105,14 +106,14 @@ register('undot',
          thresholds=[], reads=['homr'], evidence=['image:dots'], makes='length')
 register('tenor-octave',
          'a tenor on a treble staff sounds an octave lower, whether or not the 8 was read',
-         thresholds=[], reads=[], evidence=['other-staves'], makes='octave')
+         thresholds=[], reads=[], evidence=['other-staves', 'clef'], makes='octave')
 register('octave-vote',
          "a voice on treble staves sounds in the octave Audiveris read for it on most of its staves (an octave clef it "
          "read there), and every staff of it is brought to that octave (off: each staff as read)",
-         thresholds=[], reads=['audiveris'], evidence=['other-systems'], makes='octave', follows=['tenor-octave'])
+         thresholds=[], reads=['audiveris'], evidence=['other-systems', 'clef'], makes='octave', follows=['tenor-octave'])
 register('octave-clef-image',
          'a voice whose staves nearly all show an 8 hanging under the treble clef sounds an octave lower',
-         thresholds=[('staves', 3, 'staves of the voice', UNMEASURED), ('seen', 0.8, "share of the voice's staves", UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef'], makes='octave', follows=['tenor-octave', 'octave-vote'])
+         thresholds=[('staves', 3, 'staves of the voice', UNMEASURED), ('seen', 0.8, "share of the voice's staves", UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef', 'clef'], makes='octave', follows=['tenor-octave', 'octave-vote'])
 register('clef-vote',
          'engines name different clefs: the clef the staff has in the other systems decides',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
