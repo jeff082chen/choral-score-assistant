@@ -150,6 +150,18 @@ def name_lines(systems, rows):
         for st, x in zip(s['staves'], row):
             seen[x['role']] += 1
             st['line'] = list(x['voices']) or [f"{x['role']} {seen[x['role']]} of {count[x['role']]}"]
+    # a decision where it changes what reaches over a line break: the staves of the system before that a staff
+    # follows on from by its lines, where they are not those it follows on from by its place
+    for prev, s in zip(systems, systems[1:]):
+        for k, st in enumerate(s['staves']):
+            by = lambda named: [j for j, p in enumerate(prev['staves']) if set(line_of(prev, p, j, named)) & set(line_of(s, st, k, named))]
+            if by(True) != by(False):
+                decisions.note(st, 'voice-lines', 'line', by(False), by(True), ('other-systems',))
+
+
+def line_of(system, st, k, named=True):
+    """the lines a staff carries: as name_lines told it, or else (and with named False) its place among the staves"""
+    return (named and st.get('line')) or [f"staff {k + 1} of {len(system['staves'])}"]
 
 
 def before(systems):
@@ -157,8 +169,7 @@ def before(systems):
     Staves that were not told their lines go by position among the same number of staves."""
     out, prev = [], None
     for s in systems:
-        line = lambda t, st, k: st.get('line') or [f"staff {k + 1} of {len(t['staves'])}"]
-        out.append([[p for j, p in enumerate(prev['staves']) if set(line(prev, p, j)) & set(line(s, st, k))] if prev else []
+        out.append([[p for j, p in enumerate(prev['staves']) if set(line_of(prev, p, j)) & set(line_of(s, st, k))] if prev else []
                     for k, st in enumerate(s['staves'])])
         prev = s
     return out
