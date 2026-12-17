@@ -11,6 +11,8 @@ A record: {"rule", "step", "at": {"page", "system", "staff", "col", "onset"}, "f
            change to one event; staff and col are left out for a decision about the whole system
   from     the readings and evidence it rests on, by reference: audiveris, homr, adopted, staff:<k>, image:<detector>
   field    the value changed (ties, pitches, fermata, ...; events for a bar filled whole, source for a choice of reading)
+What stands where no rule decided is recorded too, under the name no-rule (prefer-homr off: Audiveris' reading),
+which is no registered rule and cannot be switched off.
 Only a change is a decision: a rule that looks and leaves every value as it was records nothing, and the counts of
 the rules are counts of these records.
 
@@ -19,6 +21,7 @@ work/decisions.json holds the decisions of fuse.py; those of arbitrate.py are in
 fuse.py left about that bar describe the version it replaced; what stands now is described by adopted.json's."""
 
 KEY = '_why'
+NO_RULE = 'no-rule'     # the name of what stands where no rule decided (prefer-homr off: Audiveris' reading); no rule
 OWN = {KEY, 'a', 'h', 'events'}       # what watch() does not compare as a field of the bar: the readings, the events
 
 
@@ -30,12 +33,33 @@ def path_beside(out, default):
     return os.path.join(d, 'decisions.json' if default else os.path.splitext(f)[0] + '.decisions.json')
 
 
-def note(obj, rule, field, before, after, origin=(), onset=None, step='fuse'):
-    """a decision about obj (a bar, a staff of a system, a system)"""
+def note(obj, rule, field, before, after, origin=(), onset=None, step='fuse', col=None):
+    """a decision about obj (a bar, a staff of a system, a system; col: the bar column a decision about a system is
+    about, such as its length)"""
     rec = dict(rule=rule, step=step, field=field, before=before, after=after, **{'from': list(origin)})
     if onset is not None:
         rec['onset'] = onset
+    if col is not None:
+        rec['col'] = col
     obj.setdefault(KEY, []).append(rec)
+
+
+def changes(old, new):
+    """what differs between two lists of events: [(field, before, after, onset)]; where they are not the same events
+    one for one (other onsets, another number), one change of field None: the counts of events"""
+    if new == old:
+        return []
+    if len(new) != len(old) or any(x['onset'] != y['onset'] for x, y in zip(old, new)):
+        return [(None, len(old), len(new), None)]
+    return [(f, x.get(f), y.get(f), y['onset']) for x, y in zip(old, new) for f in sorted(set(x) | set(y)) if x.get(f) != y.get(f)]
+
+
+def reading(obj, rule, engine, old, new, origin=None):
+    """a rule changed an engine's reading of a bar before it was frozen (fuse.fuse_page): field 'a.dur', 'h.pitches'
+    ...; 'a' or 'h' alone where it put other events in its place"""
+    k = 'a' if engine == 'audiveris' else 'h'
+    for f, x, y, on in changes(old or [], new or []) if (old is None) == (new is None) else [(None, len(old or []), new and len(new), None)]:
+        note(obj, rule, k if f is None else f'{k}.{f}', x, y, [engine] if origin is None else origin, onset=on)
 
 
 def follow(dst, src):
@@ -55,8 +79,9 @@ def collect(systems, to_json=str):
     def take(obj, at):
         for rec in obj.pop(KEY, None) or []:
             where = dict(at)
-            if 'onset' in rec:
-                where['onset'] = rec.pop('onset')
+            for k in ('col', 'onset'):
+                if k in rec:
+                    where[k] = rec.pop(k)
             out.append(plain(dict(rec, at=where)))
     for s in systems:
         take(s, dict(page=s['page'], system=s['system']))
@@ -100,14 +125,6 @@ class watch:
             for f in sorted(set(was) | {k for k in b if k not in OWN}):
                 if was.get(f) != b.get(f):
                     note(b, self.rule, f, was.get(f), b.get(f), self.origin, step=self.step)
-            new = bars.adopted(b) or []
-            if new == old:
-                continue
-            if len(new) != len(old) or any(x['onset'] != y['onset'] for x, y in zip(old, new)):
-                note(b, self.rule, 'events', len(old), len(new), self.origin, step=self.step)
-                continue
-            for x, y in zip(old, new):
-                for f in sorted(set(x) | set(y)):
-                    if x.get(f) != y.get(f):
-                        note(b, self.rule, f, x.get(f), y.get(f), self.origin, onset=y['onset'], step=self.step)
+            for f, x, y, on in changes(old, bars.adopted(b) or []):
+                note(b, self.rule, f or 'events', x, y, self.origin, onset=on, step=self.step)
         return False

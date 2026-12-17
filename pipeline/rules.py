@@ -12,6 +12,8 @@ A rule is registered with
   evidence    what else it looks at: image:<detector>, other-staves, other-systems, lyrics, time-signature, answers, model
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
+  follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
+              of them off it decides more (the decisions that then appear under its name are expected)
 A registration that lacks any of these, or names a kind not listed here, is refused when this module is loaded.
 A rule that changes no bar of any score we can check is a rule to take out."""
 import collections, os, re
@@ -20,11 +22,11 @@ UNMEASURED = 'UNMEASURED'
 READS = {'audiveris', 'homr', 'adopted'}
 EVIDENCE = {'other-staves', 'other-systems', 'lyrics', 'time-signature', 'answers', 'model'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
-Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs')
+Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
 REGISTRY = {}
 
 
-def register(name, why, thresholds, reads, evidence, makes, departs=None):
+def register(name, why, thresholds, reads, evidence, makes, departs=None, follows=()):
     """enter a rule in the registry; anything missing or unknown is refused"""
     if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', name) or name in REGISTRY:
         raise ValueError(f'rule name {name!r}: empty, malformed or registered twice')
@@ -44,7 +46,10 @@ def register(name, why, thresholds, reads, evidence, makes, departs=None):
         raise ValueError(f'{name}: unknown kind of decision {makes!r}')
     if departs is not None and (not isinstance(departs, str) or not departs.strip()):
         raise ValueError(f'{name}: where the code departs from its reason, say how and why')
-    REGISTRY[name] = Rule(name, why, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(evidence), makes, departs)
+    if not set(follows) <= set(REGISTRY):
+        raise ValueError(f'{name}: follows rules not registered before it: {sorted(set(follows) - set(REGISTRY))}')
+    REGISTRY[name] = Rule(name, why, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(evidence), makes, departs,
+                          tuple(follows))
 
 
 register('staff-from-engine',
@@ -73,10 +78,10 @@ register('both-read-length',
          thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
 register('cut-to-metre',
          'a bar Audiveris alone shows at the usual length, where homr reads three parts longer, has the length homr reads',
-         thresholds=[('long', 3, 'usual bar length of the system', UNMEASURED), ('homr_parts', 3, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length')
+         thresholds=[('long', 3, 'usual bar length of the system', UNMEASURED), ('homr_parts', 3, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length', follows=['both-read-length'])
 register('single-reading-length',
          'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length',
-         thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length')
+         thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length', follows=['both-read-length', 'cut-to-metre'])
 register('cross-heads',
          "a bar whose noteheads are crosses (half its notes or more, two at least) is sounded without pitch; a bar with "
          "too few notes to judge goes with the bar before it (off: no bar is taken for one without pitch)",
@@ -98,9 +103,13 @@ register('undot',
 register('tenor-octave',
          'a tenor on a treble staff sounds an octave lower, whether or not the 8 was read',
          thresholds=[], reads=[], evidence=['other-staves'], makes='octave')
+register('octave-vote',
+         "a voice on treble staves sounds in the octave Audiveris read for it on most of its staves (an octave clef it "
+         "read there), and every staff of it is brought to that octave (off: each staff as read)",
+         thresholds=[], reads=['audiveris'], evidence=['other-systems'], makes='octave', follows=['tenor-octave'])
 register('octave-clef-image',
          'a voice whose staves nearly all show an 8 hanging under the treble clef sounds an octave lower',
-         thresholds=[('staves', 3, 'staves of the voice', UNMEASURED), ('seen', 0.8, "share of the voice's staves", UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef'], makes='octave')
+         thresholds=[('staves', 3, 'staves of the voice', UNMEASURED), ('seen', 0.8, "share of the voice's staves", UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef'], makes='octave', follows=['tenor-octave', 'octave-vote'])
 register('clef-vote',
          'engines name different clefs: the clef the staff has in the other systems decides',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
@@ -112,10 +121,10 @@ register('length',
          thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
 register('rest-or-notes',
          'neither fills the bar: a whole-bar rest stands against notes that do not add up',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice', follows=['length'])
 register('doubling',
          'the reading whose notes another staff has at the same moment stands',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='choice', follows=['length', 'rest-or-notes'])
 register('fermata-vote',
          'a fermata fewer than half the staves show is dropped',
          thresholds=[('share', 0.5, 'staves of the system with a reading', UNMEASURED)], reads=['adopted'], evidence=['other-staves'], makes='mark')
@@ -169,13 +178,14 @@ register('grace-seen',
                  "and the pages")
 register('system-key',
          'a staff read with fewer signs in its key than most readings of its system have takes them',
-         thresholds=[('votes', 3, 'key readings of the system', UNMEASURED), ('majority', 0.5, 'key readings of the system', UNMEASURED)], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves'], makes='pitch')
+         thresholds=[('votes', 3, 'key readings of the system', UNMEASURED), ('majority', 0.5, 'key readings of the system', UNMEASURED),
+                            ('apart', 0.5, 'systems the staff has (a staff that differs this often is left alone)', UNMEASURED)], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves'], makes='pitch')
 register('tied-pitch',
          'a note a tie leads to over a bar line keeps the accidental of the note it comes from',
          thresholds=[], reads=['adopted'], evidence=[], makes='pitch')
 register('prefer-homr',
          "where no rule decides between two readings of a bar, homr's stands (off: Audiveris' stands)",
-         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice', follows=['length', 'rest-or-notes', 'doubling'])
 
 
 VALUES = {(r.name, t[0]): t[1] for r in REGISTRY.values() for t in r.thresholds}
