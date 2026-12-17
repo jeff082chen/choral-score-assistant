@@ -14,6 +14,9 @@ A rule is registered with
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
               of them off it decides more (the decisions that then appear under its name are expected)
+Where two readings of a bar differ and no rule decides between them (prefer-homr off), the reading that stands is
+recorded under no-rule (pipeline/decisions.py): no registered rule, and nothing to switch off; the count of those
+bars is the count of disagreements nothing here can settle.
 A registration that lacks any of these, or names a kind not listed here, is refused when this module is loaded.
 A rule that changes no bar of any score we can check is a rule to take out."""
 import collections, os, re
