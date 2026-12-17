@@ -1,61 +1,170 @@
-"""The rules of fuse.py, readings.py and corrections.py by name, so that each can be left out and what it is worth
-can be measured (dev/ablate.py):
+"""The rules of fuse.py, readings.py, corrections.py and arbitrate.py, registered by name (stage 2B), so that each
+can be left out and what it is worth measured (dev/ablate.py), and so that what each one rests on is written down:
 
     CSA_SKIP_RULES=doubling,undot python pipeline/fuse.py JOB.json --out /tmp/without.json
 
+A rule is registered with
+  name        how it is switched off (CSA_SKIP_RULES) and named in the decisions it makes
+  why         one sentence that holds for any score
+  thresholds  every number it uses: (name, value, what the value is relative to in the document, where it comes from:
+              a convention of notation, a measurement, or UNMEASURED: nobody has measured it yet)
+  reads       the readings it looks at: audiveris, homr, adopted (the version adopted so far)
+  evidence    what else it looks at: image:<detector>, other-staves, other-systems, lyrics, time-signature, answers, model
+  makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
+A registration that lacks any of these, or names a kind not listed here, is refused when this module is loaded.
 A rule that changes no bar of any score we can check is a rule to take out."""
-import os
+import collections, os, re
 
-RULES = {
-    # the layout of a page (fuse.fuse_page)
-    'staff-from-engine': 'a staff Audiveris measured where the image detector found none is added',
-    'join-groups': 'two groups of staves with bar lines at the same places are one system',
-    'bar-count': 'engines count the bars of a system differently: three staves of homr, or the image, decide',
-    'image-bar-lines': "homr's bars are cut at the bar lines measured in the image when it shows as many",
-    'unread-system': 'a system no engine read is kept as empty bars, so later bar numbers hold',
-    'repeat-sign': "a bar holding only the sign 'repeat the bar before' plays the bar before it",
-    'usual-carried': 'a system in which no two bars have the same length has the usual length of the system before',
-    'both-read-length': 'a bar has the length both engines read a part with, where neither the usual length nor the counted one is read so',
-    'cut-to-metre': 'a bar Audiveris alone shows at the usual length, where homr reads three parts longer, has the length homr reads',
-    'single-reading-length': 'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length',
-    'keyboard-no-cross': 'the staves of a keyboard are not looked at for cross noteheads',
-    'usual-length': "the system's usual bar length holds wherever two staves show it",
-    'homr-silent': 'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
-    'undot': 'a homr bar that overfills by the dots the image does not show is read without them',
-    'tenor-octave': 'a tenor on a treble staff sounds an octave lower, whether or not the 8 was read',
-    'octave-clef-image': 'a voice whose staves nearly all show an 8 hanging under the treble clef sounds an octave lower',
-    'clef-vote': 'engines name different clefs: the clef the staff has in the other systems decides',
-    'second-reading': "a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence",
-    # which reading stands (fuse.decide)
-    'length': 'the one reading that fills the bar stands',
-    'rest-or-notes': 'neither fills the bar: a whole-bar rest stands against notes that do not add up',
-    'doubling': "the reading whose notes another staff has at the same moment stands",
-    # after the choice (corrections.py)
-    'fermata-vote': 'a fermata fewer than half the staves show is dropped',
-    'silent-bar': 'a bar of rests only is one rest of the whole bar',
-    'tie-union': 'where both engines read the same notes, a tie either saw is kept',
-    'slur-new-word': 'a tie leading to a note with a new word under it is a slur',
-    'chord-tie': 'a chord tied in part to the same chord is tied whole',
-    'page-tie': 'a curve arriving at the first note of a page from the same pitch before it is a tie',
-    'voice-lines': 'what reaches over a line break follows the voice, not the position of the staff (off: by position)',
-    'ottava': 'notes under an 8va mark the image shows sound an octave higher (lower for a mark below the staff)',
-    'line-tie': 'a tie over a line break inside a page is found as one over a page break is (off: page breaks only)',
-    'fermata-image': 'a fermata the image shows and no engine read is set, also one over a bar line',
-    'grace-both': 'a grace note stands only where both engines read one before the same note',
-    'rest-length': 'a bar in which every part rests, in a system that shows no length, is as long as its time signature or its whole rests',
-    'breve': 'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
-    'grace-seen': 'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
-    'system-key': 'a staff read with fewer signs in its key than most readings of its system have takes them',
-    'tied-pitch': 'a note a tie leads to over a bar line keeps the accidental of the note it comes from',
-}
+UNMEASURED = 'UNMEASURED'
+READS = {'audiveris', 'homr', 'adopted'}
+EVIDENCE = {'other-staves', 'other-systems', 'lyrics', 'time-signature', 'answers', 'model'}     # and image:<detector>
+MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
+Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes')
+REGISTRY = {}
 
+
+def register(name, why, thresholds, reads, evidence, makes):
+    """enter a rule in the registry; anything missing or unknown is refused"""
+    if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', name) or name in REGISTRY:
+        raise ValueError(f'rule name {name!r}: empty, malformed or registered twice')
+    if not isinstance(why, str) or not why.strip():
+        raise ValueError(f'{name}: no reason given')
+    if re.search(r'\bp\.? ?\d|\b\d{3}\b', why):
+        raise ValueError(f'{name}: the reason names a page or a score; it must hold for any score')
+    for t in thresholds:
+        if len(t) != 4 or not all(isinstance(x, str) and x.strip() for x in (t[0], t[2], t[3])) or not isinstance(t[1], (int, float)):
+            raise ValueError(f'{name}: a threshold needs a name, a number, what it is relative to and where it comes from: {t!r}')
+    if not set(reads) <= READS:
+        raise ValueError(f'{name}: unknown readings {sorted(set(reads) - READS)}')
+    bad = [e for e in evidence if e not in EVIDENCE and not re.fullmatch(r'image:[a-z-]+', e)]
+    if bad:
+        raise ValueError(f'{name}: unknown evidence {bad}')
+    if makes not in MAKES:
+        raise ValueError(f'{name}: unknown kind of decision {makes!r}')
+    REGISTRY[name] = Rule(name, why, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(evidence), makes)
+
+
+register('staff-from-engine',
+         'a staff Audiveris measured where the image detector found none is added',
+         thresholds=[('apart', 2.5, 'staff spacing', UNMEASURED)], reads=['audiveris'], evidence=['image:staves'], makes='layout')
+register('join-groups',
+         'two groups of staves with bar lines at the same places are one system',
+         thresholds=[('same_x', 0.6, 'staff spacing', UNMEASURED), ('bar_lines', 3, 'bar lines in a group', UNMEASURED), ('count_apart', 0.5, 'bar lines of the smaller group (at least 1)', UNMEASURED), ('gap', 1.3, 'widest gap between staves inside a system', UNMEASURED)], reads=[], evidence=['image:barlines', 'image:staves'], makes='layout')
+register('bar-count',
+         'engines count the bars of a system differently: three staves of homr, or the image, decide',
+         thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves'], makes='layout')
+register('image-bar-lines',
+         "homr's bars are cut at the bar lines measured in the image when it shows as many",
+         thresholds=[], reads=['homr'], evidence=['image:barlines'], makes='layout')
+register('unread-system',
+         'a system no engine read is kept as empty bars, so later bar numbers hold',
+         thresholds=[], reads=[], evidence=['image:barlines'], makes='layout')
+register('repeat-sign',
+         "a bar holding only the sign 'repeat the bar before' plays the bar before it",
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-sign'], makes='fill')
+register('usual-carried',
+         'a system in which no two bars have the same length has the usual length of the system before',
+         thresholds=[('same_length', 2, 'bars of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='length')
+register('both-read-length',
+         'a bar has the length both engines read a part with, where neither the usual length nor the counted one is read so',
+         thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
+register('cut-to-metre',
+         'a bar Audiveris alone shows at the usual length, where homr reads three parts longer, has the length homr reads',
+         thresholds=[('long', 3, 'usual bar length of the system', UNMEASURED), ('homr_parts', 3, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length')
+register('single-reading-length',
+         'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length',
+         thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length')
+register('keyboard-no-cross',
+         'the staves of a keyboard are not looked at for cross noteheads',
+         thresholds=[], reads=[], evidence=['image:cross-heads'], makes='mark')
+register('usual-length',
+         "the system's usual bar length holds wherever two staves show it",
+         thresholds=[('staves', 2, 'staves of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
+register('homr-silent',
+         'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
+         thresholds=[], reads=['homr'], evidence=[], makes='fill')
+register('undot',
+         'a homr bar that overfills by the dots the image does not show is read without them',
+         thresholds=[], reads=['homr'], evidence=['image:dots'], makes='length')
+register('tenor-octave',
+         'a tenor on a treble staff sounds an octave lower, whether or not the 8 was read',
+         thresholds=[], reads=[], evidence=['other-staves'], makes='octave')
+register('octave-clef-image',
+         'a voice whose staves nearly all show an 8 hanging under the treble clef sounds an octave lower',
+         thresholds=[('staves', 3, 'staves of the voice', UNMEASURED), ('seen', 0.8, "share of the voice's staves", UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef'], makes='octave')
+register('clef-vote',
+         'engines name different clefs: the clef the staff has in the other systems decides',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
+register('second-reading',
+         'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
+register('length',
+         'the one reading that fills the bar stands',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
+register('rest-or-notes',
+         'neither fills the bar: a whole-bar rest stands against notes that do not add up',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='choice')
+register('doubling',
+         'the reading whose notes another staff has at the same moment stands',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='choice')
+register('fermata-vote',
+         'a fermata fewer than half the staves show is dropped',
+         thresholds=[('share', 0.5, 'staves of the system with a reading', UNMEASURED)], reads=['adopted'], evidence=['other-staves'], makes='mark')
+register('silent-bar',
+         'a bar of rests only is one rest of the whole bar',
+         thresholds=[], reads=['adopted'], evidence=[], makes='fill')
+register('tie-union',
+         'where both engines read the same notes, a tie either saw is kept',
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='tie')
+register('slur-new-word',
+         'a tie leading to a note with a new word under it is a slur',
+         thresholds=[('before', 1.5, 'staff spacing', UNMEASURED), ('after', 2.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['lyrics'], makes='tie')
+register('chord-tie',
+         'a chord tied in part to the same chord is tied whole',
+         thresholds=[], reads=['adopted'], evidence=[], makes='tie')
+register('page-tie',
+         'a curve arriving at the first note of a page from the same pitch before it is a tie',
+         thresholds=[], reads=['homr', 'adopted'], evidence=['image:tie-arrives'], makes='tie')
+register('voice-lines',
+         'what reaches over a line break follows the voice, not the position of the staff (off: by position)',
+         thresholds=[], reads=[], evidence=['other-systems'], makes='layout')
+register('ottava',
+         'notes under an 8va mark the image shows sound an octave higher (lower for a mark below the staff)',
+         thresholds=[('reach', 1, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:ottava'], makes='octave')
+register('line-tie',
+         'a tie over a line break inside a page is found as one over a page break is (off: page breaks only)',
+         thresholds=[], reads=['homr', 'adopted'], evidence=['image:tie-arrives'], makes='tie')
+register('fermata-image',
+         'a fermata the image shows and no engine read is set, also one over a bar line',
+         thresholds=[('on_bar_line', 0.8, 'staff spacing', UNMEASURED), ('to_note', 1.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:fermata'], makes='mark')
+register('grace-both',
+         'a grace note stands only where both engines read one before the same note',
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='mark')
+register('rest-length',
+         'a bar in which every part rests, in a system that shows no length, is as long as its time signature or its whole rests',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems', 'time-signature'], makes='length')
+register('breve',
+         'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
+         thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
+register('grace-seen',
+         'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
+         thresholds=[], reads=['homr', 'adopted'], evidence=['model'], makes='mark')
+register('system-key',
+         'a staff read with fewer signs in its key than most readings of its system have takes them',
+         thresholds=[('votes', 3, 'key readings of the system', UNMEASURED), ('majority', 0.5, 'key readings of the system', UNMEASURED)], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves'], makes='pitch')
+register('tied-pitch',
+         'a note a tie leads to over a bar line keeps the accidental of the note it comes from',
+         thresholds=[], reads=['adopted'], evidence=[], makes='pitch')
+
+
+RULES = {r.name: r.why for r in REGISTRY.values()}      # name -> reason, as dev/ablate.py lists them
 SKIP = {x for x in os.environ.get('CSA_SKIP_RULES', '').split(',') if x}
 
 
 def on(name):
-    """is the rule in use? (every name asked for must be listed in RULES)"""
-    assert name in RULES, name
+    """is the rule in use? (every name asked for must be registered)"""
+    assert name in REGISTRY, name
     return name not in SKIP
 
 
-assert SKIP <= set(RULES) or not RULES, sorted(SKIP - set(RULES))
+assert SKIP <= set(REGISTRY), sorted(SKIP - set(REGISTRY))
