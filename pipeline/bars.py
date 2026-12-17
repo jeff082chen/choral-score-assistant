@@ -37,6 +37,12 @@ def adopted(bar):
     return bar.get('events')
 
 
+def current(bar, engine):
+    """what stands for the engine's reading of the bar now: the adopted events where they were taken from it (with
+    the corrections made to them since), its reading as it gave it where they were not"""
+    return adopted(bar) if bar.get('source') == engine else reading(bar, engine)
+
+
 def key_of(s, k, c):
     return f'{s["page"]}.{s["system"]}.{k}.{c}'
 

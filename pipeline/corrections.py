@@ -221,7 +221,7 @@ def page_ties(job_work, systems):
                 b0, b1 = (p['bars'] or [None])[-1], (q['bars'] or [None])[0]
                 if not b0 or not b1 or not b0.get('L') or b0.get('unpitched') or b1.get('unpitched'):
                     continue
-                where = {(x[0], x[2]): e['pos'] for e in seen(b1, 'h') or [] if not e['rest'] and e.get('pos') and F(e['onset']) == 0
+                where = {(x[0], x[2]): e['pos'] for e in BAR.current(b1, 'homr') or [] if not e['rest'] and e.get('pos') and F(e['onset']) == 0
                          for x in e['pitches']}
                 first = {(x[0], x[2]): t for e in b1.get('events') or [] if not e['rest'] and F(e['onset']) == 0
                          for x, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
@@ -380,8 +380,8 @@ def sung_anew(systems):
             seq = []                                    # the notes of the line in order: (bar, event index, x, y)
             for b in st['bars']:
                 # homr's positions place the notes only where homr read the notes that stand
-                same = notes_of(seen(b, 'h') or []) == notes_of(b.get('events') or [])
-                where = {F(e['onset']): e['pos'] for e in (seen(b, 'h') or [] if same else []) if e.get('pos') and not e['rest']}
+                same = notes_of(BAR.current(b, 'homr') or []) == notes_of(b.get('events') or [])
+                where = {F(e['onset']): e['pos'] for e in (BAR.current(b, 'homr') or [] if same else []) if e.get('pos') and not e['rest']}
                 seq += [(b, i, *where.get(F(e['onset']), (None, None))) for i, e in
                         sorted(enumerate(b.get('events') or []), key=lambda t: F(t[1]['onset'])) if not e['rest']]
             xs = [x for _, _, x, _ in seq if x is not None]

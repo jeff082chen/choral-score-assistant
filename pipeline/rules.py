@@ -11,6 +11,7 @@ A rule is registered with
   reads       the readings it looks at: audiveris, homr, adopted (the version adopted so far)
   evidence    what else it looks at: image:<detector>, other-staves, other-systems, lyrics, time-signature, answers, model
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
+  departs     (only where it is so) how the code departs from the reason, and why it is left so for now
 A registration that lacks any of these, or names a kind not listed here, is refused when this module is loaded.
 A rule that changes no bar of any score we can check is a rule to take out."""
 import collections, os, re
@@ -19,11 +20,11 @@ UNMEASURED = 'UNMEASURED'
 READS = {'audiveris', 'homr', 'adopted'}
 EVIDENCE = {'other-staves', 'other-systems', 'lyrics', 'time-signature', 'answers', 'model'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
-Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes')
+Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs')
 REGISTRY = {}
 
 
-def register(name, why, thresholds, reads, evidence, makes):
+def register(name, why, thresholds, reads, evidence, makes, departs=None):
     """enter a rule in the registry; anything missing or unknown is refused"""
     if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', name) or name in REGISTRY:
         raise ValueError(f'rule name {name!r}: empty, malformed or registered twice')
@@ -41,7 +42,9 @@ def register(name, why, thresholds, reads, evidence, makes):
         raise ValueError(f'{name}: unknown evidence {bad}')
     if makes not in MAKES:
         raise ValueError(f'{name}: unknown kind of decision {makes!r}')
-    REGISTRY[name] = Rule(name, why, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(evidence), makes)
+    if departs is not None and (not isinstance(departs, str) or not departs.strip()):
+        raise ValueError(f'{name}: where the code departs from its reason, say how and why')
+    REGISTRY[name] = Rule(name, why, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(evidence), makes, departs)
 
 
 register('staff-from-engine',
@@ -148,7 +151,11 @@ register('breve',
          thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
 register('grace-seen',
          'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
-         thresholds=[], reads=['homr', 'adopted'], evidence=['model'], makes='mark')
+         thresholds=[], reads=['homr', 'adopted'], evidence=['model'], makes='mark',
+         departs="by its reason it asks about every grace note homr read; it asks only about those that stand for homr's "
+                 "reading now (bars.current: the adopted events where they came from homr, so not those grace-both took "
+                 "out). Reading homr's own would ask about 36 more in the scores we test on, which needs the real model and a check "
+                 "page by page, and which staff a grace note belongs to is not settled yet: left to the recognition fixes")
 register('system-key',
          'a staff read with fewer signs in its key than most readings of its system have takes them',
          thresholds=[('votes', 3, 'key readings of the system', UNMEASURED), ('majority', 0.5, 'key readings of the system', UNMEASURED)], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves'], makes='pitch')

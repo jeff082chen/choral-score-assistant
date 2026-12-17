@@ -104,7 +104,7 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
             for c, b in enumerate(st['bars']):
                 if b.get('unpitched'):
                     continue
-                for h in corrections.seen(b, 'h') or []:
+                for h in BAR.current(b, 'homr') or []:
                     if not h.get('grace') or not h.get('pos') or h['rest']:
                         continue
                     at = next((i for i, e in enumerate(BAR.adopted(b) or [])
@@ -193,7 +193,7 @@ def main():
                     clef = st['clef'] or ['G', 2, 0]
                     up = 1 if clef[0] == 'G' and st.get('shift') == -1 else 0
                     swap = int(hashlib.sha1(iid.encode()).hexdigest(), 16) % 2 == 1
-                    cand = {'A': corrections.seen(b, 'h' if swap else 'a'), 'B': corrections.seen(b, 'a' if swap else 'h')}
+                    cand = {'A': BAR.current(b, 'homr' if swap else 'audiveris'), 'B': BAR.current(b, 'audiveris' if swap else 'homr')}
                     key = hashlib.sha1(json.dumps([iid, a.model, cand], sort_keys=True, default=str).encode()).hexdigest()
                     if key in cache:
                         choice = cache[key]['choice']
@@ -228,7 +228,7 @@ def main():
                         src = ('homr' if swap else 'audiveris') if choice == 'A' else ('audiveris' if swap else 'homr')
                         if src != b['source']:
                             changed += 1
-                        now = corrections.seen(b, 'h' if src == 'homr' else 'a')
+                        now = BAR.current(b, src)
                         b.update(events=now if now is BAR.adopted(b) else copied(now), source=src, status='model', decided_from=b['status'])
                         corrections.keep_seen(b)
                     elif choice == 'NEITHER':
