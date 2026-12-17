@@ -10,13 +10,17 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
   left      decisions of the rule that are still there with it off: must be 0, else the switch does not reach
             every place the rule acts
   handed    decisions of other rules that went or came with it off, where the other rule is registered as following
-            this one (rules.REGISTRY[other].follows: it decides only where this one did not), or is no-rule (no rule
-            decided): the dependency is declared
+            the rule that changed there (rules.REGISTRY[other].follows: it decides only where that one did not), or
+            is no-rule (no rule decided): the dependency is declared
   downstr   decisions of other rules that went or came with it off, where the other rule is registered as reading
-            the adopted version (reads has adopted) and the decision is about a bar at which this rule had a decision
-            or a handed one went or came: the rule works on what was adopted there, and that is another version now
-            Also counted here: a rule registered with evidence naming a field this rule decides (evidence clef,
-            and this rule has decisions of field clef): it reads what this rule decided
+            what changed there: the adopted version of a bar (reads adopted), an engine's reading (reads audiveris
+            or homr, where the change is to field a, h, a.dur ...), or a value its evidence names (evidence clef,
+            and decisions of field clef changed). "There" is the rule's own bar, staff or system; with evidence
+            other-staves the same bar column of the system; with neighbour-bars its staff in the same system and the
+            systems next to it; with other-systems anywhere.
+            Both are followed round by round: a decision so explained changes something in its turn (a choice
+            handed on changes the adopted version of its bar, which the corrections read), and what that explains
+            is counted the same way.
   undecl    decisions of other rules that went or came with it off and are neither of these: must be 0, each is a
             dependency between rules that the registry does not show
   bars      staff-bars whose adopted reading changed, and staves whose clef changed (as ablate.py counts them)
@@ -29,11 +33,6 @@ cannot be compared there. Exit 1 when any "left", "undecl" or "unowned" is not 0
 import argparse, collections, glob, json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules
-
-
-def follows(other, rule):
-    """is the other rule declared to decide only where this one did not?"""
-    return other == 'no-rule' or rule in (getattr(rules.REGISTRY.get(other), 'follows', None) or ())
 
 
 def decisions(path):
@@ -67,6 +66,27 @@ def covers(p, bar):
     return p[:2] == bar[:2] and p[2] in (None, bar[2]) and (p[3] is None or p[3] == bar[3])
 
 
+def what(r):
+    """what a decision changes, for the rules that read it: an engine's reading (field a, h, a.dur ...), else the
+    adopted version when it is about one bar; and always the field it names"""
+    f = r['field']
+    kind = {'a': 'audiveris', 'h': 'homr'}.get(f.split('.')[0]) if f in ('a', 'h') or f[:2] in ('a.', 'h.') else \
+        'adopted' if r['at'].get('staff') is not None and r['at'].get('col') is not None else None
+    return {kind, f} - {None}
+
+
+def near(p, q, evidence, order):
+    """is place q within what a rule at place p looks at? Its own bar (or staff, or system); with evidence
+    other-staves the same bar column of its system; with neighbour-bars its staff in its system and the systems next
+    to it; with other-systems anywhere"""
+    if covers(p, q) or covers(q, p) or 'other-systems' in evidence:
+        return True
+    if 'other-staves' in evidence and p[:2] == q[:2] and (p[3] is None or q[3] is None or p[3] == q[3]):
+        return True
+    return 'neighbour-bars' in evidence and (p[2] is None or q[2] is None or p[2] == q[2]) \
+        and p[:2] in order and q[:2] in order and abs(order[p[:2]] - order[q[:2]]) <= 1
+
+
 def compare(base, off, rule):
     """one job, one rule -> counts, the dependent rules, the unexplained bars"""
     (lay0, b0), (lay1, b1) = bars(base + '.json'), bars(off + '.json')
@@ -75,23 +95,38 @@ def compare(base, off, rule):
     if lay0 != lay1:
         n['layout'] = 1
         return n, collections.Counter(), []
+    order = {x[:2]: i for i, x in enumerate(lay0)}
     n['left'] = sum(r['rule'] == rule for r in d1.values())
-    gone = [r for k, r in d0.items() if k not in d1 and r['rule'] != rule]
-    new = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule]
-    moved = {place(r) for r in gone + new if follows(r['rule'], rule)} | {place(r) for r in d0.values() if r['rule'] == rule}
-
-    fields = {r['field'] for r in d0.values() if r['rule'] == rule}      # what this rule decides
-
-    def kind(r):
-        if follows(r['rule'], rule):
-            return 'handed'
-        reads = getattr(rules.REGISTRY.get(r['rule']), 'reads', ())
-        if fields & set(getattr(rules.REGISTRY.get(r['rule']), 'evidence', ())):
-            return 'downstr'
-        return 'downstr' if 'adopted' in reads and place(r)[3] is not None and any(covers(p, place(r)) for p in moved) else 'undecl'
-    n.update(kind(r) for r in gone + new)
-    dep = collections.Counter(r['rule'] + ('' if kind(r) != 'undecl' else ' (undeclared)') for r in gone + new)
-    explained = [place(r) for r in gone + new] + [place(r) for r in d0.values() if r['rule'] == rule]
+    own = [r for r in d0.values() if r['rule'] == rule]
+    rest = [r for k, r in d0.items() if k not in d1 and r['rule'] != rule] + [r for k, r in d1.items() if k not in d0 and r['rule'] != rule]
+    # What changed, and where: at first what the rule itself decided; then, round by round, the decisions of other
+    # rules that this explains, each of which changes something in its turn (a choice handed on changes the adopted
+    # version of its bar, which the corrections read)
+    source = [(rule, place(r), what(r)) for r in own]
+    kinds = {}
+    while True:
+        found = []
+        for i, r in enumerate(rest):
+            if i in kinds:
+                continue
+            reg = rules.REGISTRY.get(r['rule'])
+            reads, evidence = set(getattr(reg, 'reads', ())), set(getattr(reg, 'evidence', ()))
+            after = (getattr(reg, 'follows', None) or ()) if r['rule'] != 'no-rule' else None       # no-rule follows every rule
+            p = place(r)
+            k = None
+            for by, q, w in source:
+                if (after is None or by in after) and near(p, q, evidence, order):
+                    k = 'handed'; break
+                if w & evidence or (w & reads and near(p, q, evidence, order)):
+                    k = 'downstr'
+            if k:
+                kinds[i] = k; found.append((r['rule'], p, what(r)))
+        if not found:
+            break
+        source += found
+    n.update(kinds.get(i, 'undecl') for i in range(len(rest)))
+    dep = collections.Counter(r['rule'] + ('' if i in kinds else ' (undeclared)') for i, r in enumerate(rest))
+    explained = [q for _, q, _ in source] + [place(r) for r in rest]
     changed = [k for k in b0 if b0[k] != b1.get(k)]
     n['bars'] = len(changed)
     unowned = [k for k in changed if not any(covers(p, k) for p in explained)]

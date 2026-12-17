@@ -63,3 +63,35 @@ def test_a_rule_that_reads_the_adopted_version_may_change_at_a_bar_the_rule_deci
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     row = [l for l in r.stdout.splitlines() if l.startswith('length')][0].split()
     assert r.returncode == 1 and row[1:6] == ['1', '0', '0', '1', '1']       # bar 0: downstream; bar 1: not explained
+
+
+def table(tmp_path, off_rule, base, off, staves=1):
+    """base, off: the decisions with every rule on and with off_rule off; the bars differ everywhere -> the row"""
+    d = tmp_path / 'out' / 'job'; os.makedirs(d)
+    for name, recs, ev in (('_all', base, 'x'), (off_rule, off, 'y')):
+        f = dict(systems=[dict(page=1, system=0, ncol=2, repeats=[None] * 2, endings=[None] * 2,
+                               staves=[dict(clef='G2', bars=[dict(events=[ev], L='4'), dict(events=[ev], L='4')])] * staves)])
+        json.dump(f, open(os.path.join(d, name + '.json'), 'w'))
+        json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
+    r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
+    row = [l for l in r.stdout.splitlines() if l.startswith(off_rule)][0].split()
+    return dict(zip(('own', 'left', 'handed', 'downstr', 'undecl'), map(int, row[1:6])))
+
+
+def at(col, staff=0, **more):
+    return dict(page=1, system=0, staff=staff, col=col, **more)
+
+
+def test_what_a_change_explains_is_followed_round_by_round(tmp_path):
+    # undot changes homr's reading of bar 0; the choice there, which reads homr, falls otherwise; chord-tie, which
+    # reads the adopted version, then decides otherwise in that bar. chord-tie in bar 1 has no such reason.
+    R = lambda rule, col, field, after: dict(rule=rule, step='fuse', at=at(col), field=field, before=None, after=after, **{'from': []})
+    n = table(tmp_path, 'undot', [R('undot', 0, 'h.dur', '1'), R('length', 0, 'source', 'homr')],
+              [R('length', 0, 'source', 'audiveris'), R('chord-tie', 0, 'ties', [True]), R('chord-tie', 1, 'ties', [True])])
+    assert n == dict(own=1, left=0, handed=0, downstr=3, undecl=1)
+
+
+def test_a_rule_that_looks_at_the_other_staves_is_explained_in_the_same_bar_column_only(tmp_path):
+    R = lambda rule, col, staff: dict(rule=rule, step='fuse', at=at(col, staff), field='fermata', before=None, after='seen', **{'from': []})
+    n = table(tmp_path, 'fermata-image', [R('fermata-image', 0, 0)], [R('fermata-vote', 0, 1), R('fermata-vote', 1, 1)], staves=2)
+    assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=1)
