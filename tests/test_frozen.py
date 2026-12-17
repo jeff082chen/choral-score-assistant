@@ -50,6 +50,8 @@ def test_current_is_the_adopted_events_for_their_engine_and_the_reading_for_the_
     assert bars.current(b, 'audiveris') is b['events'] and bars.current(b, 'homr') is b['h']
     b['events'] = []                    # a rule that puts a new list in place: that is what stands for Audiveris now
     assert bars.current(b, 'audiveris') == []
+    b.update(events=[note(0, 2, 'E')], status='repeat-sign')     # the bar before it, repeated: not this bar's reading
+    assert bars.current(b, 'audiveris') is b['a']
 
 
 SCRIPT = r'''
@@ -70,7 +72,7 @@ staves = [
     [bar([note(0, 1), note(1, 1, grace=[["B", 0, 3]])], [note(0, 1), note(1, 1)]),            # one engine's grace note
      bar([note(0, 1), note(1, 1)], [note(0, 1), note(1, 1)]),
      bar(None, [rest(0, 2)])]]
-system = dict(ncol=3, staves=[dict(bars=b, kind="single") for b in staves])
+system = dict(page=1, system=0, ncol=3, staves=[dict(bars=b, kind="single") for b in staves])
 fuse.decide(system)
 corrections.tidy(system)
 __import__("decisions").clear([system])
