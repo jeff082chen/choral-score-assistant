@@ -9,7 +9,7 @@ NAMES = {'staff-from-engine', 'join-groups', 'bar-count', 'image-bar-lines', 'un
          'both-read-length', 'cut-to-metre', 'single-reading-length', 'keyboard-no-cross', 'usual-length', 'homr-silent',
          'undot', 'tenor-octave', 'octave-clef-image', 'clef-vote', 'second-reading', 'length', 'rest-or-notes', 'doubling',
          'fermata-vote', 'silent-bar', 'tie-union', 'slur-new-word', 'chord-tie', 'page-tie', 'voice-lines', 'ottava',
-         'line-tie', 'fermata-image', 'grace-both', 'rest-length', 'breve', 'grace-seen', 'system-key', 'tied-pitch', 'prefer-homr', 'cross-heads'}
+         'line-tie', 'fermata-image', 'grace-both', 'rest-length', 'breve', 'grace-seen', 'system-key', 'tied-pitch', 'prefer-homr', 'cross-heads', 'octave-vote'}
 
 
 def test_the_rules_registered_are_the_rules_named_in_the_code():
@@ -59,3 +59,9 @@ def test_every_registered_number_is_the_one_the_code_uses():
                         loose.append(f)
     assert not loose, loose
     assert used == set(rules.VALUES)
+
+
+def test_a_rule_follows_only_rules_registered_before_it():
+    with pytest.raises(ValueError):
+        rules.register('test-follows', **dict(GOOD, follows=['no-such-rule']))
+    assert rules.REGISTRY['prefer-homr'].follows == ('length', 'rest-or-notes', 'doubling')
