@@ -103,3 +103,14 @@ def test_a_value_named_as_evidence_explains_only_where_the_rule_looks(tmp_path):
     R = lambda col: dict(rule='length', step='fuse', at=at(col), field='source', before=None, after='homr', **{'from': []})
     n = table(tmp_path, 'usual-length', [L], [R(0), R(1)])
     assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=1)
+
+
+def test_a_changed_reading_explains_the_adopted_bar_and_the_lengths_of_its_system(tmp_path):
+    # repeat-sign sets homr's reading of bar 0 on staff 0 aside. silent-bar there reads the adopted version; silent-bar
+    # on staff 1, bar 1, reads the length the staves of the system voted; the octave of staff 1 reads neither
+    R = lambda rule, col, staff, field: dict(rule=rule, step='fuse', at=at(col, staff), field=field, before=None, after=1, **{'from': []})
+    n = table(tmp_path, 'repeat-sign', [R('repeat-sign', 0, 0, 'h')],
+              [R('silent-bar', 0, 0, 'dur'), R('silent-bar', 1, 1, 'dur'),
+               dict(rule='tenor-octave', step='fuse', at=dict(page=1, system=0, staff=1), field='h.octave', before=0, after=-1, **{'from': []})],
+              staves=2)
+    assert n == dict(own=1, left=0, handed=0, downstr=2, undecl=1)

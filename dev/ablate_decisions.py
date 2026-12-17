@@ -14,7 +14,8 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
             is no-rule (no rule decided): the dependency is declared
   downstr   decisions of other rules that went or came with it off, where the other rule is registered as reading
             what changed there: the adopted version of a bar (reads adopted), an engine's reading (reads audiveris
-            or homr, where the change is to field a, h, a.dur ...), or a value its evidence names (evidence clef,
+            or homr, where the change is to field a, h, a.dur ...; such a change also changes the adopted version
+            of its bar and may change the bar lengths the staves of its system vote), or a value its evidence names (evidence clef,
             and a decision of field clef changed). All three only "there", which is the rule's own bar, staff or system; with evidence
             other-staves the same bar column of the system; with neighbour-bars its staff in the same system and the
             systems next to it; with other-systems anywhere.
@@ -67,24 +68,32 @@ def covers(p, bar):
 
 
 def what(r):
-    """what a decision changes, for the rules that read it: an engine's reading (field a, h, a.dur ...), else the
-    adopted version when it is about one bar; and always the field it names"""
-    f = r['field']
-    kind = {'a': 'audiveris', 'h': 'homr'}.get(f.split('.')[0]) if f in ('a', 'h') or f[:2] in ('a.', 'h.') else \
-        'adopted' if r['at'].get('staff') is not None and r['at'].get('col') is not None else None
-    return {kind, f} - {None}
+    """what a decision changes, for the rules that read it -> [(place, kinds)]. The field it names, at its place.
+    About one bar: the adopted version of the bar. A change to an engine's reading of a bar (field a, h, a.dur ...):
+    that reading, the adopted version too (it is taken from one of the readings), and the bar lengths of the whole
+    system, which the staves vote from their readings (fuse.bar_lengths) without a rule's decision in between."""
+    f, p = r['field'], place(r)
+    engine = {'a': 'audiveris', 'h': 'homr'}.get(f.split('.')[0]) if f in ('a', 'h') or f[:2] in ('a.', 'h.') else None
+    one_bar = p[2] is not None and p[3] is not None
+    out = [(p, {f} | ({engine} if engine else set()) | ({'adopted'} if one_bar or engine else set()))]
+    if engine:
+        out.append(((p[0], p[1], None, None), {'length'}))
+    return out
 
 
 def near(p, q, evidence, order):
     """is place q within what a rule at place p looks at? Its own bar (or staff, or system); with evidence
-    other-staves the same bar column of its system; with neighbour-bars its staff in its system and the systems next
-    to it; with other-systems anywhere"""
+    other-staves the same bar column of its system; with neighbour-bars its staff in its system and the systems
+    next to it; with other-systems anywhere"""
     if covers(p, q) or covers(q, p) or 'other-systems' in evidence:
         return True
     if 'other-staves' in evidence and p[:2] == q[:2] and (p[3] is None or q[3] is None or p[3] == q[3]):
         return True
-    return 'neighbour-bars' in evidence and (p[2] is None or q[2] is None or p[2] == q[2]) \
-        and p[:2] in order and q[:2] in order and abs(order[p[:2]] - order[q[:2]]) <= 1
+    if 'neighbour-bars' not in evidence or p[:2] not in order or q[:2] not in order:
+        return False
+    # in its own system the same staff; in the system before or after any staff (the same line of music may be
+    # another staff there: corrections.before)
+    return (p[2] is None or q[2] is None or p[2] == q[2]) if p[:2] == q[:2] else abs(order[p[:2]] - order[q[:2]]) == 1
 
 
 def compare(base, off, rule):
@@ -102,7 +111,7 @@ def compare(base, off, rule):
     # What changed, and where: at first what the rule itself decided; then, round by round, the decisions of other
     # rules that this explains, each of which changes something in its turn (a choice handed on changes the adopted
     # version of its bar, which the corrections read)
-    source = [(rule, place(r), what(r)) for r in own]
+    source = [(rule, q, w) for r in own for q, w in what(r)]
     kinds = {}
     while True:
         found = []
@@ -120,7 +129,7 @@ def compare(base, off, rule):
                 if (w & evidence or w & reads) and near(p, q, evidence, order):
                     k = 'downstr'
             if k:
-                kinds[i] = k; found.append((r['rule'], p, what(r)))
+                kinds[i] = k; found += [(r['rule'], q, w) for q, w in what(r)]
         if not found:
             break
         source += found
