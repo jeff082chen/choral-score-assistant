@@ -1,0 +1,61 @@
+"""Stage 2B: every rule is registered with what it rests on (pipeline/rules.py); a registration that lacks any of it
+is refused by the program, not by a reviewer."""
+import os, sys
+import pytest
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
+import rules  # noqa: E402
+
+NAMES = {'staff-from-engine', 'join-groups', 'bar-count', 'image-bar-lines', 'unread-system', 'repeat-sign', 'usual-carried',
+         'both-read-length', 'cut-to-metre', 'single-reading-length', 'keyboard-no-cross', 'usual-length', 'homr-silent',
+         'undot', 'tenor-octave', 'octave-clef-image', 'clef-vote', 'second-reading', 'length', 'rest-or-notes', 'doubling',
+         'fermata-vote', 'silent-bar', 'tie-union', 'slur-new-word', 'chord-tie', 'page-tie', 'voice-lines', 'ottava',
+         'line-tie', 'fermata-image', 'grace-both', 'rest-length', 'breve', 'grace-seen', 'system-key', 'tied-pitch'}
+
+
+def test_the_rules_registered_are_the_rules_named_in_the_code():
+    assert set(rules.REGISTRY) == NAMES and rules.RULES.keys() == NAMES
+
+
+GOOD = dict(why='a reason for any score', thresholds=[('gap', 1.5, 'staff spacing', rules.UNMEASURED)],
+            reads=['homr'], evidence=['image:ties', 'other-staves'], makes='tie')
+
+
+@pytest.mark.parametrize('change', [dict(why=''), dict(why='as on p5 of the hymn'), dict(why='as in score 047'),
+                                    dict(thresholds=[('gap', 1.5, 'staff spacing', '')]),
+                                    dict(thresholds=[('gap', 1.5, 'staff spacing')]), dict(thresholds=[('gap', 'wide', 'x', 'y')]),
+                                    dict(reads=['engine']), dict(evidence=['a hunch']), dict(makes='anything')])
+def test_a_registration_that_lacks_anything_is_refused(change):
+    with pytest.raises(ValueError):
+        rules.register('test-rule', **dict(GOOD, **change))
+    assert 'test-rule' not in rules.REGISTRY
+
+
+def test_a_name_is_registered_once():
+    with pytest.raises(ValueError):
+        rules.register('doubling', **GOOD)
+
+
+def test_unmeasured_is_a_source_and_a_rule_without_numbers_needs_none():
+    rules.register('test-ok', **GOOD)
+    rules.register('test-ok-2', **dict(GOOD, thresholds=[]))
+    for n in ('test-ok', 'test-ok-2'):
+        del rules.REGISTRY[n]
+
+
+def test_every_registered_number_is_the_one_the_code_uses():
+    """the registry is the one place a rule's numbers are written: each is read by rules.value() in the pipeline, and
+    every rules.value() names a registered number"""
+    import ast
+    pipe = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')
+    used, loose = set(), []
+    for f in os.listdir(pipe):
+        if f.endswith('.py'):
+            for n in ast.walk(ast.parse(open(os.path.join(pipe, f), encoding='utf-8').read())):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'value' \
+                        and isinstance(n.func.value, ast.Name) and n.func.value.id == 'rules':
+                    if all(isinstance(x, ast.Constant) for x in n.args):
+                        used.add(tuple(x.value for x in n.args))
+                    else:
+                        loose.append(f)
+    assert not loose, loose
+    assert used == set(rules.VALUES)

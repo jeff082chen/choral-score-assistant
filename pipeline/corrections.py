@@ -60,7 +60,7 @@ def fermata_vote(system, n):
     for c in range(system['ncol']):
         read = [st for st in system['staves'] if st['bars'][c].get('events')]
         have = [st for st in read if any(e.get('fermata') for e in st['bars'][c]['events'])]
-        if have and len(have) * 2 < len(read):
+        if have and len(have) < rules.value('fermata-vote', 'share') * len(read):
             for st in have:
                 b = st['bars'][c]
                 if not any(e.get('fermata') == 'seen' for e in b['events']):
@@ -293,7 +293,8 @@ def ottavas(job_work, systems):
             if y > st['bottom'] and under:          # between two staves of a system: an 8va stands over its staff
                 st = under[0]
             up = 1 if y < st['top'] else -1
-            lo, hi = x0 - sp, (x_end if x_end > x1 else x1 + sp) + sp
+            r = rules.value('ottava', 'reach') * sp
+            lo, hi = x0 - r, (x_end if x_end > x1 else x1 + r) + r
             for b, (xa, xb) in zip(st['bars'], s.get('extents') or []):
                 if xb < lo or xa > hi or not b.get('events') or b.get('unpitched'):
                     continue
@@ -336,12 +337,13 @@ def fermatas(job_work, systems):
         for x, y in set(fermata_marks(gray, sp, [(st['top'], st['bottom']) for _, st in staves])):
             s, st = min(staves, key=lambda t: min(abs(y - t[1]['top']), abs(y - t[1]['bottom'])))
             ext = s.get('extents') or []
-            c = next((c for c, (xa, xb) in enumerate(ext) if xa - 0.8 * sp <= x <= xb + 0.8 * sp), None)
+            near_line = rules.value('fermata-image', 'on_bar_line') * sp
+            c = next((c for c, (xa, xb) in enumerate(ext) if xa - near_line <= x <= xb + near_line), None)
             if c is None or c >= len(st['bars']):
                 continue
-            if c and x - ext[c][0] <= 0.8 * sp:
+            if c and x - ext[c][0] <= near_line:
                 c, at = c - 1, 'end'                    # over the bar line: the bar before is held
-            elif ext[c][1] - x <= 0.8 * sp:
+            elif ext[c][1] - x <= near_line:
                 at = 'end'
             else:
                 at = 'note'
@@ -351,7 +353,7 @@ def fermatas(job_work, systems):
                 i = max(range(len(evs)), key=lambda i: F(evs[i]['onset']) + F(evs[i]['dur']), default=None)
             else:
                 near = [(abs(e['pos'][0] - x), F(e['onset'])) for e in seen(b, 'h') or [] if e.get('pos')]
-                on = min(near)[1] if near and min(near)[0] <= 1.5 * sp else None
+                on = min(near)[1] if near and min(near)[0] <= rules.value('fermata-image', 'to_note') * sp else None
                 i = next((i for i, e in enumerate(evs) if F(e['onset']) == on), None)
             if i is not None:
                 n += not evs[i].get('fermata')
@@ -376,8 +378,9 @@ def sung_anew(systems):
                 seq += [(b, i, *where.get(F(e['onset']), (None, None))) for i, e in
                         sorted(enumerate(b.get('events') or []), key=lambda t: F(t[1]['onset'])) if not e['rest']]
             xs = [x for _, _, x, _ in seq if x is not None]
-            sung = {min(xs, key=lambda x: abs(x - 0.5 * sp - w)) for w in st.get('lyric_x') or [] if xs
-                    and -1.5 * sp <= min(xs, key=lambda x: abs(x - 0.5 * sp - w)) - w <= 2.5 * sp}     # notes a word begins under
+            mid, lo, hi = rules.value('slur-new-word', 'centre'), rules.value('slur-new-word', 'before'), rules.value('slur-new-word', 'after')
+            sung = {min(xs, key=lambda x: abs(x - mid * sp - w)) for w in st.get('lyric_x') or [] if xs
+                    and -lo * sp <= min(xs, key=lambda x: abs(x - mid * sp - w)) - w <= hi * sp}     # notes a word begins under
             for (b0, i, x0, y0), (b1, j, x1, y1) in zip(seq, seq[1:]):
                 e, f = b0['events'][i], b1['events'][j]
                 follows = F(e['onset']) + F(e['dur']) == (F(f['onset']) if b0 is b1 else F(b0['L'])) and (b0 is b1 or F(f['onset']) == 0)

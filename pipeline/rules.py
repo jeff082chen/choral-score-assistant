@@ -118,7 +118,7 @@ register('tie-union',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='tie')
 register('slur-new-word',
          'a tie leading to a note with a new word under it is a slur',
-         thresholds=[('before', 1.5, 'staff spacing', UNMEASURED), ('after', 2.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['lyrics'], makes='tie')
+         thresholds=[('centre', 0.5, 'staff spacing', UNMEASURED), ('before', 1.5, 'staff spacing', UNMEASURED), ('after', 2.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['lyrics'], makes='tie')
 register('chord-tie',
          'a chord tied in part to the same chord is tied whole',
          thresholds=[], reads=['adopted'], evidence=[], makes='tie')
@@ -157,8 +157,14 @@ register('tied-pitch',
          thresholds=[], reads=['adopted'], evidence=[], makes='pitch')
 
 
+VALUES = {(r.name, t[0]): t[1] for r in REGISTRY.values() for t in r.thresholds}
 RULES = {r.name: r.why for r in REGISTRY.values()}      # name -> reason, as dev/ablate.py lists them
 SKIP = {x for x in os.environ.get('CSA_SKIP_RULES', '').split(',') if x}
+
+
+def value(name, threshold):
+    """the number a rule uses, from its registration: the one place it is written"""
+    return VALUES[name, threshold]
 
 
 def on(name):

@@ -55,7 +55,6 @@ def top(votes, prefer):
     return prefer if prefer in tied else max(tied)
 
 
-LONG = 3            # a bar is at most this many times as long as most bars of its system
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
@@ -112,7 +111,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
     staves = sorted(staves_all, key=mid_y)
     for extra in audiveris_staves(job_work, page):
         # a five-line staff an engine measured where the image detector found none
-        if rules.on('staff-from-engine') and staves and all(abs(mid_y(extra) - mid_y(s)) > 2.5 * s['spacing'] for s in staves):
+        if rules.on('staff-from-engine') and staves and all(abs(mid_y(extra) - mid_y(s)) > rules.value('staff-from-engine', 'apart') * s['spacing'] for s in staves):
             staves.append(extra)
     staves = sorted(staves, key=mid_y)
     # staves.json is measured on the straightened page when staves.py made one (x is the same in both)
@@ -138,8 +137,10 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             # bar lines inside the line (the left edge is not one); one may be missed in either group, and a
             # staff on its own shows stems as bar lines that a group of staves does not
             b1, b2 = sorted(([a for a, _ in e[1:]] for e in (e1 or [], e2 or [])), key=len)
-            same = sum(any(abs(x - y) <= 0.6 * sp for y in b2) for x in b1)
-            if len(b1) >= 3 and same == len(b1) and len(b2) - len(b1) <= max(1, len(b1) // 2) and inner and gap <= 1.3 * max(inner):
+            same = sum(any(abs(x - y) <= rules.value('join-groups', 'same_x') * sp for y in b2) for x in b1)
+            if len(b1) >= rules.value('join-groups', 'bar_lines') and same == len(b1) \
+                    and len(b2) - len(b1) <= max(1, int(len(b1) * rules.value('join-groups', 'count_apart'))) \
+                    and inner and gap <= rules.value('join-groups', 'gap') * max(inner):
                 joins[tuple(up + idx)] = joins.pop(tuple(up), [len(up)]) + [len(idx)]
                 merged[-1] = up + idx; continue
         merged.append(list(idx))
@@ -162,11 +163,11 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 ext_i = image_barlines(binimg, [staves[j] for j in idx])
                 ni = len(ext_i) if ext_i else None
                 singles = [len({e['bar'] for e in H[j]['events']}) for j in idx if j in H and not (j in A and A[j]['kind'] == 'keyboard')]
-                singles = [n for n in singles if n == collections.Counter(singles).most_common(1)[0][0]] if len(singles) > 3 else singles
+                singles = [n for n in singles if n == collections.Counter(singles).most_common(1)[0][0]] if len(singles) > rules.value('bar-count', 'independent_staves') else singles
                 note = f'bar count: audiveris {len(ext)}, homr {len(ext_h)}, image {ni}'
                 # homr reads every staff on its own: three or more staves with the same count are independent
                 # observations; otherwise the image count decides between the two engines
-                if (len(singles) >= 3 and len(set(singles)) == 1) or ni == len(ext_h):
+                if (len(singles) >= rules.value('bar-count', 'independent_staves') and len(set(singles)) == 1) or ni == len(ext_h):
                     ext = ext_h; own = True
                 conflict = note + f' -> kept {len(ext)}'
         if own:
@@ -222,7 +223,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         # length, and in one where no staff shows a length, the usual length of the system before
         before = (carry or {}).get('usual')
         usual = collections.Counter(top(v, h_len[c]) for c, v in enumerate(col_votes) if v)
-        if before and rules.on('usual-carried') and (not usual or (max(usual.values()) < 2 and len(usual) > 1)):
+        if before and rules.on('usual-carried') and (not usual or (max(usual.values()) < rules.value('usual-carried', 'same_length') and len(usual) > 1)):
             usual = before                # no two bars of the system have the same length: nothing is usual in it
         else:
             usual = max(usual, key=lambda L: usual[L]) if usual else F(0)
@@ -260,7 +261,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
             # length (change of metre, pickup) and the staves vote.
             v = col_votes[c]
-            return v, usual if not v or (v[usual] >= 2 and rules.on('usual-length')) else top(v, usual if v[usual] == max(v.values()) else h_len[c])
+            return v, usual if not v or (v[usual] >= rules.value('usual-length', 'staves') and rules.on('usual-length')) else top(v, usual if v[usual] == max(v.values()) else h_len[c])
         first_count = [voted(c)[1] for c in range(ncol)]
         for c in range(ncol):
             v, L = voted(c)
@@ -274,16 +275,16 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 both = collections.Counter({x: len(sa[x] & sh[x]) for x in v if sa[x] & sh[x]})
                 best = top(both, h_len[c]) if both else None
                 flux = any(0 <= k < ncol and first_count[k] != usual for k in (c - 1, c + 1))
-                if rules.on('both-read-length') and both and not both[usual] and not both[L] and (both[best] >= 2 or best == h_len[c]):
+                if rules.on('both-read-length') and both and not both[usual] and not both[L] and (both[best] >= rules.value('both-read-length', 'parts') or best == h_len[c]):
                     by = 'both-read-length' if L != best else None; L = best
-                elif rules.on('cut-to-metre') and L == usual and h_len[c] and usual < h_len[c] <= LONG * usual and not sh[usual] \
-                        and len(sh[h_len[c]]) >= 3 and len(sa[usual]) < len(sh[h_len[c]]) and not sa[usual] - set(sh[h_len[c]]):
+                elif rules.on('cut-to-metre') and L == usual and h_len[c] and usual < h_len[c] <= rules.value('cut-to-metre', 'long') * usual and not sh[usual] \
+                        and len(sh[h_len[c]]) >= rules.value('cut-to-metre', 'homr_parts') and len(sa[usual]) < len(sh[h_len[c]]) and not sa[usual] - set(sh[h_len[c]]):
                     # The usual length shown by Audiveris alone, in fewer parts than homr reads with one other
                     # length (three parts or more, none of homr's with the usual one): Audiveris cut the bar to the
                     # metre in force where the signature changes for a bar and it did not read the change. Only for a
                     # longer bar: a shorter one is as often homr missing a dot on every staff.
                     L = h_len[c]; by = 'cut-to-metre'
-                elif rules.on('single-reading-length') and L != usual and usual and len(sa[L] | sh[L]) < 2 and not both[L] and L not in in_force(c) and not flux \
+                elif rules.on('single-reading-length') and L != usual and usual and len(sa[L] | sh[L]) < rules.value('single-reading-length', 'parts') and not both[L] and L not in in_force(c) and not flux \
                         and (v[usual] or (L > usual and in_force(c) <= {usual})):
                     # A length unlike the usual one that one engine shows in one part only, with no time signature
                     # read there, between bars of the usual length, is that reading's mistake where another
@@ -331,7 +332,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 da = shift - (a_oct or 0) if shifts is not None and r['slot'] in shifts else 0
                 if ea is not None and da:
                     ea = [octaves(e, da) for e in ea]
-                if eh and len(eh) == 1 and not eh[0]['rest'] and F(eh[0]['onset']) == 0 and F(eh[0]['dur']) == 4 and L == 8 \
+                if eh and len(eh) == 1 and not eh[0]['rest'] and F(eh[0]['onset']) == 0 and F(eh[0]['dur']) == rules.value('breve', 'whole') and L == rules.value('breve', 'bar') \
                         and not (ea and notes_of(ea)) and rules.on('breve') \
                         and any(len(b[c]) > 1 and notes_of(b[c]) and fill_of(b[c]) == L
                                 for q in rows if q is not r for b in (q['a_bars'], q['h_bars']) if b and b[c]):
@@ -467,7 +468,7 @@ def system_key(systems):
             cons.append(None); continue
         votes = collections.Counter(k for st in s['staves'] for k in (st.get('key_a'), st.get('key_h')) if k is not None)
         best = votes.most_common(1)
-        cons.append(best[0][0] if best and best[0][1] >= 3 and 2 * best[0][1] > sum(votes.values()) else None)
+        cons.append(best[0][0] if best and best[0][1] >= rules.value('system-key', 'votes') and best[0][1] > rules.value('system-key', 'majority') * sum(votes.values()) else None)
     apart = collections.Counter(); seen = collections.Counter()
     for s, k in zip(systems, cons):
         for i, st in enumerate(s['staves']):
@@ -508,7 +509,6 @@ def to_json(o):
     raise TypeError(type(o))
 
 
-EIGHT_SEEN, EIGHT_STAVES = 0.8, 3     # share of a voice's staves that show an 8 under the clef, of at least so many
 
 
 def settle_clefs(systems):
@@ -556,8 +556,8 @@ def run(job_path, pages=None):
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
     # is decided once per voice. A tenor on a treble staff sounds an octave lower whether or not the 8 is printed
     # (or was read); any other voice goes by what Audiveris read on most of its staves, and where Audiveris read
-    # no 8 for it, by the image: an 8 hanging under the clef of nearly all its staves (EIGHT_SEEN of at least
-    # EIGHT_STAVES) is an octave clef.
+    # no 8 for it, by the image: an 8 hanging under the clef of nearly all its staves (the share 'seen' of at least
+    # 'staves' staves, rules.py) is an octave clef.
     votes = collections.defaultdict(collections.Counter)
     seen = collections.defaultdict(list)
     for s, r in zip(first, rows):
@@ -571,8 +571,8 @@ def run(job_path, pages=None):
     for v in names:
         c = votes.get(v)
         voice_shift[v] = -1 if v.startswith('T') and rules.on('tenor-octave') else c.most_common(1)[0][0] if c else 0
-        if not voice_shift[v] and rules.on('octave-clef-image') and len(seen[v]) >= EIGHT_STAVES \
-                and sum(seen[v]) >= EIGHT_SEEN * len(seen[v]):
+        if not voice_shift[v] and rules.on('octave-clef-image') and len(seen[v]) >= rules.value('octave-clef-image', 'staves') \
+                and sum(seen[v]) >= rules.value('octave-clef-image', 'seen') * len(seen[v]):
             voice_shift[v] = -1
     # A staff takes the octave of its voice. One that several voices share (also from a bar of the system on) is the
     # tenor's staff when they are all men's voices with a tenor among them (the basses written with the tenor on a
