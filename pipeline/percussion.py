@@ -175,7 +175,7 @@ def main():
     import cv2, glob
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    fused = json.load(open(os.path.join(work, 'fused.json')))
+    fused = BAR.rules(work)
     by_page = {}; first_bar = 0; rows = []; unsolved = []; numbers = []; unread = {}
     prev_page, prev_bottom, last = None, 0, []
     for si, s in enumerate(fused['systems']):

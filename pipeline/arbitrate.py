@@ -16,6 +16,7 @@ sys.path.insert(0, HERE)
 from page_image import MIN_SIDE, crop_of  # noqa: E402,F401  (in page_image, so that review need not load arbitration)
 from jsonio import dump_atomic  # noqa: E402
 import corrections  # noqa: E402
+import bars as BAR  # noqa: E402
 from frozen import freeze, copied  # noqa: E402
 
 TYPES = {F(4): 'whole', F(2): 'half', F(1): 'quarter', F(1, 2): 'eighth', F(1, 4): '16th', F(1, 8): '32nd'}
@@ -105,7 +106,7 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
                 for h in corrections.seen(b, 'h') or []:
                     if not h.get('grace') or not h.get('pos') or h['rest']:
                         continue
-                    at = next((i for i, e in enumerate(b.get('events') or [])
+                    at = next((i for i, e in enumerate(BAR.adopted(b) or [])
                                if not e['rest'] and e['pitches'] and F(e['onset']) == F(h['onset'])), None)
                     if at is None:
                         continue
@@ -129,8 +130,8 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
                     if said == 'yes':
                         # written to a copy: the list in use is the list of one engine's reading itself (fuse.decide),
                         # which must go on showing what that engine read
-                        b['events'] = [dict(e) for e in b['events']]
-                        e = b['events'][at]
+                        b['events'] = [dict(e) for e in BAR.adopted(b)]
+                        e = BAR.adopted(b)[at]
                         # in the octave of the reading in use, when the two name the same note an octave apart
                         top = lambda ev: max(ev['pitches'], key=lambda p: (p[2], 'CDEFGAB'.index(p[0])))
                         up = top(e)[2] - top(h)[2] if top(e)[0] == top(h)[0] else 0
@@ -150,8 +151,10 @@ def main():
     import arbitrate_prompt as RP
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    path = os.path.join(work, 'fused.json')
-    fused = json.load(open(path))
+    # fuse.py's fusion is not changed here: what the model changes in it goes to work/adopted.json (bars.py)
+    fused = BAR.rules(work)
+    made_from = dict(fused=BAR.digest(os.path.join(work, BAR.FUSED)), voices=BAR.digest(os.path.join(work, 'voices.json')))
+    before = copied(fused)
     log_path = os.path.join(work, 'arbitration.jsonl')
     cache = {}
     if os.path.exists(log_path):
@@ -168,7 +171,7 @@ def main():
         for st in s['staves']:
             for b in st['bars']:
                 b.pop('not_arbitrated', None)
-                b.update(a=freeze(b.get('a')), h=freeze(b.get('h')))   # the engines' readings stay as they are
+                b.update(a=freeze(BAR.reading(b, 'audiveris')), h=freeze(BAR.reading(b, 'homr')))   # the engines' readings stay as they are
                 if b.get('status') != 'repeat-sign':     # events taken from another bar (corrections.repeat_signs)
                     corrections.keep_seen(b)
     pages = {}
@@ -180,7 +183,7 @@ def main():
                 if roles and roles[si]['staves'][k]['role'] != 'voice':
                     continue          # only sung staves are worth a model call
                 for c, b in enumerate(st['bars']):
-                    if b.get('status') not in wanted or b.get('a') is None or b.get('h') is None:
+                    if b.get('status') not in wanted or BAR.reading(b, 'audiveris') is None or BAR.reading(b, 'homr') is None:
                         continue
                     if a.limit and n >= a.limit:
                         continue
@@ -225,7 +228,7 @@ def main():
                         if src != b['source']:
                             changed += 1
                         now = corrections.seen(b, 'h' if src == 'homr' else 'a')
-                        b.update(events=now if now is b['events'] else copied(now), source=src, status='model', decided_from=b['status'])
+                        b.update(events=now if now is BAR.adopted(b) else copied(now), source=src, status='model', decided_from=b['status'])
                         corrections.keep_seen(b)
                     elif choice == 'NEITHER':
                         b['model_says_neither'] = True
@@ -243,7 +246,8 @@ def main():
     corrections.sung_anew(fused['systems'])
     corrections.repeat_signs(fused['systems'])
     corrections.drop_seen(fused['systems'])
-    dump_atomic(fused, path, ensure_ascii=False, default=fuse.to_json)
+    dump_atomic(dict(made_from, **BAR.record(before, fused, fuse.to_json)), os.path.join(work, BAR.ADOPTED),
+                ensure_ascii=False, default=fuse.to_json)
     print(f'{n} bars sent or reused, {changed} readings changed')
 
 

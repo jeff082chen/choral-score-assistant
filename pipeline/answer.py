@@ -399,7 +399,7 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
+    fused = BAR.rules(work); voices = json.load(open(os.path.join(work, 'voices.json')))
     qp = os.path.join(work, 'questions.json')
     pp = os.path.join(work, 'percussion.json')
     percussion = [i['name'] for i in json.load(open(pp)).get('instruments', [])] if os.path.exists(pp) else []

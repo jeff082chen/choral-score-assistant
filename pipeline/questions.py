@@ -307,7 +307,7 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
+    fused = BAR.rules(work); voices = json.load(open(os.path.join(work, 'voices.json')))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
     for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions

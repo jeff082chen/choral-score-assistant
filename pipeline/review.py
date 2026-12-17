@@ -45,7 +45,7 @@ def main():
     a = ap.parse_args()
     import cv2
     work = os.path.join(a.job_dir, 'work')
-    fused = json.load(open(os.path.join(work, 'fused.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
+    fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
     want = {'missing', 'single-invalid', 'prior', 'model', 'vote'} | set(filter(None, a.include.split(',')))
     arb = {}
     p = os.path.join(work, 'arbitration.jsonl')

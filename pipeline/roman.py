@@ -27,6 +27,7 @@ sys.path.insert(0, HERE)
 import guide, lexicon, questions
 from lexicon import latin, tokens
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 FIT = 0.5        # mean misfit per token up to which a line counts as placed (see characters)
 SCHEMA = dict(type='object', required=['lines'], properties=dict(lines=dict(type='array', items=dict(
@@ -118,7 +119,7 @@ def main():
     read = json.load(open(os.path.join(work, 'guide_read.json')))
     gpath = os.path.join(work, 'guide.json')
     language = ((json.load(open(gpath)).get('answer') or {}).get('language') if os.path.exists(gpath) else None) or 'unknown'
-    fused = json.load(open(os.path.join(work, 'fused.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
+    fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
     # the lines that need a romanisation: some character is not Latin, and none is printed with it
     want = collections.OrderedDict(); printed = 0
     for key, staves in read.items():

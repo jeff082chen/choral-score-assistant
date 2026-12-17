@@ -50,7 +50,7 @@ def main():
     from PIL import Image, ImageDraw, ImageFont
     from common import load_job, wpath
     job = load_job(a.job); work = wpath(job)
-    fused = json.load(open(os.path.join(work, 'fused.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
+    fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
     info = json.load(open(os.path.join(work, 'page_info.json')))
     want = set(a.voices.split(','))
     font_path = next((p for p in ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Helvetica.ttc',

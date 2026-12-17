@@ -711,7 +711,7 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    fused = json.load(open(a.fused or os.path.join(work, 'fused.json')))
+    fused = json.load(open(a.fused)) if a.fused else BAR.rules(work)
     info = analyse(a.job, fused, a.lang)
     rows, names, flags = assign(fused, info)
     import questions                # what the user answered about staves and layouts replaces what was found

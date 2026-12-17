@@ -210,3 +210,12 @@
   - 109 p28 s1 第 6 行：這是打擊樂譜表，沒有倚音。頁面上的倚音在第 5 行（低音譜號的 instrument 譜表，斜線八分音符 A2 接全音符和弦）。舊版問了模型之後，把倚音放錯到打擊樂譜表上。
   - 109 帶出兩項既有缺陷，列入辨識修正批次，不在 2A 處理：(1) 第 5 行的倚音，兩引擎的採用結果都沒有；(2) 倚音確認把 homr 的倚音對到錯的譜表（或在打擊樂譜表上仍去問模型），要查 grace_notes 的譜表歸屬與 unpitched 檢查為何沒有擋住。
 - 模型的候選：被採用的一邊送 events，另一邊送讀數（選項 A），在 001–121 上 365 題全部和過去相同。
+
+## 階段 2A 第 3 步：模型的選擇另存 work/adopted.json（2026-12-17）
+
+- arbitrate.py 不再改寫 fuse 的輸出 work/fused.json。它照舊在記憶體裡做完倚音檢查、小節仲裁，以及 tidy、sung_anew、repeat_signs 的重跑，再把結束時和 fused.json 不同的採用欄位寫進 work/adopted.json。格式：{"fused", "voices": 兩檔位元組的 sha256, "top": {鍵: 新值}, "bars": {"頁.系統.譜表索引.欄索引": {鍵: 新值}}}，null 表示刪除該鍵。模型有跑但沒有任何差異時照樣寫出；檔案不存在只代表模型沒跑。
+- fused.json 與 adopted.json 各只有一個寫入者，都只經 pipeline/bars.py 讀：rules(work) 是 fuse 的結果，給排在 arbitrate 之前的步驟（percussion、voices、answer、questions、run.py 的叉形符頭檢查，以及 arbitrate 本身）；fusion(work) 是合併後的採用版本，給 arbitrate 之後的步驟（export、review、lyrics、guide、roman、annotate、run.py 的報告）。tests/test_fusion_access.py 固定每個模組用哪一個，並固定只有 bars、fuse、run 寫出 'fused.json' 這個名稱（fuse 是寫入者，run 只在步驟表與存在檢查中提到它）。arbitrate.py 改經 bars.reading、bars.adopted 讀小節，從小節存取測試的允許清單移除。
+- adopted.json 的雜湊和目前的 fused.json、voices.json 不符時不合併，並在 out/report.md 寫明模型的選擇沒有採用。run.py 在模型沒跑時（--no-model、沒有伺服器）刪除 adopted.json，所以正常流程不會出現雜湊不符；有測試。
+- run.IO：export、review 的輸入加上 work/adopted.json。
+- 驗收（001–121，137 份；快照用 Athena 的 dev/snapshot.py，它會把 adopted.json 疊回 fused.json 再比對）：無模型 137/137、tape0 重放 137/137，都和第 2 步逐檔相同，沒有 miss。
+- 原地重跑（016，tape0 當模型）：第一次 3 分 31 秒；第二次 fuse 與其他表內步驟全部跳過，只跑 arbitrate（問題全部取自快取）、lyrics 與 guide，共 15 秒；兩次的 fused.json、adopted.json 與 out/ 逐檔相同。接著用 --no-model 跑，adopted.json 被刪除，export 與 review 因輸入改變而重跑。重放的 miss 只有 guide 的 28 題（tape0 不含 guide）。

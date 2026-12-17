@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lexicon
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 SCHEMA = dict(type='object', required=['language', 'lines', 'analysis'], properties=dict(
     language=dict(type='string'), work=dict(type='string'),
@@ -81,7 +82,7 @@ def read_systems(work, host, model, timeout):
     """the words under every voice staff, read by the model from the picture of each system
     -> {voice: [(page, words, printed romanisation)]}"""
     import cv2
-    fused = json.load(open(os.path.join(work, 'fused.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
+    fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
     path = os.path.join(work, 'guide_read.json')
     done = json.load(open(path)) if os.path.exists(path) else {}
     out = collections.defaultdict(list); imgs = {}; failed = []

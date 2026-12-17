@@ -42,6 +42,7 @@ import argparse, collections, json, os, shutil, subprocess, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
+import bars as BAR  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -66,7 +67,7 @@ def dry_print(name, cmd, env=None, ok_codes=(0,)):
 # The steps whose result follows from their input alone: what each reads and writes (paths in the output folder; a
 # folder stands for every file in it). Such a step is skipped when its command, its input and its output are what
 # they were when it last ran there (work/steps.json): nothing it reads has changed, and nobody has changed what it
-# wrote (arbitrate.py rewrites fused.json, so fuse.py runs again after it, as before). An engine whose input changed
+# wrote (arbitrate.py writes its changes to work/adopted.json, never into fuse.py's fused.json). An engine whose input changed
 # since it last ran is run with --force, as it keeps the pages it read before otherwise; one whose output alone
 # changed is not run (see step). Not in the table, and run
 # every time as before: the steps that ask the local model (they keep their own answers), the lyrics, the note names.
@@ -88,9 +89,9 @@ IO = {
                ['work/voices.json']),
     'questions': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
                   ['work/questions.json', 'out/questions.md', 'out/questions']),
-    'export': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'answers.json', 'job.json'],
+    'export': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/percussion.json', 'answers.json', 'job.json'],
                ['out/export_report.json', 'out/midi', 'out/audio', 'out/score.musicxml']),
-    'review': (['work/fused.json', 'work/voices.json', 'work/arbitration.jsonl', 'work/pages', 'work/rect', 'job.json'],
+    'review': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/arbitration.jsonl', 'work/pages', 'work/rect', 'job.json'],
                ['out/review']),
 }
 ARGS_AS_SUCH = ('--jobs',)
@@ -307,7 +308,7 @@ def main():
         # the image. Audiveris reads the rhythm of such bars far better when told to look for crosses, but that
         # changes a few bars of ordinary pages, so only the pages that have them are read once more that way and
         # fuse.py takes from that reading the bars of crosses and whatever else homr or a rule confirms.
-        fused = json.load(open(os.path.join(a.out, 'work', 'fused.json')))
+        fused = BAR.rules(os.path.join(a.out, 'work'))
         crosses = sorted({s['page'] for s in fused['systems'] for st in s['staves'] for b in st['bars'] if b.get('unpitched')})
         if crosses and 'crossHeads' not in options():
             step('5a audiveris looking for cross noteheads', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris',
@@ -347,6 +348,9 @@ def main():
             used_model = True
         except Exception as e:
             print(f'== 7 arbitrate skipped: no Ollama server at {a.host} ({type(e).__name__})')
+    if not used_model:      # no choice of an earlier run's model stays in force: adopted.json is there only when it ran
+        if os.path.exists(os.path.join(a.out, 'work', BAR.ADOPTED)) and DRY is None:
+            os.remove(os.path.join(a.out, 'work', BAR.ADOPTED))
     ex = [py, os.path.join(HERE, 'export.py'), job, '--out', os.path.join(a.out, 'out'), '--program', str(a.program)]
     tempo = a.tempo or settings().get('tempo')
     if tempo:
@@ -435,7 +439,8 @@ def whole(a):
 
 
 def report(out, used_model, model):
-    fused = json.load(open(os.path.join(out, 'work', 'fused.json')))
+    fused = BAR.fusion(os.path.join(out, 'work'))
+    adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
     st = collections.Counter(); unc = []
@@ -463,7 +468,11 @@ def report(out, used_model, model):
                  'single': 'one engine only', 'single-invalid': 'one engine only, wrong length', 'missing': 'no reading'})
     for k, v in st.most_common():
         L.append(f'| {names.get(k, k)} | {v} | {100 * v / n:.1f}% |')
-    L += ['', f'Local model: {model if used_model else "not used"}.', '', '## Bars to check by ear or eye', '']
+    L += ['', f'Local model: {model if used_model else "not used"}.']
+    if adoption == 'stale':
+        L += ['', "**The local model's choices are not used**: work/adopted.json was made from another fused.json or "
+              'voices.json than the ones there now; the bars keep the readings the rules chose.']
+    L += ['', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
     gc = fused.get('grace_checks')
     if gc:

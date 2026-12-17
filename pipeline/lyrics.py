@@ -55,7 +55,7 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     job = load_job(a.job); work = wpath(job)
-    fused = json.load(open(os.path.join(work, 'fused.json'))); voices = json.load(open(os.path.join(work, 'voices.json')))
+    fused = BAR.fusion(work); voices = json.load(open(os.path.join(work, 'voices.json')))
     recs = staff_notes(fused, voices)
     dump_atomic(recs, os.path.join(work, 'lyric_notes.json'))
     cmd = [sys.executable, os.path.join(HERE, 'lyrics_detect.py'), 'detect', a.job, '--notes', 'lyric_notes.json', '--lang', a.lang,
