@@ -15,6 +15,8 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
   downstr   decisions of other rules that went or came with it off, where the other rule is registered as reading
             the adopted version (reads has adopted) and the decision is about a bar at which this rule had a decision
             or a handed one went or came: the rule works on what was adopted there, and that is another version now
+            Also counted here: a rule registered with evidence naming a field this rule decides (evidence clef,
+            and this rule has decisions of field clef): it reads what this rule decided
   undecl    decisions of other rules that went or came with it off and are neither of these: must be 0, each is a
             dependency between rules that the registry does not show
   bars      staff-bars whose adopted reading changed, and staves whose clef changed (as ablate.py counts them)
@@ -78,10 +80,14 @@ def compare(base, off, rule):
     new = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule]
     moved = {place(r) for r in gone + new if follows(r['rule'], rule)} | {place(r) for r in d0.values() if r['rule'] == rule}
 
+    fields = {r['field'] for r in d0.values() if r['rule'] == rule}      # what this rule decides
+
     def kind(r):
         if follows(r['rule'], rule):
             return 'handed'
         reads = getattr(rules.REGISTRY.get(r['rule']), 'reads', ())
+        if fields & set(getattr(rules.REGISTRY.get(r['rule']), 'evidence', ())):
+            return 'downstr'
         return 'downstr' if 'adopted' in reads and place(r)[3] is not None and any(covers(p, place(r)) for p in moved) else 'undecl'
     n.update(kind(r) for r in gone + new)
     dep = collections.Counter(r['rule'] + ('' if kind(r) != 'undecl' else ' (undeclared)') for r in gone + new)
