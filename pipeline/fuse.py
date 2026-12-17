@@ -140,7 +140,8 @@ def merge(main, alt, heads=False, variants=('', '')):
             agree = [sum(b['status'] == 'agree' for s in f for st in s['staves'] for b in st['bars']) for f in (m, a)]
             out += a if agree[1] > agree[0] else m
             for x in (a if agree[1] > agree[0] else []):         # the main reading's page stands as it is: no decision
-                decisions.note(x, 'second-reading', 'agreeing_bars', agree[0], agree[1], tuple('audiveris' + x for x in variants))
+                decisions.note(x, 'second-reading', 'a', 'audiveris' + variants[0], 'audiveris' + variants[1],
+                               tuple('audiveris' + x for x in variants))
             note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
             continue
         for x, y in zip(m, a):
@@ -148,7 +149,8 @@ def merge(main, alt, heads=False, variants=('', '')):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
                     if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
                         sx['bars'][i] = dict(by, audiveris_page='alt'); decisions.follow(sx['bars'][i], by); note['bars_from_alt'] += 1
-                        decisions.note(sx['bars'][i], 'second-reading', 'status', bx['status'], by['status'], tuple('audiveris' + x for x in variants))
+                        decisions.note(sx['bars'][i], 'second-reading', 'a', 'audiveris' + variants[0], 'audiveris' + variants[1],
+                                       tuple('audiveris' + x for x in variants))
                         if bx['L'] != by['L']:     # its length is the other fusion's (the system's record is of the first)
                             decisions.note(sx['bars'][i], 'second-reading', 'L', bx['L'], by['L'], tuple('audiveris' + x for x in variants))
             out.append(x)
@@ -690,8 +692,9 @@ def main():
     from common import load_job, wpath
     work = wpath(load_job(a.job))
     have = [v for v in ('-rect', '', '-heads') if glob.glob(os.path.join(work, 'omr', 'audiveris' + v, 'p-*', '*.mxl'))] or ['']
+    alone = [v for v in have if v == ''] or have[:1]       # the one reading there is without the rule
     if not rules.on('second-reading'):
-        have = [v for v in have if v == ''] or have[:1]
+        have = alone
     readings.AUD_VARIANT = have[0]
     res = run(a.job, a.pages)
     for v in have[1:]:
@@ -699,6 +702,9 @@ def main():
         res = merge(res, run(a.job, a.pages), v == '-heads', (have[0], v))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     sy = res['systems']
+    if have[0] != alone[0]:     # the rule takes the straightened page's reading as the main one, the page as it is second
+        for s in sy:
+            decisions.note(s, 'second-reading', 'a', 'audiveris' + alone[0], 'audiveris' + have[0], ['audiveris' + v for v in have])
     with decisions.watch('fermata-image', sy):
         seen = fermatas(work, sy) if rules.on('fermata-image') else 0
     tidied = sum((tidy(s) for s in sy), collections.Counter())
