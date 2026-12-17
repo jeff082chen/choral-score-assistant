@@ -85,6 +85,32 @@ def timeless(x):
     return re.sub(r'("|&quot;)seconds\1: ?[0-9.]+(, ?)?', '', x) if isinstance(x, str) else x
 
 
+def with_adopted(work, fused):
+    """the fusion with what arbitrate.py adopted laid over it (stage 2A, step 3: work/adopted.json), so that it can
+    be compared with the fused.json of the code before, which arbitrate.py rewrote. Written here from the description
+    of the file, not by calling the pipeline, so that the two are a check on each other:
+      {"fused": sha256 of work/fused.json, "voices": sha256 of work/voices.json,
+       "top": {field: value}, "bars": {"PAGE.SYSTEM.STAFF.COLUMN": {field: value, or null for a field taken away}}}
+    A file that was made for another fused.json or voices.json is not laid over, and the snapshot fails."""
+    ad = json.load(open(os.path.join(work, 'adopted.json')))
+    sha = lambda name: hashlib.sha256(open(os.path.join(work, name), 'rb').read()).hexdigest()
+    if ad.get('fused') != sha('fused.json') or ad.get('voices') != sha('voices.json'):
+        raise SystemExit(f'{work}: adopted.json was made for another fused.json or voices.json')
+    fused.update(ad.get('top') or {})
+    todo = dict(ad.get('bars') or {})
+    for s in fused['systems']:
+        for k, st in enumerate(s['staves']):
+            for c, b in enumerate(st['bars']):
+                for field, value in (todo.pop(f'{s["page"]}.{s["system"]}.{k}.{c}', None) or {}).items():
+                    if value is None:
+                        b.pop(field, None)
+                    else:
+                        b[field] = value
+    if todo:
+        raise SystemExit(f'{work}: adopted.json names bars the fusion does not have: {sorted(todo)[:5]}')
+    return fused
+
+
 def collect(root, cfg, log):
     """every artefact of a finished run -> {name: data}"""
     work, out = os.path.join(root, cfg.get('work', 'work')), os.path.join(root, 'out')
@@ -93,6 +119,8 @@ def collect(root, cfg, log):
         p = os.path.join(work, name)
         if os.path.exists(p):
             art[name] = json.load(open(p))
+    if 'fused.json' in art and os.path.exists(os.path.join(work, 'adopted.json')):
+        art['fused.json'] = with_adopted(work, art['fused.json'])
     for base, _, files in os.walk(out):
         for f in sorted(files):
             p = os.path.join(base, f); rel = 'out/' + os.path.relpath(p, out)
