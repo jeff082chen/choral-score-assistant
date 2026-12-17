@@ -122,6 +122,8 @@ def collect(root, cfg, log):
             art[name] = json.load(open(p))
     if 'fused.json' in art and os.path.exists(os.path.join(work, 'adopted.json')):
         art['fused.json'] = with_adopted(work, art['fused.json'])
+        if 'decisions.json' in art:     # the arbitration's decisions, kept in adopted.json, beside those of the fusion
+            art['decisions.json']['decisions'] += json.load(open(os.path.join(work, 'adopted.json'))).get('decisions') or []
     for base, _, files in os.walk(out):
         for f in sorted(files):
             p = os.path.join(base, f); rel = 'out/' + os.path.relpath(p, out)
