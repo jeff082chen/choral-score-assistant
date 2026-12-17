@@ -95,3 +95,11 @@ def test_a_rule_that_looks_at_the_other_staves_is_explained_in_the_same_bar_colu
     R = lambda rule, col, staff: dict(rule=rule, step='fuse', at=at(col, staff), field='fermata', before=None, after='seen', **{'from': []})
     n = table(tmp_path, 'fermata-image', [R('fermata-image', 0, 0)], [R('fermata-vote', 0, 1), R('fermata-vote', 1, 1)], staves=2)
     assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=1)
+
+
+def test_a_value_named_as_evidence_explains_only_where_the_rule_looks(tmp_path):
+    # the length of bar column 0 changes: the choice in that column reads it (evidence length), the one in column 1 does not
+    L = dict(rule='usual-length', step='fuse', at=dict(page=1, system=0, col=0), field='length', before='3', after='4', **{'from': []})
+    R = lambda col: dict(rule='length', step='fuse', at=at(col), field='source', before=None, after='homr', **{'from': []})
+    n = table(tmp_path, 'usual-length', [L], [R(0), R(1)])
+    assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=1)

@@ -15,7 +15,7 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
   downstr   decisions of other rules that went or came with it off, where the other rule is registered as reading
             what changed there: the adopted version of a bar (reads adopted), an engine's reading (reads audiveris
             or homr, where the change is to field a, h, a.dur ...), or a value its evidence names (evidence clef,
-            and decisions of field clef changed). "There" is the rule's own bar, staff or system; with evidence
+            and a decision of field clef changed). All three only "there", which is the rule's own bar, staff or system; with evidence
             other-staves the same bar column of the system; with neighbour-bars its staff in the same system and the
             systems next to it; with other-systems anywhere.
             Both are followed round by round: a decision so explained changes something in its turn (a choice
@@ -117,7 +117,7 @@ def compare(base, off, rule):
             for by, q, w in source:
                 if (after is None or by in after) and near(p, q, evidence, order):
                     k = 'handed'; break
-                if w & evidence or (w & reads and near(p, q, evidence, order)):
+                if (w & evidence or w & reads) and near(p, q, evidence, order):
                     k = 'downstr'
             if k:
                 kinds[i] = k; found.append((r['rule'], p, what(r)))
