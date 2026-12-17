@@ -71,8 +71,14 @@ def tie_union(system, n):
     only a tie both saw. Where neither saw one, the rule says nothing: a tie another rule found in the image (over a
     line break, in a chord, against a new word) is not undone when arbitrate.py runs the rules again."""
     def flags(evs):
-        return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
-                for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
+        """{(onset, duration, pitch): tied?}; a note two voices have at once is one key, for which the reading
+        says nothing clear (which voice is tied?): None"""
+        out = {}
+        for e in evs:
+            for p, t in zip([] if e['rest'] else e['pitches'], e.get('ties') or [False] * len(e['pitches'])):
+                key = (F(e['onset']), F(e['dur']), tuple(p))
+                out[key] = None if key in out else bool(t)
+        return out
     for st in system['staves']:
         seq = []                                      # notes of the comparable bars in order: [bar, event, pitch, a, h]
         for b in st['bars']:
@@ -89,6 +95,8 @@ def tie_union(system, n):
             if not x:
                 continue
             b, i, k, a, h = x
+            if a is None or h is None:
+                continue        # two voices have this note at once in a reading: not clear which is tied
             if not (a or h):
                 continue        # neither engine saw a tie here: nothing for this rule to say (one another rule set stays)
             want = (h and a) if b.get('unpitched') else (h or a)

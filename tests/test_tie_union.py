@@ -33,3 +33,10 @@ def test_a_tie_neither_engine_saw_but_another_rule_set_stays():
 
 def test_without_pitch_a_tie_only_one_engine_saw_goes_and_one_both_saw_stays():
     assert ties(bar((True, True), (False, True), (True, True), unpitched=True)) == [False, True]
+
+
+def test_a_note_two_voices_have_at_once_is_left_as_read():
+    a = [note(0), dict(note(1), voice=1, ties=[True]), dict(note(1), voice=2)]
+    h = [note(0, tie=True), dict(note(1), voice=1), dict(note(1), voice=2)]
+    b = dict(a=frozen.freeze(a), h=frozen.freeze(h), events=[dict(e) for e in a], source='audiveris', L=F(2))
+    assert ties(b) == [True, True, False]      # the note at 0 takes homr's tie; the shared note stays as Audiveris read it
