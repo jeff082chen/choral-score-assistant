@@ -23,12 +23,12 @@ def run(tmp_path, off, records, name='tie-union', clef='G2'):
     fusion(d, name, off, records, clef)
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     row = [l for l in r.stdout.splitlines() if l.startswith(name)][0].split()
-    return r.returncode, dict(zip(('own', 'left', 'handed', 'undecl', 'bars', 'unowned', 'layout'), map(int, row[1:8]))), r.stdout
+    return r.returncode, dict(zip(('own', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout'), map(int, row[1:9]))), r.stdout
 
 
 def test_a_rule_that_takes_only_its_own_decision_with_it_passes(tmp_path):
     code, n, _ = run(tmp_path, [['x0'], ['y']], [rec('chord-tie', 1, 1)])
-    assert code == 0 and n == dict(own=1, left=0, handed=0, undecl=0, bars=1, unowned=0, layout=0)
+    assert code == 0 and n == dict(own=1, left=0, handed=0, downstr=0, undecl=0, bars=1, unowned=0, layout=0)
 
 
 def test_a_decision_still_made_with_the_rule_off_fails(tmp_path):
@@ -54,3 +54,12 @@ def test_no_rule_taking_over_is_a_declared_handing_on(tmp_path):
 def test_a_clef_that_changes_without_a_decision_fails(tmp_path):
     code, n, out = run(tmp_path, [['x0'], ['y']], [rec('chord-tie', 1, 1)], clef='F4')
     assert code == 1 and n['unowned'] == 1 and '(clef)' in out
+
+
+def test_a_rule_that_reads_the_adopted_version_may_change_at_a_bar_the_rule_decided_and_nowhere_else(tmp_path):
+    d = tmp_path / 'out' / 'job'; os.makedirs(d)
+    fusion(d, '_all', [['x'], ['y']], [rec('length', 0, 'homr', 'source'), rec('chord-tie', 0, 1), rec('chord-tie', 1, 1)])
+    fusion(d, 'length', [['x0'], ['y0']], [])
+    r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
+    row = [l for l in r.stdout.splitlines() if l.startswith('length')][0].split()
+    assert r.returncode == 1 and row[1:6] == ['1', '0', '0', '1', '1']       # bar 0: downstream; bar 1: not explained

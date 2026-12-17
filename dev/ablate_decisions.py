@@ -12,7 +12,10 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
   handed    decisions of other rules that went or came with it off, where the other rule is registered as following
             this one (rules.REGISTRY[other].follows: it decides only where this one did not), or is no-rule (no rule
             decided): the dependency is declared
-  undecl    decisions of other rules that went or came with it off without such a declaration: must be 0, each is a
+  downstr   decisions of other rules that went or came with it off, where the other rule is registered as reading
+            the adopted version (reads has adopted) and the decision is about a bar at which this rule had a decision
+            or a handed one went or came: the rule works on what was adopted there, and that is another version now
+  undecl    decisions of other rules that went or came with it off and are neither of these: must be 0, each is a
             dependency between rules that the registry does not show
   bars      staff-bars whose adopted reading changed, and staves whose clef changed (as ablate.py counts them)
   unowned   changed staff-bars at which the rule had no decision and no other rule's decision came or went: a
@@ -73,9 +76,15 @@ def compare(base, off, rule):
     n['left'] = sum(r['rule'] == rule for r in d1.values())
     gone = [r for k, r in d0.items() if k not in d1 and r['rule'] != rule]
     new = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule]
-    n['handed'] = sum(follows(r['rule'], rule) for r in gone + new)
-    n['undecl'] = len(gone + new) - n['handed']
-    dep = collections.Counter(r['rule'] + ('' if follows(r['rule'], rule) else ' (undeclared)') for r in gone + new)
+    moved = {place(r) for r in gone + new if follows(r['rule'], rule)} | {place(r) for r in d0.values() if r['rule'] == rule}
+
+    def kind(r):
+        if follows(r['rule'], rule):
+            return 'handed'
+        reads = getattr(rules.REGISTRY.get(r['rule']), 'reads', ())
+        return 'downstr' if 'adopted' in reads and place(r)[3] is not None and any(covers(p, place(r)) for p in moved) else 'undecl'
+    n.update(kind(r) for r in gone + new)
+    dep = collections.Counter(r['rule'] + ('' if kind(r) != 'undecl' else ' (undeclared)') for r in gone + new)
     explained = [place(r) for r in gone + new] + [place(r) for r in d0.values() if r['rule'] == rule]
     changed = [k for k in b0 if b0[k] != b1.get(k)]
     n['bars'] = len(changed)
@@ -93,7 +102,7 @@ def main():
         sys.exit(f'{a.outdir}: no job with _all.json')
     names = sorted({os.path.basename(p)[:-5] for d in jobs for p in glob.glob(os.path.join(d, '*.json'))
                     if not p.endswith('.decisions.json')} - {'_all'})
-    cols = ('own', 'left', 'handed', 'undecl', 'bars', 'unowned', 'layout')
+    cols = ('own', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout')
     print(f'{len(jobs)} jobs\n{"rule":20}' + ''.join(f'{c:>9}' for c in cols) + '  depends on it')
     bad = False
     for rule in names:
