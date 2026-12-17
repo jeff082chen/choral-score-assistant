@@ -55,6 +55,66 @@ def top(votes, prefer):
     return prefer if prefer in tied else max(tied)
 
 
+def bar_lengths(cols, usual, before=None):
+    """The length of each bar of a system, from what its staves show. cols, one per bar: votes (Counter(length ->
+    staves showing it), staff_vote), homr (the length most of homr's staves show, or None), a and h ({length: parts
+    whose reading by that engine shows it}), in_force (the lengths the time signatures in force give), rests
+    (Counter of the lengths of the whole rests read there); usual: the system's usual length; before: the usual
+    length of the system before. -> one dict per bar: length, by (the rule that set it, or None), count (the length
+    by the count of staves, usual-length applied) and counted (the length by the count alone)."""
+    def counted(x):
+        v = x['votes']
+        return top(v, usual if v[usual] == max(v.values()) else x['homr']) if v else usual
+    def count(x):
+        # the prevailing bar length holds wherever two staves show it (an engine that drops or adds a note does so
+        # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
+        # length (change of metre, pickup) and the staves vote.
+        v = x['votes']
+        return usual if not v or (v[usual] >= rules.value('usual-length', 'staves') and rules.on('usual-length')) else counted(x)
+    first = [count(x) for x in cols]
+    out = []
+    for c, x in enumerate(cols):
+        v, hl, sa, sh = x['votes'], x['homr'], x['a'], x['h']
+        L = L0 = first[c]
+        by = None
+        if v:
+            # A part both engines read with the same length is the strongest witness. Where no part is read so
+            # with the usual length and none with the length the count gave, the bar has the length most parts
+            # are read with by both: if two parts are, or it is the length most of homr's staves show as well
+            # (one part alone can be misread the same way twice: a triplet, a note cut off at the edge).
+            both = collections.Counter({y: len(sa[y] & sh[y]) for y in v if sa[y] & sh[y]})
+            best = top(both, hl) if both else None
+            flux = any(0 <= k < len(cols) and first[k] != usual for k in (c - 1, c + 1))
+            if rules.on('both-read-length') and both and not both[usual] and not both[L] and (both[best] >= rules.value('both-read-length', 'parts') or best == hl):
+                by = 'both-read-length' if L != best else None; L = best
+            elif rules.on('cut-to-metre') and L == usual and hl and usual < hl <= rules.value('cut-to-metre', 'long') * usual and not sh[usual] \
+                    and len(sh[hl]) >= rules.value('cut-to-metre', 'homr_parts') and len(sa[usual]) < len(sh[hl]) and not sa[usual] - set(sh[hl]):
+                # The usual length shown by Audiveris alone, in fewer parts than homr reads with one other
+                # length (three parts or more, none of homr's with the usual one): Audiveris cut the bar to the
+                # metre in force where the signature changes for a bar and it did not read the change. Only for a
+                # longer bar: a shorter one is as often homr missing a dot on every staff.
+                L = hl; by = 'cut-to-metre'
+            elif rules.on('single-reading-length') and L != usual and usual and len(sa[L] | sh[L]) < rules.value('single-reading-length', 'parts') and not both[L] and L not in x['in_force'] and not flux \
+                    and (v[usual] or (L > usual and x['in_force'] <= {usual})):
+                # A length unlike the usual one that one engine shows in one part only, with no time signature
+                # read there, between bars of the usual length, is that reading's mistake where another
+                # reading shows the usual length, or where the bar would be longer than usual (a note too
+                # many, a missed bar line; a bar shorter than the others at a change of metre is often read
+                # by one engine alone)
+                L = usual; by = 'single-reading-length'
+        if not L and rules.on('rest-length'):
+            # Every part rests through the bar (the bars before the voices enter) and nothing in the system
+            # shows a length: the bar is as long as the bars of the system before, or as the time signature
+            # read there says, or else as long as the engines made its whole rests. Without this the silence
+            # had no length and was left out. The length is a guess the report lists (export.doubtful_lengths).
+            # Where there is none of these (a system no engine reads anything in, at the head of a piece), the
+            # systems that follow give it (lengths_from_later).
+            L = before or (min(x['in_force']) if x['in_force'] else x['rests'].most_common(1)[0][0] if x['rests'] else L)
+            by = 'rest-length'
+        out.append(dict(length=L, by=by, count=L0, counted=counted(x)))
+    return out
+
+
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
@@ -278,66 +338,20 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 if b and notes_of(b):
                     out[fill_of(b)].add(part(i))
             return out
-        def voted(c):
-            """the length of bar c by the count of staves, and the count"""
-            # the prevailing bar length holds wherever two staves show it (an engine that drops or adds a note does so
-            # on many staves at once, so the count alone can mislead); only where they do not, the bar has another
-            # length (change of metre, pickup) and the staves vote.
-            v = col_votes[c]
-            return v, usual if not v or (v[usual] >= rules.value('usual-length', 'staves') and rules.on('usual-length')) else top(v, usual if v[usual] == max(v.values()) else h_len[c])
-        def by_count(c):
-            """the length of bar c as the staves voted it, where usual-length did not decide it"""
-            v = col_votes[c]
-            return top(v, usual if v[usual] == max(v.values()) else h_len[c]) if v else usual
-        first_count = [voted(c)[1] for c in range(ncol)]
-        for c in range(ncol):
-            v, L = voted(c)
-            by = None
-            if v and L != by_count(c):
-                made.append(('usual-length', 'length', by_count(c), L, ('audiveris', 'homr', 'other-staves'), c))
-            L0 = L
-            if v:
-                sa, sh = shown(c, 'a_bars'), shown(c, 'h_bars')
-                # A part both engines read with the same length is the strongest witness. Where no part is read so
-                # with the usual length and none with the length the count gave, the bar has the length most parts
-                # are read with by both: if two parts are, or it is the length most of homr's staves show as well
-                # (one part alone can be misread the same way twice: a triplet, a note cut off at the edge).
-                both = collections.Counter({x: len(sa[x] & sh[x]) for x in v if sa[x] & sh[x]})
-                best = top(both, h_len[c]) if both else None
-                flux = any(0 <= k < ncol and first_count[k] != usual for k in (c - 1, c + 1))
-                if rules.on('both-read-length') and both and not both[usual] and not both[L] and (both[best] >= rules.value('both-read-length', 'parts') or best == h_len[c]):
-                    by = 'both-read-length' if L != best else None; L = best
-                elif rules.on('cut-to-metre') and L == usual and h_len[c] and usual < h_len[c] <= rules.value('cut-to-metre', 'long') * usual and not sh[usual] \
-                        and len(sh[h_len[c]]) >= rules.value('cut-to-metre', 'homr_parts') and len(sa[usual]) < len(sh[h_len[c]]) and not sa[usual] - set(sh[h_len[c]]):
-                    # The usual length shown by Audiveris alone, in fewer parts than homr reads with one other
-                    # length (three parts or more, none of homr's with the usual one): Audiveris cut the bar to the
-                    # metre in force where the signature changes for a bar and it did not read the change. Only for a
-                    # longer bar: a shorter one is as often homr missing a dot on every staff.
-                    L = h_len[c]; by = 'cut-to-metre'
-                elif rules.on('single-reading-length') and L != usual and usual and len(sa[L] | sh[L]) < rules.value('single-reading-length', 'parts') and not both[L] and L not in in_force(c) and not flux \
-                        and (v[usual] or (L > usual and in_force(c) <= {usual})):
-                    # A length unlike the usual one that one engine shows in one part only, with no time signature
-                    # read there, between bars of the usual length, is that reading's mistake where another
-                    # reading shows the usual length, or where the bar would be longer than usual (a note too
-                    # many, a missed bar line; a bar shorter than the others at a change of metre is often read
-                    # by one engine alone)
-                    L = usual; by = 'single-reading-length'
-            if not L and rules.on('rest-length'):
-                # Every part rests through the bar (the bars before the voices enter) and nothing in the system
-                # shows a length: the bar is as long as the bars of the system before, or as the time signature
-                # read there says, or else as long as the engines made its whole rests. Without this the silence
-                # had no length and was left out. The length is a guess the report lists (export.doubtful_lengths).
-                rests = collections.Counter(F(e['dur']) for r in rows for bs in (r['a_bars'], r['h_bars']) if bs and bs[c]
-                                            for e in bs[c] if e.get('whole_rest') and F(e['dur']) > 0)
-                # Where there is none of these (a system no engine reads anything in, at the head of a piece), the
-                # systems that follow give it (lengths_from_later).
-                L = before or (min(in_force(c)) if in_force(c) else rests.most_common(1)[0][0] if rests else L)
+        cols = [dict(votes=col_votes[c], homr=h_len[c], a=shown(c, 'a_bars'), h=shown(c, 'h_bars'), in_force=in_force(c),
+                     rests=collections.Counter(F(e['dur']) for r in rows for bs in (r['a_bars'], r['h_bars']) if bs and bs[c]
+                                               for e in bs[c] if e.get('whole_rest') and F(e['dur']) > 0))
+                for c in range(ncol)]
+        for c, x in enumerate(bar_lengths(cols, usual, before)):
+            if x['counted'] != x['count']:
+                made.append(('usual-length', 'length', x['counted'], x['count'], ('audiveris', 'homr', 'other-staves'), c))
+            L, by = x['length'], x['by']
+            if by == 'rest-length':
                 sysrec.setdefault('rest_lengths', []).append(c)
-                by = 'rest-length'
             sysrec['length_by'].append(by)
             sysrec['lengths'].append(L)
-            if by and L != L0:
-                made.append((by, 'length', L0, L, decisions_from[by], c))
+            if by and L != x['count']:
+                made.append((by, 'length', x['count'], L, decisions_from[by], c))
             rs = re_ = 0
             for r in rows:
                 if r['a'] and r['a_bars']:
