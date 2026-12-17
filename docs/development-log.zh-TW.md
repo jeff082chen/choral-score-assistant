@@ -219,3 +219,11 @@
 - run.IO：export、review 的輸入加上 work/adopted.json。
 - 驗收（001–121，137 份；快照用 Athena 的 dev/snapshot.py，它會把 adopted.json 疊回 fused.json 再比對）：無模型 137/137、tape0 重放 137/137，都和第 2 步逐檔相同，沒有 miss。
 - 原地重跑（016，tape0 當模型）：第一次 3 分 31 秒；第二次 fuse 與其他表內步驟全部跳過，只跑 arbitrate（問題全部取自快取）、lyrics 與 guide，共 15 秒；兩次的 fused.json、adopted.json 與 out/ 逐檔相同。接著用 --no-model 跑，adopted.json 被刪除，export 與 review 因輸入改變而重跑。重放的 miss 只有 guide 的 28 題（tape0 不含 guide）。
+
+## 階段 2A 留下的已知事項（2026-12-17）
+
+1. 相容層 corrections.seen()、keep_seen、drop_seen 與 b['_seen']：2B 登記規則時，逐處決定要引擎讀數還是採用版本，全部決定後刪除。刪除造成的輸出差異逐筆列出，由測試方對照頁面判定。
+2. 模型改選另一個引擎後，arbitrate 只重跑 tidy、sung_anew、repeat_signs，不重跑 fermatas、page_ties、tied_pitch、ottavas、system_key；改選的小節少了這些修正。既有缺陷，排進辨識修正批次。
+3. fuse 第一輪的譜號投票，包含使用者標為不屬於樂曲的系統（與 voices.py 的第二次分析不同的原因之一）。可能的缺陷，待查，排進辨識修正批次。
+4. 倚音確認（arbitrate.grace_notes）的譜表歸屬：109 p28 s1 曾把 homr 的倚音對到打擊樂譜表，要查譜表歸屬與 unpitched 檢查為何沒有擋住；同一處第 5 行的倚音，兩引擎的採用結果都沒有。排進辨識修正批次。
+5. MusicXML 的 work-title 取自資料夾名稱，同一份譜放在不同資料夾結果不同。改寫前就如此，排在文字層階段。
