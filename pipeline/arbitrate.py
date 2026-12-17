@@ -164,8 +164,9 @@ def rerun_corrections(systems, moved):
         corrections.tidy(s, 'arbitrate')
     with decisions.watch('slur-new-word', systems, 'arbitrate'):
         corrections.sung_anew(systems)
-    with decisions.watch('repeat-sign', systems, 'arbitrate'):
-        corrections.repeat_signs(systems)
+    if rules.on('repeat-sign'):
+        with decisions.watch('repeat-sign', systems, 'arbitrate'):
+            corrections.repeat_signs(systems)
     for p, q, k, c, b in where():
         if (p, q, k, c) in kept:
             b.clear(); b.update(kept[p, q, k, c])

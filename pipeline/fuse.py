@@ -706,8 +706,9 @@ def main():
     if rules.on('slur-new-word'):
         with decisions.watch('slur-new-word', sy):
             tidied['slur with a new word, not a tie'] = sung_anew(sy)
-    with decisions.watch('repeat-sign', sy):
-        tidied['bar repeated by sign'] = repeat_signs(sy)
+    if rules.on('repeat-sign'):      # the bars the image shows the sign in, and those Audiveris read it in
+        with decisions.watch('repeat-sign', sy):
+            tidied['bar repeated by sign'] = repeat_signs(sy)
     if rules.on('system-key'):
         with decisions.watch('system-key', sy):
             tidied['bar set to the key of its system'] = system_key(sy)

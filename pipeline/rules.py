@@ -76,7 +76,8 @@ register('unread-system',
          'a system no engine read is kept as empty bars, so later bar numbers hold',
          thresholds=[], reads=[], evidence=['image:barlines'], makes='layout')
 register('repeat-sign',
-         "a bar holding only the sign 'repeat the bar before' plays the bar before it",
+         "a bar holding only the sign 'repeat the bar before' plays the bar before it (the sign as the image shows it, "
+         "or as Audiveris read it; off: neither)",
          thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-sign', 'length', 'neighbour-bars', 'unpitched', 'extents'], makes='fill')
 register('usual-carried',
          'a system in which no two bars have the same length has the usual length of the system before',
