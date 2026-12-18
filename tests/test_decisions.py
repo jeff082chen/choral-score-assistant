@@ -110,6 +110,20 @@ def test_a_bar_taken_from_the_second_fusion_notes_the_clef_and_octave_its_staff_
     assert (0, 'second-reading', 'h.octave', 0, 1) in found
     assert (0, 'octave-vote', 'h.octave', 0, 1) in found and (0, 'clef-vote', 'clef', ['F', 4, 0], ['G', 2, 0]) in found
     assert not any(r[0] == 1 for r in found)                         # the bar kept from the main fusion notes nothing
+    carried = [(r['rule'], r['field']) for r in got if r.get('carried')]
+    assert sorted(carried) == [('clef-vote', 'clef'), ('octave-vote', 'h.octave')]     # copies, marked as such
+
+
+def test_a_bar_taken_from_the_second_fusion_carries_what_that_fusion_decided_about_its_column_and_system():
+    st = lambda status: dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single',
+                             bars=[dict(status=status, L=F(4), events=[]), dict(status='homr', L=F(4), events=[])])
+    alt = dict(systems=[dict(page=1, system=0, ncol=2, staves=[st('agree')])])
+    decisions.note(alt['systems'][0], 'usual-length', 'length', F(3), F(4), (), col=0)
+    decisions.note(alt['systems'][0], 'usual-length', 'length', F(3), F(4), (), col=1)
+    decisions.note(alt['systems'][0], 'usual-carried', 'length', F(3), F(4), ())
+    out = fuse.merge(dict(systems=[dict(page=1, system=0, ncol=2, staves=[st('homr')])]), alt, variants=('-rect', ''))
+    got = [(r['rule'], r['at'].get('col'), r.get('carried')) for r in decisions.collect(out['systems']) if r['rule'] != 'second-reading']
+    assert sorted(got, key=str) == [('usual-carried', 0, True), ('usual-length', 0, True)]   # column 1 stayed the main fusion's
 
 
 def test_a_bar_taken_from_a_second_fusion_with_the_same_clef_and_octave_notes_neither():

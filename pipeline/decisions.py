@@ -13,6 +13,10 @@ A record: {"rule", "step", "at": {"page", "system", "staff", "col", "onset"}, "f
   field    the value changed (ties, pitches, fermata, ...; events for a bar filled whole, source for a choice of reading;
            length about a whole system, with no col, is the system's usual length: the vote of every column of the
            system starts from it, so it bears on the length of each)
+  carried  (only where it is so) true: a copy of a decision made about another object, carried to this one because
+           this one now stands for it in part (merge() taking a bar of the second fusion takes the decisions that
+           fusion made about the bar's system and staff with it). A decision is counted once: copies are left out of
+           the counts of the rules, and read as any other record of what changed there.
 What stands where no rule decided is recorded too, under the name no-rule (prefer-homr off: Audiveris' reading),
 which is no registered rule and cannot be switched off.
 Only a change is a decision: a rule that looks and leaves every value as it was records nothing, and the counts of
@@ -77,9 +81,10 @@ def kept(obj, keep):
 
 
 def carry(dst, recs):
-    """dst takes these decisions too (those of kept() about another object, which dst now stands for in part)"""
+    """dst takes these decisions too (those of kept() about another object, which dst now stands for in part); each
+    copy is marked carried, so that a decision is still counted once"""
     if recs:
-        dst.setdefault(KEY, []).extend(dict(r) for r in recs)
+        dst.setdefault(KEY, []).extend(dict(r, carried=True) for r in recs)
 
 
 def follow(dst, src):

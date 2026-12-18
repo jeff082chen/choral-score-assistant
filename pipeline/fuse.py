@@ -122,9 +122,7 @@ RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'sin
 
 def staff_taken(sx, sy, bar, variants):
     """A bar taken from the other fusion was read under that fusion's clef and octave of its staff. Where these differ
-    from the main fusion's, the bar notes the difference (second-reading: the main fusion's -> the other's), and the
-    decisions the other fusion made about the staff's clef and octave are the bar's too (those of the staff it now
-    sits in are of the main fusion)."""
+    from the main fusion's, the bar notes the difference (second-reading: the main fusion's -> the other's)."""
     octave = lambda st: {r['field']: r['after'] for r in decisions.kept(st, lambda r: r['field'].endswith('.octave'))}
     ox, oy = octave(sx), octave(sy)
     origin = tuple('audiveris' + x for x in variants)
@@ -133,8 +131,6 @@ def staff_taken(sx, sy, bar, variants):
     for f in sorted(set(ox) | set(oy)):
         if ox.get(f, 0) != oy.get(f, 0):
             decisions.note(bar, 'second-reading', f, ox.get(f, 0), oy.get(f, 0), origin)
-    if sx['clef'] != sy['clef'] or ox != oy:
-        decisions.carry(bar, decisions.kept(sy, lambda r: r['field'] == 'clef' or r['field'].endswith('.octave')))
 
 
 def merge(main, alt, heads=False, variants=('', '')):
@@ -172,6 +168,9 @@ def merge(main, alt, heads=False, variants=('', '')):
                         if bx['L'] != by['L']:     # its length is the other fusion's (the system's record is of the first)
                             decisions.note(sx['bars'][i], 'second-reading', 'L', bx['L'], by['L'], tuple('audiveris' + x for x in variants))
                         staff_taken(sx, sy, sx['bars'][i], variants)
+                        # what the other fusion decided about this bar's system (its column, the whole system) and
+                        # staff holds for the bar too; the staff and system it sits in now are the main fusion's
+                        decisions.carry(sx['bars'][i], decisions.kept(y, lambda r, i=i: r.get('col', i) == i) + decisions.kept(sy, lambda r: True))
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
 
