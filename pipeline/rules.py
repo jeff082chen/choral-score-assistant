@@ -177,7 +177,7 @@ register('grace-both',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='mark')
 register('rest-length',
          'a bar in which every part rests, in a system that shows no length, is as long as its time signature or its whole rests',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems', 'time-signature'], makes='length')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems', 'time-signature', 'length'], makes='length')
 register('breve',
          'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
          thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
