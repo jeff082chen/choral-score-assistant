@@ -140,3 +140,10 @@ def test_it_is_handed_on_even_where_the_switched_off_rule_decided_nothing(tmp_pa
     R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=True, after=None, **{'from': []})
     n = table(tmp_path, 'cross-heads', [R('keyboard-no-cross', 1)], [])
     assert n == dict(own=0, left=0, handed=1, downstr=0, undecl=0)
+
+
+def test_other_bar_lines_are_another_reading_by_homr_of_the_bars_of_the_system(tmp_path):
+    X = dict(rule='image-bar-lines', step='fuse', at=dict(page=1, system=0), field='extents', before='homr', after='image', **{'from': []})
+    R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='h', before=1, after=None, **{'from': []})
+    n = table(tmp_path, 'image-bar-lines', [X], [R('homr-silent', 1)])
+    assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=0)
