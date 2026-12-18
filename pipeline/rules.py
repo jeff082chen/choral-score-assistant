@@ -76,7 +76,7 @@ register('bar-count',
          thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves'], makes='layout')
 register('image-bar-lines',
          "homr's bars are cut at the bar lines measured in the image when it shows as many",
-         thresholds=[], reads=['homr'], evidence=['image:barlines'], makes='layout')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:barlines'], makes='layout')
 register('unread-system',
          'a system no engine read is kept as empty bars, so later bar numbers hold',
          thresholds=[], reads=[], evidence=['image:barlines'], makes='layout')
@@ -117,7 +117,7 @@ register('undot',
          thresholds=[], reads=['homr'], evidence=['image:dots', 'length'], makes='length')
 register('tenor-octave',
          'a tenor on a treble staff sounds an octave lower, whether or not the 8 was read',
-         thresholds=[], reads=[], evidence=['other-staves', 'clef'], makes='octave')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-staves', 'clef'], makes='octave')
 register('octave-vote',
          "a voice on treble staves sounds in the octave Audiveris read for it on most of its staves (an octave clef it "
          "read there), and every staff of it is brought to that octave (off: each staff as read)",
@@ -130,7 +130,7 @@ register('clef-vote',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
 register('second-reading',
          'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence',
-         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length'], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length', 'unpitched'], makes='choice')
 register('length',
          'the one reading that fills the bar stands',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice')
@@ -160,7 +160,7 @@ register('page-tie',
          thresholds=[], reads=['homr', 'adopted'], evidence=['image:tie-arrives', 'length', 'neighbour-bars', 'unpitched', 'extents', 'line'], makes='tie')
 register('voice-lines',
          'what reaches over a line break follows the voice, not the position of the staff (off: by position)',
-         thresholds=[], reads=[], evidence=['other-systems'], makes='layout')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='layout')
 register('ottava',
          'notes under an 8va mark the image shows sound an octave higher (lower for a mark below the staff)',
          thresholds=[('reach', 1, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:ottava', 'unpitched', 'extents'], makes='octave')
