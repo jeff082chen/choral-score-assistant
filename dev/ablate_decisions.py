@@ -116,6 +116,7 @@ def compare(base, off, rule):
     # version of its bar, which the corrections read)
     source = [(rule, q, w) for r in own for q, w in what(r)]
     kinds = {}
+    before = getattr(rules.REGISTRY.get(rule), 'follows', None) or ()
     while True:
         found = []
         for i, r in enumerate(rest):
@@ -125,10 +126,9 @@ def compare(base, off, rule):
             reads, evidence = set(getattr(reg, 'reads', ())), set(getattr(reg, 'evidence', ()))
             after = (getattr(reg, 'follows', None) or ()) if r['rule'] != 'no-rule' else None       # no-rule follows every rule
             p = place(r)
-            k = None
+            k = 'handed' if r['rule'] in before else None     # a rule the one switched off follows: wherever it is
             for by, q, w in source:
-                if ((after is None or by in after) and near(p, q, evidence, order)) \
-                        or (by == rule and r['rule'] in (getattr(rules.REGISTRY.get(rule), 'follows', None) or ())):
+                if (after is None or by in after) and near(p, q, evidence, order):
                     k = 'handed'; break
                 if (w & evidence or w & reads) and near(p, q, evidence, order):
                     k = 'downstr'

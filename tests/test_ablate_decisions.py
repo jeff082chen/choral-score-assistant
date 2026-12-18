@@ -134,3 +134,9 @@ def test_a_rule_the_switched_off_one_follows_is_handed_on_too(tmp_path):
     R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=True, after=None, **{'from': []})
     n = table(tmp_path, 'cross-heads', [R('cross-heads', 0), R('keyboard-no-cross', 1)], [])       # in another bar
     assert n == dict(own=1, left=0, handed=1, downstr=0, undecl=0)
+
+
+def test_it_is_handed_on_even_where_the_switched_off_rule_decided_nothing(tmp_path):
+    R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=True, after=None, **{'from': []})
+    n = table(tmp_path, 'cross-heads', [R('keyboard-no-cross', 1)], [])
+    assert n == dict(own=0, left=0, handed=1, downstr=0, undecl=0)
