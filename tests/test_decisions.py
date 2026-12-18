@@ -131,3 +131,19 @@ def test_a_bar_taken_from_a_second_fusion_with_the_same_clef_and_octave_notes_ne
     out = fuse.merge(dict(systems=[dict(page=1, system=0, ncol=1, staves=[st('homr')])]),
                      dict(systems=[dict(page=1, system=0, ncol=1, staves=[st('agree')])]), variants=('-rect', ''))
     assert [r['field'] for r in decisions.collect(out['systems'])] == ['a']
+
+
+def test_a_page_taken_bar_by_bar_carries_the_second_fusions_bar_count_decisions_of_each_system():
+    # the second fusion counted the bars of system 1 anew (bar-count); none of its bars is taken, but the page goes bar
+    # by bar only because its count now matches the main fusion's
+    st = lambda status: dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single', bars=[dict(status=status, L=F(4), events=[])])
+    sysm = lambda k, status: dict(page=1, system=k, ncol=1, staves=[st(status)])
+    main, alt = dict(systems=[sysm(0, 'agree'), sysm(1, 'agree')]), dict(systems=[sysm(0, 'agree'), sysm(1, 'agree')])
+    decisions.note(alt['systems'][1], 'bar-count', 'ncol', 2, 1, ())
+    decisions.note(alt['systems'][1], 'bar-count', 'extents', [[0, 5], [5, 9]], [[0, 9]], ())
+    decisions.note(alt['systems'][1], 'usual-carried', 'length', F(3), F(4), ())          # not a count of bars: stays
+    decisions.note(main['systems'][0], 'bar-count', 'ncol', 2, 1, ())
+    decisions.note(alt['systems'][0], 'bar-count', 'ncol', 2, 1, ())                     # the main fusion decided it too
+    out = fuse.merge(main, alt, variants=('-rect', ''))
+    got = sorted((r['at']['system'], r['at'].get('col'), r['rule'], r['field'], bool(r.get('carried'))) for r in decisions.collect(out['systems']))
+    assert got == [(0, None, 'bar-count', 'ncol', False), (1, None, 'bar-count', 'extents', True), (1, None, 'bar-count', 'ncol', True)]

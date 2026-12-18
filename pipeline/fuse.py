@@ -159,6 +159,11 @@ def merge(main, alt, heads=False, variants=('', '')):
             note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
             continue
         for x, y in zip(m, a):
+            # the page goes bar by bar because every system has as many bars in both fusions: what the second fusion
+            # decided about the bars and bar lines of this system is part of that, whether or not a bar of it is taken
+            layout = lambda r: r['field'] in ('ncol', 'extents') and 'col' not in r
+            have = [(r['rule'], r['field'], r['after']) for r in decisions.kept(x, layout)]
+            decisions.carry(x, [r for r in decisions.kept(y, layout) if (r['rule'], r['field'], r['after']) not in have])
             for sx, sy in zip(x['staves'], y['staves']):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
                     if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
