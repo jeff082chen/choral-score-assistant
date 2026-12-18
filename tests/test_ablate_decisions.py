@@ -177,3 +177,10 @@ def test_the_copies_of_a_page_go_together_when_the_rule_made_its_bar_counts_alik
     # and where no copy of the rule's own decision was among them, the rule did not make the counts alike
     n = table(tmp_path / 'c', 'bar-count', [dict(C('bar-count', 0, 'ncol'), carried=False), C('image-bar-lines', 1, 'extents')], [])
     assert n['undecl'] == 1
+
+
+def test_with_second_reading_off_its_copies_go_with_it(tmp_path):
+    S = dict(rule='second-reading', step='fuse', at=at(0), field='a', before='audiveris', after='audiveris-rect', **{'from': []})
+    C = dict(rule='join-groups', step='fuse', at=at(1), field='groups', before=2, after=1, carried=True, **{'from': []})
+    assert table(tmp_path, 'second-reading', [S, C], []) == dict(own=1, left=0, handed=0, downstr=1, undecl=0)
+    assert table(tmp_path / 'b', 'second-reading', [S, dict(C, carried=False)], [])['undecl'] == 1

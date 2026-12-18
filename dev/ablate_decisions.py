@@ -28,6 +28,7 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
             copies in one run only, one of them of the rule switched off: with that decision gone the two fusions
             count the bars of the page differently, the page is taken whole and none of its copies is taken along
             (a page taken whole from the main fusion is no decision and leaves no record of its own).
+            And every copy, when the rule switched off is second-reading itself.
             Both are followed round by round: a decision so explained changes something in its turn (a choice
             handed on changes the adopted version of its bar, which the corrections read), and what that explains
             is counted the same way.
@@ -163,6 +164,8 @@ def compare(base, off, rule):
             if not k and r.get('carried') and any(j in kinds and rest[j]['rule'] == CARRIER and not rest[j].get('carried')
                                                   and rest[j]['at']['page'] == r['at']['page'] for j in range(len(rest))):
                 k = 'downstr'       # a copy goes or comes with the choice that carries it
+            if not k and r.get('carried') and rule == CARRIER:
+                k = 'downstr'       # second-reading itself is off: nothing is taken from the second fusion, no copy either
             if not k and layout_copy(r) and r['at']['page'] in left_alone:
                 k = 'downstr'       # the page is no longer taken bar by bar: all its copies go together
             if k:
