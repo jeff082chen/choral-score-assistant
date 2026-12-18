@@ -13,13 +13,13 @@ from page_image import tie_arrives, ottava_marks, fermata_marks
 from readings import notes_of
 
 
-def cross(staff):
+def cross(staff, keyboard=True):
     """-> per bar of a staff in one system: are its notes sounds without pitch, drawn with crosses for heads
     (cross_head)? Two such heads that are half the bar's notes or more say so; a bar with fewer notes to judge
     (a single stroke, a 'repeat the bar before' sign) goes with the bar before it. Not on the staves of a keyboard:
     its chords are heads one on another, which the image test takes for crosses now and then, and a bar so marked
     sends its page through Audiveris once more."""
-    if not rules.on('cross-heads') or (staff.get('kind') == 'keyboard' and rules.on('keyboard-no-cross')):
+    if not rules.on('cross-heads') or (keyboard and staff.get('kind') == 'keyboard' and rules.on('keyboard-no-cross')):
         return [False] * len(staff['bars'])
     out = []
     for b in staff['bars']:
@@ -130,9 +130,11 @@ def tidy(system, step='fuse'):
     n = collections.Counter()
     with decisions.watch('cross-heads', [system], step):
         for st in system['staves']:
-            for b, x in zip(st['bars'], cross(st)):
+            for b, x, y in zip(st['bars'], cross(st), cross(st, keyboard=False)):
                 if x:
                     b['unpitched'] = True
+                elif y and not b.get('unpitched'):     # a keyboard bar the test would take for one: left as it is
+                    decisions.note(b, 'keyboard-no-cross', 'unpitched', True, None, ('audiveris', 'homr', 'image:cross-heads'), step=step)
     for name, rule in TIDY:
         if rules.on(name):
             with decisions.watch(name, [system], step):
