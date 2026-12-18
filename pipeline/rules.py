@@ -130,7 +130,7 @@ register('clef-vote',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
 register('second-reading',
          'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence',
-         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length', 'unpitched'], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length', 'unpitched', 'clef'], makes='choice')
 register('length',
          'the one reading that fills the bar stands',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice')
