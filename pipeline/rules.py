@@ -89,13 +89,13 @@ register('usual-carried',
          thresholds=[('same_length', 2, 'bars of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='length')
 register('both-read-length',
          'a bar has the length both engines read a part with, where neither the usual length nor the counted one is read so',
-         thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
+         thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
 register('cut-to-metre',
          'a bar Audiveris alone shows at the usual length, where homr reads three parts longer, has the length homr reads',
-         thresholds=[('long', 3, 'usual bar length of the system', UNMEASURED), ('homr_parts', 3, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length', follows=['both-read-length'])
+         thresholds=[('long', 3, 'usual bar length of the system', UNMEASURED), ('homr_parts', 3, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature', 'length'], makes='length', follows=['both-read-length'])
 register('single-reading-length',
          'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length',
-         thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature'], makes='length', follows=['both-read-length', 'cut-to-metre'])
+         thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature', 'length'], makes='length', follows=['both-read-length', 'cut-to-metre'])
 register('keyboard-no-cross',
          'the staves of a keyboard are not looked at for cross noteheads',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['image:cross-heads'], makes='mark')
@@ -108,7 +108,7 @@ register('cross-heads',
          follows=['keyboard-no-cross'])
 register('usual-length',
          "the system's usual bar length holds wherever two staves show it",
-         thresholds=[('staves', 2, 'staves of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves'], makes='length')
+         thresholds=[('staves', 2, 'staves of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
 register('homr-silent',
          'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='fill')
@@ -130,7 +130,7 @@ register('clef-vote',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
 register('second-reading',
          'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence',
-         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length'], makes='choice')
 register('length',
          'the one reading that fills the bar stands',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice')
