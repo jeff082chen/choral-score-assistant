@@ -332,7 +332,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         if before and rules.on('usual-carried') and (not usual or (max(usual.values()) < rules.value('usual-carried', 'same_length') and len(usual) > 1)):
             usual = before                # no two bars of the system have the same length: nothing is usual in it
             if usual != own_usual:
-                made.append(('usual-carried', 'usual', own_usual, usual, ('audiveris', 'homr', 'other-systems')))
+                made.append(('usual-carried', 'length', own_usual, usual, ('audiveris', 'homr', 'other-systems')))
         else:
             usual = own_usual
         if carry is not None and usual:

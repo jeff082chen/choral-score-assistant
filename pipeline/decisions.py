@@ -10,7 +10,9 @@ A record: {"rule", "step", "at": {"page", "system", "staff", "col", "onset"}, "f
   at       where (the same place as in adopted.json: page, system, staff and bar column counted from 0); onset for a
            change to one event; staff and col are left out for a decision about the whole system
   from     the readings and evidence it rests on, by reference: audiveris, homr, adopted, staff:<k>, image:<detector>
-  field    the value changed (ties, pitches, fermata, ...; events for a bar filled whole, source for a choice of reading)
+  field    the value changed (ties, pitches, fermata, ...; events for a bar filled whole, source for a choice of reading;
+           length about a whole system, with no col, is the system's usual length: the vote of every column of the
+           system starts from it, so it bears on the length of each)
 What stands where no rule decided is recorded too, under the name no-rule (prefer-homr off: Audiveris' reading),
 which is no registered rule and cannot be switched off.
 Only a change is a decision: a rule that looks and leaves every value as it was records nothing, and the counts of

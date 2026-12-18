@@ -14,8 +14,10 @@ A rule is registered with
               neighbour-bars (the adopted versions of the bars next to it on its line, in its system and the systems
               next to it).
               A value decided before it (FIELDS), named as the field of the decisions that set it: clef (the clef
-              decided for the staff), length (the length the system decided for the bar's column), unpitched (a bar
-              of cross noteheads), extents (where the system's bar lines are), line (the lines of music a staff
+              decided for the staff), length (the length the system decided for the bar's column; a length
+              decision about a whole system, with no column, is the system's usual length, from which the vote of
+              every column starts, so it bears on the length of any column of that system), unpitched (a bar of
+              cross noteheads), extents (where the system's bar lines are), line (the lines of music a staff
               carries, voice-lines').
               And: image:<detector>, lyrics, time-signature, answers, model.
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
