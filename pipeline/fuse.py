@@ -159,6 +159,7 @@ def merge(main, alt, heads=False, variants=('', '')):
             for x in (a if agree[1] > agree[0] else []):         # the main reading's page stands as it is: no decision
                 decisions.note(x, 'second-reading', 'a', 'audiveris' + variants[0], 'audiveris' + variants[1],
                                tuple('audiveris' + x for x in variants))
+                decisions.note(x, 'second-reading', 'agreeing_bars', agree[0], agree[1], tuple('audiveris' + x for x in variants))
             note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
             continue
         for x, y in zip(m, a):
