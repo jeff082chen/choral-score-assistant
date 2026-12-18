@@ -260,6 +260,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 # observations; otherwise the image count decides between the two engines
                 if (len(singles) >= rules.value('bar-count', 'independent_staves') and len(set(singles)) == 1) or ni == len(ext_h):
                     made.append(('bar-count', 'ncol', len(ext), len(ext_h), ('audiveris', 'homr', 'image:barlines')))
+                    # homr's count comes with homr's bar lines: the rule decides both
+                    made.append(('bar-count', 'extents', [list(e) for e in ext], [list(e) for e in ext_h], ('audiveris', 'homr', 'image:barlines')))
                     ext = ext_h; own = True
                 conflict = note + f' -> kept {len(ext)}'
         if own:
