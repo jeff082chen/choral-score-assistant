@@ -163,3 +163,17 @@ def test_a_copy_that_goes_where_second_reading_chose_the_same_is_not_explained_b
     C = dict(rule='join-groups', step='fuse', at=at(1), field='groups', before=2, after=1, carried=True, **{'from': []})
     n = table(tmp_path, 'bar-count', [X, S, C], [S])
     assert n == dict(own=1, left=0, handed=0, downstr=0, undecl=1)
+
+
+def test_the_copies_of_a_page_go_together_when_the_rule_made_its_bar_counts_alike(tmp_path):
+    C = lambda rule, system, field: dict(rule=rule, step='fuse', at=dict(page=1, system=system), field=field, before=2, after=3,
+                                         carried=True, **{'from': []})
+    n = table(tmp_path, 'bar-count', [C('bar-count', 0, 'ncol'), C('image-bar-lines', 1, 'extents')], [])
+    assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=0)
+    # with a copy still on the page the page is still gone through bar by bar: the other copy went for another reason
+    n = table(tmp_path / 'b', 'bar-count', [C('bar-count', 0, 'ncol'), C('image-bar-lines', 1, 'extents'), C('unread-system', 2, 'ncol')],
+              [C('unread-system', 2, 'ncol')])
+    assert n['undecl'] == 1
+    # and where no copy of the rule's own decision was among them, the rule did not make the counts alike
+    n = table(tmp_path / 'c', 'bar-count', [dict(C('bar-count', 0, 'ncol'), carried=False), C('image-bar-lines', 1, 'extents')], [])
+    assert n['undecl'] == 1
