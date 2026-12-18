@@ -69,6 +69,17 @@ def reading(obj, rule, engine, old, new, origin=None):
         note(obj, rule, k if f is None else f'{k}.{f}', x, y, [engine] if origin is None else origin, onset=on)
 
 
+def kept(obj, keep):
+    """the decisions kept on obj for which keep(decision) holds (copies)"""
+    return [dict(r) for r in obj.get(KEY) or [] if keep(r)]
+
+
+def carry(dst, recs):
+    """dst takes these decisions too (those of kept() about another object, which dst now stands for in part)"""
+    if recs:
+        dst.setdefault(KEY, []).extend(dict(r) for r in recs)
+
+
 def follow(dst, src):
     """dst takes the place of src (merge): the decisions about src are dst's"""
     if src.get(KEY):

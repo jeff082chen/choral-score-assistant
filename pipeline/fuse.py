@@ -125,7 +125,7 @@ def staff_taken(sx, sy, bar, variants):
     from the main fusion's, the bar notes the difference (second-reading: the main fusion's -> the other's), and the
     decisions the other fusion made about the staff's clef and octave are the bar's too (those of the staff it now
     sits in are of the main fusion)."""
-    octave = lambda st: {r['field']: r['after'] for r in st.get(decisions.KEY) or [] if r['field'].endswith('.octave')}
+    octave = lambda st: {r['field']: r['after'] for r in decisions.kept(st, lambda r: r['field'].endswith('.octave'))}
     ox, oy = octave(sx), octave(sy)
     origin = tuple('audiveris' + x for x in variants)
     if sx['clef'] != sy['clef']:
@@ -134,9 +134,7 @@ def staff_taken(sx, sy, bar, variants):
         if ox.get(f, 0) != oy.get(f, 0):
             decisions.note(bar, 'second-reading', f, ox.get(f, 0), oy.get(f, 0), origin)
     if sx['clef'] != sy['clef'] or ox != oy:
-        for r in sy.get(decisions.KEY) or []:
-            if r['field'] == 'clef' or r['field'].endswith('.octave'):
-                bar.setdefault(decisions.KEY, []).append(dict(r))
+        decisions.carry(bar, decisions.kept(sy, lambda r: r['field'] == 'clef' or r['field'].endswith('.octave')))
 
 
 def merge(main, alt, heads=False, variants=('', '')):
