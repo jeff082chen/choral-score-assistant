@@ -11,7 +11,9 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
             every place the rule acts
   handed    decisions of other rules that went or came with it off, where the other rule is registered as following
             the rule that changed there (rules.REGISTRY[other].follows: it decides only where that one did not), or
-            is no-rule (no rule decided): the dependency is declared
+            is no-rule (no rule decided): the dependency is declared. The same where the rule switched off is
+            registered as following the other (keyboard-no-cross, which only keeps cross-heads from a staff, has
+            nothing to keep it from when cross-heads is off)
   downstr   decisions of other rules that went or came with it off, where the other rule is registered as reading
             what changed there: the adopted version of a bar (reads adopted), an engine's reading (reads audiveris
             or homr, where the change is to field a, h, a.dur ...; such a change also changes the adopted version
@@ -25,8 +27,9 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
   undecl    decisions of other rules that went or came with it off and are neither of these: must be 0, each is a
             dependency between rules that the registry does not show
   bars      staff-bars whose adopted reading changed, and staves whose clef changed (as ablate.py counts them)
-  unowned   changed staff-bars at which the rule had no decision and no other rule's decision came or went: a
-            change no record explains
+  unowned   changed staff-bars at which the rule had no decision and no other rule's decision came or went, and
+            where no decision that stands in both runs reads what changed (repeat-sign's, which makes the bar the bar
+            before it, hands on whatever changed in that one): a change no record explains
 
 A decision is the same one when rule, place, field, before and after are the same. A job in which the systems
 themselves are other with the rule off (another layout) is counted under "layout" and left out of the rest: places
@@ -124,7 +127,8 @@ def compare(base, off, rule):
             p = place(r)
             k = None
             for by, q, w in source:
-                if (after is None or by in after) and near(p, q, evidence, order):
+                if (after is None or by in after or r['rule'] in (getattr(rules.REGISTRY.get(by), 'follows', None) or ())) \
+                        and near(p, q, evidence, order):
                     k = 'handed'; break
                 if (w & evidence or w & reads) and near(p, q, evidence, order):
                     k = 'downstr'
@@ -138,7 +142,17 @@ def compare(base, off, rule):
     explained = [q for _, q, _ in source] + [place(r) for r in rest]
     changed = [k for k in b0 if b0[k] != b1.get(k)]
     n['bars'] = len(changed)
-    unowned = [k for k in changed if not any(covers(p, k) for p in explained)]
+    # A bar that changed with no decision coming or going is still explained where a decision that stands in both
+    # runs reads what changed: repeat-sign's 'this bar is the bar before it' takes over whatever changed there
+    def standing(k):
+        for key, r in d0.items():
+            if key in d1 and covers(place(r), k):
+                reg = rules.REGISTRY.get(r['rule'])
+                reads, evidence = set(getattr(reg, 'reads', ())), set(getattr(reg, 'evidence', ()))
+                if any((w & evidence or w & reads) and q != place(r) and near(place(r), q, evidence, order) for _, q, w in source):
+                    return True
+        return False
+    unowned = [k for k in changed if not any(covers(p, k) for p in explained) and not standing(k)]
     n['unowned'] = len(unowned)
     return n, dep, unowned
 

@@ -114,3 +114,23 @@ def test_a_changed_reading_explains_the_adopted_bar_and_the_lengths_of_its_syste
                dict(rule='join-groups', step='fuse', at=dict(page=1, system=0, staff=1), field='joined', before=None, after=[1, 1], **{'from': []})],
               staves=2)
     assert n == dict(own=1, left=0, handed=0, downstr=2, undecl=1)
+
+
+def test_a_bar_repeated_by_sign_takes_over_what_changed_in_the_bar_before(tmp_path):
+    # tie-union off: bar 0 changes (its decision goes) and so does bar 1, which repeat-sign filled with bar 0 in both runs
+    R = lambda rule, col, field: dict(rule=rule, step='fuse', at=at(col), field=field, before=1, after=2, **{'from': []})
+    d = tmp_path / 'out' / 'job'; os.makedirs(d)
+    for name, recs, ev in (('_all', [R('tie-union', 0, 'ties'), R('repeat-sign', 1, 'events')], 'x'), ('tie-union', [R('repeat-sign', 1, 'events')], 'y')):
+        f = dict(systems=[dict(page=1, system=0, ncol=3, repeats=[None] * 3, endings=[None] * 3,
+                               staves=[dict(clef='G2', bars=[dict(events=[ev], L='4'), dict(events=[ev], L='4'), dict(events=[ev], L='4')])])])
+        json.dump(f, open(os.path.join(d, name + '.json'), 'w'))
+        json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
+    r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
+    row = [l for l in r.stdout.splitlines() if l.startswith('tie-union')][0].split()
+    assert row[6:8] == ['3', '1'] and 'bar 2' in r.stdout          # bars changed 3; bar 2 has no reason
+
+
+def test_a_rule_the_switched_off_one_follows_is_handed_on_too(tmp_path):
+    R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=True, after=None, **{'from': []})
+    n = table(tmp_path, 'cross-heads', [R('cross-heads', 0), R('keyboard-no-cross', 0)], [])
+    assert n == dict(own=1, left=0, handed=1, downstr=0, undecl=0)

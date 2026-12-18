@@ -83,7 +83,7 @@ register('unread-system',
 register('repeat-sign',
          "a bar holding only the sign 'repeat the bar before' plays the bar before it (the sign as the image shows it, "
          "or as Audiveris read it; off: neither)",
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-sign', 'length', 'neighbour-bars', 'unpitched', 'extents', 'line'], makes='fill')
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['image:repeat-sign', 'length', 'neighbour-bars', 'unpitched', 'extents', 'line'], makes='fill')
 register('usual-carried',
          'a system in which no two bars have the same length has the usual length of the system before',
          thresholds=[('same_length', 2, 'bars of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='length')
