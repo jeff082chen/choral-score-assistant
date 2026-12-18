@@ -21,6 +21,9 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
             and a decision of field clef changed). All three only "there", which is the rule's own bar, staff or system; with evidence
             other-staves the same bar column of the system; with neighbour-bars its staff in the same system and the
             systems next to it; with other-systems anywhere.
+            Also a copy (carried: what the second fusion decided, taken along with a bar or a page by
+            second-reading) on a page where a decision of second-reading itself went or came and is explained:
+            whether the copy is there is that choice's doing, not the doing of the rule whose name it keeps.
             Both are followed round by round: a decision so explained changes something in its turn (a choice
             handed on changes the adopted version of its bar, which the corrections read), and what that explains
             is counted the same way.
@@ -37,6 +40,9 @@ cannot be compared there. Exit 1 when any "left", "undecl" or "unowned" is not 0
 import argparse, collections, glob, json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules
+
+
+CARRIER = 'second-reading'      # the rule whose choices take copies of the other fusion's decisions along (fuse.merge)
 
 
 def decisions(path):
@@ -135,6 +141,9 @@ def compare(base, off, rule):
                     k = 'handed'; break
                 if (w & evidence or w & reads) and near(p, q, evidence, order):
                     k = 'downstr'
+            if not k and r.get('carried') and any(j in kinds and rest[j]['rule'] == CARRIER and not rest[j].get('carried')
+                                                  and rest[j]['at']['page'] == r['at']['page'] for j in range(len(rest))):
+                k = 'downstr'       # a copy goes or comes with the choice that carries it
             if k:
                 kinds[i] = k; found += [(r['rule'], q, w) for q, w in what(r)]
         if not found:

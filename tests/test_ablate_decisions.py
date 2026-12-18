@@ -147,3 +147,19 @@ def test_other_bar_lines_are_another_reading_by_homr_of_the_bars_of_the_system(t
     R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='h', before=1, after=None, **{'from': []})
     n = table(tmp_path, 'image-bar-lines', [X], [R('homr-silent', 1)])
     assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=0)
+
+
+def test_a_copy_goes_with_the_choice_of_second_reading_that_carried_it(tmp_path):
+    X = dict(rule='bar-count', step='fuse', at=dict(page=1, system=0), field='extents', before=3, after=2, **{'from': []})
+    S = dict(rule='second-reading', step='fuse', at=at(0), field='a', before='audiveris', after='audiveris-rect', **{'from': []})
+    C = dict(rule='join-groups', step='fuse', at=at(1), field='groups', before=2, after=1, carried=True, **{'from': []})
+    n = table(tmp_path, 'bar-count', [X, S, C], [])
+    assert n == dict(own=1, left=0, handed=0, downstr=2, undecl=0)
+
+
+def test_a_copy_that_goes_where_second_reading_chose_the_same_is_not_explained_by_it(tmp_path):
+    X = dict(rule='bar-count', step='fuse', at=dict(page=1, system=0), field='extents', before=3, after=2, **{'from': []})
+    S = dict(rule='second-reading', step='fuse', at=at(0), field='a', before='audiveris', after='audiveris-rect', **{'from': []})
+    C = dict(rule='join-groups', step='fuse', at=at(1), field='groups', before=2, after=1, carried=True, **{'from': []})
+    n = table(tmp_path, 'bar-count', [X, S, C], [S])
+    assert n == dict(own=1, left=0, handed=0, downstr=0, undecl=1)
