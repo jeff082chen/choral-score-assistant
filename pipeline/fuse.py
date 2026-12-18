@@ -120,6 +120,25 @@ def bar_lengths(cols, usual, before=None):
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
+def staff_taken(sx, sy, bar, variants):
+    """A bar taken from the other fusion was read under that fusion's clef and octave of its staff. Where these differ
+    from the main fusion's, the bar notes the difference (second-reading: the main fusion's -> the other's), and the
+    decisions the other fusion made about the staff's clef and octave are the bar's too (those of the staff it now
+    sits in are of the main fusion)."""
+    octave = lambda st: {r['field']: r['after'] for r in st.get(decisions.KEY) or [] if r['field'].endswith('.octave')}
+    ox, oy = octave(sx), octave(sy)
+    origin = tuple('audiveris' + x for x in variants)
+    if sx['clef'] != sy['clef']:
+        decisions.note(bar, 'second-reading', 'clef', sx['clef'], sy['clef'], origin)
+    for f in sorted(set(ox) | set(oy)):
+        if ox.get(f, 0) != oy.get(f, 0):
+            decisions.note(bar, 'second-reading', f, ox.get(f, 0), oy.get(f, 0), origin)
+    if sx['clef'] != sy['clef'] or ox != oy:
+        for r in sy.get(decisions.KEY) or []:
+            if r['field'] == 'clef' or r['field'].endswith('.octave'):
+                bar.setdefault(decisions.KEY, []).append(dict(r))
+
+
 def merge(main, alt, heads=False, variants=('', '')):
     """Two fusions of the same pages that differ only in which Audiveris reading was used. Audiveris reads bent
     pages better when they are straightened and flat pages better as they are, and no measure of the bend
@@ -153,6 +172,7 @@ def merge(main, alt, heads=False, variants=('', '')):
                                        tuple('audiveris' + x for x in variants))
                         if bx['L'] != by['L']:     # its length is the other fusion's (the system's record is of the first)
                             decisions.note(sx['bars'][i], 'second-reading', 'L', bx['L'], by['L'], tuple('audiveris' + x for x in variants))
+                        staff_taken(sx, sy, sx['bars'][i], variants)
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
 

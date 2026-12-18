@@ -89,3 +89,31 @@ def test_a_watched_rule_leaves_a_decision_for_each_field_of_the_bar_it_changes()
         b.update(events=[dict(e) for e in s['staves'][0]['bars'][1]['events']], status='repeat-sign', unpitched=False)
     got = [(r['field'], r['before'], r['after']) for r in decisions.collect([s], fuse.to_json)]
     assert got == [('status', 'prior', 'repeat-sign'), ('unpitched', None, False), ('events', 1, 2)]
+
+
+def test_a_bar_taken_from_the_second_fusion_notes_the_clef_and_octave_its_staff_had_there():
+    # the main fusion read the staff in F4 with no shift; the second read it in G2, and its octave rule moved homr's
+    # reading up. A bar taken from the second notes the difference and carries the second fusion's staff decisions
+    def fusion(clef, shift, status):
+        st = dict(clef=clef, shift=shift, a_oct=None, kind='single',
+                  bars=[dict(status=status, L=F(4), events=[]), dict(status='agree', L=F(4), events=[])])
+        if shift:
+            decisions.note(st, 'octave-vote', 'h.octave', 0, shift, ('homr', 'other-systems'))
+            decisions.note(st, 'clef-vote', 'clef', ('F', 4, 0), clef, ('audiveris', 'homr', 'other-systems'))
+        return dict(systems=[dict(page=1, system=0, ncol=2, staves=[st])])
+    main, alt = fusion(('F', 4, 0), 0, 'homr'), fusion(('G', 2, 0), 1, 'agree')
+    out = fuse.merge(main, alt, variants=('-rect', ''))
+    got = decisions.collect(out['systems'])
+    at = lambda r: (r['at'].get('col'), r['rule'], r['field'], r['before'], r['after'])
+    found = sorted(map(at, got), key=str)
+    assert (0, 'second-reading', 'clef', ['F', 4, 0], ['G', 2, 0]) in found
+    assert (0, 'second-reading', 'h.octave', 0, 1) in found
+    assert (0, 'octave-vote', 'h.octave', 0, 1) in found and (0, 'clef-vote', 'clef', ['F', 4, 0], ['G', 2, 0]) in found
+    assert not any(r[0] == 1 for r in found)                         # the bar kept from the main fusion notes nothing
+
+
+def test_a_bar_taken_from_a_second_fusion_with_the_same_clef_and_octave_notes_neither():
+    st = lambda status: dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single', bars=[dict(status=status, L=F(4), events=[])])
+    out = fuse.merge(dict(systems=[dict(page=1, system=0, ncol=1, staves=[st('homr')])]),
+                     dict(systems=[dict(page=1, system=0, ncol=1, staves=[st('agree')])]), variants=('-rect', ''))
+    assert [r['field'] for r in decisions.collect(out['systems'])] == ['a']
