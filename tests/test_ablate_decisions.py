@@ -132,5 +132,5 @@ def test_a_bar_repeated_by_sign_takes_over_what_changed_in_the_bar_before(tmp_pa
 
 def test_a_rule_the_switched_off_one_follows_is_handed_on_too(tmp_path):
     R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=True, after=None, **{'from': []})
-    n = table(tmp_path, 'cross-heads', [R('cross-heads', 0), R('keyboard-no-cross', 0)], [])
+    n = table(tmp_path, 'cross-heads', [R('cross-heads', 0), R('keyboard-no-cross', 1)], [])       # in another bar
     assert n == dict(own=1, left=0, handed=1, downstr=0, undecl=0)

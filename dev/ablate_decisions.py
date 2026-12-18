@@ -11,9 +11,9 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
             every place the rule acts
   handed    decisions of other rules that went or came with it off, where the other rule is registered as following
             the rule that changed there (rules.REGISTRY[other].follows: it decides only where that one did not), or
-            is no-rule (no rule decided): the dependency is declared. The same where the rule switched off is
-            registered as following the other (keyboard-no-cross, which only keeps cross-heads from a staff, has
-            nothing to keep it from when cross-heads is off)
+            is no-rule (no rule decided): the dependency is declared. The same, wherever it is, where the rule
+            switched off is registered as following the other (keyboard-no-cross, which only keeps cross-heads from
+            a staff, has nothing to keep it from when cross-heads is off)
   downstr   decisions of other rules that went or came with it off, where the other rule is registered as reading
             what changed there: the adopted version of a bar (reads adopted), an engine's reading (reads audiveris
             or homr, where the change is to field a, h, a.dur ...; such a change also changes the adopted version
@@ -127,8 +127,8 @@ def compare(base, off, rule):
             p = place(r)
             k = None
             for by, q, w in source:
-                if (after is None or by in after or r['rule'] in (getattr(rules.REGISTRY.get(by), 'follows', None) or ())) \
-                        and near(p, q, evidence, order):
+                if ((after is None or by in after) and near(p, q, evidence, order)) \
+                        or (by == rule and r['rule'] in (getattr(rules.REGISTRY.get(rule), 'follows', None) or ())):
                     k = 'handed'; break
                 if (w & evidence or w & reads) and near(p, q, evidence, order):
                     k = 'downstr'
