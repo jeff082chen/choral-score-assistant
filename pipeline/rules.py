@@ -81,7 +81,7 @@ register('image-bar-lines',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['image:barlines', 'staff'], makes='layout')
 register('unread-system',
          'a system no engine read is kept as empty bars, so later bar numbers hold',
-         thresholds=[], reads=[], evidence=['image:barlines'], makes='layout')
+         thresholds=[], reads=[], evidence=['image:barlines', 'staff'], makes='layout')
 register('repeat-sign',
          "a bar holding only the sign 'repeat the bar before' plays the bar before it (the sign as the image shows it, "
          "or as Audiveris read it; off: neither)",
