@@ -120,17 +120,27 @@ def bar_lengths(cols, usual, before=None):
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
-def staff_taken(sx, sy, bar, variants):
+def taken_before(obj, field, otherwise):
+    """what obj had for field before this merge: the after of the last second-reading decision of that field on it
+    (an earlier merge took it from another fusion), otherwise what the main fusion had"""
+    last = decisions.kept(obj, lambda r: r['rule'] == 'second-reading' and r['field'] == field)
+    return last[-1]['after'] if last else otherwise
+
+
+def staff_taken(sx, sy, bar, was, variants):
     """A bar taken from the other fusion was read under that fusion's clef and octave of its staff. Where these differ
-    from the main fusion's, the bar notes the difference (second-reading: the main fusion's -> the other's)."""
+    from those the bar it replaces (was) was read under, the bar notes the difference (second-reading: the bar's
+    before -> the other's): the main fusion's staff, or the fusion an earlier merge took that bar from."""
     octave = lambda st: {r['field']: r['after'] for r in decisions.kept(st, lambda r: r['field'].endswith('.octave'))}
     ox, oy = octave(sx), octave(sy)
     origin = tuple('audiveris' + x for x in variants)
-    if sx['clef'] != sy['clef']:
-        decisions.note(bar, 'second-reading', 'clef', sx['clef'], sy['clef'], origin)
-    for f in sorted(set(ox) | set(oy)):
-        if ox.get(f, 0) != oy.get(f, 0):
-            decisions.note(bar, 'second-reading', f, ox.get(f, 0), oy.get(f, 0), origin)
+    clef = taken_before(was, 'clef', sx['clef'])
+    if clef != sy['clef']:
+        decisions.note(bar, 'second-reading', 'clef', clef, sy['clef'], origin)
+    for f in sorted(set(ox) | set(oy) | {r['field'] for r in decisions.kept(was, lambda r: r['rule'] == 'second-reading' and r['field'].endswith('.octave'))}):
+        o = taken_before(was, f, ox.get(f, 0))
+        if o != oy.get(f, 0):
+            decisions.note(bar, 'second-reading', f, o, oy.get(f, 0), origin)
 
 
 def merge(main, alt, heads=False, variants=('', '')):
@@ -152,8 +162,9 @@ def merge(main, alt, heads=False, variants=('', '')):
         if not same:
             agree = [sum(b['status'] == 'agree' for s in f for st in s['staves'] for b in st['bars']) for f in (m, a)]
             out += a if agree[1] > agree[0] else m
+            was = taken_before(m[0], 'a', 'audiveris' + variants[0]) if m else 'audiveris' + variants[0]   # an earlier merge took it whole
             for x in (a if agree[1] > agree[0] else []):         # the main reading's page stands as it is: no decision
-                decisions.note(x, 'second-reading', 'a', 'audiveris' + variants[0], 'audiveris' + variants[1],
+                decisions.note(x, 'second-reading', 'a', was, 'audiveris' + variants[1],
                                tuple('audiveris' + x for x in variants))
                 decisions.note(x, 'second-reading', 'agreeing_bars', agree[0], agree[1], tuple('audiveris' + x for x in variants))
             note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
@@ -163,11 +174,12 @@ def merge(main, alt, heads=False, variants=('', '')):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
                     if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
                         sx['bars'][i] = dict(by, audiveris_page='alt'); note['bars_from_alt'] += 1
-                        decisions.note(sx['bars'][i], 'second-reading', 'a', 'audiveris' + variants[0], 'audiveris' + variants[1],
+                        decisions.note(sx['bars'][i], 'second-reading', 'a', taken_before(bx, 'a', taken_before(x, 'a', 'audiveris' + variants[0])),
+                                       'audiveris' + variants[1],
                                        tuple('audiveris' + x for x in variants))
                         if bx['L'] != by['L']:     # its length is the other fusion's (the system's record is of the first)
                             decisions.note(sx['bars'][i], 'second-reading', 'L', bx['L'], by['L'], tuple('audiveris' + x for x in variants))
-                        staff_taken(sx, sy, sx['bars'][i], variants)
+                        staff_taken(sx, sy, sx['bars'][i], bx, variants)
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
 

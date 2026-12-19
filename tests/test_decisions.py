@@ -144,3 +144,26 @@ def test_a_page_taken_whole_from_the_second_fusion_notes_it_on_each_system_and_o
     out, got = merged(main, alt)
     assert sorted((r['at']['page'], r['at']['system'], r['field'], r['after']) for r in got) == [
         (1, 0, 'a', 'audiveris'), (1, 0, 'agreeing_bars', 2)]      # page 2 stays the main fusion's: no decision
+
+
+def test_a_bar_taken_by_two_merges_notes_in_the_second_the_fusion_the_first_took_it_from():
+    # three readings: the first merge takes the bar from audiveris (the main fusion is audiveris-rect), the second
+    # takes it again, from audiveris-heads. Its before is what the bar was then: audiveris, read in G2 (not the main
+    # fusion's F4), shifted an octave by the octave rule of that fusion
+    def fusion(clef, shift, status):
+        st = dict(clef=clef, shift=shift, a_oct=None, kind='single', bars=[dict(status=status, L=F(4), events=[])])
+        if shift:
+            decisions.note(st, 'octave-vote', 'h.octave', 0, shift, ('homr', 'other-systems'))
+        return dict(systems=[dict(page=1, system=0, ncol=1, staves=[st])])
+    main, alt, heads = fusion(('F', 4, 0), 0, 'single'), fusion(('G', 2, 0), 1, 'rule-length'), fusion(('G', 2, -1), 0, 'agree')
+    for f in (main, alt, heads):
+        decisions.collect(f['systems'], mark=True)
+    first = fuse.merge(main, alt, variants=('-rect', ''))
+    got1 = decisions.collect(first['systems'], mark=True)
+    second = fuse.merge(first, heads, variants=('-rect', '-heads'))
+    got2 = decisions.collect(second['systems'], mark=True)
+    at = lambda r: (r['field'], r['before'], r['after'])
+    assert sorted(map(at, got1), key=str) == sorted([('a', 'audiveris-rect', 'audiveris'), ('clef', ['F', 4, 0], ['G', 2, 0]),
+                                                     ('h.octave', 0, 1)], key=str)
+    assert sorted(map(at, got2), key=str) == sorted([('a', 'audiveris', 'audiveris-heads'), ('clef', ['G', 2, 0], ['G', 2, -1]),
+                                                     ('h.octave', 1, 0)], key=str)
