@@ -32,7 +32,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
                       undot)
 import decisions  # noqa: E402
 import bars as BAR  # noqa: E402
-from corrections import chord_tie, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
+from corrections import settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
 from jsonio import dump_atomic  # noqa: E402
 
 
@@ -739,39 +739,6 @@ def run(job_path, pages=None):
     return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems)
 
 
-AGAIN = 3          # rounds of settle()
-
-
-def notes_and_ties(system):
-    return [[(e.get('pitches'), e.get('ties')) for e in b.get('events') or []] for st in system['staves'] for b in st['bars']]
-
-
-def settle(sy):
-    """A tie a rule completes can carry an accidental on (tied-pitch), and an accidental carried on can make two
-    chords the same (chord-tie): after the other corrections the two run again until neither changes anything.
-    This ends: chord-tie only adds ties, and with the ties as they stand one pass of tied-pitch leaves nothing for a
-    second (it goes through the systems in order, each note set from the one tied to it). AGAIN is a guard: a system
-    still changed in the last round is noted as a conflict, not passed over. -> counts of what was changed"""
-    tidied = collections.Counter()
-    for round in range(1, AGAIN + 1):
-        was = [notes_and_ties(s) for s in sy] if round == AGAIN else None
-        more = collections.Counter()
-        if rules.on('chord-tie'):
-            for s in sy:
-                with decisions.watch('chord-tie', [s]):
-                    chord_tie(s, more)
-        if rules.on('tied-pitch'):
-            with decisions.watch('tied-pitch', sy):
-                more['accidental kept over a tie'] += tied_pitch(sy)
-        tidied.update(more)
-        if not sum(more.values()):
-            break
-        for s, w in zip(sy, was or []):
-            if notes_and_ties(s) != w:
-                s['conflicts'].append(f'chord-tie and tied-pitch still changed this system in round {AGAIN}')
-    return tidied
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--pages'); ap.add_argument('--out')
@@ -816,7 +783,7 @@ def main():
     if rules.on('ottava'):
         with decisions.watch('ottava', sy):
             tidied['note under an 8va'] = ottavas(work, sy)
-    tidied.update(settle(sy))
+    tidied.update(settle(sy))      # chord-tie and tied-pitch again, after the rest (corrections.settle)
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     made = decisions.collect(res['systems'], to_json)

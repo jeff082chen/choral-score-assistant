@@ -39,3 +39,30 @@ def test_the_rerun_leaves_no_decision_on_an_unmoved_bar():
     made = decisions.collect([s])
     assert [e['ties'] for e in b0['events']] == [[False], [True]]     # ...but the bar was not moved
     assert {(r['at']['col'], r['rule']) for r in made} == {(1, 'tie-union')}
+
+
+def test_a_tie_the_rerun_adds_carries_its_accidental_on():
+    # 072 p1 with the model: Audiveris read B flat tied, homr B; the next bar was read B by the key alone. The tie
+    # tie-union adds on the rerun takes the flat over the bar line (tied-pitch, run again by corrections.settle)
+    def b(acc, tie=False, on=0):
+        return dict(onset=F(on), dur=F(2), rest=False, pitches=[['B', acc, 3]], ties=[tie], voice=1)
+    b1 = bar([b(-1, tie=True)], [b(0)], [b(-1)], 'audiveris')
+    b2 = bar([b(0)], [b(0)], [b(0)], 'homr')
+    s = dict(page=1, system=0, ncol=2, conflicts=[], staves=[dict(bars=[b1, b2], kind='single', lyric_x=[], spacing=10)])
+    arbitrate.rerun_corrections([s], moved={(1, 0, 0, 0), (1, 0, 0, 1)})
+    assert b1['events'][0]['ties'] == [True]
+    assert [tuple(p) for p in b2['events'][0]['pitches']] == [('B', -1, 3)]
+    assert {r['rule'] for r in decisions.collect([s])} == {'tie-union', 'tied-pitch'}
+
+
+def test_a_tie_the_rerun_adds_carries_its_accidental_into_a_bar_the_model_left():
+    # the same, with the next bar not moved: it is put back as it was, and then takes the flat over the bar line
+    def b(acc, tie=False):
+        return dict(onset=F(0), dur=F(2), rest=False, pitches=[['B', acc, 3]], ties=[tie], voice=1)
+    b1 = bar([b(-1, tie=True)], [b(0)], [b(-1)], 'audiveris')
+    b2 = bar([b(0)], [b(0)], [b(0)], 'homr')
+    s = dict(page=1, system=0, ncol=2, conflicts=[], staves=[dict(bars=[b1, b2], kind='single', lyric_x=[], spacing=10)])
+    arbitrate.rerun_corrections([s], moved={(1, 0, 0, 0)})
+    assert b1['events'][0]['ties'] == [True]
+    assert [tuple(p) for p in b2['events'][0]['pitches']] == [('B', -1, 3)]
+    assert {(r['at']['col'], r['rule']) for r in decisions.collect([s])} == {(0, 'tie-union'), (1, 'tied-pitch')}

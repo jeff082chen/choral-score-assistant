@@ -154,8 +154,12 @@ def rerun_corrections(systems, moved):
     as it was before it (as fused, with the grace notes the model saw), with its decisions. The run cannot be trusted
     to give the others what the fusion gave them: a rule may have judged a bar by its neighbour as it stood then
     (slur-new-word by homr's positions in the next bar), and the rules that ran after these in the fusion are not
-    run again. The price: a rule that reaches over from a bar the model changed to one it did not (chord-tie,
-    slur-new-word) leaves the unchanged side as it was."""
+    run again, but for chord-tie and tied-pitch (corrections.settle): a tie the second run adds carries its
+    accidental on, as in the fusion. The note a tie leads to is often in the next bar, which the model may have left:
+    tied-pitch runs once more after the other bars are put back, so the accidental reaches it there too (with the
+    ties of the bars put back as they were, it changes nothing that the fusion did not already set).
+    The price: chord-tie and slur-new-word, which reach over from a bar the model changed to one it did not, leave
+    the unchanged side as it was."""
     where = lambda: ((s['page'], s['system'], k, c, b) for s in systems for k, st in enumerate(s['staves'])
                      for c, b in enumerate(st['bars']))
     kept = {(p, q, k, c): {f: v if f in ('a', 'h') else copied(v) for f, v in b.items()}
@@ -167,9 +171,13 @@ def rerun_corrections(systems, moved):
     if rules.on('repeat-sign'):
         with decisions.watch('repeat-sign', systems, 'arbitrate'):
             corrections.repeat_signs(systems)
+    corrections.settle(systems, 'arbitrate')      # a tie tie-union took over carries its accidental on (tied-pitch)
     for p, q, k, c, b in where():
         if (p, q, k, c) in kept:
             b.clear(); b.update(kept[p, q, k, c])
+    if rules.on('tied-pitch'):
+        with decisions.watch('tied-pitch', systems, 'arbitrate'):
+            corrections.tied_pitch(systems)   # over the bar line into a bar put back (see above)
 
 
 def main():

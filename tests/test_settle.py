@@ -2,7 +2,7 @@
 import os, sys
 from fractions import Fraction as F
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
-import fuse  # noqa: E402
+import corrections  # noqa: E402
 
 
 def chord(pitches, ties, on=0, dur=2):
@@ -18,7 +18,7 @@ def test_an_accidental_carried_on_makes_the_chords_the_same_and_the_chord_is_the
     # C#4, and only then is it the same chord, which chord-tie ties whole
     s = system([chord([('D', 1, 3), ('A', 0, 3), ('C', 1, 4)], [False, True, True])],
                [chord([('D', 1, 3), ('A', 0, 3), ('C', 0, 4)], [False, False, False])])
-    n = fuse.settle([s])
+    n = corrections.settle([s])
     first, second = (b['events'][0] for b in s['staves'][0]['bars'])
     assert [tuple(p) for p in second['pitches']] == [('D', 1, 3), ('A', 0, 3), ('C', 1, 4)]
     assert first['ties'] == [True, True, True]
@@ -32,9 +32,9 @@ def test_a_system_still_changing_in_the_last_round_is_noted_as_a_conflict(monkey
         if e['pitches'][0][0] != 'C':
             return
         s['staves'][0]['bars'][0]['events'][0] = dict(e, ties=[not e['ties'][0]]); n['flipped'] += 1
-    monkeypatch.setattr(fuse, 'chord_tie', flip)
+    monkeypatch.setattr(corrections, 'chord_tie', flip)
     s = system([chord([('C', 0, 4)], [False])])
     quiet = system([chord([('E', 0, 4)], [False])])
-    fuse.settle([s, quiet])
+    corrections.settle([s, quiet])
     assert len(s['conflicts']) == 1 and 'round 3' in s['conflicts'][0]
     assert quiet['conflicts'] == []
