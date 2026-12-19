@@ -7,9 +7,15 @@ import decisions_check  # noqa: E402
 E = lambda onset, **more: dict(dict(onset=onset, dur='1', rest=False, pitches=[['C', 0, 4]], ties=[False]), **more)
 
 
+def PARTS(made, second=None, merge=None, after=()):
+    """decisions.json: what the main fusion decided, and with a second fusion what that one and the merge did"""
+    return dict(fusions=[dict(reading='audiveris-rect', decisions=made)] + ([dict(reading='audiveris', decisions=second)] if second is not None else []),
+                merges=[dict(reading='audiveris', decisions=merge)] if merge is not None else [], decisions=list(after))
+
+
 def _work(tmp, bar, made):
     fused = dict(systems=[dict(page=1, system=0, staves=[dict(bars=[bar])])])
-    (tmp / 'fused.json').write_text(json.dumps(fused)); (tmp / 'decisions.json').write_text(json.dumps(dict(decisions=made)))
+    (tmp / 'fused.json').write_text(json.dumps(fused)); (tmp / 'decisions.json').write_text(json.dumps(PARTS(made)))
     return str(tmp)
 
 
@@ -83,15 +89,27 @@ def test_notes_without_pitch_and_a_length_of_its_own_need_a_decision(tmp_path):
     bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='agree', source='audiveris', unpitched=True, L='3')
     def run(made):
         fused = dict(systems=[dict(page=1, system=0, lengths=['4'], staves=[dict(bars=[bar])])])
-        (tmp_path / 'fused.json').write_text(json.dumps(fused)); (tmp_path / 'decisions.json').write_text(json.dumps(dict(decisions=made)))
+        (tmp_path / 'fused.json').write_text(json.dumps(fused)); (tmp_path / 'decisions.json').write_text(json.dumps(PARTS(made)))
         return sorted(m[0] for m in decisions_check.check(str(tmp_path)))
     assert run([]) == ['L', 'unpitched']
     assert run([R('cross-heads', 'unpitched', None, True), R('second-reading', 'L', '4', '3')]) == []
 
 
-def test_a_copy_of_a_decision_about_a_staff_or_a_system_explains_nothing_at_the_bar(tmp_path):
-    bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='prior', source='homr')
-    assert kinds(tmp_path, bar, [dict(R('prefer-homr', 'source', None, 'homr'), carried=True)]) == ['choice']
+def test_the_history_of_a_bar_is_that_of_the_fusion_it_comes_from(tmp_path):
+    bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='prior', source='homr', audiveris_page='alt')
+    took = [R('second-reading', 'a', 'audiveris-rect', 'audiveris')]
+    def run(main, second, merge, bar=bar):
+        fused = dict(systems=[dict(page=1, system=0, staves=[dict(bars=[bar])])])
+        (tmp_path / 'fused.json').write_text(json.dumps(fused)); (tmp_path / 'decisions.json').write_text(json.dumps(PARTS(main, second, merge)))
+        return sorted(m[0] for m in decisions_check.check(str(tmp_path)))
+    choice = R('prefer-homr', 'source', None, 'homr')
+    assert run([], [choice], took) == []
+    assert run([choice], [], took) == ['choice']                 # the main fusion chose there; the bar is the second's, which did not
+    assert run([R('length', 'source', None, 'audiveris')], [choice], took) == []       # what the main fusion chose there is not held against it
+    assert run([choice], [], []) == ['origin']                   # marked as taken, and no merge took it
+    assert run([choice], [], took, dict(bar, audiveris_page=None)) == ['choice', 'origin']
+    whole = [dict(rule='second-reading', field='a', before='audiveris-rect', after='audiveris', at=dict(page=1, system=0))]
+    assert run([], [choice], whole, dict(bar, audiveris_page=None)) == []        # a page taken whole: its bars are the second fusion's, unmarked
 
 
 def test_a_decision_about_a_system_a_staff_or_a_column_is_read_and_explains_no_event(tmp_path):

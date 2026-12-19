@@ -26,10 +26,13 @@ field. Each difference must be the outcome of a decision, and each decision must
                                       the same value found                                          (stale:<field>)
                                       and found what was read there or what an earlier one left       (gap:<field>)
 
-The decisions are read in the order made: those of fuse.py, then those of arbitrate.py. A decision that puts other
-events in the bar (field source, events, or a: the bar taken from the second fusion) closes what went before:
+The decisions about a bar are read in the order made (pipeline/decisions.py): those of the fusion the bar comes
+from (the main one, or the one the last decision of second-reading with field a names, at the bar or, for a page
+taken whole, at its system), those of the merge that took it from there and of the merges after it, those of the
+steps after the merges, then those of arbitrate.py. What another fusion decided about the bar's place is not the
+bar's history. A decision that puts other events in the bar (field source or events) closes what went before:
 decisions about single events before it were about the events it replaced and are not held against what stands.
-A copy of a decision about a staff or a system (carried) explains no event.
+A bar marked as taken from another fusion (audiveris_page) is one the merges say was taken bar by bar   (origin)
 
 Printed: the differences that have no decision and the decisions contradicted, counted by kind, and the first N of them (--list). Exit code 1 when
 there is any. While the rules are being registered the count goes down with every rule that writes its decisions;
@@ -48,24 +51,73 @@ NO_CHOICE = {'agree', 'single', 'single-invalid', 'missing', None}
 ENGINE = {'audiveris': 'a', 'homr': 'h'}
 
 
+def parts(path):
+    """decisions.json as written (pipeline/decisions.py) -> (fusions, merges, decisions): [(reading, [decision])] twice,
+    and what came after the last merge"""
+    d = json.load(open(path))
+    if 'fusions' not in d:
+        sys.exit(f'{path}: decisions written before they were kept apart by fusion (no "fusions")')
+    return [(f['reading'], f['decisions']) for f in d['fusions']], [(m['reading'], m['decisions']) for m in d['merges']], d['decisions']
+
+
+def origin(fusions, merges):
+    """where each bar comes from -> f(page, system, staff, col) = (index of its fusion, index of the merge that took
+    it from there or None, 'bar' or 'page'): going through the merges in order, the fusion the last decision of
+    second-reading with field a names, at the bar or, for a page taken whole, at its system; with none the main
+    fusion"""
+    index = {reading: i for i, (reading, _) in enumerate(fusions)}
+    by_bar, by_system = {}, {}
+    for m, (_, made) in enumerate(merges):
+        for d in made:
+            if d['rule'] == 'second-reading' and d['field'] == 'a':
+                at = d['at']
+                if d['after'] not in index:
+                    sys.exit(f'a bar taken from {d["after"]!r}, and no fusion of that reading is written')
+                if 'col' in at and 'staff' in at:
+                    by_bar[at['page'], at['system'], at['staff'], at['col']] = (index[d['after']], m, 'bar')
+                elif 'staff' not in at and 'col' not in at:
+                    by_system[at['page'], at['system']] = (index[d['after']], m, 'page')
+    def of(page, system, staff, col):
+        got = [x for x in (by_bar.get((page, system, staff, col)), by_system.get((page, system))) if x]
+        return max(got, key=lambda x: x[1]) if got else (0, None, None)
+    return of
+
+
 def load(work):
-    """-> (the fusion with adopted.json laid over it, every decision)"""
+    """-> (the fusion with adopted.json laid over it, f(place of a bar) = its decisions in the order made, where
+    each bar comes from)"""
     fused = json.load(open(os.path.join(work, 'fused.json')))
-    made = list(json.load(open(os.path.join(work, 'decisions.json')))['decisions'])
+    fusions, merges, after = parts(os.path.join(work, 'decisions.json'))
     p = os.path.join(work, 'adopted.json')
     if os.path.exists(p):
         ad = json.load(open(p))
         sha = lambda name: hashlib.sha256(open(os.path.join(work, name), 'rb').read()).hexdigest()
         if ad.get('fused') != sha('fused.json') or ad.get('voices') != sha('voices.json'):
             sys.exit(f'{work}: adopted.json was made for another fused.json or voices.json')
-        made += ad.get('decisions') or []
+        after = after + (ad.get('decisions') or [])
         fused.update(ad.get('top') or {})
         for s in fused['systems']:
             for k, st in enumerate(s['staves']):
                 for c, b in enumerate(st['bars']):
                     for field, value in (ad.get('bars') or {}).get(f'{s["page"]}.{s["system"]}.{k}.{c}', {}).items():
                         b.pop(field, None) if value is None else b.__setitem__(field, value)
-    return fused, made
+    of = origin(fusions, merges)
+
+    def at_bar(made):       # of one bar; one of a staff, a system or a column of a system explains no event
+        out = collections.defaultdict(list)
+        for d in made:
+            at = d['at']
+            if 'col' in at and 'staff' in at:
+                out[at['page'], at['system'], at['staff'], at['col']].append(d)
+        return out
+    f_bar, m_bar, a_bar = [at_bar(made) for _, made in fusions], [at_bar(made) for _, made in merges], at_bar(after)
+
+    def history(place):
+        """the decisions about a bar: those of the fusion it comes from, those of the merge that took it from
+        there and of the merges after that one, those of every step after the merges"""
+        i, m, _ = of(*place)
+        return f_bar[i][place] + [d for x in m_bar[(m or 0):] for d in x[place]] + a_bar[place]
+    return fused, history, of
 
 
 def onset(x):
@@ -81,27 +133,23 @@ HEAD = {'source': lambda b, s, c: None, 'unpitched': lambda b, s, c: None,
         'L': lambda b, s, c: s['lengths'][c] if 'lengths' in s else None}
 unheld = collections.Counter()      # decisions about a value the bar does not hold, by field: counted, not checked
 
-WHOLE = ('source', 'events', 'a')       # decisions that put other events in the bar: what was decided about single
-                                        # events before one of these was about the events it replaced
+WHOLE = ('source', 'events')        # decisions that put other events in the bar: what was decided about single
+                                    # events before one of these was about the events it replaced
 
 
 def check(work):
     """-> [(kind, place, detail)] for every difference without a decision, and every decision that what stands
     contradicts"""
-    fused, made = load(work)
-    at_bar = collections.defaultdict(list)      # (page, system, staff, col) -> its decisions, in the order made
-    for d in made:
-        at = d['at']
-        # of one bar; one of a staff, a system or a column of a system explains no event, and neither does a copy
-        # of such a one (carried)
-        if 'col' in at and 'staff' in at and not d.get('carried'):
-            at_bar[at['page'], at['system'], at['staff'], at['col']].append(d)
+    fused, history, of = load(work)
     missing = []
     for s in fused['systems']:
         for k, st in enumerate(s['staves']):
             for c, b in enumerate(st['bars']):
                 place = (s['page'], s['system'], k, c)
-                recs = at_bar[place]
+                recs = history(place)
+                # the mark fuse.py leaves on a bar taken from another fusion says the same as the decisions
+                if (b.get('audiveris_page') == 'alt') != (of(*place)[2] == 'bar'):
+                    missing.append(('origin', place, f'the bar is marked {b.get("audiveris_page")!r}, the merges say {of(*place)}'))
                 # 1. what a decision says about the bar itself (its source, status, length ...) and nothing changed
                 #    after: the last one made says what stands
                 of_bar = collections.defaultdict(list)
