@@ -111,3 +111,11 @@ def test_a_decision_about_a_value_the_bar_does_not_hold_is_counted_not_checked(t
     bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='agree', source='audiveris')
     decisions_check.unheld.clear()
     assert kinds(tmp_path, bar, [R('second-reading', 'clef', 'G2', 'F4')]) == [] and decisions_check.unheld == {'clef': 1}
+
+
+def test_a_bar_read_alike_by_both_has_its_source_before_any_decision(tmp_path):
+    bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='repeat-sign', source='homr')
+    move = R('repeat-sign', 'source', 'audiveris', 'homr')
+    assert kinds(tmp_path, bar, [move, R('repeat-sign', 'status', 'agree', 'repeat-sign')]) == []
+    assert kinds(tmp_path, bar, [move, R('repeat-sign', 'status', 'prior', 'repeat-sign')]) == ['gap:source']      # a bar a rule chose
+    assert kinds(tmp_path, bar, [move]) == ['gap:source']

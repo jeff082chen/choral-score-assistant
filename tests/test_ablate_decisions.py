@@ -8,8 +8,8 @@ N = lambda tie: dict(onset='0', pitches=['C'], ties=[tie])       # a note; the t
 
 
 def cut(row):
-    """a row of the table without the columns of the copies and the idle decisions"""
-    return row[:2] + row[4:]
+    """a row of the table without the columns of the copies, the idle decisions and the copies that moved"""
+    return row[:2] + row[4:7] + row[8:]
 
 
 def fusion(d, name, events, records, clef='G2'):
@@ -157,41 +157,11 @@ def test_other_bar_lines_are_another_reading_by_homr_of_the_bars_of_the_system(t
     assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=0)
 
 
-def test_a_copy_goes_with_the_choice_of_second_reading_that_carried_it(tmp_path):
+def test_a_copy_that_goes_or_comes_is_no_decision_and_is_not_held_against_the_registry(tmp_path):
     X = dict(rule='bar-count', step='fuse', at=dict(page=1, system=0), field='extents', before=3, after=2, **{'from': []})
-    S = dict(rule='second-reading', step='fuse', at=at(0), field='a', before='audiveris', after='audiveris-rect', **{'from': []})
     C = dict(rule='join-groups', step='fuse', at=at(1), field='groups', before=2, after=1, carried=True, **{'from': []})
-    n = table(tmp_path, 'bar-count', [X, S, C], [])
-    assert n == dict(own=1, left=0, handed=0, downstr=2, undecl=0)
-
-
-def test_a_copy_that_goes_where_second_reading_chose_the_same_is_not_explained_by_it(tmp_path):
-    X = dict(rule='bar-count', step='fuse', at=dict(page=1, system=0), field='extents', before=3, after=2, **{'from': []})
-    S = dict(rule='second-reading', step='fuse', at=at(0), field='a', before='audiveris', after='audiveris-rect', **{'from': []})
-    C = dict(rule='join-groups', step='fuse', at=at(1), field='groups', before=2, after=1, carried=True, **{'from': []})
-    n = table(tmp_path, 'bar-count', [X, S, C], [S])
-    assert n == dict(own=1, left=0, handed=0, downstr=0, undecl=1)
-
-
-def test_the_copies_of_a_page_go_together_when_the_rule_made_its_bar_counts_alike(tmp_path):
-    C = lambda rule, system, field: dict(rule=rule, step='fuse', at=dict(page=1, system=system), field=field, before=2, after=3,
-                                         carried=True, **{'from': []})
-    n = table(tmp_path, 'bar-count', [C('bar-count', 0, 'ncol'), C('image-bar-lines', 1, 'extents')], [])
-    assert n == dict(own=1, left=0, handed=0, downstr=1, undecl=0)
-    # with a copy still on the page the page is still gone through bar by bar: the other copy went for another reason
-    n = table(tmp_path / 'b', 'bar-count', [C('bar-count', 0, 'ncol'), C('image-bar-lines', 1, 'extents'), C('unread-system', 2, 'ncol')],
-              [C('unread-system', 2, 'ncol')])
-    assert n['undecl'] == 1
-    # and where no copy of the rule's own decision was among them, the rule did not make the counts alike
-    n = table(tmp_path / 'c', 'bar-count', [dict(C('bar-count', 0, 'ncol'), carried=False), C('image-bar-lines', 1, 'extents')], [])
-    assert n['undecl'] == 1
-
-
-def test_with_second_reading_off_its_copies_go_with_it(tmp_path):
-    S = dict(rule='second-reading', step='fuse', at=at(0), field='a', before='audiveris', after='audiveris-rect', **{'from': []})
-    C = dict(rule='join-groups', step='fuse', at=at(1), field='groups', before=2, after=1, carried=True, **{'from': []})
-    assert table(tmp_path, 'second-reading', [S, C], []) == dict(own=1, left=0, handed=0, downstr=1, undecl=0)
-    assert table(tmp_path / 'b', 'second-reading', [S, dict(C, carried=False)], [])['undecl'] == 1
+    assert table(tmp_path, 'bar-count', [X, C], []) == dict(own=1, left=0, handed=0, downstr=0, undecl=0)
+    assert table(tmp_path / 'b', 'bar-count', [X, dict(C, carried=False)], [])['undecl'] == 1      # the decision itself is
 
 
 def test_a_decision_explains_the_value_it_names_and_no_other_in_its_bar(tmp_path):

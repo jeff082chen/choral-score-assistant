@@ -19,8 +19,9 @@ field. Each difference must be the outcome of a decision, and each decision must
   a decision about the bar (source, status, unpitched ...)
                                    -> the last one made left what the bar has                       (stale:<field>)
                                       and each found what the one before it left; the first found what a
-                                      bar has before any decision (no source, notes with pitch, the length
-                                      the system gives the column)                                    (gap:<field>)
+                                      bar has before any decision (no source, or the engine's where its
+                                      status was agree or single; notes with pitch; the length the system
+                                      gives the column)                                    (gap:<field>)
   a decision about an event        -> it left what an event at that onset has, or what a later decision about
                                       the same value found                                          (stale:<field>)
                                       and found what was read there or what an earlier one left       (gap:<field>)
@@ -118,7 +119,10 @@ def check(work):
                     # what the first decision found is what a bar has before any: no reading chosen, notes with
                     # pitch, the length the system gives its column
                     first = HEAD.get(f, lambda b, s, c: None)(b, s, c)
-                    if f in HEAD and not same(rs[0]['before'], first) and not (f == 'L' and F(rs[0]['before']) == F(first)):
+                    # a bar both engines read alike, or only one read, has its source without a decision: the
+                    # first decision about its status says it was such a bar
+                    plain = f == 'source' and rs[0]['before'] in ENGINE and 'status' in of_bar and of_bar['status'][0]['before'] in NO_CHOICE - {None, 'missing'}
+                    if f in HEAD and not plain and not same(rs[0]['before'], first) and not (f == 'L' and F(rs[0]['before']) == F(first)):
                         missing.append(('gap:' + f, place, f'{rs[0]["rule"]} found {rs[0]["before"]!r}, before any decision it is {first!r}'))
                     for x, y in zip(rs, rs[1:]):
                         if not same(x['after'], y['before']):
