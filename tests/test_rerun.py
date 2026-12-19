@@ -66,3 +66,17 @@ def test_a_tie_the_rerun_adds_carries_its_accidental_into_a_bar_the_model_left()
     assert b1['events'][0]['ties'] == [True]
     assert [tuple(p) for p in b2['events'][0]['pitches']] == [('B', -1, 3)]
     assert {(r['at']['col'], r['rule']) for r in decisions.collect([s])} == {(0, 'tie-union'), (1, 'tied-pitch')}
+
+
+def test_an_accidental_carried_on_in_the_rerun_makes_the_chords_the_same_and_the_chord_is_tied_whole():
+    # 032 p9 with the model: the chord D#3 A3 C#4 is tied on A3 and C#4, the next bar read C4 by the key. tied-pitch
+    # makes it C#4 and only then is it the same chord: chord-tie must run again after it (corrections.settle)
+    def ch(ps, ties):
+        return dict(onset=F(0), dur=F(2), rest=False, pitches=[list(p) for p in ps], ties=list(ties), voice=1)
+    tied, read = [('D', 1, 3), ('A', 0, 3), ('C', 1, 4)], [('D', 1, 3), ('A', 0, 3), ('C', 0, 4)]
+    b1 = bar([ch(tied, [False, True, True])], [ch(tied, [False, True, True])], [ch(tied, [False, True, True])], 'homr')
+    b2 = bar([ch(read, [False] * 3)], [ch(read, [False] * 3)], [ch(read, [False] * 3)], 'homr')
+    s = dict(page=1, system=0, ncol=2, conflicts=[], staves=[dict(bars=[b1, b2], kind='single', lyric_x=[], spacing=10)])
+    arbitrate.rerun_corrections([s], moved={(1, 0, 0, 0), (1, 0, 0, 1)})
+    assert [tuple(p) for p in b2['events'][0]['pitches']] == tied
+    assert b1['events'][0]['ties'] == [True, True, True]
