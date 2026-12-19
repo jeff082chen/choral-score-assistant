@@ -235,3 +235,14 @@ def test_a_choice_another_whole_bar_decision_took_over_is_not_idle(tmp_path):
         json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     assert int([l for l in r.stdout.splitlines() if l.startswith('length')][0].split()[3]) == 0
+
+
+def test_what_a_rule_that_records_nothing_kept_another_from_is_handed_on(tmp_path):
+    """keyboard-no-cross changes no value and records nothing; cross-heads is registered as following it"""
+    R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=None, after=True, **{'from': []})
+    assert table(tmp_path, 'keyboard-no-cross', [], [R('cross-heads', 1)]) == dict(own=0, left=0, handed=1, downstr=0, undecl=0)
+    assert table(tmp_path / 'b', 'keyboard-no-cross', [], [R('fermata-vote', 1)])['undecl'] == 1         # a rule that does not follow it
+    # a rule that did record: its followers are held to its places as before
+    L = dict(rule='length', step='fuse', at=at(0), field='source', before=None, after='homr', **{'from': []})
+    far = dict(rule='rest-or-notes', step='fuse', at=dict(page=1, system=0, staff=0, col=1), field='source', before=None, after='homr', **{'from': []})
+    assert table(tmp_path / 'c', 'length', [L], [far])['handed'] == 0

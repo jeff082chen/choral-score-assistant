@@ -19,8 +19,10 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
   handed    decisions of other rules that went or came with it off, where the other rule is registered as following
             the rule that changed there (rules.REGISTRY[other].follows: it decides only where that one did not), or
             is no-rule (no rule decided): the dependency is declared. The same, wherever it is, where the rule
-            switched off is registered as following the other (keyboard-no-cross, which only keeps cross-heads from
-            a staff, has nothing to keep it from when cross-heads is off)
+            switched off is registered as following the other, and where the other is registered as following a
+            rule switched off that recorded no decision in the job: a rule that only keeps another from a place
+            changes no value and records nothing (keyboard-no-cross keeps cross-heads from keyboard staves), so
+            what it kept the other from shows only as the other's decisions with it off
   downstr   decisions of other rules that went or came with it off, where the other rule is registered as reading
             what changed there: the adopted version of a bar (reads adopted), an engine's reading (reads audiveris
             or homr, where the change is to field a, h, a.dur ...; such a change also changes the adopted version
@@ -213,6 +215,11 @@ def compare(base, off, rule):
             after = (getattr(reg, 'follows', None) or ()) if r['rule'] != 'no-rule' else None       # no-rule follows every rule
             p = place(r)
             k = 'handed' if r['rule'] in before else None     # a rule the one switched off follows: wherever it is
+            if not own and after is not None and rule in after:
+                # a rule that follows the one switched off, in a job where that one recorded nothing: it only keeps
+                # the other from a place (keyboard-no-cross keeps cross-heads from keyboard staves, and changes no
+                # value itself), so there is no place of its own to hold the other's new decisions against
+                k = 'handed'
             for by, q, w in source:
                 if (after is None or by in after) and near(p, q, evidence, order):
                     k = 'handed'; break
