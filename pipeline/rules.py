@@ -18,7 +18,7 @@ A rule is registered with
               decision about a whole system, with no column, is the system's usual length, from which the vote of
               every column starts, so it bears on the length of any column of that system), unpitched (a bar of
               cross noteheads), extents (where the system's bar lines are), line (the lines of music a staff
-              carries, voice-lines').
+              carries, voice-lines'), staff (a staff added to the system, staff-from-engine).
               And: image:<detector>, lyrics, time-signature, answers, model.
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
@@ -34,7 +34,7 @@ import collections, os, re
 UNMEASURED = 'UNMEASURED'
 READS = {'audiveris', 'homr', 'adopted'}
 WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else it looks
-FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line'}          # a value decided before it: the field of those decisions
+FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
 EVIDENCE = WHERE | FIELDS | {'lyrics', 'time-signature', 'answers', 'model'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
 Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
@@ -75,10 +75,10 @@ register('join-groups',
          thresholds=[('same_x', 0.6, 'staff spacing', UNMEASURED), ('bar_lines', 3, 'bar lines in a group', UNMEASURED), ('count_apart', 0.5, 'bar lines of the smaller group (at least 1)', UNMEASURED), ('gap', 1.3, 'widest gap between staves inside a system', UNMEASURED)], reads=[], evidence=['image:barlines', 'image:staves'], makes='layout')
 register('bar-count',
          'engines count the bars of a system differently: three staves of homr, or the image, decide',
-         thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves'], makes='layout')
+         thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves', 'staff'], makes='layout')
 register('image-bar-lines',
          "homr's bars are cut at the bar lines measured in the image when it shows as many",
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:barlines'], makes='layout')
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:barlines', 'staff'], makes='layout')
 register('unread-system',
          'a system no engine read is kept as empty bars, so later bar numbers hold',
          thresholds=[], reads=[], evidence=['image:barlines'], makes='layout')

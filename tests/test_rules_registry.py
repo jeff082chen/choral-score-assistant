@@ -74,6 +74,7 @@ def test_every_value_named_as_evidence_is_the_field_of_some_decision():
     made = set(re.findall(r"note\([^,()]+, [^,()]+, '([a-z_]+)'", code))                       # decisions.note(obj, rule, field
     made |= set(re.findall(r"\(\('?[a-z-]+'?, '([a-z_]+)', ", code))                              # made.append((rule, field, ...
     made |= set(re.findall(r"made\.append\(\('[a-z-]+', '([a-z_]+)'", code))
+    made |= set(re.findall(r"made \+= \[\('[a-z-]+', '([a-z_]+)'", code))                     # made += [(rule, field, ...) for ...]
     made |= set(re.findall(r"\['([a-z_]+)'\] = ", code))                                         # a field a watched rule sets
     assert rules.FIELDS <= made, sorted(rules.FIELDS - made)
     assert all(set(r.evidence) <= rules.EVIDENCE | {e for e in r.evidence if e.startswith('image:')} for r in rules.REGISTRY.values())
