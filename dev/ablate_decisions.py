@@ -249,7 +249,8 @@ def compare(base, off, rule):
     # that came or went with it: the bar is then another bar's, whatever its events
     others = [r for r in rest if not r.get('carried')]
     came = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule and not r.get('carried')]
-    taken_over = lambda r: any(c['field'] == r['field'] and (covers(place(c), place(r)) or covers(place(r), place(c))) for c in came) \
+    alike = lambda f, g: f == g or (f in WHOLE and g in WHOLE)
+    taken_over = lambda r: any(alike(c['field'], r['field']) and (covers(place(c), place(r)) or covers(place(r), place(c))) for c in came) \
         or (r['field'] in WHOLE and any(c['field'] in WHOLE and place(c) == place(r) for c in others))
     n['idle'] = sum(not taken_over(r) and not any(covers(p, k) and reached(what, piece) for k, pieces in changed.items() for piece in pieces)
                     for r in made for p, what in reach(r)[:1])
