@@ -162,8 +162,25 @@ def test_a_bar_taken_by_two_merges_notes_in_the_second_the_fusion_the_first_took
     got1 = decisions.collect(first['systems'], mark=True)
     second = fuse.merge(first, heads, variants=('-rect', '-heads'))
     got2 = decisions.collect(second['systems'], mark=True)
-    at = lambda r: (r['field'], r['before'], r['after'])
-    assert sorted(map(at, got1), key=str) == sorted([('a', 'audiveris-rect', 'audiveris'), ('clef', ['F', 4, 0], ['G', 2, 0]),
-                                                     ('h.octave', 0, 1)], key=str)
-    assert sorted(map(at, got2), key=str) == sorted([('a', 'audiveris', 'audiveris-heads'), ('clef', ['G', 2, 0], ['G', 2, -1]),
-                                                     ('h.octave', 1, 0)], key=str)
+    at = lambda r: (r['field'], r['before'], r['after'], r['from'])
+    one, two = ['audiveris-rect', 'audiveris'], ['audiveris', 'audiveris-heads']
+    assert sorted(map(at, got1), key=str) == sorted([('a', 'audiveris-rect', 'audiveris', one), ('clef', ['F', 4, 0], ['G', 2, 0], one),
+                                                     ('h.octave', 0, 1, one)], key=str)
+    assert sorted(map(at, got2), key=str) == sorted([('a', 'audiveris', 'audiveris-heads', two), ('clef', ['G', 2, 0], ['G', 2, -1], two),
+                                                     ('h.octave', 1, 0, two)], key=str)
+
+
+def test_a_page_taken_whole_by_a_second_merge_notes_the_fusion_the_first_took_it_from():
+    st = lambda status, n: dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single', bars=[dict(status=status, L=F(4), events=[]) for _ in range(n)])
+    fusion = lambda n, status: dict(systems=[dict(page=1, system=0, ncol=n, staves=[st(status, n)])])
+    main, alt, heads = fusion(1, 'single'), fusion(2, 'agree'), fusion(3, 'agree')
+    heads['systems'][0]['staves'][0]['bars'][1]['status'] = 'agree'
+    for f in (main, alt, heads):
+        decisions.collect(f['systems'], mark=True)
+    first = fuse.merge(main, alt, variants=('-rect', ''))
+    decisions.collect(first['systems'], mark=True)
+    second = fuse.merge(first, heads, variants=('-rect', '-heads'))
+    got = decisions.collect(second['systems'], mark=True)
+    assert sorted((r['field'], r['before'], r['after'], r['from']) for r in got) == [
+        ('a', 'audiveris', 'audiveris-heads', ['audiveris', 'audiveris-heads']),
+        ('agreeing_bars', 2, 3, ['audiveris', 'audiveris-heads'])]
