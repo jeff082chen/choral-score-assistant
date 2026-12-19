@@ -21,25 +21,82 @@ def test_a_bar_adopted_as_read_needs_nothing(tmp_path):
     assert decisions_check.check(_work(tmp_path, bar, [])) == []
 
 
+R = lambda rule, field, before, after, **at: dict(rule=rule, field=field, before=before, after=after, at=dict(AT, **at))
+kinds = lambda tmp, bar, made: sorted(m[0] for m in decisions_check.check(_work(tmp, bar, made)))
+
+
 def test_a_choice_and_a_changed_field_each_need_their_decision(tmp_path):
     bar = dict(a=[E('0')], h=[E('0'), E('1')], events=[E('0'), E('1', ties=[True])], status='rule-length', source='homr')
-    kinds = lambda made: sorted(m[0] for m in decisions_check.check(_work(tmp_path, bar, made)))
-    assert kinds([]) == ['choice', 'ties']
-    choice = dict(rule='length', field='source', at=AT)
-    assert kinds([choice]) == ['ties']
-    assert kinds([choice, dict(rule='tie-union', field='ties', at=dict(AT, onset='0'))]) == ['ties']       # another event
-    assert kinds([choice, dict(rule='tie-union', field='ties', at=dict(AT, onset='1'))]) == []
+    assert kinds(tmp_path, bar, []) == ['choice', 'ties']
+    choice = R('length', 'source', None, 'homr')
+    assert kinds(tmp_path, bar, [choice]) == ['ties']
+    assert kinds(tmp_path, bar, [choice, R('tie-union', 'ties', [False], [True], onset='0')]) == ['stale:ties', 'ties']     # another event
+    assert kinds(tmp_path, bar, [choice, R('tie-union', 'ties', [False], [True], onset='1')]) == []
 
 
 def test_events_that_are_not_the_readings_need_a_decision_for_the_whole_bar(tmp_path):
     bar = dict(a=[E('0'), E('1')], h=None, events=[E('0', dur='2', rest=True, pitches=[])], status='single', source='audiveris')
-    assert [m[0] for m in decisions_check.check(_work(tmp_path, bar, []))] == ['events']
-    assert decisions_check.check(_work(tmp_path, bar, [dict(rule='silent-bar', field='events', at=AT)])) == []
+    assert kinds(tmp_path, bar, []) == ['events']
+    assert kinds(tmp_path, bar, [R('silent-bar', 'events', 2, 1)]) == []
+    assert kinds(tmp_path, bar, [R('silent-bar', 'events', 2, 3)]) == ['stale:events']      # it says three, the bar has one
+
+
+MOVED = dict(a=[E('0')], h=[E('0', pitches=[['D', 0, 4]])], events=[E('0')], status='model', source='audiveris')
+FIRST = R('prefer-homr', 'source', None, 'homr')
+
+
+def test_the_last_choice_recorded_is_the_reading_the_bar_has(tmp_path):
+    """the model moved the bar from homr to Audiveris (external review 2026-12-19, case 1)"""
+    assert kinds(tmp_path, MOVED, []) == ['choice']
+    assert kinds(tmp_path, MOVED, [FIRST, R('model-choice', 'source', 'homr', 'audiveris')]) == []
+    assert kinds(tmp_path, MOVED, [FIRST]) == ['stale:source']                                                # the move left no record
+    assert kinds(tmp_path, MOVED, [FIRST, R('model-choice', 'source', 'homr', 'homr')]) == ['stale:source']     # its record says homr
+    assert kinds(tmp_path, MOVED, [FIRST, R('model-choice', 'source', 'audiveris', 'audiveris')]) == ['gap:source']
+
+
+def test_what_was_decided_about_the_events_of_a_reading_that_was_replaced_is_not_held_against_the_bar(tmp_path):
+    tie = R('tie-union', 'ties', [False], [True], onset='0')
+    assert kinds(tmp_path, MOVED, [FIRST, tie, R('model-choice', 'source', 'homr', 'audiveris')]) == []
+    assert kinds(tmp_path, MOVED, [FIRST, R('model-choice', 'source', 'homr', 'audiveris'), tie]) == ['stale:ties']
+
+
+def test_a_decision_about_an_event_left_what_the_event_has_or_what_a_later_one_found(tmp_path):
+    bar = dict(a=[E('0')], h=[E('0')], events=[E('0', ties=[True])], status='agree', source='audiveris')
+    tie = lambda before, after: R('tie-union', 'ties', before, after, onset='0')
+    assert kinds(tmp_path, bar, [tie([False], [True])]) == []
+    assert kinds(tmp_path, bar, [tie([False], [False])]) == ['stale:ties', 'ties']           # says it left no tie
+    assert kinds(tmp_path, bar, [tie([True], [True])]) == ['gap:ties']                       # says it found one: none was read
+    assert kinds(tmp_path, bar, [tie([False], ['x']), tie(['x'], [True])]) == []             # changed twice, each recorded
+    assert kinds(tmp_path, bar, [tie([False], [True]), tie([True], [False])]) == ['stale:ties']       # undone, yet the bar has it
+    plain = dict(bar, events=[E('0')])
+    assert kinds(tmp_path, plain, [tie([False], [True]), tie([True], [False])]) == []        # set and undone, both recorded
+    assert kinds(tmp_path, plain, [tie([False], [True])]) == ['stale:ties']                  # set, and the bar does not have it
+
+
+def test_two_events_at_one_onset_are_not_told_apart(tmp_path):
+    two = lambda t: [E('0', ties=[t]), E('0', pitches=[['E', 0, 4]])]
+    bar = dict(a=two(False), h=two(False), events=two(True), status='agree', source='audiveris')
+    assert kinds(tmp_path, bar, [R('tie-union', 'ties', [False], [True], onset='0')]) == []
+
+
+def test_notes_without_pitch_and_a_length_of_its_own_need_a_decision(tmp_path):
+    bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='agree', source='audiveris', unpitched=True, L='3')
+    def run(made):
+        fused = dict(systems=[dict(page=1, system=0, lengths=['4'], staves=[dict(bars=[bar])])])
+        (tmp_path / 'fused.json').write_text(json.dumps(fused)); (tmp_path / 'decisions.json').write_text(json.dumps(dict(decisions=made)))
+        return sorted(m[0] for m in decisions_check.check(str(tmp_path)))
+    assert run([]) == ['L', 'unpitched']
+    assert run([R('cross-heads', 'unpitched', None, True), R('second-reading', 'L', '4', '3')]) == []
+
+
+def test_a_copy_of_a_decision_about_a_staff_or_a_system_explains_nothing_at_the_bar(tmp_path):
+    bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='prior', source='homr')
+    assert kinds(tmp_path, bar, [dict(R('prefer-homr', 'source', None, 'homr'), carried=True)]) == ['choice']
 
 
 def test_a_decision_about_a_system_a_staff_or_a_column_is_read_and_explains_no_event(tmp_path):
     bar = dict(a=[E('0')], h=[E('0')], events=[E('0', ties=[True])], status='agree', source='audiveris')
-    wider = [dict(rule='bar-count', field='ncol', at=dict(page=1, system=0)),
-             dict(rule='clef-vote', field='clef', at=dict(page=1, system=0, staff=0)),
-             dict(rule='usual-length', field='ties', at=dict(page=1, system=0, col=0))]
+    wider = [dict(rule='bar-count', field='ncol', before=1, after=2, at=dict(page=1, system=0)),
+             dict(rule='clef-vote', field='clef', before='G2', after='F4', at=dict(page=1, system=0, staff=0)),
+             dict(rule='usual-length', field='ties', before=[False], after=[True], at=dict(page=1, system=0, col=0))]
     assert [m[0] for m in decisions_check.check(_work(tmp_path, bar, wider))] == ['ties']
