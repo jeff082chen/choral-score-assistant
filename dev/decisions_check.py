@@ -32,7 +32,8 @@ taken whole, at its system), those of the merge that took it from there and of t
 steps after the merges, then those of arbitrate.py. What another fusion decided about the bar's place is not the
 bar's history. A decision that puts other events in the bar (field source or events) closes what went before:
 decisions about single events before it were about the events it replaced and are not held against what stands.
-A bar marked as taken from another fusion (audiveris_page) is one the merges say was taken bar by bar   (origin)
+A bar marked as taken from another fusion (audiveris_page) is one the merges say was taken bar by bar; a merge
+takes from the fusion it merges in, and what it takes came from another fusion till then                (origin)
 
 Printed: the differences that have no decision and the decisions contradicted, counted by kind, and the first N of them (--list). Exit code 1 when
 there is any. While the rules are being registered the count goes down with every rule that writes its decisions;
@@ -83,6 +84,26 @@ def origin(fusions, merges):
     return of
 
 
+def takings(fusions, merges):
+    """the decisions of the merges that say a bar or a page was taken, held against the merges themselves: a merge
+    takes from the fusion it merges in (after: that fusion's reading) what came from another till then (before: the
+    reading of the fusion the place came from, by the merges before it) -> [(place, detail)] where one does not"""
+    names = [reading for reading, _ in fusions]
+    wrong = []
+    for m, (reading, made) in enumerate(merges):
+        was = origin(fusions, merges[:m])
+        for d in made:
+            if d['rule'] == 'second-reading' and d['field'] == 'a':
+                at = d['at']
+                place = (at['page'], at['system'], at.get('staff'), at.get('col'))
+                came = names[was(at['page'], at['system'], at.get('staff'), at.get('col'))[0]]
+                if d['after'] != reading:
+                    wrong.append((place, f'the merge of {reading!r} says it took the place from {d["after"]!r}'))
+                elif d['before'] != came or came == reading:
+                    wrong.append((place, f'taken from {reading!r}: the decision says it came from {d["before"]!r} till then, the merges say {came!r}'))
+    return wrong
+
+
 def load(work):
     """-> (the fusion with adopted.json laid over it, f(place of a bar) = its decisions in the order made, where
     each bar comes from)"""
@@ -102,6 +123,7 @@ def load(work):
                     for field, value in (ad.get('bars') or {}).get(f'{s["page"]}.{s["system"]}.{k}.{c}', {}).items():
                         b.pop(field, None) if value is None else b.__setitem__(field, value)
     of = origin(fusions, merges)
+    of.wrong = takings(fusions, merges)
 
     def at_bar(made):       # of one bar; one of a staff, a system or a column of a system explains no event
         out = collections.defaultdict(list)
@@ -141,7 +163,7 @@ def check(work):
     """-> [(kind, place, detail)] for every difference without a decision, and every decision that what stands
     contradicts"""
     fused, history, of = load(work)
-    missing = []
+    missing = [('origin', place, detail) for place, detail in of.wrong]
     for s in fused['systems']:
         for k, st in enumerate(s['staves']):
             for c, b in enumerate(st['bars']):

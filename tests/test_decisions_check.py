@@ -108,6 +108,9 @@ def test_the_history_of_a_bar_is_that_of_the_fusion_it_comes_from(tmp_path):
     assert run([R('length', 'source', None, 'audiveris')], [choice], took) == []       # what the main fusion chose there is not held against it
     assert run([choice], [], []) == ['origin']                   # marked as taken, and no merge took it
     assert run([choice], [], took, dict(bar, audiveris_page=None)) == ['choice', 'origin']
+    # the decision of the merge made to name the main fusion: the bar would read the main fusion's history
+    assert run([], [choice], [R('second-reading', 'a', 'audiveris-rect', 'audiveris-rect')]) == ['choice', 'origin']
+    assert run([], [choice], [R('second-reading', 'a', 'audiveris', 'audiveris')]) == ['origin']      # it was not the second's before
     whole = [dict(rule='second-reading', field='a', before='audiveris-rect', after='audiveris', at=dict(page=1, system=0))]
     assert run([], [choice], whole, dict(bar, audiveris_page=None)) == []        # a page taken whole: its bars are the second fusion's, unmarked
 
