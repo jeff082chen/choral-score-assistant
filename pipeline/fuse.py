@@ -159,23 +159,15 @@ def merge(main, alt, heads=False, variants=('', '')):
             note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
             continue
         for x, y in zip(m, a):
-            # the page goes bar by bar because every system has as many bars in both fusions: what the second fusion
-            # decided about the bars and bar lines of this system is part of that, whether or not a bar of it is taken
-            layout = lambda r: r['field'] in ('ncol', 'extents') and 'col' not in r
-            have = [(r['rule'], r['field'], r['after']) for r in decisions.kept(x, layout)]
-            decisions.carry(x, [r for r in decisions.kept(y, layout) if (r['rule'], r['field'], r['after']) not in have])
             for sx, sy in zip(x['staves'], y['staves']):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
                     if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
-                        sx['bars'][i] = dict(by, audiveris_page='alt'); decisions.follow(sx['bars'][i], by); note['bars_from_alt'] += 1
+                        sx['bars'][i] = dict(by, audiveris_page='alt'); note['bars_from_alt'] += 1
                         decisions.note(sx['bars'][i], 'second-reading', 'a', 'audiveris' + variants[0], 'audiveris' + variants[1],
                                        tuple('audiveris' + x for x in variants))
                         if bx['L'] != by['L']:     # its length is the other fusion's (the system's record is of the first)
                             decisions.note(sx['bars'][i], 'second-reading', 'L', bx['L'], by['L'], tuple('audiveris' + x for x in variants))
                         staff_taken(sx, sy, sx['bars'][i], variants)
-                        # what the other fusion decided about this bar's system (its column, the whole system) and
-                        # staff holds for the bar too; the staff and system it sits in now are the main fusion's
-                        decisions.carry(sx['bars'][i], decisions.kept(y, lambda r, i=i: r.get('col', i) == i) + decisions.kept(sy, lambda r: True))
             out.append(x)
     return dict(main, systems=out, merge=dict(note))
 
@@ -722,14 +714,17 @@ def main():
         have = alone
     readings.AUD_VARIANT = have[0]
     res = run(a.job, a.pages)
+    # the decisions of each fusion and of each merge, written as they are made (pipeline/decisions.py)
+    fusions = [dict(reading='audiveris' + have[0], decisions=decisions.collect(res['systems'], to_json, mark=True))]
+    merges = []
     for v in have[1:]:
         readings.AUD_VARIANT = v
-        res = merge(res, run(a.job, a.pages), v == '-heads', (have[0], v))
+        alt = run(a.job, a.pages)
+        fusions.append(dict(reading='audiveris' + v, decisions=decisions.collect(alt['systems'], to_json, mark=True)))
+        res = merge(res, alt, v == '-heads', (have[0], v))
+        merges.append(dict(reading='audiveris' + v, decisions=decisions.collect(res['systems'], to_json, mark=True)))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     sy = res['systems']
-    if have[0] != alone[0]:     # the rule takes the straightened page's reading as the main one, the page as it is second
-        for s in sy:
-            decisions.note(s, 'second-reading', 'a', 'audiveris' + alone[0], 'audiveris' + have[0], ['audiveris' + v for v in have])
     with decisions.watch('fermata-image', sy):
         seen = fermatas(work, sy) if rules.on('fermata-image') else 0
     tidied = sum((tidy(s) for s in sy), collections.Counter())
@@ -754,7 +749,7 @@ def main():
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     made = decisions.collect(res['systems'], to_json)
-    dump_atomic(dict(decisions=made), decisions.path_beside(out, a.out is None), ensure_ascii=False)
+    dump_atomic(dict(fusions=fusions, merges=merges, decisions=made), decisions.path_beside(out, a.out is None), ensure_ascii=False)
     dump_atomic(res, out, default=to_json, ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '

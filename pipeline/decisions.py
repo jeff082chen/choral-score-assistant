@@ -13,20 +13,38 @@ A record: {"rule", "step", "at": {"page", "system", "staff", "col", "onset"}, "f
   field    the value changed (ties, pitches, fermata, ...; events for a bar filled whole, source for a choice of reading;
            length about a whole system, with no col, is the system's usual length: the vote of every column of the
            system starts from it, so it bears on the length of each)
-  carried  (only where it is so) true: a copy of a decision made about another object, carried to this one because
-           this one now stands for it in part (merge() taking a bar of the second fusion takes the decisions that
-           fusion made about the bar's system and staff with it). A decision is counted once: copies are left out of
-           the counts of the rules, and read as any other record of what changed there.
 What stands where no rule decided is recorded too, under the name no-rule (prefer-homr off: Audiveris' reading),
 which is no registered rule and cannot be switched off.
 Only a change is a decision: a rule that looks and leaves every value as it was records nothing, and the counts of
 the rules are counts of these records.
 
-work/decisions.json holds the decisions of fuse.py; those of arbitrate.py are in work/adopted.json under decisions
-(pipeline/bars.py). Read them in that order: where the model had a bar take the other engine's reading, the decisions
-fuse.py left about that bar describe the version it replaced; what stands now is described by adopted.json's."""
+work/decisions.json holds the decisions of fuse.py in three parts:
+  {"fusions": [{"reading": "audiveris-rect", "decisions": [...]}, {"reading": "audiveris", "decisions": [...]}, ...],
+   "merges": [{"reading": "audiveris", "decisions": [...]}, ...],
+   "decisions": [...]}
+  fusions    one entry per fusion of the whole score, in the order they were made; the first is the main one. With a
+             single Audiveris reading (second-reading off, or only one reading made) there is one. Its decisions are
+             all that fusion's rules decided, written before merge() takes anything from it, so a decision of a
+             fusion whose page or bar was not taken still shows. "at" is a place in that fusion; a page taken bar by
+             bar has the same systems and columns in every fusion, a page taken whole is as that fusion found it.
+  merges     one entry per merge(), in the order they were made, named by the reading of the fusion merged in: all
+             that merge decided (second-reading: a bar or a whole page taken from that fusion, and what a bar so
+             taken had otherwise there, its staff's clef and octave). Written when the merge is made, and not taken
+             back by a later merge; with a single reading there is none.
+  decisions  every step after the last merge (tidy and the rules of fuse.main), about the score as written to
+             fused.json.
+Where a bar of fused.json comes from: going through the merges in order, the fusion the last second-reading
+decision of field a names, at the bar or, for a page taken whole, at its system (after: the fusion's reading, as
+written in fusions); with none, the main fusion. Its history is that fusion's decisions at its place, then the
+merges', then those of the decisions part. A decision is never copied from one part to another, and every part is
+counted on its own (the trigger counts of the rules have one column for each).
+The first pass over the pages (only to find the voices) is not written: its systems are made again.
+work/adopted.json holds those of arbitrate.py under decisions (pipeline/bars.py). Read them after fuse.py's: where
+the model had a bar take the other engine's reading, the decisions fuse.py left about that bar describe the version
+it replaced; what stands now is described by adopted.json's."""
 
 KEY = '_why'
+WRITTEN = '_written'     # on a record kept under KEY: written already (collect(mark=True)); never itself written
 NO_RULE = 'no-rule'     # the name of what stands where no rule decided (prefer-homr off: Audiveris' reading); no rule
 OWN = {KEY, 'a', 'h', 'events'}       # what watch() does not compare as a field of the bar: the readings, the events
 
@@ -80,34 +98,26 @@ def kept(obj, keep):
     return [dict(r) for r in obj.get(KEY) or [] if keep(r)]
 
 
-def carry(dst, recs):
-    """dst takes these decisions too (those of kept() about another object, which dst now stands for in part); each
-    copy is marked carried, so that a decision is still counted once"""
-    if recs:
-        dst.setdefault(KEY, []).extend(dict(r, carried=True) for r in recs)
-
-
-def follow(dst, src):
-    """dst takes the place of src (merge): the decisions about src are dst's"""
-    if src.get(KEY):
-        dst[KEY] = list(src[KEY])
-    else:
-        dst.pop(KEY, None)
-
-
-def collect(systems, to_json=str):
-    """every decision kept on these systems, their staves and bars, with where it is; the hidden key taken off"""
+def collect(systems, to_json=str, mark=False):
+    """every decision kept on these systems, their staves and bars, with where it is, but those written before
+    (mark). mark=False: the hidden key taken off. mark=True: the decisions stay where they are (a merge still reads
+    them) and are marked written, so that none is written twice"""
     import json
     plain = lambda x: json.loads(json.dumps(x, default=to_json, ensure_ascii=False))
     out = []
 
     def take(obj, at):
-        for rec in obj.pop(KEY, None) or []:
-            where = dict(at)
+        recs = obj.get(KEY) or [] if mark else obj.pop(KEY, None) or []
+        for rec in recs:
+            if rec.get(WRITTEN):
+                continue
+            where, rec2 = dict(at), dict(rec)
             for k in ('col', 'onset'):
-                if k in rec:
-                    where[k] = rec.pop(k)
-            out.append(plain(dict(rec, at=where)))
+                if k in rec2:
+                    where[k] = rec2.pop(k)
+            out.append(plain(dict(rec2, at=where)))
+            if mark:
+                rec[WRITTEN] = True
     for s in systems:
         take(s, dict(page=s['page'], system=s['system']))
         for k, st in enumerate(s['staves']):
