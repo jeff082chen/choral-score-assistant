@@ -6,14 +6,15 @@
 OUTDIR is what dev/ablate.py wrote: OUTDIR/<job>/_all.json with _all.decisions.json (every rule on) and, for each
 rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, over all jobs:
 
-  own       decisions of the rule with every rule on (how often it decides). A copy of a decision (carried) is not
-            another decision; where only copies of one are left, they count as that one, and a copy beside the
-            same decision of the main fusion about the same staff or system counts as that
-  idle      its decisions with which nothing within their reach changed when the rule was switched off: recorded,
-            and without effect on what is adopted (the change was undone, or changed nothing that is kept).
+  own       decisions of the rule with every rule on that stand behind what was adopted: those of the merges and
+            after them, and those a fusion made about bars that come from that fusion (how often it decides)
+  apart     its decisions in a fusion about bars that were taken from another fusion (decisions.json keeps each
+            fusion's decisions whole: pipeline/decisions.py)
+  idle      its decisions (of own) with which nothing within their reach changed when the rule was switched off:
+            recorded, and without effect on what is adopted (the change was undone, or changed nothing that is kept).
             Not counted where another rule's decision about the same value came in its place (that is handed),
-            nor a choice of reading in a bar that another decision took from or gave back to the second fusion. Not a fault; a rule with many is one to look at
-  copies    copies of its decisions on the bars taken from the second fusion (how far they were carried)
+            nor a choice of reading in a bar that another decision took from or gave back to the second fusion.
+            Not a fault; a rule with many is one to look at
   left      decisions of the rule that are still there with it off: must be 0, else the switch does not reach
             every place the rule acts
   handed    decisions of other rules that went or came with it off, where the other rule is registered as following
@@ -32,36 +33,72 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
             Both are followed round by round: a decision so explained changes something in its turn (a choice
             handed on changes the adopted version of its bar, which the corrections read), and what that explains
             is counted the same way.
-  moved     copies (carried) of other rules' decisions that went or came. A copy is no decision: fuse.merge takes
-            what the second fusion decided about a staff or a system along with the bars and pages it takes from it,
-            so copies move whenever its choice moves. They are not held against the registry. Not checked, and not
-            checkable from these files: why the second fusion decided otherwise (its own decisions are not written
-            where its page or system is not taken)
   undecl    decisions of other rules that went or came with it off and are neither of these: must be 0, each is a
             dependency between rules that the registry does not show
   bars      staff-bars whose adopted reading changed, and staves whose clef changed (as ablate.py counts them)
   unowned   pieces of those bars (a value of the bar, a value of an event at an onset, the events as a whole) that
             changed and are within reach of no decision that went or came: a decision reaches the value it names at
             its place (reach(): by place and field alone, the same for every rule), so a decision about the ties of
-            a bar explains no pitch in it. Not counted where a decision that stands in both runs reads what changed
+            a bar explains no pitch in it; and a decision a fusion made reaches a bar only where the bar comes from
+            that fusion. Not counted where a decision that stands in both runs reads what changed
             (repeat-sign's, which makes the bar the bar before it, hands on whatever changed in that one): only a
             decision about that very bar that fills it whole, and only for changes in the bars next to it
 
-A decision is the same one when rule, place, field, before and after are the same. A job in which the systems
+  basis     jobs in which the main fusion is of another reading with the rule off (second-reading off: the page as
+            it is, not the straightened one). A bar that comes from another fusion than before is another bar: its
+            pieces are not held against the decisions (a staff's clef still is), and what reads it may decide
+            otherwise (downstr). idle is not counted in such a job
+
+A decision is the same one when it was made in the same part (fusion, merge, after) and rule, place, field, before
+and after are the same. The decisions of all parts are held against the registry alike; those of a fusion that
+only one of the two runs made are left out (nothing to compare them with). A job in which the systems
 themselves are other with the rule off (another layout) is counted under "layout" and left out of the rest: places
 cannot be compared there. Exit 1 when any "left", "undecl" or "unowned" is not 0."""
 import argparse, collections, glob, json, os, sys
 from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decisions_check
 
 
 def decisions(path):
-    """-> {identity of a decision: its record}"""
+    """-> ({identity of a decision: its record, with 'part': the fusion ('f', its reading) or the merge ('m', the
+    reading merged in) it was made in, or after them ('d',)}, (where each bar comes from: decisions_check.origin,
+    the readings of the fusions in order))"""
     if not os.path.exists(path):
         sys.exit(f'{path}: no decisions beside the fusion (made before stage 2B?)')
-    return {json.dumps([r['rule'], r['at'], r['field'], r['before'], r['after']], sort_keys=True): r
-            for r in json.load(open(path))['decisions']}
+    fusions, merges, after = decisions_check.parts(path)
+    out = {}
+    for part, made in [(('f', name), m) for name, m in fusions] + [(('m', name), m) for name, m in merges] + [(('d',), after)]:
+        for r in made:
+            out[json.dumps([part, r['rule'], r['at'], r['field'], r['before'], r['after']], sort_keys=True)] = dict(r, part=part)
+    return out, (decisions_check.origin(fusions, merges), [name for name, _ in fusions])
+
+
+def behind(r, run, bar=None):
+    """does a decision stand behind what was adopted in a run (behind this bar, with bar)? run: (where each bar comes
+    from, the readings of the fusions), the layout. Those of the merges and after them do. One a fusion made: where
+    a bar it is about comes from that fusion; one of the main fusion about a whole system does in any case (the
+    systems and their bars are the main fusion's wherever a page is not taken whole)"""
+    if r['part'][0] != 'f':
+        return True
+    (of, names), layout = run
+    if r['part'][1] not in names:
+        return False
+    i, p = names.index(r['part'][1]), place(r)
+    if i == 0 and p[2] is None:
+        return True
+    ncol, staves = layout.get(p[:2], (0, 0))
+    return any(of(p[0], p[1], k, c)[0] == i
+               for k in (range(staves) if p[2] is None else [p[2]]) for c in (range(ncol) if p[3] is None else [p[3]])
+               if bar is None or (k, c) == bar[2:])
+
+
+def comes_from(run, k):
+    """the reading of the fusion a bar comes from in a run"""
+    (of, names), _ = run
+    return names[of(*k)[0]]
 
 
 def bars(path):
@@ -172,19 +209,17 @@ def near(p, q, evidence, order):
 def compare(base, off, rule):
     """one job, one rule -> counts, the dependent rules, the unexplained bars"""
     (lay0, b0), (lay1, b1) = bars(base + '.json'), bars(off + '.json')
-    d0, d1 = decisions(base + '.decisions.json'), decisions(off + '.decisions.json')
+    (d0, of0), (d1, of1) = decisions(base + '.decisions.json'), decisions(off + '.decisions.json')
+    run0, run1 = (of0, {x[:2]: x[2:] for x in lay0}), (of1, {x[:2]: x[2:] for x in lay1})
+    # A fusion made in one run only (second-reading off: one reading, and that one the page as it is, not the
+    # straightened one) has nothing to be compared with: its decisions are left out, and so are the merges with it
+    both = set(of0[1]) & set(of1[1])
+    apart = lambda r: r['part'][0] != 'd' and r['part'][1] not in both
+    d0, d1 = ({k: r for k, r in d.items() if not apart(r)} for d in (d0, d1))
     mine = [r for r in d0.values() if r['rule'] == rule]
-    # a decision is counted once: its copies (carried) are counted apart, and where only copies of a decision are
-    # left (the object it was made about was not taken: a system of the second fusion) they count as the one decision
-    # they are copies of. Which decision a copy is of: its 'of' (the place it was made at) where the record has it,
-    # else its rule, field and values within the system (two staves of a system deciding the same are then one)
-    origin = lambda r: json.dumps([r.get('of') or [r['at']['page'], r['at']['system']], r['field'], r['before'], r['after']], sort_keys=True)
-    made = [r for r in mine if not r.get('carried')]
-    # a copy of what the second fusion decided where the main fusion decided the same about the same staff or
-    # system (same field, same values, at a place that holds the copy's) is no other decision
-    again = lambda c: any(covers(place(r), place(c)) and (r['field'], r['before'], r['after']) == (c['field'], c['before'], c['after']) for r in made)
-    n = collections.Counter(own=len(made) + len({origin(r) for r in mine if r.get('carried') and not again(r)}),
-                            copies=sum(bool(r.get('carried')) for r in mine))
+    # its decisions behind what was adopted, and those a fusion made about bars that were not taken from it
+    made = [r for r in mine if behind(r, run0)]
+    n = collections.Counter(own=len(made), apart=len(mine) - len(made), basis=int(of0[1][0] != of1[1][0]))
     if lay0 != lay1:
         n['layout'] = 1
         return n, collections.Counter(), []
@@ -196,17 +231,16 @@ def compare(base, off, rule):
     # rules that this explains, each of which changes something in its turn (a choice handed on changes the adopted
     # version of its bar, which the corrections read)
     source = [(rule, q, w) for r in own for q, w in what(r)]
+    # a bar that comes from another fusion than before is another bar: its readings and what was adopted of them
+    # are others, and so may be the bar lengths its system votes
+    for k in b0:
+        if k[3] is not None and k in b1 and comes_from(run0, k) != comes_from(run1, k):
+            source += [(rule, k, {'adopted', 'audiveris', 'homr'}), (rule, (k[0], k[1], None, None), {'length'})]
     kinds = {}
     while True:
         found = []
         for i, r in enumerate(rest):
             if i in kinds:
-                continue
-            if r.get('carried'):
-                # a copy is no decision of the rule whose name it keeps: whether it is there is the doing of
-                # fuse.merge (which bars, which pages it takes from the second fusion). Counted apart; what it
-                # says changed there still explains what reads it
-                kinds[i] = 'moved'; found += [(r['rule'], q, w) for q, w in what(r)]
                 continue
             reg = rules.REGISTRY.get(r['rule'])
             reads, evidence = set(getattr(reg, 'reads', ())), set(getattr(reg, 'evidence', ()))
@@ -229,11 +263,14 @@ def compare(base, off, rule):
             break
         source += found
     n.update(kinds.get(i, 'undecl') for i in range(len(rest)))
-    dep = collections.Counter(r['rule'] + ('' if i in kinds else ' (undeclared)') for i, r in enumerate(rest) if kinds.get(i) != 'moved')
+    dep = collections.Counter(r['rule'] + ('' if i in kinds else ' (undeclared)') for i, r in enumerate(rest))
     # Every piece of a bar that is another with the rule off (a value of the bar, a value of an event, its events as
     # a whole) must be within reach of a decision that went or came: one at that bar about that value, or a wider
     # one (reach). A decision about the ties of a bar explains no other pitch in it.
-    moved = [w for r in own + rest for w in reach(r)]
+    # a decision a fusion made reaches a bar only in the run in which the bar comes from that fusion
+    gone = {id(r) for k, r in d0.items() if k not in d1 or r['rule'] == rule}
+    moved = [(p, what, r, run0 if id(r) in gone else run1) for r in own + rest for p, what in reach(r)]
+    within = lambda p, what, r, run, k, piece: covers(p, k) and reached(what, piece) and (k[3] is None or behind(r, run, k))
     changed = {k: differs(b0[k], b1.get(k) or {}) for k in b0}
     n['bars'] = sum(bool(v) for v in changed.values())
     # A piece that changed with no decision coming or going is still explained where a decision that stands in both
@@ -243,7 +280,7 @@ def compare(base, off, rule):
             p = place(r)
             # only a decision about this very bar that fills it whole (not one about its staff, system or page: such
             # a one would explain anything in all of them), and only by what changed in the bars next to it
-            if key in d1 and p == k and r['field'] in WHOLE and not r.get('carried'):
+            if key in d1 and p == k and r['field'] in WHOLE:
                 reg = rules.REGISTRY.get(r['rule'])
                 reads, evidence = set(getattr(reg, 'reads', ())), set(getattr(reg, 'evidence', ())) - {'other-systems', 'other-staves'}
                 if any((w & evidence or w & reads) and q != p and near(p, q, evidence, order) for _, q, w in source):
@@ -252,15 +289,16 @@ def compare(base, off, rule):
     # Another rule's decision about the same value that came in its place; or, for a choice of reading, another
     # decision that puts other events in that very bar (source, events, a: the bar taken from the second fusion)
     # that came or went with it: the bar is then another bar's, whatever its events
-    others = [r for r in rest if not r.get('carried')]
-    came = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule and not r.get('carried')]
+    others = rest
+    came = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule]
     alike = lambda f, g: f == g or (f in WHOLE and g in WHOLE)
     taken_over = lambda r: any(alike(c['field'], r['field']) and (covers(place(c), place(r)) or covers(place(r), place(c))) for c in came) \
         or (r['field'] in WHOLE and any(c['field'] in WHOLE and place(c) == place(r) for c in others))
-    n['idle'] = sum(not taken_over(r) and not any(covers(p, k) and reached(what, piece) for k, pieces in changed.items() for piece in pieces)
+    n['idle'] = 0 if n['basis'] else sum(not taken_over(r) and not any(within(p, what, r, run0, k, piece) for k, pieces in changed.items() for piece in pieces)
                     for r in made for p, what in reach(r)[:1])
     unowned = [k + (piece,) for k, pieces in changed.items() for piece in sorted(pieces, key=str)
-               if not any(covers(p, k) and reached(what, piece) for p, what in moved) and not standing(k)]
+               if not any(within(p, what, r, run, k, piece) for p, what, r, run in moved) and not standing(k)
+               and (k[3] is None or comes_from(run0, k) == comes_from(run1, k))]
     n['unowned'] = len(unowned)
     return n, dep, unowned
 
@@ -274,7 +312,7 @@ def main():
         sys.exit(f'{a.outdir}: no job with _all.json')
     names = sorted({os.path.basename(p)[:-5] for d in jobs for p in glob.glob(os.path.join(d, '*.json'))
                     if not p.endswith('.decisions.json')} - {'_all'})
-    cols = ('own', 'copies', 'idle', 'left', 'handed', 'downstr', 'moved', 'undecl', 'bars', 'unowned', 'layout')
+    cols = ('own', 'apart', 'idle', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout', 'basis')
     print(f'{len(jobs)} jobs\n{"rule":20}' + ''.join(f'{c:>9}' for c in cols) + '  depends on it')
     bad = False
     for rule in names:
