@@ -13,6 +13,8 @@ HELPERS = {'crop_of'}          # page_image functions that measure nothing on th
 # a parameter's name -> the image it is: the page as it is, the page binarised, where the staves are
 IMAGES = {'gray': 'gray', 'img': 'gray', 'binimg': 'binary', 'staves': 'staves', 'sts': 'staves', 'st': 'staves',
           'staff_rows': 'staves'}
+# the other parameters a detector takes: a place on the page and its scale, and how a test is put
+PLACES = {'x', 'y', 'sp', 'spacing', 'top', 'bottom', 'xa', 'xb', 'x_from', 'onward', 'reach'}
 
 
 def tree(module):
@@ -89,7 +91,10 @@ def test_a_detector_declares_what_its_code_uses(name):
     mine = {(u, t[0]) for u in d.used_by if u in rules.REGISTRY for t in rules.REGISTRY[u].thresholds}
     assert values <= mine, (name, sorted(values - mine))
     # the images it reads are its parameters
-    assert set(d.reads) == {IMAGES[a.arg] for a in f.args.args if a.arg in IMAGES}, (name, d.reads)
+    params = [a.arg for a in f.args.args + f.args.kwonlyargs] + [a.arg for a in (f.args.vararg, f.args.kwarg) if a]
+    unknown = [a for a in params if a not in IMAGES and a not in PLACES]
+    assert not unknown, (name, 'parameters neither an image nor a place', unknown)
+    assert set(d.reads) == {IMAGES[a] for a in params if a in IMAGES}, (name, d.reads)
 
 
 def test_each_rule_that_notes_a_detector_names_it_as_evidence():

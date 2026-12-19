@@ -220,6 +220,12 @@ register('prefer-homr',
 #   reads       the image it is given: gray (the page as it is), binary (the page binarised by Otsu's threshold), and
 #               staves (where the staves are)
 #   used_by     the rules that read it, or 'fuse_page' and the like where it is called with no rule to switch it off
+# A known limit: the numbers are checked against the code by value (tests/test_detectors.py), and the code writes them
+# out. So a name such as two, four, least or lines stands for every place the function writes that value, places
+# that have nothing to do with each other but the number: what is registered is the numbers, not the thresholds, and
+# there are more thresholds than names. Changing one of those places means giving it a name of its own. One name for
+# each threshold needs the code to take its numbers from here (rules.value), which is left for when page_image.py and
+# staves.py are put in order, after 2B.
 Detector = collections.namedtuple('Detector', 'name function what thresholds reads used_by')
 DETECTORS = {}
 IMAGE = {'gray', 'binary', 'staves'}
