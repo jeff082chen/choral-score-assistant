@@ -1,4 +1,4 @@
-"""The layout rules of fuse.py (staff-from-engine, join-groups, bar-count, image-bar-lines, unread-system), each where
+"""The layout rules of fuse.py (staff-from-engine, join-groups, bar-count, image-bar-lines), each where
 it acts and where it does not, on staves and pages made up here: no score."""
 import os, sys
 import numpy as np
@@ -80,7 +80,7 @@ def test_join_groups_off_joins_none(monkeypatch):
     assert fuse.joined_groups([[0, 1], [2, 3]], sts, img) == ([[0, 1], [2, 3]], {})
 
 
-# bar-count, image-bar-lines, unread-system
+# bar-count, image-bar-lines
 
 def columns(sts, A, H, img):
     made = []
@@ -151,18 +151,7 @@ def test_image_bar_lines_off_keeps_homr_bar_lines(monkeypatch):
     assert made == [] and [round(b) for _, b in ext][:2] != [380, 720]
 
 
-def test_a_system_no_engine_read_keeps_the_bars_the_image_shows():
+def test_a_system_no_engine_read_is_left_out_whatever_the_image_shows():
     sts = [staff(100), staff(160)]
-    ext, own, conflict, made = columns(sts, {}, {}, page(sts, [400, 700, X1 - 1]))
-    assert len(ext) == 3 and made == [('unread-system', 'ncol')] and 'no engine read' in conflict
-
-
-def test_a_system_no_engine_read_and_the_image_shows_no_bar_lines_in_is_left_out():
-    sts = [staff(100), staff(160)]
-    assert columns(sts, {}, {}, page(sts, []))[0] is None
-
-
-def test_unread_system_off_leaves_the_system_out(monkeypatch):
-    monkeypatch.setattr(rules, 'SKIP', {'unread-system'})
-    sts = [staff(100), staff(160)]
-    assert columns(sts, {}, {}, page(sts, [400, 700, X1 - 1]))[0] is None
+    for lines in ([400, 700, X1 - 1], []):
+        assert columns(sts, {}, {}, page(sts, lines)) == (None, False, None, [])

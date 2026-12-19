@@ -79,9 +79,6 @@ register('bar-count',
 register('image-bar-lines',
          "homr's bars are cut at the bar lines measured in the image when it shows as many",
          thresholds=[], reads=['audiveris', 'homr'], evidence=['image:barlines', 'staff'], makes='layout')
-register('unread-system',
-         'a system no engine read is kept as empty bars, so later bar numbers hold',
-         thresholds=[], reads=[], evidence=['image:barlines', 'staff'], makes='layout')
 register('repeat-sign',
          "a bar holding only the sign 'repeat the bar before' plays the bar before it (the sign as the image shows it, "
          "or as Audiveris read it; off: neither)",
@@ -295,7 +292,7 @@ detector('barlines', 'page_image.image_barlines', 'the bar lines of a system: in
                      ('least', 2, 'staves the line crosses (where the system has more than one); window half-widths', UNMEASURED),
                      ('one_line', 1.2, 'staff spacing: hits closer than this are one line', UNMEASURED),
                      ('edge', 3, 'staff spacing: a line nearer the start of the staff is its left edge, nearer its end the end', UNMEASURED)],
-         reads=['binary', 'staves'], used_by=['join-groups', 'bar-count', 'image-bar-lines', 'unread-system'])
+         reads=['binary', 'staves'], used_by=['join-groups', 'bar-count', 'image-bar-lines'])
 detector('cross-heads', 'page_image.cross_head', 'whether a notehead is drawn as a cross: ink in its four corners, little in the middle of its sides, no white shut in',
          thresholds=[GREY, ('window', 1.6, 'staff spacing: half the window; and the height of a stem', UNMEASURED),
                      ('lines', 0.75, 'width of the window a staff line inks', UNMEASURED),

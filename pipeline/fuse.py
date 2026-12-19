@@ -265,8 +265,8 @@ def joined_groups(groups, staves, binimg):
 
 def system_columns(idx, staves, A, H, binimg, made):
     """the bar columns of one system (staves idx) from the engines' readings A, H and the bar lines in the image:
-    bar-count, image-bar-lines, unread-system; their decisions appended to made -> (extents or None where the system
-    is left out, whether they are homr's own, the conflict to report)"""
+    bar-count, image-bar-lines; their decisions appended to made -> (extents or None where the system is left out
+    (no engine read it), whether they are homr's own, the conflict to report)"""
     # bar columns of the system
     ext = None; conflict = None; own = False
     cands = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents'])
@@ -303,14 +303,10 @@ def system_columns(idx, staves, A, H, binimg, made):
                 made.append(('image-bar-lines', 'extents', 'homr', 'image', ('homr', 'image:barlines')))
             ext = ext_i
     if ext is None:
-        # no engine read this system. Dropping it would shift every later bar number, so its bars are kept
-        # as empty bars, counted from the bar lines in the image.
-        ext = image_barlines(binimg, [staves[j] for j in idx]) if rules.on('unread-system') else None
-        if not ext:
-            return None, own, conflict
-        ext = [list(e) for e in ext]
-        made.append(('unread-system', 'ncol', None, len(ext), ('image:barlines',)))
-        conflict = f'no engine read this system: {len(ext)} bars counted in the image and left empty'
+        # A system no engine read is left out. unread-system (kept it as empty bars counted in the image) was removed:
+        # it decided nothing in any of the 233 jobs of 001-207, with the model or without; restore it (de71914) when a
+        # score has a system neither engine reads and the bar numbers after it go wrong.
+        return None, own, conflict
     return ext, own, conflict
 
 

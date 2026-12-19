@@ -37,4 +37,4 @@ def test_every_part_has_its_column_and_the_scores_are_counted_once(tmp_path):
     assert t['second-reading']['merged'] == 1 and t['tie-union']['merged'] == 1
     assert t['fermata-vote']['model'] == 1 and t['model-choice']['model'] == 1
     assert t['no-rule'] == dict(main=1, other=0, merged=0, model=0, scores=1, jobs=1)
-    assert t['unread-system'] == dict(main=0, other=0, merged=0, model=0, scores=0, jobs=0)     # every rule has a row
+    assert t['keyboard-no-cross'] == dict(main=0, other=0, merged=0, model=0, scores=0, jobs=0)     # every rule has a row
