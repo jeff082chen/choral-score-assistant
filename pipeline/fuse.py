@@ -190,6 +190,29 @@ def joins_of(answers, page):
     return {int(m.group(2)) for m in (re.fullmatch(r'p(\d+)\.g(\d+)', j) for j in (answers or {}).get('joins') or []) if m and int(m.group(1)) == page}
 
 
+def system_usual(col_votes, h_len, before, made):
+    """the usual length of a system: the one most of its bars have (by the vote of each column, col_votes, homr's
+    length h_len breaking a tie); in a system where no two bars have the same length, and in one where no staff
+    shows a length, the usual length of the system before (usual-carried, its decision appended to made)"""
+    usual = collections.Counter(top(v, h_len[c]) for c, v in enumerate(col_votes) if v)
+    own_usual = max(usual, key=lambda L: usual[L]) if usual else F(0)
+    if before and rules.on('usual-carried') and (not usual or (max(usual.values()) < rules.value('usual-carried', 'same_length') and len(usual) > 1)):
+        if before != own_usual:     # no two bars of the system have the same length: nothing is usual in it
+            made.append(('usual-carried', 'length', own_usual, before, ('audiveris', 'homr', 'other-systems')))
+        return before
+    return own_usual
+
+
+def is_breve(eh, ea, L, others):
+    """homr has no note longer than a whole note: a whole note it reads alone in a bar twice as long is a breve, read
+    as the longest note it knows (breve). Only where Audiveris reads no note in the bar (ea; where it does, the bar
+    is a whole note and a rest homr missed: its reading stands), and where another part fills the eight quarters
+    with several notes (others: the other readings of the bar's column; the length is not this bar's own doing)."""
+    return bool(eh and len(eh) == 1 and not eh[0]['rest'] and F(eh[0]['onset']) == 0 and F(eh[0]['dur']) == rules.value('breve', 'whole')
+                and L == rules.value('breve', 'bar') and not (ea and notes_of(ea)) and rules.on('breve')
+                and any(len(b) > 1 and notes_of(b) and fill_of(b) == L for b in others))
+
+
 def with_engine_staves(staves, extra):
     """the staves of a page, top down, with a five-line staff an engine measured where the image detector found none
     (staff-from-engine) -> (staves, the id of each staff so added)"""
@@ -345,14 +368,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         # the system's usual length: the one most of its bars have; in a system where no two bars have the same
         # length, and in one where no staff shows a length, the usual length of the system before
         before = (carry or {}).get('usual')
-        usual = collections.Counter(top(v, h_len[c]) for c, v in enumerate(col_votes) if v)
-        own_usual = max(usual, key=lambda L: usual[L]) if usual else F(0)
-        if before and rules.on('usual-carried') and (not usual or (max(usual.values()) < rules.value('usual-carried', 'same_length') and len(usual) > 1)):
-            usual = before                # no two bars of the system have the same length: nothing is usual in it
-            if usual != own_usual:
-                made.append(('usual-carried', 'length', own_usual, usual, ('audiveris', 'homr', 'other-systems')))
-        else:
-            usual = own_usual
+        usual = system_usual(col_votes, h_len, before, made)
         if carry is not None and usual:
             carry['usual'] = usual
         # the metre each engine has in force at each bar (the last time signature it read), as most staves have it
@@ -427,14 +443,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                     ea = [octaves(e, da) for e in ea]
                     if ea:
                         octave['audiveris'] = da
-                if eh and len(eh) == 1 and not eh[0]['rest'] and F(eh[0]['onset']) == 0 and F(eh[0]['dur']) == rules.value('breve', 'whole') and L == rules.value('breve', 'bar') \
-                        and not (ea and notes_of(ea)) and rules.on('breve') \
-                        and any(len(b[c]) > 1 and notes_of(b[c]) and fill_of(b[c]) == L
-                                for q in rows if q is not r for b in (q['a_bars'], q['h_bars']) if b and b[c]):
-                    # homr has no note longer than a whole note: a whole note it reads alone in a bar twice as long is
-                    # a breve, read as the longest note it knows. Only where Audiveris reads no note in the bar (where
-                    # it does, the bar is a whole note and a rest homr missed: its reading stands), and where another
-                    # part fills the eight quarters with several notes (the length is not this bar's own doing).
+                if is_breve(eh, ea, L, [b[c] for q in rows if q is not r for b in (q['a_bars'], q['h_bars']) if b and b[c]]):
                     why.append(('breve', 'homr', eh, [dict(eh[0], dur=type(eh[0]['dur'])(L))], ('homr', 'audiveris', 'other-staves')))
                     eh = why[-1][3]
                 if eh is not None and not eh and ea and rules.on('homr-silent'):
