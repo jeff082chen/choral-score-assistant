@@ -244,7 +244,10 @@ def compare(base, off, rule):
                     return True
         return False
     came = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule and not r.get('carried')]
-    taken_over = lambda r: any(c['field'] == r['field'] and (covers(place(c), place(r)) or covers(place(r), place(c))) for c in came)
+    # the same value, or both put other events in the bar (a choice of reading, a bar filled, a bar taken from the
+    # second fusion: source, events, a)
+    alike = lambda f, g: f == g or (f in WHOLE and g in WHOLE)
+    taken_over = lambda r: any(alike(c['field'], r['field']) and (covers(place(c), place(r)) or covers(place(r), place(c))) for c in came)
     n['idle'] = sum(not taken_over(r) and not any(covers(p, k) and reached(what, piece) for k, pieces in changed.items() for piece in pieces)
                     for r in made for p, what in reach(r)[:1])
     unowned = [k + (piece,) for k, pieces in changed.items() for piece in sorted(pieces, key=str)

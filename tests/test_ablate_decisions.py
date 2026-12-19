@@ -216,3 +216,17 @@ def test_a_decision_about_a_system_that_stands_explains_nothing_in_it(tmp_path):
         json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     assert r.returncode == 1 and 'bar 1: ties at 0' in r.stdout
+
+
+def test_a_choice_another_whole_bar_decision_took_over_is_not_idle(tmp_path):
+    L = dict(rule='length', step='fuse', at=at(0), field='source', before=None, after='homr', **{'from': []})
+    S = dict(rule='second-reading', step='fuse', at=at(0), field='a', before='audiveris', after='audiveris-rect', **{'from': []})
+    d = tmp_path / 'out' / 'job'; os.makedirs(d)
+    def idle(off):
+        for name, recs in (('_all', [L]), ('length', off)):
+            f = dict(systems=[dict(page=1, system=0, ncol=1, repeats=[None], endings=[None], staves=[dict(clef='G2', bars=[dict(events=[N('x')], L='4')])])])
+            json.dump(f, open(os.path.join(d, name + '.json'), 'w'))
+            json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
+        r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
+        return int([l for l in r.stdout.splitlines() if l.startswith('length')][0].split()[3])
+    assert idle([]) == 1 and idle([S]) == 0
