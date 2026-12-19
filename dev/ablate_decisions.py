@@ -6,7 +6,9 @@
 OUTDIR is what dev/ablate.py wrote: OUTDIR/<job>/_all.json with _all.decisions.json (every rule on) and, for each
 rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, over all jobs:
 
-  own       decisions of the rule with every rule on (how often it fires)
+  own       decisions of the rule with every rule on (how often it decides). A copy of a decision (carried) is not
+            another decision; where only copies of one are left, they count as that one
+  copies    copies of its decisions on the bars taken from the second fusion (how far they were carried)
   left      decisions of the rule that are still there with it off: must be 0, else the switch does not reach
             every place the rule acts
   handed    decisions of other rules that went or came with it off, where the other rule is registered as following
@@ -35,14 +37,17 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
   undecl    decisions of other rules that went or came with it off and are neither of these: must be 0, each is a
             dependency between rules that the registry does not show
   bars      staff-bars whose adopted reading changed, and staves whose clef changed (as ablate.py counts them)
-  unowned   changed staff-bars at which the rule had no decision and no other rule's decision came or went, and
-            where no decision that stands in both runs reads what changed (repeat-sign's, which makes the bar the bar
-            before it, hands on whatever changed in that one): a change no record explains
+  unowned   pieces of those bars (a value of the bar, a value of an event at an onset, the events as a whole) that
+            changed and are within reach of no decision that went or came: a decision reaches the value it names at
+            its place (reach(): by place and field alone, the same for every rule), so a decision about the ties of
+            a bar explains no pitch in it. Not counted where a decision that stands in both runs reads what changed
+            (repeat-sign's, which makes the bar the bar before it, hands on whatever changed in that one)
 
 A decision is the same one when rule, place, field, before and after are the same. A job in which the systems
 themselves are other with the rule off (another layout) is counted under "layout" and left out of the rest: places
 cannot be compared there. Exit 1 when any "left", "undecl" or "unowned" is not 0."""
 import argparse, collections, glob, json, os, sys
+from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules
 
@@ -59,16 +64,66 @@ def decisions(path):
 
 
 def bars(path):
-    """-> (the layout, {(page, system, staff, col): what was adopted there})"""
+    """-> (the layout, {(page, system, staff, col): what was adopted there, piece by piece})"""
     f = json.load(open(path))
     out = {}
     for s in f['systems']:
         for k, st in enumerate(s['staves']):
-            out[s['page'], s['system'], k, None] = json.dumps(st.get('clef'))      # the staff itself: its clef
+            out[s['page'], s['system'], k, None] = {'clef': json.dumps(st.get('clef'))}      # the staff itself: its clef
             for c, b in enumerate(st['bars']):
-                out[s['page'], s['system'], k, c] = json.dumps(
-                    [b.get('events'), b.get('L'), b.get('key'), b.get('unpitched'), s['repeats'][c], s['endings'][c]], sort_keys=True)
+                out[s['page'], s['system'], k, c] = dict(
+                    events=b.get('events'), L=json.dumps(b.get('L')), key=json.dumps(b.get('key')),
+                    unpitched=json.dumps(b.get('unpitched')), repeats=json.dumps(s['repeats'][c]), endings=json.dumps(s['endings'][c]))
     return [(s['page'], s['system'], s['ncol'], len(s['staves'])) for s in f['systems']], out
+
+
+def onset(x):
+    return str(Fraction(x))
+
+
+def differs(x, y):
+    """what differs between a bar (or staff) in two runs -> {(field, onset or None)}: a value of the bar itself, a
+    value of an event at an onset, or ('events', None) where the events are not the same ones (other onsets,
+    another number)"""
+    out = {(f, None) for f in set(x) | set(y) if f != 'events' and x.get(f) != y.get(f)}
+    a, b = x.get('events') or [], y.get('events') or []
+    if [onset(e['onset']) for e in a] != [onset(e['onset']) for e in b]:
+        out.add(('events', None))
+    else:
+        out |= {(f, onset(e['onset'])) for e, g in zip(a, b) for f in set(e) | set(g) if e.get(f) != g.get(f)}
+    return out
+
+
+WHOLE = {'source', 'events', 'a', 'h'}      # a decision that puts other events in the bar (or in a reading of it)
+ALL = ('*', None)
+
+
+def reach(r):
+    """what a decision can change in what is adopted, by its place and its field alone (pipeline/decisions.py: the
+    record), whatever the rule -> [(place, what)], what a set of (field, onset or None), ALL in it for anything.
+      about one event (onset): that value of the events at that onset; where it is their length, the onsets after it
+          too, so the events as a whole
+      about one bar: field source, events, a, h: all its events; any other field: that value of the bar
+          (unpitched: the pitches of its events too)
+      about a staff: clef, octave: the clef and the pitches of its events; anything else: anything in the staff
+      about a system: length: the lengths of its bars (and with them their events, which are cut to it); the bars
+          and bar lines themselves (ncol, extents) and anything else: anything in the system"""
+    f, p = r['field'], place(r)
+    name = f.split('.', 1)[1] if f[:2] in ('a.', 'h.') else f
+    if 'onset' in r['at']:
+        on = onset(r['at']['onset'])
+        return [(p, {(name, on)} | ({('events', None), ALL} if name in ('dur', 'onset') else set()))]
+    if p[2] is not None and p[3] is not None:
+        if f in WHOLE:
+            return [(p, {ALL})]
+        return [(p, {(name, None)} | ({('pitches', '*')} if name == 'unpitched' else set()))]
+    if p[2] is not None:
+        return [(p, {('clef', None), ('pitches', '*')} if name in ('clef', 'octave') else {ALL})]
+    return [(p, {('L', None), ALL} if name == 'length' else {ALL})]
+
+
+def reached(what, piece):
+    return ALL in what or piece in what or ((piece[0], '*') in what and piece[1] is not None)
 
 
 def place(r):
@@ -123,7 +178,14 @@ def compare(base, off, rule):
     """one job, one rule -> counts, the dependent rules, the unexplained bars"""
     (lay0, b0), (lay1, b1) = bars(base + '.json'), bars(off + '.json')
     d0, d1 = decisions(base + '.decisions.json'), decisions(off + '.decisions.json')
-    n = collections.Counter(own=sum(r['rule'] == rule for r in d0.values()))
+    mine = [r for r in d0.values() if r['rule'] == rule]
+    # a decision is counted once: its copies (carried) are counted apart, and where only copies of a decision are
+    # left (the object it was made about was not taken: a system of the second fusion) they count as the one decision
+    # they are copies of. Which decision a copy is of: its 'of' (the place it was made at) where the record has it,
+    # else its rule, field and values within the system (two staves of a system deciding the same are then one)
+    origin = lambda r: json.dumps([r.get('of') or [r['at']['page'], r['at']['system']], r['field'], r['before'], r['after']], sort_keys=True)
+    n = collections.Counter(own=sum(not r.get('carried') for r in mine) + len({origin(r) for r in mine if r.get('carried')}),
+                            copies=sum(bool(r.get('carried')) for r in mine))
     if lay0 != lay1:
         n['layout'] = 1
         return n, collections.Counter(), []
@@ -175,10 +237,13 @@ def compare(base, off, rule):
         source += found
     n.update(kinds.get(i, 'undecl') for i in range(len(rest)))
     dep = collections.Counter(r['rule'] + ('' if i in kinds else ' (undeclared)') for i, r in enumerate(rest))
-    explained = [q for _, q, _ in source] + [place(r) for r in rest]
-    changed = [k for k in b0 if b0[k] != b1.get(k)]
-    n['bars'] = len(changed)
-    # A bar that changed with no decision coming or going is still explained where a decision that stands in both
+    # Every piece of a bar that is another with the rule off (a value of the bar, a value of an event, its events as
+    # a whole) must be within reach of a decision that went or came: one at that bar about that value, or a wider
+    # one (reach). A decision about the ties of a bar explains no other pitch in it.
+    moved = [w for r in own + rest for w in reach(r)]
+    changed = {k: differs(b0[k], b1.get(k) or {}) for k in b0}
+    n['bars'] = sum(bool(v) for v in changed.values())
+    # A piece that changed with no decision coming or going is still explained where a decision that stands in both
     # runs reads what changed: repeat-sign's 'this bar is the bar before it' takes over whatever changed there
     def standing(k):
         for key, r in d0.items():
@@ -188,7 +253,8 @@ def compare(base, off, rule):
                 if any((w & evidence or w & reads) and q != place(r) and near(place(r), q, evidence, order) for _, q, w in source):
                     return True
         return False
-    unowned = [k for k in changed if not any(covers(p, k) for p in explained) and not standing(k)]
+    unowned = [k + (piece,) for k, pieces in changed.items() for piece in sorted(pieces, key=str)
+               if not any(covers(p, k) and reached(what, piece) for p, what in moved) and not standing(k)]
     n['unowned'] = len(unowned)
     return n, dep, unowned
 
@@ -202,7 +268,7 @@ def main():
         sys.exit(f'{a.outdir}: no job with _all.json')
     names = sorted({os.path.basename(p)[:-5] for d in jobs for p in glob.glob(os.path.join(d, '*.json'))
                     if not p.endswith('.decisions.json')} - {'_all'})
-    cols = ('own', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout')
+    cols = ('own', 'copies', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout')
     print(f'{len(jobs)} jobs\n{"rule":20}' + ''.join(f'{c:>9}' for c in cols) + '  depends on it')
     bad = False
     for rule in names:
@@ -216,7 +282,8 @@ def main():
         bad |= bool(total['left'] or total['undecl'] or total['unowned'])
         print(f'{rule:20}' + ''.join(f'{total[c]:>9}' for c in cols) + '  ' + ', '.join(f'{k} {v}' for k, v in deps.most_common()))
         for x in shown[:a.list]:
-            print('    unowned: job %s page %s system %s staff %s bar %s' % (x[:4] + ('(clef)' if x[4] is None else x[4],)))
+            print('    unowned: job %s page %s system %s staff %s bar %s: %s' % (
+                x[:4] + ('(clef)' if x[4] is None else x[4], x[5][0] + ('' if x[5][1] is None else ' at ' + x[5][1]))))
     sys.exit(1 if bad else 0)
 
 

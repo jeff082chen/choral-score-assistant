@@ -4,8 +4,16 @@ import json, os, subprocess, sys
 TOOL = os.path.join(os.path.dirname(__file__), '..', 'dev', 'ablate_decisions.py')
 
 
+N = lambda tie: dict(onset='0', pitches=['C'], ties=[tie])       # a note; the tests change its tie
+
+
+def cut(row):
+    """a row of the table without the column of the copies"""
+    return row[:2] + row[3:]
+
+
 def fusion(d, name, events, records, clef='G2'):
-    bars = [dict(events=e, L='4') for e in events]
+    bars = [dict(events=[N(x) for x in e], L='4') for e in events]
     f = dict(systems=[dict(page=1, system=0, ncol=len(bars), repeats=[None] * len(bars), endings=[None] * len(bars),
                            staves=[dict(clef=clef, bars=bars)])])
     json.dump(f, open(os.path.join(d, name + '.json'), 'w'))
@@ -13,7 +21,7 @@ def fusion(d, name, events, records, clef='G2'):
 
 
 def rec(rule, col, after, field='ties'):
-    return dict(rule=rule, step='fuse', at=dict(page=1, system=0, staff=0, col=col), field=field, before=None, after=after,
+    return dict(rule=rule, step='fuse', at=dict(page=1, system=0, staff=0, col=col, **({'onset': '0'} if field == 'ties' else {})), field=field, before=None, after=after,
                 **{'from': []})
 
 
@@ -22,7 +30,7 @@ def run(tmp_path, off, records, name='tie-union', clef='G2'):
     fusion(d, '_all', [['x'], ['y']], [rec('tie-union', 0, 1), rec('fermata-vote', 1, 1)])
     fusion(d, name, off, records, clef)
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
-    row = [l for l in r.stdout.splitlines() if l.startswith(name)][0].split()
+    row = cut([l for l in r.stdout.splitlines() if l.startswith(name)][0].split())
     return r.returncode, dict(zip(('own', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout'), map(int, row[1:9]))), r.stdout
 
 
@@ -61,7 +69,7 @@ def test_a_rule_that_reads_the_adopted_version_may_change_at_a_bar_the_rule_deci
     fusion(d, '_all', [['x'], ['y']], [rec('length', 0, 'homr', 'source'), rec('fermata-vote', 0, 1), rec('fermata-vote', 1, 1)])
     fusion(d, 'length', [['x0'], ['y0']], [])
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
-    row = [l for l in r.stdout.splitlines() if l.startswith('length')][0].split()
+    row = cut([l for l in r.stdout.splitlines() if l.startswith('length')][0].split())
     assert r.returncode == 1 and row[1:6] == ['1', '0', '0', '1', '1']       # bar 0: downstream; bar 1: not explained
 
 
@@ -70,11 +78,11 @@ def table(tmp_path, off_rule, base, off, staves=1):
     d = tmp_path / 'out' / 'job'; os.makedirs(d)
     for name, recs, ev in (('_all', base, 'x'), (off_rule, off, 'y')):
         f = dict(systems=[dict(page=1, system=0, ncol=2, repeats=[None] * 2, endings=[None] * 2,
-                               staves=[dict(clef='G2', bars=[dict(events=[ev], L='4'), dict(events=[ev], L='4')])] * staves)])
+                               staves=[dict(clef='G2', bars=[dict(events=[N(ev)], L='4'), dict(events=[N(ev)], L='4')])] * staves)])
         json.dump(f, open(os.path.join(d, name + '.json'), 'w'))
         json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
-    row = [l for l in r.stdout.splitlines() if l.startswith(off_rule)][0].split()
+    row = cut([l for l in r.stdout.splitlines() if l.startswith(off_rule)][0].split())
     return dict(zip(('own', 'left', 'handed', 'downstr', 'undecl'), map(int, row[1:6])))
 
 
@@ -118,15 +126,15 @@ def test_a_changed_reading_explains_the_adopted_bar_and_the_lengths_of_its_syste
 
 def test_a_bar_repeated_by_sign_takes_over_what_changed_in_the_bar_before(tmp_path):
     # tie-union off: bar 0 changes (its decision goes) and so does bar 1, which repeat-sign filled with bar 0 in both runs
-    R = lambda rule, col, field: dict(rule=rule, step='fuse', at=at(col), field=field, before=1, after=2, **{'from': []})
+    R = lambda rule, col, field: dict(rule=rule, step='fuse', at=at(col, **({'onset': '0'} if field == 'ties' else {})), field=field, before=1, after=2, **{'from': []})
     d = tmp_path / 'out' / 'job'; os.makedirs(d)
     for name, recs, ev in (('_all', [R('tie-union', 0, 'ties'), R('repeat-sign', 1, 'events')], 'x'), ('tie-union', [R('repeat-sign', 1, 'events')], 'y')):
         f = dict(systems=[dict(page=1, system=0, ncol=3, repeats=[None] * 3, endings=[None] * 3,
-                               staves=[dict(clef='G2', bars=[dict(events=[ev], L='4'), dict(events=[ev], L='4'), dict(events=[ev], L='4')])])])
+                               staves=[dict(clef='G2', bars=[dict(events=[N(ev)], L='4'), dict(events=[N(ev)], L='4'), dict(events=[N(ev)], L='4')])])])
         json.dump(f, open(os.path.join(d, name + '.json'), 'w'))
         json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
-    row = [l for l in r.stdout.splitlines() if l.startswith('tie-union')][0].split()
+    row = cut([l for l in r.stdout.splitlines() if l.startswith('tie-union')][0].split())
     assert row[6:8] == ['3', '1'] and 'bar 2' in r.stdout          # bars changed 3; bar 2 has no reason
 
 
@@ -184,3 +192,36 @@ def test_with_second_reading_off_its_copies_go_with_it(tmp_path):
     C = dict(rule='join-groups', step='fuse', at=at(1), field='groups', before=2, after=1, carried=True, **{'from': []})
     assert table(tmp_path, 'second-reading', [S, C], []) == dict(own=1, left=0, handed=0, downstr=1, undecl=0)
     assert table(tmp_path / 'b', 'second-reading', [S, dict(C, carried=False)], [])['undecl'] == 1
+
+
+def test_a_decision_explains_the_value_it_names_and_no_other_in_its_bar(tmp_path):
+    """external review 2026-12-19, case 2: with tie-union off the tie goes, and a pitch of the same bar changes too"""
+    d = tmp_path / 'out' / 'job'; os.makedirs(d)
+    note = lambda pitch, tie: [dict(onset='0', pitches=[pitch], ties=[tie])]
+    def write(name, first, recs):
+        f = dict(systems=[dict(page=1, system=0, ncol=2, repeats=[None] * 2, endings=[None] * 2,
+                               staves=[dict(clef='G2', bars=[dict(events=first, L='4'), dict(events=note('C', False), L='4')])])])
+        json.dump(f, open(os.path.join(d, name + '.json'), 'w'))
+        json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
+    def row():
+        r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
+        return r.returncode, r.stdout
+    tie = dict(rule='tie-union', step='fuse', at=at(0, onset='0'), field='ties', before=[False], after=[True], **{'from': []})
+    write('_all', note('C', True), [tie])
+    write('tie-union', note('C', False), [])
+    assert row()[0] == 0
+    write('tie-union', note('D', False), [])
+    code, out = row()
+    assert code == 1 and 'bar 0: pitches at 0' in out
+    # a decision about the pitch that went with it explains it: tied-pitch reads the adopted bar
+    write('_all', note('C', True), [tie, dict(rule='tied-pitch', step='fuse', at=at(0, onset='0'), field='pitches', before=['D'], after=['C'], **{'from': []})])
+    assert row()[0] == 0
+
+
+def test_copies_of_one_decision_are_one_decision(tmp_path):
+    """external review 2026-12-19, case 3"""
+    C = lambda col, **more: dict(rule='usual-carried', step='fuse', at=at(col), field='length', before=3, after=4, carried=True, **more, **{'from': []})
+    row = lambda recs, sub: table(tmp_path / sub, 'usual-carried', recs, [])['own']
+    assert row([C(0)], 'a') == 1 and row([C(0), C(1)], 'b') == 1
+    assert row([C(0, of=dict(page=1, system=0, staff=0)), C(1, of=dict(page=1, system=0, staff=1))], 'c') == 2      # two decisions, by where each was made
+    assert row([dict(C(0), carried=False), C(1)], 'd') == 2          # a decision of the bar itself and a copy of another
