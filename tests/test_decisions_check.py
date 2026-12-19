@@ -100,3 +100,14 @@ def test_a_decision_about_a_system_a_staff_or_a_column_is_read_and_explains_no_e
              dict(rule='clef-vote', field='clef', before='G2', after='F4', at=dict(page=1, system=0, staff=0)),
              dict(rule='usual-length', field='ties', before=[False], after=[True], at=dict(page=1, system=0, col=0))]
     assert [m[0] for m in decisions_check.check(_work(tmp_path, bar, wider))] == ['ties']
+
+
+def test_the_first_choice_recorded_found_no_reading_chosen(tmp_path):
+    """the choice of fuse.py deleted, the move of the model left (independent verification 2026-12-19)"""
+    assert kinds(tmp_path, MOVED, [R('model-choice', 'source', 'homr', 'audiveris')]) == ['gap:source']
+
+
+def test_a_decision_about_a_value_the_bar_does_not_hold_is_counted_not_checked(tmp_path):
+    bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='agree', source='audiveris')
+    decisions_check.unheld.clear()
+    assert kinds(tmp_path, bar, [R('second-reading', 'clef', 'G2', 'F4')]) == [] and decisions_check.unheld == {'clef': 1}

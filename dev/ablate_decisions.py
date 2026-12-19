@@ -7,7 +7,11 @@ OUTDIR is what dev/ablate.py wrote: OUTDIR/<job>/_all.json with _all.decisions.j
 rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, over all jobs:
 
   own       decisions of the rule with every rule on (how often it decides). A copy of a decision (carried) is not
-            another decision; where only copies of one are left, they count as that one
+            another decision; where only copies of one are left, they count as that one, and a copy beside the
+            same decision of the main fusion about the same staff or system counts as that
+  idle      its decisions with which nothing within their reach changed when the rule was switched off: recorded,
+            and without effect on what is adopted (another rule did the same in its place, or the change was
+            undone). Not a fault; a rule with many is one to look at
   copies    copies of its decisions on the bars taken from the second fusion (how far they were carried)
   left      decisions of the rule that are still there with it off: must be 0, else the switch does not reach
             every place the rule acts
@@ -41,7 +45,8 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
             changed and are within reach of no decision that went or came: a decision reaches the value it names at
             its place (reach(): by place and field alone, the same for every rule), so a decision about the ties of
             a bar explains no pitch in it. Not counted where a decision that stands in both runs reads what changed
-            (repeat-sign's, which makes the bar the bar before it, hands on whatever changed in that one)
+            (repeat-sign's, which makes the bar the bar before it, hands on whatever changed in that one): only a
+            decision about that very bar that fills it whole, and only for changes in the bars next to it
 
 A decision is the same one when rule, place, field, before and after are the same. A job in which the systems
 themselves are other with the rule off (another layout) is counted under "layout" and left out of the rest: places
@@ -184,7 +189,11 @@ def compare(base, off, rule):
     # they are copies of. Which decision a copy is of: its 'of' (the place it was made at) where the record has it,
     # else its rule, field and values within the system (two staves of a system deciding the same are then one)
     origin = lambda r: json.dumps([r.get('of') or [r['at']['page'], r['at']['system']], r['field'], r['before'], r['after']], sort_keys=True)
-    n = collections.Counter(own=sum(not r.get('carried') for r in mine) + len({origin(r) for r in mine if r.get('carried')}),
+    made = [r for r in mine if not r.get('carried')]
+    # a copy of what the second fusion decided where the main fusion decided the same about the same staff or
+    # system (same field, same values, at a place that holds the copy's) is no other decision
+    again = lambda c: any(covers(place(r), place(c)) and (r['field'], r['before'], r['after']) == (c['field'], c['before'], c['after']) for r in made)
+    n = collections.Counter(own=len(made) + len({origin(r) for r in mine if r.get('carried') and not again(r)}),
                             copies=sum(bool(r.get('carried')) for r in mine))
     if lay0 != lay1:
         n['layout'] = 1
@@ -247,12 +256,17 @@ def compare(base, off, rule):
     # runs reads what changed: repeat-sign's 'this bar is the bar before it' takes over whatever changed there
     def standing(k):
         for key, r in d0.items():
-            if key in d1 and covers(place(r), k):
+            p = place(r)
+            # only a decision about this very bar that fills it whole (not one about its staff, system or page: such
+            # a one would explain anything in all of them), and only by what changed in the bars next to it
+            if key in d1 and p == k and r['field'] in WHOLE and not r.get('carried'):
                 reg = rules.REGISTRY.get(r['rule'])
-                reads, evidence = set(getattr(reg, 'reads', ())), set(getattr(reg, 'evidence', ()))
-                if any((w & evidence or w & reads) and q != place(r) and near(place(r), q, evidence, order) for _, q, w in source):
+                reads, evidence = set(getattr(reg, 'reads', ())), set(getattr(reg, 'evidence', ())) - {'other-systems', 'other-staves'}
+                if any((w & evidence or w & reads) and q != p and near(p, q, evidence, order) for _, q, w in source):
                     return True
         return False
+    n['idle'] = sum(not any(covers(p, k) and reached(what, piece) for k, pieces in changed.items() for piece in pieces)
+                    for r in made for p, what in reach(r)[:1])
     unowned = [k + (piece,) for k, pieces in changed.items() for piece in sorted(pieces, key=str)
                if not any(covers(p, k) and reached(what, piece) for p, what in moved) and not standing(k)]
     n['unowned'] = len(unowned)
@@ -268,7 +282,7 @@ def main():
         sys.exit(f'{a.outdir}: no job with _all.json')
     names = sorted({os.path.basename(p)[:-5] for d in jobs for p in glob.glob(os.path.join(d, '*.json'))
                     if not p.endswith('.decisions.json')} - {'_all'})
-    cols = ('own', 'copies', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout')
+    cols = ('own', 'copies', 'idle', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout')
     print(f'{len(jobs)} jobs\n{"rule":20}' + ''.join(f'{c:>9}' for c in cols) + '  depends on it')
     bad = False
     for rule in names:

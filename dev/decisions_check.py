@@ -18,7 +18,9 @@ field. Each difference must be the outcome of a decision, and each decision must
                                    -> a decision with field "L" at the bar                                    (L)
   a decision about the bar (source, status, unpitched ...)
                                    -> the last one made left what the bar has                       (stale:<field>)
-                                      and each found what the one before it left                      (gap:<field>)
+                                      and each found what the one before it left; the first found what a
+                                      bar has before any decision (no source, notes with pitch, the length
+                                      the system gives the column)                                    (gap:<field>)
   a decision about an event        -> it left what an event at that onset has, or what a later decision about
                                       the same value found                                          (stale:<field>)
                                       and found what was read there or what an earlier one left       (gap:<field>)
@@ -73,6 +75,11 @@ def same(x, y):
     return json.dumps(x, sort_keys=True) == json.dumps(y, sort_keys=True)
 
 
+# what a bar has before any decision about it (the fields that have such a value)
+HEAD = {'source': lambda b, s, c: None, 'unpitched': lambda b, s, c: None,
+        'L': lambda b, s, c: s['lengths'][c] if 'lengths' in s else None}
+unheld = collections.Counter()      # decisions about a value the bar does not hold, by field: counted, not checked
+
 WHOLE = ('source', 'events', 'a')       # decisions that put other events in the bar: what was decided about single
                                         # events before one of these was about the events it replaced
 
@@ -102,8 +109,17 @@ def check(work):
                     if 'onset' not in r['at'] and f not in ('a', 'h', 'events') and f[:2] not in ('a.', 'h.'):
                         of_bar[f].append(r)
                 for f, rs in of_bar.items():
-                    if not same(rs[-1]['after'], b.get(f)):
+                    if f not in b and rs[-1]['after'] is not None:
+                        # a value the bar does not hold (the clef a bar of the second fusion was read in, which is
+                        # its staff's there): nothing to hold the decision against
+                        unheld[f] += 1
+                    elif not same(rs[-1]['after'], b.get(f)):
                         missing.append(('stale:' + f, place, f'{rs[-1]["rule"]} left {rs[-1]["after"]!r}, the bar has {b.get(f)!r}'))
+                    # what the first decision found is what a bar has before any: no reading chosen, notes with
+                    # pitch, the length the system gives its column
+                    first = HEAD.get(f, lambda b, s, c: None)(b, s, c)
+                    if f in HEAD and not same(rs[0]['before'], first) and not (f == 'L' and F(rs[0]['before']) == F(first)):
+                        missing.append(('gap:' + f, place, f'{rs[0]["rule"]} found {rs[0]["before"]!r}, before any decision it is {first!r}'))
                     for x, y in zip(rs, rs[1:]):
                         if not same(x['after'], y['before']):
                             missing.append(('gap:' + f, place, f'{x["rule"]} left {x["after"]!r}, {y["rule"]} found {y["before"]!r}'))
@@ -173,6 +189,8 @@ def main():
             print(f'    {kind} at {".".join(map(str, place))}: {detail}')
         shown += min(len(missing), max(0, a.list - shown))
     print(f'{sum(total.values())} in all' + (f': {dict(total)}' if total else ''))
+    if unheld:
+        print(f'not checked, the bar does not hold the value: {dict(unheld)}')
     sys.exit(1 if total else 0)
 
 

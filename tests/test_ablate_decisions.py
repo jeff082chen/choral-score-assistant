@@ -8,8 +8,8 @@ N = lambda tie: dict(onset='0', pitches=['C'], ties=[tie])       # a note; the t
 
 
 def cut(row):
-    """a row of the table without the column of the copies"""
-    return row[:2] + row[3:]
+    """a row of the table without the columns of the copies and the idle decisions"""
+    return row[:2] + row[4:]
 
 
 def fusion(d, name, events, records, clef='G2'):
@@ -225,3 +225,24 @@ def test_copies_of_one_decision_are_one_decision(tmp_path):
     assert row([C(0)], 'a') == 1 and row([C(0), C(1)], 'b') == 1
     assert row([C(0, of=dict(page=1, system=0, staff=0)), C(1, of=dict(page=1, system=0, staff=1))], 'c') == 2      # two decisions, by where each was made
     assert row([dict(C(0), carried=False), C(1)], 'd') == 2          # a decision of the bar itself and a copy of another
+
+
+def test_a_copy_beside_the_same_decision_of_the_main_fusion_is_that_decision(tmp_path):
+    S = dict(rule='tenor-octave', step='fuse', at=dict(page=1, system=0, staff=0), field='h.octave', before=0, after=-1, **{'from': []})
+    C = dict(S, at=at(1), carried=True)
+    assert table(tmp_path, 'tenor-octave', [S, C], [])['own'] == 1
+    assert table(tmp_path / 'b', 'tenor-octave', [S, dict(C, after=-2)], [])['own'] == 2
+
+
+def test_a_decision_about_a_system_that_stands_explains_nothing_in_it(tmp_path):
+    """independent verification 2026-12-19: one record of second-reading about the system explained any change in it"""
+    S = dict(rule='second-reading', step='fuse', at=dict(page=1, system=0), field='a', before='audiveris', after='audiveris-rect', **{'from': []})
+    T = dict(rule='tie-union', step='fuse', at=at(0, onset='0'), field='ties', before=['y'], after=['x'], **{'from': []})
+    d = tmp_path / 'out' / 'job'; os.makedirs(d)
+    for name, recs, second in (('_all', [S, T], 'x'), ('tie-union', [S], 'y')):
+        f = dict(systems=[dict(page=1, system=0, ncol=2, repeats=[None] * 2, endings=[None] * 2,
+                               staves=[dict(clef='G2', bars=[dict(events=[N(second)], L='4'), dict(events=[N(second)], L='4')])])])
+        json.dump(f, open(os.path.join(d, name + '.json'), 'w'))
+        json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
+    r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
+    assert r.returncode == 1 and 'bar 1: ties at 0' in r.stdout
