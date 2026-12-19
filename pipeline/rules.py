@@ -100,7 +100,8 @@ register('keyboard-no-cross',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['image:cross-heads'], makes='mark')
 register('cross-heads',
          "a bar whose noteheads are crosses (half its notes or more, two at least) is sounded without pitch; a bar with "
-         "too few notes to judge goes with the bar before it (off: no bar is taken for one without pitch)",
+         "too few notes to judge goes with the bar before it; not on a keyboard's staves, whose chords stack heads that "
+         "the image test now and then takes for crosses (keyboard-no-cross) (off: no bar is taken for one without pitch)",
          thresholds=[('heads', 2, 'cross noteheads in the bar', UNMEASURED), ('share', 0.5, 'notes of the bar', UNMEASURED),
                      ('notes', 2, 'notes of the bar to judge by', UNMEASURED)],
          reads=['homr'], evidence=['image:cross-heads', 'neighbour-bars'], makes='mark',
