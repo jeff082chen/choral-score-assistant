@@ -266,3 +266,13 @@ def test_with_another_main_fusion_the_bars_are_other_bars_and_the_fusion_gone_is
     n = dict(zip(('own', 'apart', 'idle', 'left', 'handed', 'downstr', 'undecl', 'bars', 'unowned', 'layout', 'basis'), map(int, row[1:12])))
     # tie-union's decision in the straightened fusion is not compared; fermata-vote's, after the merges, reads the bar
     assert (n['undecl'], n['downstr'], n['unowned'], n['basis'], r.returncode) == (0, 1, 0, 1, 0)
+
+
+def test_another_number_of_bars_in_a_system_is_another_reading_of_it_by_both_engines(tmp_path):
+    X = dict(rule='bar-count', step='fuse', at=dict(page=1, system=0), field='ncol', before=3, after=2, **{'from': []})
+    O = dict(rule='octave-vote', step='fuse', at=dict(page=1, system=0, staff=0), field='a.octave', before=0, after=-1, **{'from': []})
+    assert table(tmp_path, 'bar-count', [X], [O]) == dict(own=1, left=0, handed=0, downstr=1, undecl=0)       # it reads audiveris
+    V = dict(O, rule='fermata-vote', field='fermata', at=at(1, onset='0'))          # reads only what was adopted, in its own system
+    assert table(tmp_path / 'b', 'bar-count', [X], [V])['downstr'] == 1
+    far = dict(V, at=dict(page=1, system=5, staff=0, col=0, onset='0'))
+    assert table(tmp_path / 'c', 'bar-count', [X], [far])['undecl'] == 1            # not in another system

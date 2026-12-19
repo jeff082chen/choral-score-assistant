@@ -180,14 +180,18 @@ def what(r):
     About one bar: the adopted version of the bar. A change to an engine's reading of a bar (field a, h, a.dur ...):
     that reading, the adopted version too (it is taken from one of the readings), and the bar lengths of the whole
     system, which the staves vote from their readings (fuse.bar_lengths) without a rule's decision in between.
-    A change to the bar lines of a system (field extents) is a change to homr's reading of its bars as well."""
+    A change to the bar lines of a system (field extents) is a change to homr's reading of its bars as well; a
+    change to the number of its bars or to its staves (ncol, staff) one to both engines' readings of it."""
     f, p = r['field'], place(r)
     engine = {'a': 'audiveris', 'h': 'homr'}.get(f.split('.')[0]) if f in ('a', 'h') or f[:2] in ('a.', 'h.') else None
     if f == 'extents':
         engine = 'homr'     # homr gives no bar lines: its notes are put into the bars by where the bar lines stand
     one_bar = p[2] is not None and p[3] is not None
-    out = [(p, {f} | ({engine} if engine else set()) | ({'adopted'} if one_bar or engine else set()))]
-    if engine:
+    # how many bars a system has, and which staves: both engines' readings of it are cut into its bars by that (a
+    # reading that has another number of bars is not used at all: fuse_page), and a staff more is readings more
+    whole = {'audiveris', 'homr'} if f in ('ncol', 'staff') and p[2] is None else set()
+    out = [(p, {f} | ({engine} if engine else set()) | whole | ({'adopted'} if one_bar or engine or whole else set()))]
+    if engine or whole:
         out.append(((p[0], p[1], None, None), {'length'}))
     return out
 
