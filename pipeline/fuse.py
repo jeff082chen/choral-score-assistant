@@ -190,23 +190,20 @@ def joins_of(answers, page):
     return {int(m.group(2)) for m in (re.fullmatch(r'p(\d+)\.g(\d+)', j) for j in (answers or {}).get('joins') or []) if m and int(m.group(1)) == page}
 
 
-def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None):
-    import cv2
-    shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
-    staves = sorted(staves_all, key=mid_y)
-    added = []                  # staves an engine measured that the image detector did not find (staff-from-engine)
-    for extra in audiveris_staves(job_work, page):
-        # a five-line staff an engine measured where the image detector found none
-        if rules.on('staff-from-engine') and staves and all(abs(mid_y(extra) - mid_y(s)) > rules.value('staff-from-engine', 'apart') * s['spacing'] for s in staves):
-            staves.append(extra); added.append(id(extra))
+def with_engine_staves(staves, extra):
+    """the staves of a page, top down, with a five-line staff an engine measured where the image detector found none
+    (staff-from-engine) -> (staves, the id of each staff so added)"""
     staves = sorted(staves, key=mid_y)
-    # staves.json is measured on the straightened page when staves.py made one (x is the same in both)
-    rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
-    img = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
-    A = read_audiveris(job_work, page, staves)
-    H = read_homr(job_work, page, staves)
-    systems = []
-    groups, binimg = group_systems(img, staves)
+    added = []
+    for x in extra:
+        if rules.on('staff-from-engine') and staves and all(abs(mid_y(x) - mid_y(s)) > rules.value('staff-from-engine', 'apart') * s['spacing'] for s in staves):
+            staves.append(x); added.append(id(x))
+    return sorted(staves, key=mid_y), added
+
+
+def joined_groups(groups, staves, binimg):
+    """the groups of staves of a page (group_systems), two neighbours joined where they are one system (join-groups)
+    -> (groups, {joined group: the sizes of the groups it was put together from})"""
     # Some scores draw no line down the left edge between the voices and the keyboard. Two neighbouring groups
     # are still one system when their bar lines stand at the same places and they are no further apart than
     # staves inside a system are.
@@ -230,53 +227,78 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 joins[tuple(up + idx)] = joins.pop(tuple(up), [len(up)]) + [len(idx)]
                 merged[-1] = up + idx; continue
         merged.append(list(idx))
+    return merged, joins
+
+
+def system_columns(idx, staves, A, H, binimg, made):
+    """the bar columns of one system (staves idx) from the engines' readings A, H and the bar lines in the image:
+    bar-count, image-bar-lines, unread-system; their decisions appended to made -> (extents or None where the system
+    is left out, whether they are homr's own, the conflict to report)"""
+    # bar columns of the system
+    ext = None; conflict = None; own = False
+    cands = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents'])
+    if cands:
+        ext = list(cands.most_common(1)[0][0])
+    h_counts = collections.Counter(len({e['bar'] for e in H[j]['events']}) for j in idx if j in H)
+    if h_counts:
+        n = h_counts.most_common(1)[0][0]
+        ref = next(j for j in idx if j in H and len({e['bar'] for e in H[j]['events']}) == n)
+        ext_h = own_extents(H[ref]['events'], staves[ref])
+        if ext is None:
+            ext = ext_h; own = True
+        elif len(ext_h) != len(ext) and rules.on('bar-count'):
+            # the engines count the bars of this system differently: count the bar lines in the image
+            ext_i = image_barlines(binimg, [staves[j] for j in idx])
+            ni = len(ext_i) if ext_i else None
+            singles = [len({e['bar'] for e in H[j]['events']}) for j in idx if j in H and not (j in A and A[j]['kind'] == 'keyboard')]
+            singles = [n for n in singles if n == collections.Counter(singles).most_common(1)[0][0]] if len(singles) > rules.value('bar-count', 'independent_staves') else singles
+            note = f'bar count: audiveris {len(ext)}, homr {len(ext_h)}, image {ni}'
+            # homr reads every staff on its own: three or more staves with the same count are independent
+            # observations; otherwise the image count decides between the two engines
+            if (len(singles) >= rules.value('bar-count', 'independent_staves') and len(set(singles)) == 1) or ni == len(ext_h):
+                made.append(('bar-count', 'ncol', len(ext), len(ext_h), ('audiveris', 'homr', 'image:barlines')))
+                # homr's count comes with homr's bar lines: the rule decides both
+                made.append(('bar-count', 'extents', [list(e) for e in ext], [list(e) for e in ext_h], ('audiveris', 'homr', 'image:barlines')))
+                ext = ext_h; own = True
+            conflict = note + f' -> kept {len(ext)}'
+    if own:
+        # homr gives no bar lines: own_extents puts them between its notes. Where the image shows as many bars,
+        # the bar lines measured there are the exact ones.
+        ext_i = image_barlines(binimg, [staves[j] for j in idx])
+        if ext_i and len(ext_i) == len(ext) and rules.on('image-bar-lines'):
+            if [list(e) for e in ext_i] != [list(e) for e in ext]:
+                made.append(('image-bar-lines', 'extents', 'homr', 'image', ('homr', 'image:barlines')))
+            ext = ext_i
+    if ext is None:
+        # no engine read this system. Dropping it would shift every later bar number, so its bars are kept
+        # as empty bars, counted from the bar lines in the image.
+        ext = image_barlines(binimg, [staves[j] for j in idx]) if rules.on('unread-system') else None
+        if not ext:
+            return None, own, conflict
+        ext = [list(e) for e in ext]
+        made.append(('unread-system', 'ncol', None, len(ext), ('image:barlines',)))
+        conflict = f'no engine read this system: {len(ext)} bars counted in the image and left empty'
+    return ext, own, conflict
+
+
+def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None):
+    import cv2
+    shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
+    staves, added = with_engine_staves(staves_all, audiveris_staves(job_work, page))
+    # staves.json is measured on the straightened page when staves.py made one (x is the same in both)
+    rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
+    img = cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
+    A = read_audiveris(job_work, page, staves)
+    H = read_homr(job_work, page, staves)
+    systems = []
+    groups, binimg = group_systems(img, staves)
+    merged, joins = joined_groups(groups, staves, binimg)
     groups, first_group, by_hand = hand_joined(merged, told)
     for si, idx in enumerate(groups):
-        # bar columns of the system
-        ext = None; conflict = None; own = False
         made = []                   # decisions about the system, noted on it once it is made: (rule, field, before, after, from)
-        cands = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents'])
-        if cands:
-            ext = list(cands.most_common(1)[0][0])
-        h_counts = collections.Counter(len({e['bar'] for e in H[j]['events']}) for j in idx if j in H)
-        if h_counts:
-            n = h_counts.most_common(1)[0][0]
-            ref = next(j for j in idx if j in H and len({e['bar'] for e in H[j]['events']}) == n)
-            ext_h = own_extents(H[ref]['events'], staves[ref])
-            if ext is None:
-                ext = ext_h; own = True
-            elif len(ext_h) != len(ext) and rules.on('bar-count'):
-                # the engines count the bars of this system differently: count the bar lines in the image
-                ext_i = image_barlines(binimg, [staves[j] for j in idx])
-                ni = len(ext_i) if ext_i else None
-                singles = [len({e['bar'] for e in H[j]['events']}) for j in idx if j in H and not (j in A and A[j]['kind'] == 'keyboard')]
-                singles = [n for n in singles if n == collections.Counter(singles).most_common(1)[0][0]] if len(singles) > rules.value('bar-count', 'independent_staves') else singles
-                note = f'bar count: audiveris {len(ext)}, homr {len(ext_h)}, image {ni}'
-                # homr reads every staff on its own: three or more staves with the same count are independent
-                # observations; otherwise the image count decides between the two engines
-                if (len(singles) >= rules.value('bar-count', 'independent_staves') and len(set(singles)) == 1) or ni == len(ext_h):
-                    made.append(('bar-count', 'ncol', len(ext), len(ext_h), ('audiveris', 'homr', 'image:barlines')))
-                    # homr's count comes with homr's bar lines: the rule decides both
-                    made.append(('bar-count', 'extents', [list(e) for e in ext], [list(e) for e in ext_h], ('audiveris', 'homr', 'image:barlines')))
-                    ext = ext_h; own = True
-                conflict = note + f' -> kept {len(ext)}'
-        if own:
-            # homr gives no bar lines: own_extents puts them between its notes. Where the image shows as many bars,
-            # the bar lines measured there are the exact ones.
-            ext_i = image_barlines(binimg, [staves[j] for j in idx])
-            if ext_i and len(ext_i) == len(ext) and rules.on('image-bar-lines'):
-                if [list(e) for e in ext_i] != [list(e) for e in ext]:
-                    made.append(('image-bar-lines', 'extents', 'homr', 'image', ('homr', 'image:barlines')))
-                ext = ext_i
+        ext, own, conflict = system_columns(idx, staves, A, H, binimg, made)
         if ext is None:
-            # no engine read this system. Dropping it would shift every later bar number, so its bars are kept
-            # as empty bars, counted from the bar lines in the image.
-            ext = image_barlines(binimg, [staves[j] for j in idx]) if rules.on('unread-system') else None
-            if not ext:
-                continue
-            ext = [list(e) for e in ext]
-            made.append(('unread-system', 'ncol', None, len(ext), ('image:barlines',)))
-            conflict = f'no engine read this system: {len(ext)} bars counted in the image and left empty'
+            continue
         ncol = len(ext)
         rows = []
         for pos, j in enumerate(idx):

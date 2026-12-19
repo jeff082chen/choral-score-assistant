@@ -1,0 +1,168 @@
+"""The layout rules of fuse.py (staff-from-engine, join-groups, bar-count, image-bar-lines, unread-system), each where
+it acts and where it does not, on staves and pages made up here: no score."""
+import os, sys
+import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
+import fuse, rules  # noqa: E402
+
+SP = 10                     # staff spacing
+X0, X1 = 100, 1000          # where every staff starts and ends
+
+
+def staff(top):
+    return dict(lines=[top + k * SP for k in range(5)], spacing=SP, x0=X0, x1=X1)
+
+
+def page(staves, bar_lines, height=None):
+    """a white page with, on each staff (or on the staves of bar_lines[k], a list per staff), bar lines at these x"""
+    img = np.full((height or int(max(s['lines'][4] for s in staves)) + 50, X1 + 50), 255, np.uint8)
+    for k, s in enumerate(staves):
+        for x in (bar_lines[k] if isinstance(bar_lines, dict) else bar_lines):
+            img[int(s['lines'][0]):int(s['lines'][4]) + 1, x:x + 2] = 0
+    return img
+
+
+def homr(bars, y=0):
+    """homr's reading of one staff: one note in the middle of each of these bars (x extents)"""
+    return dict(events=[dict(bar=k, pos=((a + b) / 2, y)) for k, (a, b) in enumerate(bars)])
+
+
+THREE = [(X0, 400), (400, 700), (700, X1)]      # three bars, their bar lines at 400 and 700 and the end at 1000
+TWO = [(X0, 550), (550, X1)]
+
+
+# staff-from-engine
+
+def test_a_staff_an_engine_measured_where_the_image_shows_none_is_added():
+    image = [staff(100), staff(300)]
+    extra = staff(200)
+    got, added = fuse.with_engine_staves(image, [extra])
+    assert [s['lines'][0] for s in got] == [100, 200, 300] and added == [id(extra)]
+
+
+def test_a_staff_an_engine_measured_over_one_the_image_shows_is_not_added_twice():
+    image = [staff(100), staff(300)]
+    got, added = fuse.with_engine_staves(image, [staff(100 + 2 * SP)])        # 2 spacings off: the same staff
+    assert len(got) == 2 and added == []
+
+
+def test_staff_from_engine_off_adds_none(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'staff-from-engine'})
+    assert fuse.with_engine_staves([staff(100)], [staff(300)])[1] == []
+
+
+# join-groups
+
+def test_two_groups_with_their_bar_lines_at_the_same_places_and_as_close_as_staves_inside_are_one_system():
+    sts = [staff(100), staff(160), staff(220), staff(280)]       # 20 between staves everywhere
+    img = page(sts, [300, 500, 700, 900, X1 - 1])
+    merged, joins = fuse.joined_groups([[0, 1], [2, 3]], sts, img)
+    assert merged == [[0, 1, 2, 3]] and joins == {(0, 1, 2, 3): [2, 2]}
+
+
+def test_two_groups_with_bar_lines_at_other_places_stay_two_systems():
+    sts = [staff(100), staff(160), staff(220), staff(280)]
+    img = page(sts, {0: [300, 500, 700, 900, X1 - 1], 1: [300, 500, 700, 900, X1 - 1],
+                     2: [250, 450, 650, 850, X1 - 1], 3: [250, 450, 650, 850, X1 - 1]})
+    assert fuse.joined_groups([[0, 1], [2, 3]], sts, img) == ([[0, 1], [2, 3]], {})
+
+
+def test_two_groups_further_apart_than_staves_inside_a_system_stay_two_systems():
+    sts = [staff(100), staff(160), staff(400), staff(460)]       # 20 inside, 200 between the groups
+    img = page(sts, [300, 500, 700, 900, X1 - 1])
+    assert fuse.joined_groups([[0, 1], [2, 3]], sts, img) == ([[0, 1], [2, 3]], {})
+
+
+def test_join_groups_off_joins_none(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'join-groups'})
+    sts = [staff(100), staff(160), staff(220), staff(280)]
+    img = page(sts, [300, 500, 700, 900, X1 - 1])
+    assert fuse.joined_groups([[0, 1], [2, 3]], sts, img) == ([[0, 1], [2, 3]], {})
+
+
+# bar-count, image-bar-lines, unread-system
+
+def columns(sts, A, H, img):
+    made = []
+    ext, own, conflict = fuse.system_columns(list(range(len(sts))), sts, A, H, img, made)
+    return ext, own, conflict, [(r[0], r[1]) for r in made]
+
+
+def aud(bars, kind='single'):
+    return dict(extents=[tuple(b) for b in bars], kind=kind)
+
+
+def test_three_staves_homr_counts_alike_decide_the_count_of_bars_against_audiveris():
+    sts = [staff(100), staff(160), staff(220)]
+    A = {j: aud(TWO) for j in range(3)}
+    H = {j: homr(THREE) for j in range(3)}
+    ext, own, conflict, made = columns(sts, A, H, page(sts, []))           # the image shows no bar line
+    assert len(ext) == 3 and own and made == [('bar-count', 'ncol'), ('bar-count', 'extents')]
+
+
+def test_the_image_decides_the_count_where_fewer_staves_read_it():
+    sts = [staff(100), staff(160)]
+    A = {j: aud(TWO) for j in range(2)}
+    H = {j: homr(THREE) for j in range(2)}
+    ext, own, conflict, made = columns(sts, A, H, page(sts, [400, 700, X1 - 1]))
+    assert len(ext) == 3 and ('bar-count', 'ncol') in made
+
+
+def test_where_the_image_agrees_with_audiveris_its_count_stands_and_the_conflict_is_reported():
+    sts = [staff(100), staff(160)]
+    A = {j: aud(TWO) for j in range(2)}
+    H = {j: homr(THREE) for j in range(2)}
+    ext, own, conflict, made = columns(sts, A, H, page(sts, [550, X1 - 1]))
+    assert [tuple(b) for b in ext] == TWO and not own and made == [] and 'kept 2' in conflict
+
+
+def test_engines_that_count_alike_leave_nothing_to_decide():
+    sts = [staff(100), staff(160)]
+    ext, own, conflict, made = columns(sts, {j: aud(THREE) for j in range(2)}, {j: homr(THREE) for j in range(2)}, page(sts, []))
+    assert len(ext) == 3 and not own and made == [] and conflict is None
+
+
+def test_bar_count_off_keeps_audiveris_count(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'bar-count'})
+    sts = [staff(100), staff(160), staff(220)]
+    ext, own, conflict, made = columns(sts, {j: aud(TWO) for j in range(3)}, {j: homr(THREE) for j in range(3)}, page(sts, []))
+    assert len(ext) == 2 and made == []
+
+
+def test_homr_bars_take_the_bar_lines_the_image_shows_where_it_shows_as_many():
+    sts = [staff(100), staff(160)]
+    H = {j: homr(THREE) for j in range(2)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [380, 720, X1 - 1]))
+    assert own and [round(b) for _, b in ext][:2] == [380, 720] and made == [('image-bar-lines', 'extents')]
+
+
+def test_homr_bars_keep_their_own_bar_lines_where_the_image_shows_another_count():
+    sts = [staff(100), staff(160)]
+    H = {j: homr(THREE) for j in range(2)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [550, X1 - 1]))
+    assert own and len(ext) == 3 and made == []
+
+
+def test_image_bar_lines_off_keeps_homr_bar_lines(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'image-bar-lines'})
+    sts = [staff(100), staff(160)]
+    H = {j: homr(THREE) for j in range(2)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [380, 720, X1 - 1]))
+    assert made == [] and [round(b) for _, b in ext][:2] != [380, 720]
+
+
+def test_a_system_no_engine_read_keeps_the_bars_the_image_shows():
+    sts = [staff(100), staff(160)]
+    ext, own, conflict, made = columns(sts, {}, {}, page(sts, [400, 700, X1 - 1]))
+    assert len(ext) == 3 and made == [('unread-system', 'ncol')] and 'no engine read' in conflict
+
+
+def test_a_system_no_engine_read_and_the_image_shows_no_bar_lines_in_is_left_out():
+    sts = [staff(100), staff(160)]
+    assert columns(sts, {}, {}, page(sts, []))[0] is None
+
+
+def test_unread_system_off_leaves_the_system_out(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'unread-system'})
+    sts = [staff(100), staff(160)]
+    assert columns(sts, {}, {}, page(sts, [400, 700, X1 - 1]))[0] is None
