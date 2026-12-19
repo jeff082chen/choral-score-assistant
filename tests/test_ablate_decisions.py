@@ -230,3 +230,8 @@ def test_a_choice_another_whole_bar_decision_took_over_is_not_idle(tmp_path):
         r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
         return int([l for l in r.stdout.splitlines() if l.startswith('length')][0].split()[3])
     assert idle([]) == 1 and idle([S]) == 0
+    # the bar was the second fusion's with the rule on (its decision made it win) and is the main fusion's without
+    for name, recs in (('_all', [L, S]), ('length', [])):
+        json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
+    r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
+    assert int([l for l in r.stdout.splitlines() if l.startswith('length')][0].split()[3]) == 0

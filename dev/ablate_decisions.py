@@ -11,7 +11,8 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
             same decision of the main fusion about the same staff or system counts as that
   idle      its decisions with which nothing within their reach changed when the rule was switched off: recorded,
             and without effect on what is adopted (the change was undone, or changed nothing that is kept).
-            Not counted where another rule's decision about the same value came in its place (that is handed). Not a fault; a rule with many is one to look at
+            Not counted where another rule's decision about the same value came in its place (that is handed),
+            nor a choice of reading in a bar that another decision took from or gave back to the second fusion. Not a fault; a rule with many is one to look at
   copies    copies of its decisions on the bars taken from the second fusion (how far they were carried)
   left      decisions of the rule that are still there with it off: must be 0, else the switch does not reach
             every place the rule acts
@@ -243,11 +244,13 @@ def compare(base, off, rule):
                 if any((w & evidence or w & reads) and q != p and near(p, q, evidence, order) for _, q, w in source):
                     return True
         return False
+    # Another rule's decision about the same value that came in its place; or, for a choice of reading, another
+    # decision that puts other events in that very bar (source, events, a: the bar taken from the second fusion)
+    # that came or went with it: the bar is then another bar's, whatever its events
+    others = [r for r in rest if not r.get('carried')]
     came = [r for k, r in d1.items() if k not in d0 and r['rule'] != rule and not r.get('carried')]
-    # the same value, or both put other events in the bar (a choice of reading, a bar filled, a bar taken from the
-    # second fusion: source, events, a)
-    alike = lambda f, g: f == g or (f in WHOLE and g in WHOLE)
-    taken_over = lambda r: any(alike(c['field'], r['field']) and (covers(place(c), place(r)) or covers(place(r), place(c))) for c in came)
+    taken_over = lambda r: any(c['field'] == r['field'] and (covers(place(c), place(r)) or covers(place(r), place(c))) for c in came) \
+        or (r['field'] in WHOLE and any(c['field'] in WHOLE and place(c) == place(r) for c in others))
     n['idle'] = sum(not taken_over(r) and not any(covers(p, k) and reached(what, piece) for k, pieces in changed.items() for piece in pieces)
                     for r in made for p, what in reach(r)[:1])
     unowned = [k + (piece,) for k, pieces in changed.items() for piece in sorted(pieces, key=str)
