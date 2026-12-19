@@ -147,7 +147,7 @@ register('silent-bar',
          'a bar of rests only is one rest of the whole bar',
          thresholds=[], reads=['adopted'], evidence=['length'], makes='fill')
 register('tie-union',
-         'where both engines read the same notes, a tie either saw is kept',
+         'where both engines read the same notes, a tie either saw is kept (the same notes: onset, length, letter and octave; the accidental is not compared, system-key and tied-pitch settle it, and tied-pitch needs the tie first)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['unpitched'], makes='tie')
 register('slur-new-word',
          'a tie leading to a note with a new word under it is a slur',

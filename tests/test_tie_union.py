@@ -33,3 +33,23 @@ def test_a_tie_neither_engine_saw_but_another_rule_set_stays():
 
 def test_without_pitch_a_tie_only_one_engine_saw_goes_and_one_both_saw_stays():
     assert ties(bar((True, True), (False, True), (True, True), unpitched=True)) == [False, True]
+
+
+def pitched(b, engine, i, pitch):
+    """the bar with one note of one reading (a, h or events) read as another pitch"""
+    evs = [dict(e) for e in b[engine]]
+    evs[i] = dict(evs[i], pitches=[pitch])
+    return dict(b, **{engine: frozen.freeze(evs) if engine != 'events' else evs})
+
+
+def test_notes_that_differ_only_in_the_accidental_are_the_same_notes():
+    # homr read B where Audiveris read the B flat it tied (072 p1): the accidental is settled by system-key and
+    # tied-pitch, the tie by this rule
+    b = pitched(bar((False, True), (False, False), (False, False)), 'h', 1, ['C', 1, 4])
+    assert ties(b) == [False, True]
+
+
+def test_notes_of_another_letter_or_octave_are_other_notes():
+    for pitch in (['D', 0, 4], ['C', 0, 5]):
+        b = pitched(bar((False, True), (False, False), (False, False)), 'h', 1, pitch)
+        assert ties(b) == [False, False]

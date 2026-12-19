@@ -69,9 +69,11 @@ def tie_union(system, n):
     """Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
     sees far more often than it invents one (a curve that is a slur: see ties_by_the_page). On a bar without pitch,
     only a tie both saw. Where neither saw one, the rule says nothing: a tie another rule found in the image (over a
-    line break, in a chord, against a new word) is not undone when arbitrate.py runs the rules again."""
+    line break, in a chord, against a new word) is not undone when arbitrate.py runs the rules again.
+    The same notes are the same heads: onset, length, letter and octave. The accidental is not compared: system-key
+    and tied-pitch settle it after this rule, and tied-pitch carries an accidental only over a tie already there."""
     def flags(evs):
-        return {(F(e['onset']), F(e['dur']), tuple(p)): bool(t) for e in evs if not e['rest']
+        return {(F(e['onset']), F(e['dur']), p[0], p[2]): bool(t) for e in evs if not e['rest']
                 for p, t in zip(e['pitches'], e.get('ties') or [False] * len(e['pitches']))}
     for st in system['staves']:
         seq = []                                      # notes of the comparable bars in order: [bar, event, pitch, a, h]
@@ -83,7 +85,7 @@ def tie_union(system, n):
             for i in sorted(range(len(b['events'])), key=lambda i: F(b['events'][i]['onset'])):
                 e = b['events'][i]
                 for k, pch in enumerate([] if e['rest'] else e['pitches']):
-                    key = (F(e['onset']), F(e['dur']), tuple(pch))
+                    key = (F(e['onset']), F(e['dur']), pch[0], pch[2])
                     seq.append([b, i, k, fa[key], fh[key]])
         for x in seq:
             if not x:
