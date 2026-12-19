@@ -46,7 +46,8 @@ rule, <rule>.json with <rule>.decisions.json (that rule off). For every rule, ov
 
   basis     jobs in which the main fusion is of another reading with the rule off (second-reading off: the page as
             it is, not the straightened one). A bar that comes from another fusion than before is another bar: its
-            pieces are not held against the decisions (a staff's clef still is), and what reads it may decide
+            pieces are not held against the decisions (nor is the clef of a staff where the main fusion is
+            another: the staves are the main fusion's), and what reads it may decide
             otherwise (downstr). idle is not counted in such a job
 
 A decision is the same one when it was made in the same part (fusion, merge, after) and rule, place, field, before
@@ -298,7 +299,7 @@ def compare(base, off, rule):
                     for r in made for p, what in reach(r)[:1])
     unowned = [k + (piece,) for k, pieces in changed.items() for piece in sorted(pieces, key=str)
                if not any(within(p, what, r, run, k, piece) for p, what, r, run in moved) and not standing(k)
-               and (k[3] is None or comes_from(run0, k) == comes_from(run1, k))]
+               and (comes_from(run0, k) == comes_from(run1, k) if k[3] is not None else not n['basis'])]
     n['unowned'] = len(unowned)
     return n, dep, unowned
 

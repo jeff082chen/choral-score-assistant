@@ -258,7 +258,8 @@ def test_with_another_main_fusion_the_bars_are_other_bars_and_the_fusion_gone_is
     later = dict(TIE, rule='fermata-vote', field='fermata')
     json.dump(f('x'), open(d / '_all.json', 'w'))
     json.dump(PARTS([TIE], [], [], [later]), open(d / '_all.decisions.json', 'w'))
-    json.dump(f('y'), open(d / 'second-reading.json', 'w'))
+    other = f('y'); other['systems'][0]['staves'][0]['clef'] = 'G2 -1'       # the staves are the main fusion's: another clef too
+    json.dump(other, open(d / 'second-reading.json', 'w'))
     json.dump(dict(fusions=[dict(reading='audiveris', decisions=[])], merges=[], decisions=[]), open(d / 'second-reading.decisions.json', 'w'))
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     row = [l for l in r.stdout.splitlines() if l.startswith('second-reading')][0].split()
