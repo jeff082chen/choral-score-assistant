@@ -132,7 +132,7 @@ register('clef-vote',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
 register('second-reading',
          'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence',
-         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length', 'unpitched', 'clef', 'other-systems'], makes='choice')
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length', 'unpitched', 'clef', 'other-systems', 'image:cross-heads'], makes='choice')
 register('length',
          'the one reading that fills the bar stands',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice')
@@ -206,6 +206,191 @@ register('tied-pitch',
 register('prefer-homr',
          "where no rule decides between two readings of a bar, homr's stands (off: Audiveris' stands)",
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice', follows=['length', 'rest-or-notes', 'doubling'])
+
+
+
+# The detectors: what the page image shows, measured where the engines do not tell or do not agree (pipeline/page_image.py,
+# and staves.py for the staves). A rule that looks at one names it in its evidence as image:<name>. A detector is
+# registered with
+#   name        as rules name it (image:<name>)
+#   function    module.function that measures it
+#   what        one sentence: what it finds on the page
+#   thresholds  every number the function uses, as for a rule (name, value, relative to, where it comes from); a
+#               convention of image processing (a grey level's range, pixel neighbourhoods) is named as such
+#   reads       the image it is given: gray (the page as it is), binary (the page binarised by Otsu's threshold), and
+#               staves (where the staves are)
+#   used_by     the rules that read it, or 'fuse_page' and the like where it is called with no rule to switch it off
+Detector = collections.namedtuple('Detector', 'name function what thresholds reads used_by')
+DETECTORS = {}
+IMAGE = {'gray', 'binary', 'staves'}
+GREY = ('ink', 140, 'grey level (0 black, 255 white)', UNMEASURED)
+CONVENTION = 'a convention of image processing'
+
+
+def detector(name, function, what, thresholds, reads, used_by):
+    """enter a detector; anything missing or unknown is refused"""
+    if not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', name) or name in DETECTORS:
+        raise ValueError(f'detector name {name!r}: malformed or registered twice')
+    if not re.fullmatch(r'[a-z_]+\.[a-z_]+', function) or not isinstance(what, str) or not what.strip():
+        raise ValueError(f'{name}: a detector needs its function (module.function) and what it finds')
+    for t in thresholds:
+        if len(t) != 4 or not all(isinstance(x, str) and x.strip() for x in (t[0], t[2], t[3])) or not isinstance(t[1], (int, float)):
+            raise ValueError(f'{name}: a threshold needs a name, a number, what it is relative to and where it comes from: {t!r}')
+    if not reads or not set(reads) <= IMAGE:
+        raise ValueError(f'{name}: unknown image {sorted(set(reads) - IMAGE)}')
+    if not used_by or not all(u in REGISTRY or re.fullmatch(r'[a-z_]+', u) for u in used_by):
+        raise ValueError(f'{name}: used by what? {used_by!r}')
+    DETECTORS[name] = Detector(name, function, what, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(used_by))
+
+
+detector('staves', 'staves.detect', 'the five-line staves of a page: where their lines run and how far apart they stand '
+         '(with the functions of staves.py it calls; the binarisation is common.binarize)',
+         thresholds=[('SMALL', 0.72, "the page's staff spacing (a second look for smaller staves)", UNMEASURED),
+                     ('FAINT', 10, 'grey levels darker than the paper: a pale line', UNMEASURED),
+                     ('FAINT_SHARE', 70, 'percent of the points of a pale line', UNMEASURED),
+                     ('sample', 60, 'columns sampled for the spacing; and pixels, the least width of a strip', UNMEASURED),
+                     ('margin', 0.1, 'page width left out either side of the sample', UNMEASURED),
+                     ('margin_to', 0.9, 'page width where the sample ends', UNMEASURED),
+                     ('runs_black', 64, 'pixels: the longest black run counted', UNMEASURED),
+                     ('runs_white', 256, 'pixels: the longest white run counted', CONVENTION),
+                     ('lines', 5, 'lines of a staff; and pixels around a line, the window looked in for its ink', 'the staff'),
+                     ('least', 3, 'pixels: the least white run, and the least thickness; strips a staff is seen in', UNMEASURED),
+                     ('two', 2, 'pixels either side of a line; staff spacing of white that ends a staff; strips of overlap', UNMEASURED),
+                     ('four', 4, 'of the 5 lines inked at the end of a staff; strips a staff may skip', UNMEASURED),
+                     ('mask_min', 15, 'pixels: the least length of a line', UNMEASURED), ('mask', 2.2, 'staff spacing: the length of a line', UNMEASURED),
+                     ('row', 0.45, 'width of the strip a line row inks', UNMEASURED),
+                     ('thin', 0.32, 'staff spacing: the thickest thin line', UNMEASURED), ('heavy', 0.45, 'staff spacing: the thickest heavy line', UNMEASURED),
+                     ('gap_min', 0.7, 'staff spacing between two lines', UNMEASURED), ('gap_max', 1.35, 'staff spacing between two lines', UNMEASURED),
+                     ('even', 0.3, 'staff spacing: how far the gaps may differ', UNMEASURED),
+                     ('slope', 0.06, 'rise over run of a staff from strip to strip; and staff spacing per pixel two parts of one staff may stand apart', UNMEASURED),
+                     ('step', 0.5, 'staff spacing a line may move from one strip to the next; two candidates on the same lines', UNMEASURED),
+                     ('step_far', 0.8, 'staff spacing, across a skipped strip', UNMEASURED),
+                     ('pale_w', 30, 'pixels: the least width of a stretch for pale lines', UNMEASURED), ('pale_ws', 6, 'staff spacing: its width', UNMEASURED),
+                     ('paper', 0.35, 'staff spacing above and below a pale line', UNMEASURED),
+                     ('strip', 7, 'staff spacing: the width of a strip', UNMEASURED),
+                     ('short', 12, 'staff spacing: the shortest staff', UNMEASURED),
+                     ('clash', 4.6, 'staff spacing: two staves this close are one', UNMEASURED)],
+         reads=['gray'], used_by=['staff-from-engine', 'join-groups'])
+detector('systems', 'page_image.group_systems', 'the staves of a page that one line down their left edge joins into a system',
+         thresholds=[('JOIN', 0.9, 'gap between two staves the line must cover', UNMEASURED),
+                     ('LEAN', 0.06, 'rise over run of the line', UNMEASURED),
+                     ('white', 255, 'grey level', CONVENTION),
+                     ('block', 15, 'pixels: the least block of the local threshold', UNMEASURED),
+                     ('block_share', 60, 'page widths: the block is the width over this', UNMEASURED),
+                     ('local', 12, 'grey levels under the mean of the block', UNMEASURED),
+                     ('pale', 215, 'grey level: lighter is no ink', UNMEASURED),
+                     ('reach', 3, 'staff spacing left of where the staves begin; and the least width of the dilation, pixels', UNMEASURED),
+                     ('widen', 4, 'staff spacing over the width of the dilation', UNMEASURED)],
+         reads=['gray', 'staves'], used_by=['fuse_page'])
+detector('barlines', 'page_image.image_barlines', 'the bar lines of a system: ink down every staff from top line to bottom line at one x',
+         thresholds=[('THR', 0.95, 'height of a staff the line covers', UNMEASURED),
+                     ('near', 0.3, 'staff spacing: how far a line may stand from staff to staff', UNMEASURED),
+                     ('staves', 0.7, 'staves of the system the line crosses', UNMEASURED),
+                     ('least', 2, 'staves the line crosses (where the system has more than one); window half-widths', UNMEASURED),
+                     ('one_line', 1.2, 'staff spacing: hits closer than this are one line', UNMEASURED),
+                     ('edge', 3, 'staff spacing: a line nearer the start of the staff is its left edge, nearer its end the end', UNMEASURED)],
+         reads=['binary', 'staves'], used_by=['join-groups', 'bar-count', 'image-bar-lines', 'unread-system'])
+detector('cross-heads', 'page_image.cross_head', 'whether a notehead is drawn as a cross: ink in its four corners, little in the middle of its sides, no white shut in',
+         thresholds=[GREY, ('window', 1.6, 'staff spacing: half the window; and the height of a stem', UNMEASURED),
+                     ('lines', 0.75, 'width of the window a staff line inks', UNMEASURED),
+                     ('centre', 3, 'times the window is centred on the ink; and the cells of the grid over the head', UNMEASURED),
+                     ('last_cell', 2, 'cells of the 3 x 3 grid (the last of them)', 'the grid'),
+                     ('box_h', 0.7, 'staff spacing: half the height of the box to centre in', UNMEASURED),
+                     ('box_w', 0.8, 'staff spacing: half its width', UNMEASURED),
+                     ('nothing', 0.1, 'square staff spacing of ink in the box', UNMEASURED),
+                     ('head_w', 0.6, 'staff spacing: half the width of a head', UNMEASURED),
+                     ('head_h', 0.5, 'staff spacing: half its height; and how far a white hole may stand from its centre', UNMEASURED),
+                     ('corners', 0.15, 'share of ink: corners over sides', UNMEASURED),
+                     ('corner', 0.3, 'share of ink in each corner; and staff spacing, the side of a hole', UNMEASURED),
+                     ('neighbours', 4, 'pixels around one, for white shut in', CONVENTION)],
+         reads=['gray'], used_by=['cross-heads', 'keyboard-no-cross', 'second-reading'])
+detector('dots', 'page_image.dot_seen', 'whether a dot stands right of a notehead: a small round blob free of the staff lines',
+         thresholds=[GREY, ('from', 0.6, 'staff spacing right of the head', UNMEASURED), ('to', 2.0, 'staff spacing right of the head', UNMEASURED),
+                     ('height', 0.8, 'staff spacing above and below the head', UNMEASURED),
+                     ('lines_reach', 3, 'staff spacing either side to tell the staff lines', UNMEASURED),
+                     ('lines', 0.75, 'width a staff line inks', UNMEASURED),
+                     ('w_min', 0.15, 'staff spacing', UNMEASURED), ('h_min', 0.12, 'staff spacing', UNMEASURED),
+                     ('size_max', 0.55, 'staff spacing, width and height', UNMEASURED), ('fill', 0.5, 'the box of the blob', UNMEASURED),
+                     ('neighbours', 8, 'pixels around one', CONVENTION)],
+         reads=['gray'], used_by=['undot'])
+detector('octave-clef', 'page_image.eight_under_clef', 'whether an 8 hangs under the clef of a staff: where the ink under the clef ends',
+         thresholds=[GREY, ('EIGHT_from', 2.3, 'staff spacing under the bottom line', UNMEASURED),
+                     ('EIGHT_to', 3.25, 'staff spacing under the bottom line', UNMEASURED),
+                     ('top', 0.5, 'staff spacing under the bottom line the window begins; and half a row in the depth', UNMEASURED),
+                     ('bottom', 4.5, 'staff spacing under the bottom line it ends', UNMEASURED),
+                     ('left', 0.7, 'staff spacing right of where the staff begins', UNMEASURED),
+                     ('right', 3.2, 'staff spacing right of where it begins', UNMEASURED),
+                     ('runs_on', 0.9, 'height of the window: a column inked so far down is a line that runs on', UNMEASURED),
+                     ('gap', 0.3, 'staff spacing of white that ends the ink', UNMEASURED)],
+         reads=['gray', 'staves'], used_by=['octave-clef-image'])
+detector('repeat-sign', 'page_image.repeat_glyph', "whether a bar holds nothing but the sign 'repeat the bar before': one slanted stroke, a dot either side",
+         thresholds=[GREY, ('pad', 0.6, 'staff spacing in from the bar lines', UNMEASURED),
+                     ('narrow', 3, 'staff spacing: a narrower bar holds no sign; the height of a bar line; the thirds of the bar', UNMEASURED),
+                     ('lines', 0.3, 'width a staff line inks', UNMEASURED),
+                     ('join', 2, 'pixels over the thickness of a line, to join what it cut; staff spacing at the edge', UNMEASURED),
+                     ('edge', 0.12, 'width of the bar at either edge', UNMEASURED),
+                     ('speck', 0.15, 'staff spacing: the side of the least blob', UNMEASURED), ('low', 0.2, 'staff spacing: the least height', UNMEASURED),
+                     ('bar_line', 0.4, 'staff spacing: the widest bar line', UNMEASURED),
+                     ('stroke_h', 1.2, 'staff spacing: the least height of the stroke', UNMEASURED), ('stroke_h_max', 3.2, 'staff spacing', UNMEASURED),
+                     ('stroke_w', 0.8, 'staff spacing: the least width of the stroke; the widest dot', UNMEASURED),
+                     ('fill', 0.5, 'the box of the stroke', UNMEASURED), ('along', 0.35, 'the box: off the diagonal', UNMEASURED),
+                     ('diagonal', 0.65, 'ink of the stroke along its diagonal', UNMEASURED),
+                     ('neighbours', 8, 'pixels around one', CONVENTION)],
+         reads=['gray'], used_by=['repeat-sign'])
+detector('tie-arrives', 'page_image.tie_arrives', 'whether a curve arrives at a notehead from the left and ends there',
+         thresholds=[GREY, ('back', 6, 'staff spacing left of the head, and either side to tell the lines', UNMEASURED),
+                     ('ahead', 3, 'staff spacing right of the head', UNMEASURED),
+                     ('high', 2, 'staff spacing above and below; the least room left of the head; pixels to join what a line cut', UNMEASURED),
+                     ('lines', 0.6, 'width a staff line inks', UNMEASURED),
+                     ('head_l', 0.7, 'staff spacing left of the head', UNMEASURED), ('head_r', 0.9, 'staff spacing right of it (its stem)', UNMEASURED),
+                     ('arc_w', 1.2, 'staff spacing: the least width of the curve', UNMEASURED),
+                     ('thin', 0.62, 'the box of the curve', UNMEASURED), ('arrives', 0.8, 'staff spacing short of the head', UNMEASURED),
+                     ('leaves', 0.5, 'staff spacing: a curve right of the head that leaves it', UNMEASURED),
+                     ('neighbours', 8, 'pixels around one', CONVENTION)],
+         reads=['gray'], used_by=['page-tie', 'line-tie'])
+detector('ottava', 'page_image.ottava_marks', "the 8 of an '8va' / '8vb' outside the staves, and where its dashed line ends",
+         thresholds=[('ink', 185, 'grey level (0 black, 255 white)', UNMEASURED),
+                     ('h_min', 1.5, 'staff spacing: the least height of the 8', UNMEASURED), ('h_max', 2.6, 'staff spacing; and its widest, over its height', UNMEASURED),
+                     ('w_min', 0.55, 'its height: the least width; the least height of its holes', UNMEASURED),
+                     ('off_staff', 0.5, 'staff spacing outside the staves', UNMEASURED), ('hole', 0.12, 'staff spacing: the side of a hole; the width of a straight back', UNMEASURED),
+                     ('holes', 2, 'holes of the 8; pixels the holes may overlap', 'the shape of an 8'), ('holes_max', 4, 'holes with letters joined', UNMEASURED),
+                     ('apart', 0.45, 'its height: how far the holes may stand apart sideways', UNMEASURED),
+                     ('w8', 0.8, 'its height: the width of the 8 itself; the share of its hull it fills', UNMEASURED),
+                     ('round', 0.9, 'width of a hole: its least height', UNMEASURED), ('back', 0.75, 'rows of the 8 that begin at its left', UNMEASURED),
+                     ('raised', 0.72, 'its height: where the letters after it end', UNMEASURED), ('after', 2.2, 'staff spacing after it', UNMEASURED),
+                     ('band', 0.7, 'its height: the band the letters and dashes stand in', UNMEASURED),
+                     ('wide', 0.95, 'its height: an 8 this wide has its letters joined', UNMEASURED),
+                     ('line_max', 60, 'staff spacing: the longest line', UNMEASURED), ('dash', 1.6, 'staff spacing: the longest dash', UNMEASURED),
+                     ('small', 1.2, 'staff spacing: the widest letter', UNMEASURED), ('gap', 1.8, 'staff spacing between dashes', UNMEASURED),
+                     ('line_min', 2.4, 'staff spacing: the shortest line', UNMEASURED)],
+         reads=['gray', 'staves'], used_by=['ottava'])
+detector('fermata', 'page_image.fermata_marks', 'fermatas outside the staves: a thin arc with a dot at its middle',
+         thresholds=[('ink', 150, 'grey level (0 black, 255 white)', UNMEASURED),
+                     ('dot', 0.2, 'staff spacing: the least side of the dot; how far apart its sides; and the arc width the dot may stand off its middle', UNMEASURED),
+                     ('dot_max', 0.65, 'staff spacing', UNMEASURED), ('dot_fill', 0.6, 'the box of the dot', UNMEASURED),
+                     ('arc_w', 1.3, 'staff spacing', UNMEASURED), ('arc_w_max', 3.5, 'staff spacing', UNMEASURED),
+                     ('arc_h', 0.5, 'staff spacing; and the share of its box the arc inks at most', UNMEASURED), ('arc_h_max', 1.8, 'staff spacing', UNMEASURED),
+                     ('flat', 1.4, 'its height: the least width', UNMEASURED),
+                     ('off_staff', 0.3, 'staff spacing outside the staves; the margin kept clear', UNMEASURED),
+                     ('ends', 6, 'width of the arc: its ends', UNMEASURED), ('middle', 2, 'pixels either side of the middle', UNMEASURED),
+                     ('neighbours', 8, 'pixels around one', CONVENTION)],
+         reads=['gray', 'staves'], used_by=['fermata-image'])
+
+
+def check_detectors():
+    """every image:<name> a rule names as evidence is a registered detector, and every rule a detector says it is
+    used by names it"""
+    for r in REGISTRY.values():
+        unknown = [e for e in r.evidence if e.startswith('image:') and e[6:] not in DETECTORS]
+        if unknown:
+            raise ValueError(f'{r.name}: no such detector {unknown}')
+    for d in DETECTORS.values():
+        silent = [u for u in d.used_by if u in REGISTRY and 'image:' + d.name not in REGISTRY[u].evidence]
+        if silent:
+            raise ValueError(f'{d.name}: used by {silent}, whose evidence does not name it')
+
+
+check_detectors()
 
 
 VALUES = {(r.name, t[0]): t[1] for r in REGISTRY.values() for t in r.thresholds}
