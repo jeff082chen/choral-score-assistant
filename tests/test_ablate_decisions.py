@@ -138,18 +138,6 @@ def test_a_bar_repeated_by_sign_takes_over_what_changed_in_the_bar_before(tmp_pa
     assert row[6:8] == ['3', '1'] and 'bar 2' in r.stdout          # bars changed 3; bar 2 has no reason
 
 
-def test_a_rule_the_switched_off_one_follows_is_handed_on_too(tmp_path):
-    R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=True, after=None, **{'from': []})
-    n = table(tmp_path, 'cross-heads', [R('cross-heads', 0), R('keyboard-no-cross', 1)], [])       # in another bar
-    assert n == dict(own=1, left=0, handed=1, downstr=0, undecl=0)
-
-
-def test_it_is_handed_on_even_where_the_switched_off_rule_decided_nothing(tmp_path):
-    R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=True, after=None, **{'from': []})
-    n = table(tmp_path, 'cross-heads', [R('keyboard-no-cross', 1)], [])
-    assert n == dict(own=0, left=0, handed=1, downstr=0, undecl=0)
-
-
 def test_other_bar_lines_are_another_reading_by_homr_of_the_bars_of_the_system(tmp_path):
     X = dict(rule='image-bar-lines', step='fuse', at=dict(page=1, system=0), field='extents', before='homr', after='image', **{'from': []})
     R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='h', before=1, after=None, **{'from': []})
@@ -235,3 +223,14 @@ def test_a_choice_another_whole_bar_decision_took_over_is_not_idle(tmp_path):
         json.dump(dict(decisions=recs), open(os.path.join(d, name + '.decisions.json'), 'w'))
     r = subprocess.run([sys.executable, TOOL, str(tmp_path / 'out')], capture_output=True, text=True)
     assert int([l for l in r.stdout.splitlines() if l.startswith('length')][0].split()[3]) == 0
+
+
+def test_what_a_rule_that_records_nothing_kept_another_from_is_handed_on(tmp_path):
+    """keyboard-no-cross changes no value and records nothing; cross-heads is registered as following it"""
+    R = lambda rule, col: dict(rule=rule, step='fuse', at=at(col), field='unpitched', before=None, after=True, **{'from': []})
+    assert table(tmp_path, 'keyboard-no-cross', [], [R('cross-heads', 1)]) == dict(own=0, left=0, handed=1, downstr=0, undecl=0)
+    assert table(tmp_path / 'b', 'keyboard-no-cross', [], [R('fermata-vote', 1)])['undecl'] == 1         # a rule that does not follow it
+    # a rule that did record: its followers are held to its places as before
+    L = dict(rule='length', step='fuse', at=at(0), field='source', before=None, after='homr', **{'from': []})
+    far = dict(rule='rest-or-notes', step='fuse', at=dict(page=1, system=0, staff=0, col=1), field='source', before=None, after='homr', **{'from': []})
+    assert table(tmp_path / 'c', 'length', [L], [far])['handed'] == 0
