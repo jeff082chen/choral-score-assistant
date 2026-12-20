@@ -303,7 +303,7 @@ def main():
             step('3b audiveris on the straightened pages', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris',
                  '--source', 'rect', '--jobs', str(a.jobs)] + sw + pg, env, ok_codes=(0, 1), key='audiveris-rect')
         step('4 homr', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1), key='homr')
-        step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job] + pg, key='fuse')
+        step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
         # Noteheads drawn as crosses (spoken rhythm, claps, percussion on a five-line staff): fuse.py sees them in
         # the image. Audiveris reads the rhythm of such bars far better when told to look for crosses, but that
         # changes a few bars of ordinary pages, so only the pages that have them are read once more that way and
@@ -314,7 +314,7 @@ def main():
             step('5a audiveris looking for cross noteheads', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris',
                  '--tag', 'heads', '--jobs', str(a.jobs), '--switches', ','.join(options() + ['crossHeads']),
                  '--pages', ','.join(map(str, crosses))], env, ok_codes=(0, 1), key='audiveris-heads')
-            step('5 fuse again', [py, os.path.join(HERE, 'fuse.py'), job] + pg, key='fuse')
+            step('5 fuse again', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
         step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
         step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
 
@@ -328,7 +328,7 @@ def main():
         if options() != before:     # the answer names notation that was not looked for: the pages are read again
             read()
         else:                       # the lines of music follow the staves as the user names them (corrections.name_lines)
-            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job] + pg, key='fuse')
+            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
             step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
             step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
     step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3), key='questions')

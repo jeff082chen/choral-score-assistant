@@ -109,7 +109,7 @@ def test_other_options_change_the_steps_they_reach_and_how_many_pages_at_once_no
     run_once(out, monkeypatch)
     assert run_once(out, monkeypatch, ('--go', '--jobs', '4')) == []
     assert run_once(out, monkeypatch, ('--go', '--jobs', '4', '--tempo', '80')) == ['8 export']
-    assert run_once(out, monkeypatch, ('--go', '--lang', 'deu')) == ['5b percussion staves', '6 voices', '6b questions', '8 export',
+    assert run_once(out, monkeypatch, ('--go', '--lang', 'deu')) == ['5 fuse', '5b percussion staves', '6 voices', '6b questions', '8 export',
                                                                        '8b list the bars that need review']
 
 

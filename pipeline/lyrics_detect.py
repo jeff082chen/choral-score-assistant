@@ -11,7 +11,7 @@ order-preserving dynamic programme (cost = x distance; notes may stay without sy
 without a note is flagged "align": "none"). A missing verse is an ERROR (v1 silently used the last line).
 OCR text is a draft: status "ocr" until checked/typed ("checked").
 """
-import argparse, html, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, copy, html, json, os, re, shutil, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
@@ -34,7 +34,7 @@ def staves_from_notes(job, recs, parts):
         out.append(dict(sid=r['sid'], part=r['part'], page=p, x0=r['x0'], x1=r['x1'], s=r['s'],
                         top=lambda x, segs=segs, conv=conv: conv(x, line_at(segs, x)[0]),
                         bot=lambda x, segs=segs, conv=conv: conv(x, line_at(segs, x)[0] + 4 * line_at(segs, x)[1]),
-                        notes=sorted(ded.values(), key=lambda n: n['x'])))
+                        notes=sorted(ded.values(), key=lambda n: n['x']), read=r.get('read')))
     return out
 
 
@@ -114,6 +114,17 @@ def pdf_words(job, page, info):
         x0, y0, x1, y1 = (float(m.group(i)) for i in range(1, 5))     # pdftotext: already the displayed orientation
         words.append(dict(x0=x0 * k, x1=x1 * k, y0=y0 * k, y1=y1 * k, text=html.unescape(m.group(5))))
     return words
+def band_words(words, st, band):
+    """the words of a page's text layer (pdf_words) on a text line under the staff, as syllables"""
+    out = []
+    for w in words:
+        cy = (w['y0'] + w['y1']) / 2
+        if st['x0'] <= (w['x0'] + w['x1']) / 2 <= st['x1'] and band[0] - 0.5 * st['s'] <= cy <= band[1] + 0.5 * st['s']:
+            out.append(dict(x0=round(w['x0']), x1=round(w['x1']), x=round((w['x0'] + w['x1']) / 2),
+                            text=w['text'].strip('-–'), hy=w['text'].endswith('-'), status='pdftext'))
+    return out
+
+
 HEAD_HALF = 0.59       # half a black notehead in staff spaces (SMuFL noteheadBlack advance 1.18 sp)
 
 
@@ -205,21 +216,21 @@ def cmd_detect(a):
         b = binarize(gray)
         xm = (st['x0'] + st['x1']) / 2
         below = [o['top'](xm) for o in allst[p] if o['top'](xm) > st['bot'](xm) + 2 * st['s']]
-        bands = text_bands(b, st, min(below) if below else None)
+        read = st.get('read') if a.source == 'auto' and (st.get('read') or {}).get('lang') == a.lang else None
+        bands = [tuple(x) for x in read['bands']] if read is not None else text_bands(b, st, min(below) if below else None)
         if a.verse >= len(bands):
             problems.append(f'{st["sid"]}: verse {a.verse} requested, only {len(bands)} text line(s) found')
             continue
         band = bands[a.verse]
         syl = []
-        if a.source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector':
+        have = read is not None and a.verse < len(read['lines']) and read['lines'][a.verse] is not None
+        if have:
+            syl = copy.deepcopy(read['lines'][a.verse])        # the text fuse.py read (pipeline/lyric_text.py)
+        elif a.source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector':
             if p not in pdfw:
                 pdfw[p] = pdf_words(job, p, info[str(p)])
-            for w in pdfw[p]:
-                cy = (w['y0'] + w['y1']) / 2
-                if st['x0'] <= (w['x0'] + w['x1']) / 2 <= st['x1'] and band[0] - 0.5 * st['s'] <= cy <= band[1] + 0.5 * st['s']:
-                    syl.append(dict(x0=round(w['x0']), x1=round(w['x1']), x=round((w['x0'] + w['x1']) / 2),
-                                    text=w['text'].strip('-–'), hy=w['text'].endswith('-'), status='pdftext'))
-        if not syl and a.source in ('auto', 'ocr'):
+            syl = band_words(pdfw[p], st, band)
+        if not syl and not have and a.source in ('auto', 'ocr'):
             if not have_ocr:
                 die('tesseract not installed: type the text with "lyrics.py set" instead')
             syl = ocr_band(gray, st['x0'], st['x1'], band[0], band[1], st['s'], a.lang)

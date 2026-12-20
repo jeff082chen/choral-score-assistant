@@ -659,7 +659,7 @@ def settle_clefs(systems):
                 st['clef'] = st['clef_h']
 
 
-def run(job_path, pages=None):
+def run(job_path, pages=None, lang='eng'):
     from common import load_job, wpath
     job = load_job(job_path)
     work = wpath(job)
@@ -733,15 +733,25 @@ def run(job_path, pages=None):
     settle_clefs(systems)
     if rules.on('voice-lines'):
         name_lines(systems, rows)
+    # where the words under the staff begin (slur-new-word): the word starts of the page OCR (voices.py) at which
+    # the lyric text has a syllable; the lyric text is read once, under the sung staves only, and kept for the
+    # lyrics (pipeline/lyric_text.py)
+    import lyric_text
+    read = lyric_text.read(job, lyric_text.staff_records(systems, rows), lang)
     for s, inf in zip(systems, info):
-        for st, rec in zip(s['staves'], inf['staves']):
-            st['lyric_x'] = rec.get('lyric_x', [])        # where the words under the staff begin (see tidy)
+        for k, (st, rec) in enumerate(zip(s['staves'], inf['staves'])):
+            text = read.get(f'p{s["page"]}.s{s["system"]}.st{k}')
+            if text:
+                st['lyric_text'] = text
+            st['lyric_x'] = lyric_text.starts_read([t for line in text['lines'] if line for t in line],
+                                                   rec.get('lyric_x', []), st['spacing']) if text else []
     return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--pages'); ap.add_argument('--out')
+    ap.add_argument('--lang', default='eng', help='language of the lyrics, for the OCR of the lyric text (as lyrics.py)')
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
@@ -750,13 +760,13 @@ def main():
     if not rules.on('second-reading'):
         have = alone
     readings.AUD_VARIANT = have[0]
-    res = run(a.job, a.pages)
+    res = run(a.job, a.pages, a.lang)
     # the decisions of each fusion and of each merge, written as they are made (pipeline/decisions.py)
     fusions = [dict(reading='audiveris' + have[0], decisions=decisions.collect(res['systems'], to_json, mark=True))]
     merges = []
     for v in have[1:]:
         readings.AUD_VARIANT = v
-        alt = run(a.job, a.pages)
+        alt = run(a.job, a.pages, a.lang)
         fusions.append(dict(reading='audiveris' + v, decisions=decisions.collect(alt['systems'], to_json, mark=True)))
         res = merge(res, alt, v == '-heads', (have[0], v))
         merges.append(dict(reading='audiveris' + v, decisions=decisions.collect(res['systems'], to_json, mark=True)))

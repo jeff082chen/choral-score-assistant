@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import lyric_text  # noqa: E402
 
 
 def staff_notes(fused, voices):
@@ -25,7 +26,7 @@ def staff_notes(fused, voices):
             bar0 += fused['systems'][si - 1]['ncol']
         for k, st in enumerate(s['staves']):
             role = voices['systems'][si]['staves'][k]
-            if role['role'] != 'voice' or not role['voices']:
+            if not lyric_text.sung_staff(role):
                 continue
             sp = st['spacing']; notes = []; tied = set()
             for c, b in enumerate(st['bars']):
@@ -44,7 +45,7 @@ def staff_notes(fused, voices):
             recs.append(dict(sid=f'p{s["page"]}.s{s["system"]}.st{k}', part='+'.join(role['voices']), page=s['page'],
                              x0=st['x0'], x1=st.get('x1', s['extents'][-1][1]), s=sp,
                              segs=[[st['x0'], st['top'], sp], [st.get('x1', s['extents'][-1][1]), st['top'], sp]],
-                             notes=notes))
+                             notes=notes, read=st.get('lyric_text')))
     return recs
 
 
