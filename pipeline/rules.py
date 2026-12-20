@@ -19,8 +19,10 @@ A rule is registered with
               every column starts, so it bears on the length of any column of that system), unpitched (a bar of
               cross noteheads), extents (where the system's bar lines are), line (the lines of music a staff
               carries, voice-lines'), staff (a staff added to the system, staff-from-engine).
-              And: image:<detector>, lyrics, time-signature, answers, model, voices (the role voices.py gives a
-              staff: a sung staff, a keyboard, an instrument).
+              And: image:<detector>, time-signature, answers, model, voices (the role voices.py gives a staff: a
+              sung staff, a keyboard, an instrument), page-text (the words the OCR of the whole page reads under a
+              staff, voices.py), lyrics (the lyric text read under a sung staff, lyric_text.py: every text line on a
+              page with a text layer, the first line only on a page of pixels).
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
@@ -36,7 +38,7 @@ UNMEASURED = 'UNMEASURED'
 READS = {'audiveris', 'homr', 'adopted'}
 WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else it looks
 FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
-EVIDENCE = WHERE | FIELDS | {'lyrics', 'time-signature', 'answers', 'model', 'voices'}     # and image:<detector>
+EVIDENCE = WHERE | FIELDS | {'lyrics', 'page-text', 'time-signature', 'answers', 'model', 'voices'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
 Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
 REGISTRY = {}
@@ -151,10 +153,11 @@ register('tie-union',
          'where both engines read the same notes, a tie either saw is kept (the same notes: onset, length, letter and octave; the accidental is not compared, system-key and tied-pitch settle it, and tied-pitch needs the tie first)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['unpitched'], makes='tie')
 register('slur-new-word',
-         'a tie leading to a note with a new word under it is a slur (a word: one the page OCR and the lyric text both read, under a sung staff)',
+         'a tie leading to a note with a new word under it is a slur; a word is taken only where two readings agree: a word the OCR of the whole page begins (page-text) where the lyric text read under a sung staff has a syllable with a letter (lyrics), from syllable_before before the syllable to syllable_after after its end',
          thresholds=[('centre', 0.5, 'staff spacing', UNMEASURED), ('before', 1.5, 'staff spacing', UNMEASURED), ('after', 2.5, 'staff spacing', UNMEASURED),
-                     ('syllable_before', 1.0, 'staff spacing', UNMEASURED), ('syllable_after', 0.5, 'staff spacing', UNMEASURED)],
-         reads=['homr', 'adopted'], evidence=['lyrics', 'voices', 'length', 'neighbour-bars', 'unpitched'], makes='tie')
+                     ('syllable_before', 1.0, 'staff spacing', UNMEASURED + ': set by hand, not tuned'),
+                     ('syllable_after', 0.5, 'staff spacing', UNMEASURED + ': set by hand, not tuned')],
+         reads=['homr', 'adopted'], evidence=['page-text', 'lyrics', 'voices', 'length', 'neighbour-bars', 'unpitched'], makes='tie')
 register('chord-tie',
          'a chord tied in part to the same chord is tied whole',
          thresholds=[], reads=['adopted'], evidence=['length', 'neighbour-bars'], makes='tie')
