@@ -142,9 +142,9 @@ def test_the_key_is_the_one_fuse_decided_bar_by_bar():
 
 def test_a_system_without_notes_keeps_the_key_before_it():
     rests = dict(ncol=2, staves=[dict(clef=['G', 2, 0], key=0, role='voice', bars=[dict(events=[dict(onset='0', dur='1', rest=True, pitches=[])])] * 2)])
-    systems = [rests, key_system((-2, [None, None])), rests, key_system((-2, [None, -3]))]
-    # before the first system with notes: its key; after it: the key before
-    assert export.keys_read(systems) == [[-2, -2], [-2, -2], [-2, -2], [-2, -3]]
+    systems = [rests, key_system((-2, [None, None])), key_system((0, [None, 1])), rests]
+    # before the first system with notes: its key; after it: the key of the bar before, not the piece's first
+    assert export.keys_read(systems) == [[-2, -2], [-2, -2], [0, 1], [1, 1]]
 
 
 def test_a_transposing_staff_does_not_outvote_the_others():

@@ -29,6 +29,12 @@ def tonic_pc(fifths):
     return (7 * fifths) % 12
 
 
+def name_in_bar(p, style, st, b):
+    """the name of a note of bar b of staff st: in the key in force in the bar, the staff's key unless the key changed
+    inside the system (fuse.system_key: the bar's key)"""
+    return name(p, style, b.get('key', st.get('key')))
+
+
 def name(p, style, key):
     step, alter, _octave = p[0], int(p[1]), int(p[2])
     if style == 'letter':
@@ -98,7 +104,7 @@ def main():
                             x, est = xa + 1.5 * sp + float(F(e['onset']) / L) * (xb - xa - 2.5 * sp), True
                         counts['estimated' if est else 'measured'] += 1
                         ps = sorted(e['pitches'], key=lambda q: -(12 * int(q[2]) + SEMI[q[0]] + int(q[1])))
-                        txt = '/'.join(name(q, a.style, b.get('key', st.get('key'))) for q in ps)     # the key in force in the bar (fuse.system_key)
+                        txt = '/'.join(name_in_bar(q, a.style, st, b) for q in ps)
                         w = dr.textlength(txt, font=font)
                         # two rows so that names of close notes do not overlap
                         row = 1 - row if x - w / 2 < last_x + 0.3 * sp else 0
