@@ -27,6 +27,11 @@ language}.
 
 The lyrics step (lyrics.py) takes the syllables from it instead of reading the text again.
 
+Each staff also carries role, the role voices.py gave it (voice, keyboard, instrument, skip; what the user
+answered about the staff counts, as in voices.py), read by system-key only. A system whose key the staves did not
+settle and homr's readings did (system-key) carries key_by "tie", and a line in its conflicts, for the user to say
+the key.
+
 The work is split over four modules: page_image.py (what the image shows), readings.py (each engine's notes on the
 staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
 The rules are named in rules.py.

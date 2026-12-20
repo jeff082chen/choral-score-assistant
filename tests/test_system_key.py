@@ -134,3 +134,17 @@ def test_a_staff_set_aside_as_no_music_does_not_vote_and_keeps_its_key():
     system_key([sy])
     assert keys(sy) == [-1, -1, 0, 0, 0, 0] and 'key_by' not in sy
     assert all(decisions.KEY not in d for d in skipped)
+
+
+def test_a_staff_of_cross_noteheads_does_not_vote_and_keeps_its_key():
+    # three staves of cross noteheads (both engines read a treble clef and no key) would outvote two staves with
+    # one flat; outvoted, they would be set to one flat themselves
+    drums = [staff(0, 0) for _ in range(3)]
+    for d in drums:
+        d['bars'][0]['unpitched'] = True
+    sy = system(staff(-1, -1), staff(-1, -1), *drums)
+    system_key([sy])
+    assert keys(sy) == [-1, -1, 0, 0, 0]
+    sy = system(staff(-1, -1), staff(-1, -1), staff(-1, -1), *[dict(d, bars=[dict(d['bars'][0])]) for d in drums[:1]])
+    system_key([sy])
+    assert keys(sy) == [-1, -1, -1, 0]

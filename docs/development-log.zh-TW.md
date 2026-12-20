@@ -233,3 +233,13 @@
 - 歌詞文字在 fuse 讀一次，存在 fused.json 人聲譜表的新欄位 lyric_text（各行音節，掃描頁只讀第一行；格式見 pipeline/fuse.py 開頭說明）。lyric_x 改成只留歌詞文字在該處有含字母音節的字開頭。歌詞步驟改用 lyric_text，不再自己讀。
 - 下游讀 fused.json 的步驟（percussion、voices、questions、arbitrate、export、review）都不讀 lyric_text；lyric_x 只有 slur-new-word 讀。001–121 的回歸（無模型、模型重放）確認除了 slur-new-word 改判及其帶動的連結線、歌詞配給，輸出不變；voices.json 對基準 0 份改變。
 - 範圍：只有 (b)。(a)「單獨的 a、con 算歌詞」疊在 (b) 上淨效益 1 條，不併入（RECOGNITION-FIX-KNOWN 第 11 項）。
+
+## 辨識修正批次：system-key 由兩個引擎對稱決定系統調號（2026-12-20）
+
+- 每條有音高的譜表出兩票：Audiveris 讀到的調號，以及 homr 在該系統第一個讀到調號的小節的調號。不再先採用 Audiveris 的調號。至少 3 票而且過半的調號就是系統調號（這兩個門檻是在 001–121 上設定的）。
+- 沒有調號過半而且讀法不一致時，取 homr 自己票數多的那個調號。這是量出來的偏好：兩引擎讀法不同的譜表，001–121 是 homr 對 324 條、Audiveris 對 171 條；保留組是 311 對 62。這不代表 homr 可靠。這樣決定的系統會標 key_by "tie"，conflicts 多一行，留給使用者指定調號。
+- 移調樂器的例外，要兩個引擎都讀成另一個調號，而且譜表不是人聲。人聲譜表上兩引擎一致、但被票數壓過時，conflicts 會記一行。打擊譜表（任一引擎讀到打擊譜號，或有音符的小節過半是叉形符頭）和 skip 譜表不投票，調號也不改。
+- 譜表調號被改動時，記一筆 field 為 key 的譜表層決策。before 是 fuse_page 給的初值（Audiveris 有讀法時用它的調號，否則用 homr 的），after 是系統調號。
+- fused.json 每條譜表新增 role 欄位，內容是 voices.py 給的角色。下游只有 system-key 讀它；percussion、voices、questions、arbitrate、export、review 都不讀。
+- 驗收（001–121，137 份，對 baseline11；真值是 663 個對頁過的系統）：無模型時，96 個調號錯的系統剩 1 個；原本對的 567 個沒有一個變錯；輸出音高 0 格變動；首調唱名錯的音由 2608 個降為 0；只有 087 的 MIDI 與 MusicXML 調號改變。處理時間 65 分（原本 68 分）。
+
