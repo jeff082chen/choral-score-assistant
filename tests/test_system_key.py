@@ -18,7 +18,7 @@ def staff(ka, kh, role='voice', clef=('G', 2, 0), step='B'):
     """one staff of one bar: Audiveris read key ka, homr key kh; the adopted reading is Audiveris' (a plain note)"""
     a = [ev(step, 0)] if ka is not None else None
     h = [ev(step, -1 if kh is not None and kh < 0 else 0, kh)] if kh is not None else None
-    b = dict(a=frozen.freeze(a) if a else None, h=frozen.freeze(h) if h else None, events=[ev(step, 0)] if a else [ev(step, h[0]['pitches'][0][1], kh)],
+    b = dict(a=frozen.freeze(a) if a else None, h=frozen.freeze(h) if h else None, a_key=ka, events=[ev(step, 0)] if a else [ev(step, h[0]['pitches'][0][1], kh)],
              source='audiveris' if a else 'homr', L=F(1))
     return dict(clef=list(clef), key=ka if ka is not None else kh, key_a=ka, key_h=kh, role=role, bars=[b])
 
@@ -157,11 +157,10 @@ def long_staff(a_keys, h_keys, role='voice', a_steps=None, h_steps=None):
     for c, (ka, kh) in enumerate(zip(a_keys, h_keys)):
         a = [ev((a_steps or 'B' * len(a_keys))[c], 0)] if ka is not None else None
         h = [ev(*((h_steps[c] if h_steps else ('B', 0)) + (kh,)))] if kh is not None else None
-        bars.append(dict(a=frozen.freeze(a) if a else None, h=frozen.freeze(h) if h else None,
+        bars.append(dict(a=frozen.freeze(a) if a else None, h=frozen.freeze(h) if h else None, a_key=ka,
                          events=[dict(e) for e in (a or h)], source='audiveris' if a else 'homr', L=F(1)))
     ka0 = next((k for k in a_keys if k is not None), None)
-    return dict(clef=['G', 2, 0], key=ka0, key_a=ka0, key_a_bars=list(a_keys) if ka0 is not None else None,
-                key_h=kh, role=role, bars=bars)
+    return dict(clef=['G', 2, 0], key=ka0, key_a=ka0, key_h=kh, role=role, bars=bars)
 
 
 def long_system(*staves, page=1):
@@ -221,8 +220,8 @@ def test_after_a_change_a_plain_note_takes_the_sign_of_the_new_key():
     # adopted one), homr F sharp
     staves = [long_staff([0, 0, 1], [0, 0, 1], a_steps='BBF', h_steps=[('B', 0), ('B', 0), ('F', 1)]) for _ in range(3)]
     for st in staves:
-        st['key_a_bars'][2] = 0                  # Audiveris missed the change on its own reading of the bar
-    staves[1]['key_a_bars'][2] = 1; staves[2]['key_a_bars'][2] = 1
+        st['bars'][2]['a_key'] = 0               # Audiveris missed the change on its own reading of the bar
+    staves[1]['bars'][2]['a_key'] = 1; staves[2]['bars'][2]['a_key'] = 1
     sy = long_system(*staves)
     system_key([sy])
     b = sy['staves'][0]['bars'][2]
