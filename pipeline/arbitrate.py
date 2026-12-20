@@ -87,7 +87,9 @@ def grace_notes(fused, roles, work, host, model, cache, log, page, moved=()):
     one in five of its grace notes is none); Audiveris reads few. So where homr read one, the model looks at the
     place: a grace note it sees stands (grace_mark='seen' keeps it through corrections.grace_both), on the note of
     the reading in use that begins at the same moment, with all the grace notes homr read before that note.
-    Measured on 375 places of the test scores: 132 of 147 real grace notes kept, 4 of 33 misread ones.
+    homr's own reading is asked, not the adopted events: in a bar whose notes came from homr, grace-both has taken
+    its grace notes out of them before the model is asked. Measured on the 185 places of the sung staves of the test
+    scores, each judged on the page: 139 of 149 real grace notes kept, 2 of 31 misread ones (5 not to be told).
     Known to go wrong: a cue note or a small alternative note is a small note too and is answered yes; the picture
     is nine staff spaces wide, so a real grace note beside a misread one confirms it. Not asked: keyboard staves
     (homr finds few of their grace notes and misplaces them: of about 29 on two pages it placed none rightly), bars of
