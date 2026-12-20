@@ -130,6 +130,19 @@ def bar_lengths(cols, usual, before=None):
 RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
 
 
+def better_evidence(by, bx, heads_win=False):
+    """second-reading: does the other fusion's bar `by` rest on better evidence than the bar `bx` it would replace (the
+    order of RANK; `heads_win`: a tie goes to `by`)? Two statuses of `by` are no evidence for taking it:
+    - rule-doubling: the doubling rule is no evidence in a merge, either way. It decides by the pitches another staff
+      has, and a whole bar read in the wrong clef can share them by chance. So a bar of the other fusion that it decided
+      replaces nothing, and one of this fusion that it decided gives way to a bar whose length, or both engines, decide.
+    - rule-length when the two fusions give the bar different lengths: the length decided that reading against another
+      length than this fusion's. Both engines alike (agree) still count, since their agreement bears out the length."""
+    if by['status'] == 'rule-doubling' or (by['status'] == 'rule-length' and by['L'] != bx['L']):
+        return False
+    return RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + heads_win
+
+
 def taken_before(obj, field, otherwise):
     """what obj had for field before this merge: the after of the last second-reading decision of that field on it
     (an earlier merge took it from another fusion), otherwise what the main fusion had"""
@@ -156,8 +169,9 @@ def merge(main, alt, heads=False, variants=('', '')):
     """Two fusions of the same pages that differ only in which Audiveris reading was used. Audiveris reads bent
     pages better when they are straightened and flat pages better as they are, and no measure of the bend
     separates the two cases reliably, so both readings are made and each bar takes the fusion in which it was
-    decided on better evidence (both engines agree > a rule decided > one engine only > fixed preference). The
-    second Audiveris reading therefore counts only where it is confirmed by homr or by a rule; ties keep `main`.
+    decided on better evidence (both engines agree > a rule decided > one engine only > fixed preference; what counts
+    as evidence there: better_evidence). The second Audiveris reading therefore counts only where it is confirmed by
+    homr or by the bar's length; ties keep `main`.
     `heads`: the second reading looked for cross noteheads; in a bar of such notes it knows more and also wins a tie.
     A page whose systems or bar columns differ between the two is taken whole from the fusion with more agreeing bars."""
     by_page = collections.defaultdict(lambda: ([], []))
@@ -180,7 +194,7 @@ def merge(main, alt, heads=False, variants=('', '')):
         for x, y in zip(m, a):
             for sx, sy in zip(x['staves'], y['staves']):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
-                    if RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + (heads and cr):
+                    if better_evidence(by, bx, heads and cr):
                         sx['bars'][i] = dict(by, audiveris_page='alt'); note['bars_from_alt'] += 1
                         # what the bar was until now, and the fusion it is taken from: what each decision rests on
                         origin = (taken_before(bx, 'a', taken_before(x, 'a', 'audiveris' + variants[0])), 'audiveris' + variants[1])

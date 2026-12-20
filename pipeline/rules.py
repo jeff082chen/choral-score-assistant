@@ -132,7 +132,7 @@ register('clef-vote',
          'engines name different clefs: the clef the staff has in the other systems decides',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
 register('second-reading',
-         'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence',
+         'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence; the doubling rule is no evidence in that choice, and a length counts only where both readings give the bar the same length',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length', 'unpitched', 'clef', 'other-systems', 'image:cross-heads'], makes='choice')
 register('length',
          'the one reading that fills the bar stands',

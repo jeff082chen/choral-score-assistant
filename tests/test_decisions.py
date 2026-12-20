@@ -184,3 +184,27 @@ def test_a_page_taken_whole_by_a_second_merge_notes_the_fusion_the_first_took_it
     assert sorted((r['field'], r['before'], r['after'], r['from']) for r in got) == [
         ('a', 'audiveris', 'audiveris-heads', ['audiveris', 'audiveris-heads']),
         ('agreeing_bars', 2, 3, ['audiveris', 'audiveris-heads'])]
+
+
+def taken(main_status, alt_status, main_L=F(4), alt_L=F(4)):
+    """the status of the bar the merge keeps when the main fusion decided it by main_status and the other by alt_status"""
+    st = lambda status, L: dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single', bars=[dict(status=status, L=L, events=[])])
+    out, _ = merged(dict(systems=[dict(page=1, system=0, ncol=1, staves=[st(main_status, main_L)])]),
+                    dict(systems=[dict(page=1, system=0, ncol=1, staves=[st(alt_status, alt_L)])]))
+    return out['systems'][0]['staves'][0]['bars'][0]['status']
+
+
+def test_a_bar_the_doubling_rule_decided_in_the_second_fusion_replaces_nothing():
+    assert taken('prior', 'rule-doubling') == 'prior'
+    assert taken('single', 'rule-doubling') == 'single'
+
+
+def test_a_bar_the_doubling_rule_decided_in_the_main_fusion_gives_way_to_a_length_or_to_both_engines():
+    assert taken('rule-doubling', 'rule-length') == 'rule-length'
+    assert taken('rule-doubling', 'agree') == 'agree'
+
+
+def test_a_length_counts_only_where_both_fusions_give_the_bar_the_same_length_and_agreement_counts_anyway():
+    assert taken('single', 'rule-length') == 'rule-length'
+    assert taken('single', 'rule-length', alt_L=F(3)) == 'single'
+    assert taken('rule-length', 'agree', alt_L=F(3)) == 'agree'
