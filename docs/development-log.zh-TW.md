@@ -227,3 +227,9 @@
 3. fuse 第一輪的譜號投票，包含使用者標為不屬於樂曲的系統（與 voices.py 的第二次分析不同的原因之一）。可能的缺陷，待查，排進辨識修正批次。
 4. 倚音確認（arbitrate.grace_notes）的譜表歸屬：109 p28 s1 曾把 homr 的倚音對到打擊樂譜表，要查譜表歸屬與 unpitched 檢查為何沒有擋住；同一處第 5 行的倚音，兩引擎的採用結果都沒有。排進辨識修正批次。
 5. MusicXML 的 work-title 取自資料夾名稱，同一份譜放在不同資料夾結果不同。改寫前就如此，排在文字層階段。
+
+## 辨識修正批次第二項：slur-new-word 只認歌詞文字也讀到的字（2026-12-20）
+
+- 歌詞文字在 fuse 讀一次，存在 fused.json 人聲譜表的新欄位 lyric_text（各行音節，掃描頁只讀第一行；格式見 pipeline/fuse.py 開頭說明）。lyric_x 改成只留歌詞文字在該處有含字母音節的字開頭。歌詞步驟改用 lyric_text，不再自己讀。
+- 下游讀 fused.json 的步驟（percussion、voices、questions、arbitrate、export、review）都不讀 lyric_text；lyric_x 只有 slur-new-word 讀。001–121 的回歸（無模型、模型重放）確認除了 slur-new-word 改判及其帶動的連結線、歌詞配給，輸出不變；voices.json 對基準 0 份改變。
+- 範圍：只有 (b)。(a)「單獨的 a、con 算歌詞」疊在 (b) 上淨效益 1 條，不併入（RECOGNITION-FIX-KNOWN 第 11 項）。

@@ -17,6 +17,16 @@ What is decided by rule:
   what is left is settled by which engine the other staves' notes support (doubling), then by a fixed preference,
   and is marked 'uncertain' for an optional later check.
 
+Each staff of work/fused.json also carries what the words under it are, for slur-new-word: lyric_x, the places
+(pixels of the page image) where a word of the page OCR (voices.py) begins and the lyric text has a syllable with a
+letter ([] where there is no lyric text); and, on a sung staff whose text was read, lyric_text
+(pipeline/lyric_text.py): {"bands": the text lines found under the staff, [top, bottom] in pixels; "lines": for each
+line its syllables ({"text", "x0", "x1", "x": its centre, "hy": a hyphen follows, "status": pdftext or ocr; an OCR
+syllable also "conf"}), or null for a line not read (a page of pixels reads its first line only); "lang": the OCR
+language}.
+
+The lyrics step (lyrics.py) takes the syllables from it instead of reading the text again.
+
 The work is split over four modules: page_image.py (what the image shows), readings.py (each engine's notes on the
 staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
 The rules are named in rules.py.
