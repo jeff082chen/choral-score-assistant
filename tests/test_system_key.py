@@ -4,6 +4,7 @@ import os, sys
 from fractions import Fraction as F
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import decisions, frozen  # noqa: E402
+import fuse  # noqa: E402
 from fuse import system_key  # noqa: E402
 
 
@@ -226,3 +227,19 @@ def test_after_a_change_a_plain_note_takes_the_sign_of_the_new_key():
     system_key([sy])
     b = sy['staves'][0]['bars'][2]
     assert b['key'] == 1 and b['events'][0]['pitches'][0][:2] == ['F', 1] and b['key_set'] == [0, 1]
+
+
+def test_a_bar_taken_from_the_other_reading_brings_the_key_that_reading_read_it_under():
+    # the two Audiveris readings read the staff in different keys; the bar the merge takes is looked up under the
+    # key of the reading it comes from
+    def fusion(a_key, status):
+        st = dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single', key_a=a_key,
+                  bars=[dict(status=status, L=F(1), events=[], a_key=a_key)])
+        return dict(systems=[dict(page=1, system=0, ncol=1, staves=[st])])
+    main, alt = fusion(0, 'single'), fusion(-1, 'agree')
+    for f in (main, alt):
+        decisions.collect(f['systems'], mark=True)
+    out = fuse.merge(main, alt, variants=('-rect', ''))
+    st = out['systems'][0]['staves'][0]
+    assert st['bars'][0]['a_key'] == -1 and st['key_a'] == 0
+
