@@ -85,7 +85,7 @@ def read_audiveris(job_work, page, staves):
                       extents=[(s['left'], s['right']) for s in stacks] if len(stacks) == len(ms) else None,
                       kind='keyboard' if parts[pi]['staves'] > 1 else 'single',
                       repeats=[(m['repeat_start'], m['repeat_end'], m['endings']) for m in ms],
-                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms], key=ms[0]['key'],
+                      time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms], key=ms[0]['key'], keys=[m['key'] for m in ms],
                       again=[m['again'] for m in ms])
     return out
 

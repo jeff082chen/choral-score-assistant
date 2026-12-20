@@ -30,7 +30,9 @@ The lyrics step (lyrics.py) takes the syllables from it instead of reading the t
 Each staff also carries role, the role voices.py gave it (voice, keyboard, instrument, skip; what the user
 answered about the staff counts, as in voices.py), read by system-key only. A system whose key the staves did not
 settle and homr's readings did (system-key) carries key_by "tie", and a line in its conflicts, for the user to say
-the key.
+the key. A staff's key is the key its system opens with; where the key changes inside the system, every bar from
+the change on carries key, the new key (system-key; a staff's key_a_bars are the keys Audiveris read bar by bar).
+Read the key of a bar as bar.get('key', staff['key']).
 
 The work is split over four modules: page_image.py (what the image shows), readings.py (each engine's notes on the
 staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
@@ -502,7 +504,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
             hk = collections.Counter(e['key'] for e in (r['h'] or {}).get('events') or [] if e.get('key') is not None)
             sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars, key=key, a_oct=a_oct,
-                                         key_a=r['a']['key'] if r['a'] else None, key_h=hk.most_common(1)[0][0] if hk else None,
+                                         key_a=r['a']['key'] if r['a'] else None, key_a_bars=r['a']['keys'] if r['a'] and r['a_bars'] else None, key_h=hk.most_common(1)[0][0] if hk else None,
                                          clef_h=ch if ca and ch and ca[0] != ch[0] else None,
                                          shift=shift,
                                          kind='keyboard' if 'keyboard' in kinds else 'single',
@@ -626,11 +628,16 @@ def system_key(systems):
     voices.py gave it) and on which both engines read the same other key in at least 'apart' of its systems: a
     transposing instrument, left alone. A sung staff is never one: where both engines read another key on it and the
     votes go against them, it takes the system's key and the system notes the conflict.
-    A plain note on a degree the system's key alters and the key its reading was made with does not takes the
+    A key that changes inside a system is decided bar column by bar column in the same way (the votes: the key each
+    engine read in the bar): the key of the last column that decides one, where it is another than the system's and
+    the next system with a key opens in it (or there is none), from the first column that decides it on to the end
+    of the system; a column that goes back on its own is no change back. Every bar of the staves set to the system's key, from that column on, takes key, the
+    new key. One change a system: a second shows from the next system on.
+    A plain note on a degree the key in force alters and the key its reading was made with does not takes the
     sign where the other engine read the note with it: a staff read with fewer signs gets them; not the other way
     round (a staff read with a sign too many is mostly one whose first accidental was taken for a signature, and its
-    notes are right as they are). Not in a system in which the key changes (homr's bars do not all have one key):
-    what Audiveris read after the change is not known.
+    notes are right as they are; where Audiveris missed a change to a key with fewer signs, the signs it has too
+    many stay).
     -> the number of bars changed"""
     # a staff of drums has no key, and its votes would outweigh those of the staves with pitches: a staff either
     # engine read a percussion clef on, or most of whose bars with notes have cross noteheads (unpitched), is one;
@@ -649,23 +656,43 @@ def system_key(systems):
                 if e.get('key') is not None:
                     return e['key']
         return st.get('key_h')
-    cons, changes = [], []
-    for s in systems:
-        col = [collections.Counter(e['key'] for st in s['staves'] for e in BAR.reading(st['bars'][c], 'homr') or [] if e.get('key') is not None)
-               for c in range(s['ncol'])]
-        changes.append(len({x.most_common(1)[0][0] for x in col if x}) > 1)
-        sts = [st for st in s['staves'] if pitched(st)]
-        votes = collections.Counter(k for st in sts for k in (st.get('key_a'), opening(st)) if k is not None)
+
+    def at(st, c, engine):    # the key an engine read in bar c of a staff (homr: most of the notes of the bar)
+        if engine == 'audiveris':
+            return st['key_a_bars'][c] if st.get('key_a_bars') else st.get('key_a')
+        hk = collections.Counter(e['key'] for e in BAR.reading(st['bars'][c], 'homr') or [] if e.get('key') is not None)
+        return hk.most_common(1)[0][0] if hk else None
+
+    def vote(sts, reads):
+        """the key of the readings of these staves (reads(st) -> (Audiveris', homr's)), and how: None, or 'tie'"""
+        votes = collections.Counter(k for st in sts for k in reads(st) if k is not None)
         best = votes.most_common()
-        k = by = None
         if best and best[0][1] >= rules.value('system-key', 'votes') and best[0][1] > rules.value('system-key', 'majority') * sum(votes.values()):
-            k = best[0][0]
-        elif len(best) > 1:       # the readings disagree (one key read by all, on too few staves, is left as read)
+            return best[0][0], None
+        if len(best) > 1:         # the readings disagree (one key read by all, on too few staves, is left as read)
             top = {x for x, c in best if c == best[0][1]}
-            own = collections.Counter(opening(st) for st in sts if opening(st) is not None).most_common(2)
+            own = collections.Counter(reads(st)[1] for st in sts if reads(st)[1] is not None).most_common(2)
             if own and (len(own) == 1 or own[0][1] > own[1][1]) and own[0][0] in top:
-                k, by = own[0][0], 'tie'
-        cons.append((k, by))
+                return own[0][0], 'tie'
+        return None, None
+    cons, cols = [], []
+    for s in systems:
+        sts = [st for st in s['staves'] if pitched(st)]
+        cons.append(vote(sts, lambda st: (st.get('key_a'), opening(st))))
+        cols.append([vote(sts, lambda st: (at(st, c, 'audiveris'), at(st, c, 'homr'))) for c in range(s['ncol'])])
+    # A key that changes inside a system: the key the last bar that decides one has, where it is not the key the
+    # system opens with and the next system (with a key decided) opens in it, or there is none; from the first bar
+    # that decides it on. It holds to the end of the system: a bar that goes back to the old key on its own is no
+    # change back.
+    turn = []
+    for si, (s, (k, _)) in enumerate(zip(systems, cons)):
+        known = [(c, kc, by) for c, (kc, by) in enumerate(cols[si]) if c and kc is not None]
+        nk = next((x for x, _ in cons[si + 1:] if x is not None), None)
+        if k is None or not known or known[-1][1] == k or nk not in (None, known[-1][1]):
+            turn.append(None); continue
+        new = known[-1][1]
+        start = next(c for c, kc, _ in known if kc == new)
+        turn.append((start, new, any(by for c, kc, by in known if c >= start and kc == new)))
     apart = collections.Counter(); seen = collections.Counter()
     for s, (k, _) in zip(systems, cons):
         for i, st in enumerate(s['staves']):
@@ -673,12 +700,15 @@ def system_key(systems):
                 seen[(len(s['staves']), i)] += 1
                 apart[(len(s['staves']), i)] += st['key_a'] == opening(st) != k
     n = 0
-    for s, (k, by), change in zip(systems, cons, changes):
+    for s, (k, by), tn in zip(systems, cons, turn):
         if k is None:
             continue
         if by:
             s['key_by'] = by
             s['conflicts'].append(f'key: the staves do not agree on the key; homr\'s {k} is taken (a preference, not a reading both engines share)')
+        if tn and tn[2]:
+            s['key_by'] = 'tie'
+            s['conflicts'].append(f'key: from bar {tn[0] + 1} the staves do not agree on the new key; homr\'s {tn[1]} is taken (a preference, not a reading both engines share)')
         for i, st in enumerate(s['staves']):
             if not pitched(st):
                 continue
@@ -690,26 +720,27 @@ def system_key(systems):
             if st.get('key') != k:
                 decisions.note(st, 'system-key', 'key', st.get('key'), k, ('audiveris', 'homr', 'other-staves') + (('voices',) if st.get('role') == 'voice' else ()))
                 st['key'] = k
-            if change:
-                continue
-            for b in st['bars']:
+            for c, b in enumerate(st['bars']):
+                kk = k
+                if tn and c >= tn[0]:
+                    kk = b['key'] = tn[1]       # a decision of field key on the bar (decisions.watch)
                 keys = {e['key'] for e in b.get('events') or [] if e.get('key') is not None}
-                read = keys.pop() if len(keys) == 1 else st.get('key_a') if b.get('source') == 'audiveris' else None
-                # the other engine read the system's key on this staff, and where it read this bar it has the note
+                read = keys.pop() if len(keys) == 1 else at(st, c, 'audiveris') if b.get('source') == 'audiveris' else None
+                # the other engine read the key in force on this staff, and where it read this bar it has the note
                 # with the sign (a natural printed before the note is read by both)
-                other = opening(st) if b.get('source') == 'audiveris' else st.get('key_a')
-                if read is None or read == k or other != k:
+                other = at(st, c, 'homr') if b.get('source') == 'audiveris' else at(st, c, 'audiveris')
+                if read is None or read == kk or other != kk:
                     continue
                 theirs = BAR.reading(b, 'homr' if b.get('source') == 'audiveris' else 'audiveris')
                 said = {(str(F(x['onset'])), y[0], y[2]): y[1] for x in theirs or [] if not x['rest'] for y in x['pitches']}
                 changed = False
                 for e in b['events']:
                     for q, p in enumerate(e['pitches'] if not e['rest'] else ()):
-                        if p[1] == 0 and signed(p[0], read) == 0 and signed(p[0], k) \
-                                and said.get((str(F(e['onset'])), p[0], p[2])) == signed(p[0], k):
-                            e['pitches'][q] = type(p)([p[0], signed(p[0], k)] + list(p[2:])); changed = True
+                        if p[1] == 0 and signed(p[0], read) == 0 and signed(p[0], kk) \
+                                and said.get((str(F(e['onset'])), p[0], p[2])) == signed(p[0], kk):
+                            e['pitches'][q] = type(p)([p[0], signed(p[0], kk)] + list(p[2:])); changed = True
                 if changed:
-                    b['key_set'] = [read, k]; n += 1
+                    b['key_set'] = [read, kk]; n += 1
     return n
 
 

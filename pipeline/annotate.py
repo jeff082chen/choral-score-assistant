@@ -98,7 +98,7 @@ def main():
                             x, est = xa + 1.5 * sp + float(F(e['onset']) / L) * (xb - xa - 2.5 * sp), True
                         counts['estimated' if est else 'measured'] += 1
                         ps = sorted(e['pitches'], key=lambda q: -(12 * int(q[2]) + SEMI[q[0]] + int(q[1])))
-                        txt = '/'.join(name(q, a.style, st.get('key')) for q in ps)
+                        txt = '/'.join(name(q, a.style, b.get('key', st.get('key'))) for q in ps)     # the key in force in the bar (fuse.system_key)
                         w = dr.textlength(txt, font=font)
                         # two rows so that names of close notes do not overlap
                         row = 1 - row if x - w / 2 < last_x + 0.3 * sp else 0

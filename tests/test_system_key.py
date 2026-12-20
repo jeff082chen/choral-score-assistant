@@ -148,3 +148,82 @@ def test_a_staff_of_cross_noteheads_does_not_vote_and_keeps_its_key():
     sy = system(staff(-1, -1), staff(-1, -1), staff(-1, -1), *[dict(d, bars=[dict(d['bars'][0])]) for d in drums[:1]])
     system_key([sy])
     assert keys(sy) == [-1, -1, -1, 0]
+
+
+# keys that change inside a system: a staff over several bar columns, each engine's key bar by bar
+def long_staff(a_keys, h_keys, role='voice', a_steps=None, h_steps=None):
+    """a_keys, h_keys: the key each engine read in each bar (None: not read); the adopted reading is Audiveris'"""
+    bars = []
+    for c, (ka, kh) in enumerate(zip(a_keys, h_keys)):
+        a = [ev((a_steps or 'B' * len(a_keys))[c], 0)] if ka is not None else None
+        h = [ev(*((h_steps[c] if h_steps else ('B', 0)) + (kh,)))] if kh is not None else None
+        bars.append(dict(a=frozen.freeze(a) if a else None, h=frozen.freeze(h) if h else None,
+                         events=[dict(e) for e in (a or h)], source='audiveris' if a else 'homr', L=F(1)))
+    ka0 = next((k for k in a_keys if k is not None), None)
+    return dict(clef=['G', 2, 0], key=ka0, key_a=ka0, key_a_bars=list(a_keys) if ka0 is not None else None,
+                key_h=kh, role=role, bars=bars)
+
+
+def long_system(*staves, page=1):
+    return dict(page=page, system=0, ncol=len(staves[0]['bars']), staves=list(staves), conflicts=[])
+
+
+def bar_keys(sy):
+    return [[b.get('key') for b in st['bars']] for st in sy['staves']]
+
+
+def test_a_change_most_readings_show_holds_from_its_bar():
+    sy = long_system(*[long_staff([-1, -1, 0, 0], [-1, -1, 0, 0]) for _ in range(3)])
+    system_key([sy])
+    assert bar_keys(sy) == [[None, None, 0, 0]] * 3 and 'key_by' not in sy
+    assert [st['key'] for st in sy['staves']] == [-1, -1, -1]
+
+
+def test_a_change_only_homr_read_is_taken_on_a_tie_and_marked():
+    # Audiveris keeps the old key through the system, homr reads the new one: six votes to six
+    sy = long_system(*[long_staff([-1, -1, -1, -1], [-1, -1, 0, 0]) for _ in range(3)])
+    system_key([sy])
+    assert bar_keys(sy) == [[None, None, 0, 0]] * 3
+    assert sy['key_by'] == 'tie' and any('from bar 3' in c for c in sy['conflicts'])
+
+
+def test_a_change_the_next_system_does_not_open_in_is_no_change():
+    # the last bar read in another key, the next system in the old one: a courtesy signature at the end of the line
+    # is no bar of it, and a misread last bar is no change
+    one = long_system(*[long_staff([2, 2, 2, 0], [2, 2, 2, 0]) for _ in range(3)])
+    two = long_system(*[long_staff([2, 2], [2, 2]) for _ in range(3)], page=2)
+    system_key([one, two])
+    assert bar_keys(one) == [[None] * 4] * 3 and bar_keys(two) == [[None] * 2] * 3
+
+
+def test_a_change_the_next_system_opens_in_is_taken():
+    one = long_system(*[long_staff([2, 2, 0, 0], [2, 2, 0, 0]) for _ in range(3)])
+    two = long_system(*[long_staff([0, 0], [0, 0]) for _ in range(3)], page=2)
+    system_key([one, two])
+    assert bar_keys(one) == [[None, None, 0, 0]] * 3
+
+
+def test_a_bar_that_goes_back_on_its_own_does_not_take_the_key_back():
+    sy = long_system(*[long_staff([-1, -1, 0, -1, 0], [-1, -1, 0, -1, 0]) for _ in range(3)])
+    system_key([sy])
+    assert bar_keys(sy) == [[None, None, 0, 0, 0]] * 3
+
+
+def test_one_staff_read_by_homr_alone_keeps_its_keys():
+    # one vote a bar: too few to decide a change
+    sy = long_system(long_staff([None, None, None], [1, -2, -2]))
+    system_key([sy])
+    assert bar_keys(sy) == [[None, None, None]]
+
+
+def test_after_a_change_a_plain_note_takes_the_sign_of_the_new_key():
+    # the key changes to one sharp from the third bar: Audiveris read the change and a plain F (its reading is the
+    # adopted one), homr F sharp
+    staves = [long_staff([0, 0, 1], [0, 0, 1], a_steps='BBF', h_steps=[('B', 0), ('B', 0), ('F', 1)]) for _ in range(3)]
+    for st in staves:
+        st['key_a_bars'][2] = 0                  # Audiveris missed the change on its own reading of the bar
+    staves[1]['key_a_bars'][2] = 1; staves[2]['key_a_bars'][2] = 1
+    sy = long_system(*staves)
+    system_key([sy])
+    b = sy['staves'][0]['bars'][2]
+    assert b['key'] == 1 and b['events'][0]['pitches'][0][:2] == ['F', 1] and b['key_set'] == [0, 1]
