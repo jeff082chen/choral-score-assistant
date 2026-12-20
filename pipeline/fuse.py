@@ -33,7 +33,9 @@ settle and homr's readings did (system-key) carries key_by "tie", and a line in 
 the key. A staff's key is the key its system opens with; where the key changes inside the system, every bar from
 the change on carries key, the new key (system-key). Read the key of a bar as bar.get('key', staff['key']).
 Each bar also carries a_key, the key its Audiveris reading was read under (null where Audiveris has no reading of
-the staff); a bar taken from the other Audiveris reading (merge) brings its own.
+the staff placed in bars); a bar taken from the other Audiveris reading (merge) brings its own. system-key reads
+Audiveris' key there only: a reading not placed in bars has no vote. A staff's key before system-key (and where the
+votes settle none) is Audiveris' key of the staff as read, or homr's where Audiveris has none.
 
 The work is split over four modules: page_image.py (what the image shows), readings.py (each engine's notes on the
 staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
@@ -506,7 +508,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             key = r['a']['key'] if r['a'] else (r['h']['events'][0]['key'] if r['h'] and r['h']['events'] else 0)
             hk = collections.Counter(e['key'] for e in (r['h'] or {}).get('events') or [] if e.get('key') is not None)
             sysrec['staves'].append(dict(staff=r['staff'], slot=r['slot'], clef=clef, bars=bars, key=key, a_oct=a_oct,
-                                         key_a=r['a']['key'] if r['a'] else None, key_h=hk.most_common(1)[0][0] if hk else None,
+                                         key_h=hk.most_common(1)[0][0] if hk else None,
                                          clef_h=ch if ca and ch and ca[0] != ch[0] else None,
                                          shift=shift,
                                          kind='keyboard' if 'keyboard' in kinds else 'single',
@@ -702,9 +704,9 @@ def system_key(systems):
     apart = collections.Counter(); seen = collections.Counter()
     for s, (k, _) in zip(systems, cons):
         for i, st in enumerate(s['staves']):
-            if k is not None and pitched(st) and st.get('key_a') is not None:
+            if k is not None and pitched(st) and placed(st) is not None:
                 seen[(len(s['staves']), i)] += 1
-                apart[(len(s['staves']), i)] += st['key_a'] == opening(st) != k
+                apart[(len(s['staves']), i)] += placed(st) == opening(st) != k
     n = 0
     exempt = lambda s, i, st: st.get('role') != 'voice' and apart[(len(s['staves']), i)] >= rules.value('system-key', 'apart') * max(1, seen[(len(s['staves']), i)])
     for s, (k, by), tn in zip(systems, cons, turn):
@@ -723,7 +725,7 @@ def system_key(systems):
         for i, st in enumerate(s['staves']):
             if not pitched(st):
                 continue
-            both = st.get('key_a') if st.get('key_a') is not None and st['key_a'] == opening(st) else None
+            both = placed(st) if placed(st) is not None and placed(st) == opening(st) else None
             if exempt(s, i, st):
                 continue
             if both is not None and both != k:

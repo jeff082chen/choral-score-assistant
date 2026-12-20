@@ -21,7 +21,7 @@ def staff(ka, kh, role='voice', clef=('G', 2, 0), step='B'):
     h = [ev(step, -1 if kh is not None and kh < 0 else 0, kh)] if kh is not None else None
     b = dict(a=frozen.freeze(a) if a else None, h=frozen.freeze(h) if h else None, a_key=ka, events=[ev(step, 0)] if a else [ev(step, h[0]['pitches'][0][1], kh)],
              source='audiveris' if a else 'homr', L=F(1))
-    return dict(clef=list(clef), key=ka if ka is not None else kh, key_a=ka, key_h=kh, role=role, bars=[b])
+    return dict(clef=list(clef), key=ka if ka is not None else kh, key_h=kh, role=role, bars=[b])
 
 
 def system(*staves):
@@ -161,7 +161,7 @@ def long_staff(a_keys, h_keys, role='voice', a_steps=None, h_steps=None):
         bars.append(dict(a=frozen.freeze(a) if a else None, h=frozen.freeze(h) if h else None, a_key=ka,
                          events=[dict(e) for e in (a or h)], source='audiveris' if a else 'homr', L=F(1)))
     ka0 = next((k for k in a_keys if k is not None), None)
-    return dict(clef=['G', 2, 0], key=ka0, key_a=ka0, key_h=kh, role=role, bars=bars)
+    return dict(clef=['G', 2, 0], key=ka0, key_h=kh, role=role, bars=bars)
 
 
 def long_system(*staves, page=1):
@@ -233,7 +233,7 @@ def test_a_bar_taken_from_the_other_reading_brings_the_key_that_reading_read_it_
     # the two Audiveris readings read the staff in different keys; the bar the merge takes is looked up under the
     # key of the reading it comes from
     def fusion(a_key, status):
-        st = dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single', key_a=a_key,
+        st = dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single',
                   bars=[dict(status=status, L=F(1), events=[], a_key=a_key)])
         return dict(systems=[dict(page=1, system=0, ncol=1, staves=[st])])
     main, alt = fusion(0, 'single'), fusion(-1, 'agree')
@@ -241,7 +241,7 @@ def test_a_bar_taken_from_the_other_reading_brings_the_key_that_reading_read_it_
         decisions.collect(f['systems'], mark=True)
     out = fuse.merge(main, alt, variants=('-rect', ''))
     st = out['systems'][0]['staves'][0]
-    assert st['bars'][0]['a_key'] == -1 and st['key_a'] == 0
+    assert st['bars'][0]['a_key'] == -1
 
 
 def test_a_reading_audiveris_could_not_place_in_bars_has_no_vote():
@@ -275,3 +275,16 @@ def test_a_transposing_instrument_left_in_its_own_key_is_no_disagreement_to_note
     unsettled = system(staff(None, 0), staff(0, None), staff(None, 2, role='instrument'))
     system_key([settled, unsettled])
     assert keys(unsettled) == [0, 0, 2] and not unsettled['conflicts']
+
+
+def test_an_audiveris_reading_not_placed_in_bars_makes_no_transposing_instrument_and_no_shared_reading():
+    # Audiveris and homr both read two sharps on the third staff, but Audiveris' bars of it were not placed: homr
+    # alone read the other key, so it is no instrument that transposes and no reading both engines share
+    inst = staff(2, 2, role='instrument'); inst['bars'][0]['a_key'] = None
+    sy = system(staff(0, 0), staff(0, 0), inst)
+    system_key([sy])
+    assert keys(sy) == [0, 0, 0]
+    sung = staff(2, 2); sung['bars'][0]['a_key'] = None
+    sy = system(staff(0, 0), staff(0, 0), sung)
+    system_key([sy])
+    assert keys(sy) == [0, 0, 0] and not sy['conflicts']
