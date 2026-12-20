@@ -288,3 +288,29 @@ def test_an_audiveris_reading_not_placed_in_bars_makes_no_transposing_instrument
     sy = system(staff(0, 0), staff(0, 0), sung)
     system_key([sy])
     assert keys(sy) == [0, 0, 0] and not sy['conflicts']
+
+
+def kb_bar(a_key=1, h_key=2, h_octave=4, h_onset=F(0)):
+    """a keyboard staff whose bar is Audiveris' plain C4, read under a_key; homr read the bar under h_key, with C#"""
+    st = staff(1, 2, role='keyboard', step='C')
+    b = st['bars'][0]
+    b['a_key'] = a_key
+    h = [dict(onset=h_onset, dur=F(1), rest=False, pitches=[['C', 1, h_octave]], ties=[False], voice=1, key=h_key)] if h_key is not None else None
+    b['h'] = frozen.freeze(h) if h else None
+    return st
+
+
+def filled(st):
+    sy = system(staff(2, 2), staff(2, 2), st)
+    system_key([sy])
+    b = sy['staves'][2]['bars'][0]
+    return b['events'][0]['pitches'][0][:2] == ['C', 1], b.get('key_set')
+
+
+def test_a_plain_note_takes_the_sharp_only_where_the_other_engine_read_it_in_the_key_in_force():
+    assert filled(kb_bar()) == (True, [1, 2])
+    assert filled(kb_bar(a_key=None)) == (False, None)        # Audiveris' reading was not placed: no key it was read under
+    assert filled(kb_bar(a_key=2)) == (False, None)           # read under the key in force: the C stands as read
+    assert filled(kb_bar(h_key=None)) == (False, None)        # homr has no reading of the bar
+    assert filled(kb_bar(h_octave=5)) == (False, None)        # homr's C# is another note
+    assert filled(kb_bar(h_onset=F(1, 2))) == (False, None)
