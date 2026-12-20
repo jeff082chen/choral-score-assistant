@@ -123,13 +123,33 @@ def test_notes_written_by_hand():
     assert len(export.by_hand(ev, [dict(onset='2', op='drop')])) == 1
 
 
-def test_key_holds_where_one_engine_misses_the_signature():
-    st = lambda a, h: dict(key_a=a, key_h=h, key=a)
-    systems = [dict(staves=[st(0, -1), st(0, -1)]), dict(staves=[st(-1, -1), st(-1, -1)]), dict(staves=[st(0, -1), st(-1, -1)]),
-               dict(staves=[st(0, -1), st(0, -1)])]
-    assert export.keys_read(systems) == [-1, -1, -1, -1]
-    systems = [dict(staves=[st(0, 0)] * 4)] * 2 + [dict(staves=[st(2, 2)] * 4)] * 2
-    assert export.keys_read(systems) == [0, 0, 2, 2]
+def key_system(*staves):
+    """staves: (staff key, [bar keys or None]) with a note in every bar"""
+    note = [dict(onset='0', dur='1', rest=False, pitches=[('C', 0, 5)], ties=[False])]
+    return dict(ncol=len(staves[0][1]), staves=[dict(clef=['G', 2, 0], key=k, role='voice',
+                                                      bars=[dict(events=note, **({} if b is None else dict(key=b))) for b in bs])
+                                                 for k, bs in staves])
+
+
+def test_the_key_is_the_one_fuse_decided_bar_by_bar():
+    # a change from the third bar of the first system, kept in the next; a key that lasts one system is no noise
+    systems = [key_system((-1, [None, None, 0, 0]), (-1, [None, None, 0, 0])),
+               key_system((0, [None, None]), (0, [None, None])),
+               key_system((2, [None]), (2, [None])),
+               key_system((0, [None, None]), (0, [None, None]))]
+    assert export.keys_read(systems) == [[-1, -1, 0, 0], [0, 0], [2], [0, 0]]
+
+
+def test_a_system_without_notes_keeps_the_key_before_it():
+    rests = dict(ncol=2, staves=[dict(clef=['G', 2, 0], key=0, role='voice', bars=[dict(events=[dict(onset='0', dur='1', rest=True, pitches=[])])] * 2)])
+    systems = [rests, key_system((-2, [None, None])), rests, key_system((-2, [None, -3]))]
+    # before the first system with notes: its key; after it: the key before
+    assert export.keys_read(systems) == [[-2, -2], [-2, -2], [-2, -2], [-2, -3]]
+
+
+def test_a_transposing_staff_does_not_outvote_the_others():
+    systems = [key_system((-1, [None]), (-1, [None]), (1, [None]))]
+    assert export.keys_read(systems) == [[-1]]
 
 
 def test_file_of_all_voices_holds_every_line_once():

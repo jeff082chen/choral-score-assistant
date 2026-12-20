@@ -171,7 +171,7 @@ def build(fused, voices, default_tempo):
         for c in range(s['ncol']):
             rs, re_ = s['repeats'][c]
             need = max(2, 0.25 * 2 * n)
-            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=keys[si], repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
+            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=keys[si][c], repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in BAR.adopted(st['bars'][c])
@@ -370,24 +370,31 @@ def lines_of(notes, k, crossed=()):
 
 
 def keys_read(systems):
-    """The key signature of every system, in fifths (-3 = three flats), for what is written beside the notes (MIDI
-    key signature): the readings of both engines on every staff vote, and a key holds from system to system unless
-    a system's readings outvote the change (a key changes seldom; one engine missing the signature at the start of
-    some systems must not show as a change of key every other line). -> [fifths per system]
-    Known limits: the reading that was taken for the notes counts twice (as its engine's and as the staff's); a
-    change of key inside a system shows from the next system on; not checked against the scores piece by piece."""
-    votes = [collections.Counter(k for st in s['staves'] for k in (st.get('key_a'), st.get('key_h'), st.get('key')) if k is not None)
-             for s in systems]
-    cands = sorted({k for v in votes for k in v}) or [0]
-    best = {k: (0, []) for k in cands}            # the cheapest way to end in key k: readings against it, changes
-    for s, v in zip(systems, votes):
-        change = 2 * len(s['staves']) + 1     # more than one engine's reading of every staff (each staff votes up to three times)
-        new = {}
-        for k in cands:
-            cost, path = min(((c + (change if q != k and p else 0), p) for q, (c, p) in best.items()), key=lambda x: x[0])
-            new[k] = (cost + sum(n for x, n in v.items() if x != k), path + [k])
-        best = new
-    return min(best.values(), key=lambda x: x[0])[1]
+    """The key signature of every bar, in fifths (-3 = three flats), for what is written beside the notes (MIDI key
+    signature, the MusicXML key): the key fuse.py decided (system-key: both engines' readings of every staff), read
+    as bar.get('key', staff['key']), the one most staves with pitched notes have. A system without one (no notes,
+    only rests or drums) keeps the key of the system before it; before the first that has one, that one's.
+    -> [[fifths per bar column] per system]"""
+    def pitched(st):
+        return (st.get('clef') or ['?'])[0] != 'percussion' and st.get('role') != 'skip' \
+            and any(not e.get('rest') for b in st['bars'] for e in BAR.adopted(b) or [])
+    found = []
+    for s in systems:
+        sts = [st for st in s['staves'] if pitched(st)]
+        row = []
+        for c in range(s['ncol']):
+            have = collections.Counter(k for k in (st['bars'][c].get('key', st.get('key')) for st in sts) if k is not None)
+            row.append(have.most_common(1)[0][0] if have else None)
+        found.append(row)
+    first = next((k for ks in found for k in ks if k is not None), 0)
+    out, now = [], first
+    for ks in found:
+        row = []
+        for k in ks:
+            now = now if k is None else k
+            row.append(now)
+        out.append(row)
+    return out
 
 
 def metres_read(systems):
