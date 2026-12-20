@@ -617,14 +617,15 @@ def signed(step, key):
 
 def system_key(systems):
     """The staves of a system have one key signature, decided by the staves together (rule system-key). Every
-    staff with pitches gives two votes, the key each engine read at its start: Audiveris' (one key a staff) and
+    staff with pitches gives two votes, the key each engine read at its start: Audiveris' (one key a staff; none where
+    its reading of the staff was not placed in bars, as a bar count it does not share: a reading not taken has no vote) and
     homr's in the first bar it read a key in (homr reads the key bar by bar, and a key that changes inside the
     system is not the key it opens with). Neither engine counts first. The key with at least 'votes' votes and more
     than 'majority' of them is the system's. Where none has and the readings differ, homr's own votes decide, if most of them are one key and
     that key is among those with the most votes: a preference measured on 001-121 (where the engines read a staff's
     key differently, homr was right on 324 staves, Audiveris on 171; on the scores held out, 311 and 62), not a sign that homr is reliable; such a system
     is marked (key_by 'tie') and noted in its conflicts, for the user to say the key. With neither, the staves keep
-    their keys as read.
+    their keys as read, and where these differ (a transposing instrument aside) the system notes it in its conflicts.
     Every staff then has the system's key (st['key']; before: Audiveris' key of the staff, or homr's where Audiveris
     has no reading of it), one decision of field key on the staff, but a staff that is no sung staff (the role
     voices.py gave it) and on which both engines read the same other key in at least 'apart' of its systems: a
@@ -659,6 +660,9 @@ def system_key(systems):
                     return e['key']
         return st.get('key_h')
 
+    def placed(st):           # Audiveris' key at the start of the staff, where its reading of the staff was placed in bars
+        return next((b['a_key'] for b in st['bars'] if b.get('a_key') is not None), None)
+
     def at(st, c, engine):    # the key an engine read in bar c of a staff (homr: most of the notes of the bar)
         if engine == 'audiveris':
             return st['bars'][c]['a_key']
@@ -680,7 +684,7 @@ def system_key(systems):
     cons, cols = [], []
     for s in systems:
         sts = [st for st in s['staves'] if pitched(st)]
-        cons.append(vote(sts, lambda st: (st.get('key_a'), opening(st))))
+        cons.append(vote(sts, lambda st: (placed(st), opening(st))))
         cols.append([vote(sts, lambda st: (at(st, c, 'audiveris'), at(st, c, 'homr'))) for c in range(s['ncol'])])
     # A key that changes inside a system: the key the last bar that decides one has, where it is not the key the
     # system opens with and the next system (with a key decided) opens in it, or there is none; from the first bar
@@ -702,8 +706,13 @@ def system_key(systems):
                 seen[(len(s['staves']), i)] += 1
                 apart[(len(s['staves']), i)] += st['key_a'] == opening(st) != k
     n = 0
+    exempt = lambda s, i, st: st.get('role') != 'voice' and apart[(len(s['staves']), i)] >= rules.value('system-key', 'apart') * max(1, seen[(len(s['staves']), i)])
     for s, (k, by), tn in zip(systems, cons, turn):
         if k is None:
+            kept = [(i, st.get('key')) for i, st in enumerate(s['staves']) if pitched(st) and not exempt(s, i, st)]
+            if len({x for _, x in kept}) > 1:      # the staves keep keys that differ: for the user to say the key
+                s['conflicts'].append('key: the votes settle no key and the staves keep the keys they read, which differ: '
+                                      + ', '.join(f'staff {i + 1} {x}' for i, x in kept))
             continue
         if by:
             s['key_by'] = by
@@ -715,7 +724,7 @@ def system_key(systems):
             if not pitched(st):
                 continue
             both = st.get('key_a') if st.get('key_a') is not None and st['key_a'] == opening(st) else None
-            if st.get('role') != 'voice' and apart[(len(s['staves']), i)] >= rules.value('system-key', 'apart') * max(1, seen[(len(s['staves']), i)]):
+            if exempt(s, i, st):
                 continue
             if both is not None and both != k:
                 s['conflicts'].append(f'key: both engines read {both} on staff {i + 1}; the system\'s {k} is taken')

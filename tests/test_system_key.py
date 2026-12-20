@@ -243,3 +243,35 @@ def test_a_bar_taken_from_the_other_reading_brings_the_key_that_reading_read_it_
     st = out['systems'][0]['staves'][0]
     assert st['bars'][0]['a_key'] == -1 and st['key_a'] == 0
 
+
+def test_a_reading_audiveris_could_not_place_in_bars_has_no_vote():
+    # Audiveris read no sharps on three staves but its bars were not taken (a bar count the others do not share):
+    # homr's three sharps are the key by the votes, not by a preference
+    sy = system(*[staff(0, 3) for _ in range(3)])
+    for st in sy['staves']:
+        st['bars'][0]['a_key'] = None
+    system_key([sy])
+    assert keys(sy) == [3, 3, 3] and 'key_by' not in sy
+
+
+def test_a_system_whose_votes_settle_no_key_notes_staves_left_in_different_keys():
+    # Audiveris read four sharps on one staff and its reading of the other was not placed; homr read none on both:
+    # two votes each way are too few, and the staves keep 0 and 4
+    one, two = staff(None, 0), staff(4, 0)
+    two['bars'][0]['a_key'] = None
+    sy = system(one, two)
+    system_key([sy])
+    assert keys(sy) == [0, 4] and 'key_by' not in sy
+    assert sy['conflicts'] == ['key: the votes settle no key and the staves keep the keys they read, which differ: staff 1 0, staff 2 4']
+    same = system(staff(-1, -1), staff(-1, -1))           # too few votes, but the staves agree: nothing to note
+    system_key([same])
+    assert not same['conflicts']
+
+
+def test_a_transposing_instrument_left_in_its_own_key_is_no_disagreement_to_note():
+    # the instrument reads two sharps where the voices read none, in a system the votes settle; in the next the
+    # votes settle nothing, and only the instrument is in another key
+    settled = system(staff(0, 0), staff(0, 0), staff(2, 2, role='instrument'))
+    unsettled = system(staff(None, 0), staff(0, None), staff(None, 2, role='instrument'))
+    system_key([settled, unsettled])
+    assert keys(unsettled) == [0, 0, 2] and not unsettled['conflicts']
