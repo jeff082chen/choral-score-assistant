@@ -197,9 +197,11 @@ register('model-choice',
          'on a sung staff, a bar the rules decided between two readings takes the one the local model picks in the picture',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['model', 'length', 'extents'], makes='choice')
 register('system-key',
-         'a staff read with fewer signs in its key than most readings of its system have takes them',
-         thresholds=[('votes', 3, 'key readings of the system', UNMEASURED), ('majority', 0.5, 'key readings of the system', UNMEASURED),
-                            ('apart', 0.5, 'systems the staff has (a staff that differs this often is left alone)', UNMEASURED)], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves'], makes='pitch')
+         "the staves of a system have one key, the one most of the keys the two engines read at the start of each staff show; where none has most, homr's, as a preference measured where the two engines read a key differently, and marked for the user; a staff that is no sung staff and that both engines read in another key in many of its systems is a transposing instrument and keeps its own; a staff read with fewer signs than its system's key takes them where the other engine read the note with the sign",
+         thresholds=[('votes', 3, 'key readings of the system (two a staff)', 'set on 001-121 against the keys printed there (one tuning on one set of scores; to be checked on others)'),
+                     ('majority', 0.5, 'key readings of the system', 'set on 001-121 against the keys printed there (one tuning on one set of scores; to be checked on others)'),
+                     ('apart', 0.5, 'systems the staff has (a staff both engines read in another key this often is left alone)', UNMEASURED)],
+         reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves', 'voices'], makes='pitch')
 register('tied-pitch',
          'a note a tie leads to over a bar line keeps the accidental of the note it comes from',
          thresholds=[], reads=['adopted'], evidence=['length', 'neighbour-bars', 'line'], makes='pitch')
