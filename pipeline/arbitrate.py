@@ -107,7 +107,7 @@ def grace_notes(fused, roles, work, host, model, cache, log, page, moved=()):
             for c, b in enumerate(st['bars']):
                 if b.get('unpitched') or ((s['page'], s['system'], k, c) in moved and b['source'] == 'audiveris'):
                     continue
-                for h in BAR.current(b, 'homr') or []:
+                for h in BAR.reading(b, 'homr') or []:
                     if not h.get('grace') or not h.get('pos') or h['rest']:
                         continue
                     at = next((i for i, e in enumerate(BAR.adopted(b) or [])

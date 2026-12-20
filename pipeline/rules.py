@@ -188,11 +188,7 @@ register('breve',
 register('grace-seen',
          'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
          thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark',
-         departs="by its reason it asks about every grace note homr read; it asks only about those that stand for homr's "
-                 "reading now (bars.current: the adopted events where they came from homr, so not those grace-both took "
-                 "out). Reading homr's own would ask about 36 more in the scores we test on, which needs the real model and a check "
-                 "page by page, and which staff a grace note belongs to is not settled yet: left to the recognition fixes. "
-                 "Not asked either in a bar the model, having compared the two readings, gave to Audiveris: homr's reading "
+         departs="by its reason it asks about every grace note homr read. Not asked in a bar the model, having compared the two readings, gave to Audiveris: homr's reading "
                  "was turned down there, so no grace note is taken from it. The same reason holds for a bar the model, "
                  "having compared them, left with Audiveris; those are still asked about, only so that the questions stay "
                  "those of the baseline: whether they should not be is left to the recognition fixes, with the real model "
