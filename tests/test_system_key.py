@@ -243,3 +243,12 @@ def test_a_bar_taken_from_the_other_reading_brings_the_key_that_reading_read_it_
     st = out['systems'][0]['staves'][0]
     assert st['bars'][0]['a_key'] == -1 and st['key_a'] == 0
 
+
+def test_a_reading_audiveris_could_not_place_in_bars_has_no_vote():
+    # Audiveris read no sharps on three staves but its bars were not taken (a bar count the others do not share):
+    # homr's three sharps are the key by the votes, not by a preference
+    sy = system(*[staff(0, 3) for _ in range(3)])
+    for st in sy['staves']:
+        st['bars'][0]['a_key'] = None
+    system_key([sy])
+    assert keys(sy) == [3, 3, 3] and 'key_by' not in sy

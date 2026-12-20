@@ -617,7 +617,8 @@ def signed(step, key):
 
 def system_key(systems):
     """The staves of a system have one key signature, decided by the staves together (rule system-key). Every
-    staff with pitches gives two votes, the key each engine read at its start: Audiveris' (one key a staff) and
+    staff with pitches gives two votes, the key each engine read at its start: Audiveris' (one key a staff; none where
+    its reading of the staff was not placed in bars, as a bar count it does not share: a reading not taken has no vote) and
     homr's in the first bar it read a key in (homr reads the key bar by bar, and a key that changes inside the
     system is not the key it opens with). Neither engine counts first. The key with at least 'votes' votes and more
     than 'majority' of them is the system's. Where none has and the readings differ, homr's own votes decide, if most of them are one key and
@@ -659,6 +660,9 @@ def system_key(systems):
                     return e['key']
         return st.get('key_h')
 
+    def placed(st):           # Audiveris' key at the start of the staff, where its reading of the staff was placed in bars
+        return next((b['a_key'] for b in st['bars'] if b.get('a_key') is not None), None)
+
     def at(st, c, engine):    # the key an engine read in bar c of a staff (homr: most of the notes of the bar)
         if engine == 'audiveris':
             return st['bars'][c]['a_key']
@@ -680,7 +684,7 @@ def system_key(systems):
     cons, cols = [], []
     for s in systems:
         sts = [st for st in s['staves'] if pitched(st)]
-        cons.append(vote(sts, lambda st: (st.get('key_a'), opening(st))))
+        cons.append(vote(sts, lambda st: (placed(st), opening(st))))
         cols.append([vote(sts, lambda st: (at(st, c, 'audiveris'), at(st, c, 'homr'))) for c in range(s['ncol'])])
     # A key that changes inside a system: the key the last bar that decides one has, where it is not the key the
     # system opens with and the next system (with a key decided) opens in it, or there is none; from the first bar
