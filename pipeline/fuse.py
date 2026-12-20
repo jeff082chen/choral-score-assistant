@@ -35,7 +35,11 @@ the change on carries key, the new key (system-key). Read the key of a bar as ba
 Each bar also carries a_key, the key its Audiveris reading was read under (null where Audiveris has no reading of
 the staff placed in bars); a bar taken from the other Audiveris reading (merge) brings its own. system-key reads
 Audiveris' key there only: a reading not placed in bars has no vote. A staff's key before system-key (and where the
-votes settle none) is Audiveris' key of the staff as read, or homr's where Audiveris has none.
+votes settle none) is Audiveris' key of the staff as read, or homr's where Audiveris has none: also where Audiveris'
+reading of the staff was not placed in bars. The key is printed at the start of the system, and Audiveris reads it
+without its bars having to match, so a reading not placed may still have the key right; it has no vote because the
+reading as a whole is not reliable, but it stands where nothing else decides. On 001-121 that was so on 2 staves
+(008 p3 s0, 036 p2 s1), both right where homr was wrong: a sample of 2, no more.
 
 The work is split over four modules: page_image.py (what the image shows), readings.py (each engine's notes on the
 staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
