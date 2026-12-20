@@ -140,3 +140,12 @@ def test_a_bar_read_alike_by_both_has_its_source_before_any_decision(tmp_path):
     assert kinds(tmp_path, bar, [move, R('repeat-sign', 'status', 'agree', 'repeat-sign')]) == []
     assert kinds(tmp_path, bar, [move, R('repeat-sign', 'status', 'prior', 'repeat-sign')]) == ['gap:source']      # a bar a rule chose
     assert kinds(tmp_path, bar, [move]) == ['gap:source']
+
+
+def test_a_bar_with_a_key_of_its_own_needs_the_decision_that_gave_it(tmp_path):
+    """the key changed inside the system (system-key): from the change on every bar carries the new key"""
+    bar = dict(a=[E('0')], h=[E('0')], events=[E('0')], status='agree', source='audiveris', key=-3)
+    assert kinds(tmp_path, bar, []) == ['key']
+    assert kinds(tmp_path, bar, [R('system-key', 'key', None, -3)]) == []
+    assert kinds(tmp_path, bar, [R('system-key', 'key', None, -2)]) == ['stale:key']       # it says two flats, the bar has three
+    assert kinds(tmp_path, bar, [R('system-key', 'key', 0, -3)]) == ['gap:key']            # a bar has no key before one is decided

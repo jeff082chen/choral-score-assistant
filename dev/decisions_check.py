@@ -151,7 +151,7 @@ def same(x, y):
 
 
 # what a bar has before any decision about it (the fields that have such a value)
-HEAD = {'source': lambda b, s, c: None, 'unpitched': lambda b, s, c: None,
+HEAD = {'source': lambda b, s, c: None, 'unpitched': lambda b, s, c: None, 'key': lambda b, s, c: None,
         'L': lambda b, s, c: s['lengths'][c] if 'lengths' in s else None}
 unheld = collections.Counter()      # decisions about a value the bar does not hold, by field: counted, not checked
 
@@ -203,6 +203,9 @@ def check(work):
                 # system gives its column
                 if b.get('unpitched') and 'unpitched' not in of_bar:
                     missing.append(('unpitched', place, 'no decision'))
+                # a key of its own (the key changed inside the system: system-key), which no reading gives a bar
+                if b.get('key') is not None and 'key' not in of_bar:
+                    missing.append(('key', place, f'the bar has the key {b["key"]}, no decision'))
                 if 'L' in b and 'lengths' in s and F(b['L']) != F(s['lengths'][c]) and 'L' not in of_bar:
                     missing.append(('L', place, f'the system gives the column {s["lengths"][c]}, the bar has {b["L"]}'))
                 # 2. the events. Decisions about single events count from the last decision that put other events
