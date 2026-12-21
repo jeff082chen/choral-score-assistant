@@ -261,11 +261,13 @@ def test_systems_the_user_says_are_one_are_put_together():
     import fuse
     # scores 007, page 5, as the image shows it: the lower staff of the piano is cut off from each of its systems
     groups = [[0, 1, 2, 3, 4], [5], [6, 7, 8, 9, 10], [11]]
-    assert fuse.hand_joined(groups, ()) == (groups, [0, 1, 2, 3], [1, 1, 1, 1])
-    assert fuse.hand_joined(groups, {0, 2}) == ([[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]], [0, 2], [2, 2])
-    assert fuse.hand_joined(groups, {0}) == ([[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11]], [0, 2, 3], [2, 1, 1])
-    assert fuse.joins_of(dict(joins=['p5.g0', 'p5.g2', 'p6.g1']), 5) == {0, 2}
-    assert fuse.joins_of({}, 5) == set()
+    sts = [dict(lines=[100 * k + 10 * i for i in range(5)], spacing=10) for k in range(12)]
+    told = lambda *said: fuse.joins_of(dict(joins=list(said)), 5)
+    assert fuse.hand_joined(groups, (), sts, sts) == (groups, [0, 1, 2, 3], [1, 1, 1, 1])
+    assert fuse.hand_joined(groups, told('p5.st0-5', 'p5.st6-11'), sts, sts) == ([[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]], [0, 2], [2, 2])
+    assert fuse.hand_joined(groups, told('p5.st0-5'), sts, sts) == ([[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11]], [0, 2, 3], [2, 1, 1])
+    assert told('p5.st0-5', 'p5.st6-11', 'p6.st1-2') == [('p5.st0-5', 0, 5), ('p5.st6-11', 6, 11)]
+    assert fuse.joins_of({}, 5) == []
 
 
 def _cut_systems(joined=False):
@@ -276,19 +278,25 @@ def _cut_systems(joined=False):
     return [system(0, range(5), group=0), system(1, [5], group=1), system(2, range(6, 11), group=2), system(3, [11], group=3)]
 
 
+TOPS = {5: [100 * k for k in range(12)]}       # the top line of each staff the image detector found on page 5
+
+
 def test_an_answer_names_two_systems_that_are_one():
     import answer
     out = dict(staves={'p5.s1.st0': 'piano', 'p4.s0.st1': 'A'}, bars={'p5.s2.b0': ['S']})
-    told, bad, rest = answer.joined_systems('page 5 systems 1+2 are one system. tempo 72', dict(systems=_cut_systems()), out)
-    assert out['joins'] == ['p5.g0'] and not bad and rest.split() == ['.', 'tempo', '72']
+    told, bad, rest = answer.joined_systems('page 5 systems 1+2 are one system. tempo 72', dict(systems=_cut_systems()), out, TOPS)
+    assert out['joins'] == ['p5.st0-5'] and not bad and rest.split() == ['.', 'tempo', '72']
     assert out['staves'] == {'p4.s0.st1': 'A'} and out['bars'] == {} and 'taken back' in told[0]   # places on page 5 are counted anew
-    # after the first two are one, "systems 2+3" are the image's third and fourth: the answer is kept by where they stand
-    told, bad, _ = answer.joined_systems('第 5 頁第 2、3 系統是同一個系統', dict(systems=_cut_systems(joined=True)), out)
-    assert out['joins'] == ['p5.g0', 'p5.g2'] and not bad
+    # after the first two are one, "systems 2+3" are the image's third and fourth: the answer is kept by their staves
+    told, bad, _ = answer.joined_systems('第 5 頁第 2、3 系統是同一個系統', dict(systems=_cut_systems(joined=True)), out, TOPS)
+    assert out['joins'] == ['p5.st0-5', 'p5.st6-11'] and not bad
     for said in ('page 5 systems 1+3 are one system', 'page 5 systems 4+5 are one system', 'p9 s1+2: one system'):
         out = {}
-        told, bad, _ = answer.joined_systems(said, dict(systems=_cut_systems()), out)
+        told, bad, _ = answer.joined_systems(said, dict(systems=_cut_systems()), out, TOPS)
         assert bad and not told and 'joins' not in out
+    out = {}                                # systems with no staff the image shows (both added by an engine): not placed
+    told, bad, _ = answer.joined_systems('page 5 systems 1+2 are one system', dict(systems=_cut_systems()), out, {5: []})
+    assert bad and not told and 'joins' not in out
 
 
 def test_a_system_of_one_staff_under_another_is_asked_about():
@@ -296,9 +304,11 @@ def test_a_system_of_one_staff_under_another_is_asked_about():
     role = lambda v: dict(role='voice', voices=[v], name=v)
     def asked(systems):
         voices = dict(voices=['S'], tempos=[[5, 0, 0, 96]], flags=[], systems=[dict(page=s['page'], system=s['system'], staves=[role('S') for _ in s['staves']]) for s in systems])
-        return [q for q in questions.find(dict(systems=systems), voices, {}) if q['kind'] == 'one staff']
+        return [q for q in questions.find(dict(systems=systems), voices, {}, TOPS) if q['kind'] == 'one staff']
     qs = asked(_cut_systems())
     assert [(q['system'], q['count']) for q in qs] == [(1, (1, 2)), (3, (3, 4))]
+    # the question names what the answer to it keeps: the same staves
+    assert [q['joins'] for q in qs] == ['p5.st0-5', 'p5.st6-11']
     assert 'page 5 systems 1+2 are one system' in questions.advice(qs[0], _cut_systems()[1], {})[0]
     assert [(q['system'], q['count']) for q in asked(_cut_systems(joined=True))] == [(2, (2, 3))]
     solo = [dict(s, staves=s['staves'][:1]) for s in _cut_systems()]         # a piece of one staff throughout: nothing to ask

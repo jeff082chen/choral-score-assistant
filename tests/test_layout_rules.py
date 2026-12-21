@@ -1,6 +1,7 @@
 """The layout rules of fuse.py (staff-from-engine, join-groups, bar-count, image-bar-lines), each where
 it acts and where it does not, on staves and pages made up here: no score."""
 import os, sys
+import pytest
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import fuse, rules  # noqa: E402
@@ -83,12 +84,75 @@ def test_join_groups_off_joins_none(monkeypatch):
 def test_every_join_of_groups_is_recorded_on_the_system_that_holds_it():
     image = [[0], [1, 2], [3, 4], [5], [6, 7]]
     joins = {(1, 2, 3, 4): [2, 2], (5, 6, 7): [1, 2]}
+    number = lambda j: j + 10 if j != 6 else None          # staff 6 was added by an engine: the image has no number for it
     rec = lambda before, after: ('join-groups', 'joined', before, after, ('image:barlines', 'image:staves'))
-    assert fuse.joins_held(joins, image, [1, 2, 3, 4]) == [rec([1, 2], [2, 2])]           # the system is the join
+    held = lambda idx: fuse.joins_held(joins, image, idx, number)
+    assert held([1, 2, 3, 4]) == [rec([[11, 12], [13, 14]], [2, 2])]          # the system is the join
     # the user joined it further (with the staff above, and with the next join): each join is still recorded
-    assert fuse.joins_held(joins, image, [0, 1, 2, 3, 4]) == [rec([1, 2], [2, 2])]
-    assert fuse.joins_held(joins, image, [1, 2, 3, 4, 5, 6, 7]) == [rec([1, 2], [2, 2]), rec([3, 4], [1, 2])]
-    assert fuse.joins_held(joins, image, [0]) == []
+    assert held([0, 1, 2, 3, 4]) == [rec([[11, 12], [13, 14]], [2, 2])]
+    assert held([1, 2, 3, 4, 5, 6, 7]) == [rec([[11, 12], [13, 14]], [2, 2]), rec([[15, 15], [17, 17]], [1, 2])]
+    assert held([0]) == []
+
+
+# answers.json "joins": the staves of a page that are one system
+
+def _told(page_staves, groups, *said):
+    """the systems hand_joined makes of these groups of staves (indices into page_staves, the image's) for answers"""
+    told = fuse.joins_of({'joins': list(said)}, 1)
+    return fuse.hand_joined(groups, told, page_staves, page_staves)[0]
+
+
+def test_an_answer_joins_the_same_staves_when_the_groups_found_change():
+    sts = [staff(100 + 60 * k) for k in range(6)]
+    # the answer "staves 2 to 5 are one system", given when the image showed three groups and kept as the staves
+    assert _told(sts, [[0, 1], [2, 3], [4, 5]], 'p1.st2-5') == [[0, 1], [2, 3, 4, 5]]
+    # the groups found change (now four, then two): it still joins staves 2 to 5, and nothing else
+    assert _told(sts, [[0], [1], [2, 3], [4, 5]], 'p1.st2-5') == [[0], [1], [2, 3, 4, 5]]
+    assert _told(sts, [[0, 1], [2, 3, 4, 5]], 'p1.st2-5') == [[0, 1], [2, 3, 4, 5]]           # one already: nothing to do
+    assert _told(sts, [[0, 1], [2, 3], [4, 5]], 'p2.st0-3') == [[0, 1], [2, 3], [4, 5]]       # another page's answer
+    # a staff an engine added (not one of the image's) goes with the image's staves around it: among them, and
+    # after the last one named up to the next (here the foot of the page: the lone staff under a system, score 111)
+    told = fuse.joins_of({'joins': ['p1.st2-5']}, 1)
+    extra = sorted(sts + [staff(310)], key=lambda x: x['lines'][0])
+    assert fuse.hand_joined([[0, 1], [2, 3], [4, 5, 6]], told, extra, sts)[0] == [[0, 1], [2, 3, 4, 5, 6]]
+    assert fuse.hand_joined([[0, 1], [2, 3, 4, 5], [6]], told, sts + [staff(500)], sts)[0] == [[0, 1], [2, 3, 4, 5, 6]]
+    told = fuse.joins_of({'joins': ['p1.st0-3']}, 1)            # it is in 0-3; a group on to staff 4 reaches out
+    assert fuse.hand_joined([[0, 1], [2, 3, 4], [5, 6]], told, extra, sts)[0] == [[0, 1, 2, 3, 4], [5, 6]]
+    with pytest.raises(fuse.JoinAnswer):
+        fuse.hand_joined([[0, 1, 2], [3, 4, 5], [6]], told, extra, sts)
+
+
+def test_answers_that_share_staves_are_one_range():
+    sts = [staff(100 + 60 * k) for k in range(6)]
+    # three systems made one, as two answers: so whether the groups found are three, two or one
+    for groups in ([[0, 1], [2, 3], [4, 5]], [[0, 1], [2, 3, 4, 5]], [[0, 1, 2, 3], [4, 5]], [[0, 1, 2, 3, 4, 5]]):
+        assert _told(sts, groups, 'p1.st2-5', 'p1.st0-3') == [[0, 1, 2, 3, 4, 5]]
+    # one inside another: the wider one is the range
+    assert _told(sts, [[0, 1], [2, 3], [4, 5]], 'p1.st0-5', 'p1.st2-3') == [[0, 1, 2, 3, 4, 5]]
+    # answers that only touch stay two: each is checked on its own
+    assert _told(sts, [[0, 1], [2, 3], [4, 5]], 'p1.st0-1', 'p1.st2-5') == [[0, 1], [2, 3, 4, 5]]
+    with pytest.raises(fuse.JoinAnswer) as e:            # the range they make together reaches out: both are named
+        _told(sts + [staff(460)], [[0, 1], [2, 3], [4, 5, 6]], 'p1.st0-3', 'p1.st2-5')
+    assert "'p1.st0-3', 'p1.st2-5'" in str(e.value)
+
+
+def test_an_answer_that_a_group_reaches_out_of_stops_the_run():
+    sts = [staff(100 + 60 * k) for k in range(6)]
+    for groups, said in (([[0, 1, 2], [3, 4, 5]], 'p1.st2-5'),        # the group of staves 0-2 reaches out of 2-5
+                         ([[0, 1], [2, 3], [4, 5]], 'p1.st2-6'),      # the page has no seventh staff
+                         ([[0, 1], [2, 3], [4, 5]], 'p1.st4-2')):
+        with pytest.raises(fuse.JoinAnswer) as e:
+            _told(sts, groups, said)
+        assert said in str(e.value) and e.value.code
+    with pytest.raises(fuse.JoinAnswer):                               # the run stops with it: nothing is fused
+        fuse.joins_of({'joins': ['p1.st0-1', 'staves 0 to 1']}, 1)
+
+
+def test_an_answer_in_the_old_form_is_refused_with_how_to_write_it():
+    for page in (1, 5):                                                 # on every page, not only its own
+        with pytest.raises(fuse.JoinAnswer) as e:
+            fuse.joins_of({'joins': ['p5.st0-1', 'p5.g0']}, page)
+        assert "'p5.g0'" in str(e.value) and 'joins_to_staves' in str(e.value)
 
 
 # bar-count, image-bar-lines
@@ -386,4 +450,28 @@ def test_fuse_page_records_the_join_of_groups_in_its_decisions(tmp_path, monkeyp
     monkeypatch.setattr(fuse, 'system_columns', lambda idx, staves, A, H, b, made: ([(X0, 500), (500, X1)], False, None))
     systems = fuse.fuse_page(str(tmp_path), 1, sts, None, None)
     made = [d for d in decisions.collect(systems) if d['rule'] == 'join-groups']
-    assert [(d['before'], d['after'], d['at']) for d in made] == [([0, 1], [2, 2], dict(page=1, system=0))]
+    assert [(d['before'], d['after'], d['at']) for d in made] == [([[0, 1], [2, 3]], [2, 2], dict(page=1, system=0))]
+    # an engine found a staff over them that the image detector missed: the page's staves are counted with it, the
+    # record names the image's staves as staves.json (and answers.json "joins") counts them
+    monkeypatch.setattr(fuse, 'audiveris_staves', lambda work, page: [staff(20)])
+    monkeypatch.setattr(fuse, 'group_systems', lambda img, staves: ([[0], [1, 2], [3, 4]], img))
+    monkeypatch.setattr(fuse, 'joined_groups', lambda groups, staves, b: ([[0], [1, 2, 3, 4]], {(1, 2, 3, 4): [2, 2]}))
+    systems = fuse.fuse_page(str(tmp_path), 1, sts, None, None)
+    made = [d for d in decisions.collect(systems) if d['rule'] == 'join-groups']
+    assert [(d['before'], d['at']) for d in made] == [([[0, 1], [2, 3]], dict(page=1, system=1))]
+
+
+def test_old_joins_are_written_as_the_staves_of_the_groups_they_named():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dev'))
+    import joins_to_staves
+    # page 5 as the code of the answer found it: groups 0-1, 2 (an engine's staff, then the image's 2), 3-4
+    groups = {5: [[0, 1], [2, 3], [4, 5]], 6: [[0], [1]]}
+    number = {5: {0: 0, 1: 1, 2: None, 3: 2, 4: 3, 5: 4}, 6: {0: 0, 1: 1}}
+    new, done, bad = joins_to_staves.convert(['p5.g1', 'p6.g0', 'p7.st0-1'], groups.get, number.get)
+    assert new == ['p5.st2-4', 'p6.st0-1', 'p7.st0-1'] and done == [('p5.g1', 'p5.st2-4'), ('p6.g0', 'p6.st0-1')] and not bad
+    # the page under that code has no group under the one named: nothing is guessed
+    assert joins_to_staves.convert(['p6.g1'], groups.get, number.get)[2]
+    # what the conversion writes is what fuse.py reads, and joins the same staves
+    sts = [staff(100 + 60 * k) for k in range(5)]
+    told = fuse.joins_of({'joins': new}, 5)
+    assert fuse.hand_joined([[0, 1], [2], [3, 4]], told, sts, sts)[0] == [[0, 1], [2, 3, 4]]
