@@ -268,5 +268,5 @@ def test_no_module_of_the_pipeline_reads_a_log():
             src = open(os.path.join(here, f)).read()
             named |= {(f, x) for x in re.findall(r"""([\w-]+\.log)\b""", src)}
             opened += [(f, m.group(0)) for m in re.finditer(r"open\(([^()]|\([^()]*\))*\)", src) if '.log' in m.group(0)]
-    assert {x for _, x in named} == {'run.log'} and {f for f, _ in named} == {'omr.py', 'run.py'}   # run.py: the comment of under()
+    assert {x for _, x in named} == {'run.log'} and {f for f, _ in named} == {'omr.py', 'run.py', 'tools.py'}   # run.py also writes one (the programs' versions); tools.py: its docstring
     assert opened and all(re.search(r""", ['"][wa]['"]\)$""", o) for _, o in opened), opened

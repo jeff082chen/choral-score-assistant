@@ -103,8 +103,8 @@ def ocr_band(gray, x0, x1, yt, ybot, s, lang):
 
 def pdf_words(job, page, info):
     """exact words of a vector text layer, in pixels of the displayed (rotated) page"""
-    out = subprocess.run(['pdftotext', '-f', str(page), '-l', str(page), '-bbox', '-cropbox', job['pdf'], '-'],
-                         capture_output=True, text=True).stdout
+    from render import pdftotext
+    out = pdftotext(['-f', str(page), '-l', str(page), '-bbox', '-cropbox', job['pdf'], '-'], 'the text layer', page)
     l, b_, r, t = info['crop']
     rot = info['rotate']
     Wd = info['img_w']

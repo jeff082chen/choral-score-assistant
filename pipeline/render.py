@@ -15,13 +15,28 @@ from pypdf import PdfReader
 from common import load_job, wpath, parse_pages, file_hash, write_json_atomic, die
 
 
+def pdftotext(args, who, page):
+    """pdftotext's text; a program not there or failing stops the step (its empty text would read as a page with no
+    text: a vector page taken for a scan, words under the staves lost without a word)"""
+    try:
+        r = subprocess.run(['pdftotext'] + args, capture_output=True, text=True)
+    except FileNotFoundError:
+        die(f'{who}: pdftotext not found (poppler): install poppler, then run again')
+    if r.returncode:
+        die(f'{who}: pdftotext failed on page {page} ({r.returncode}): {r.stderr.strip()}')
+    return r.stdout
+
+
 def image_ppi(pdf, page):
     """effective ppi of the largest image on the page (pdfimages -list), or None"""
+    # None is for a page with no image in it; pdfimages not there, or failing, is no answer about the page
     try:
-        out = subprocess.run(['pdfimages', '-f', str(page), '-l', str(page), '-list', pdf],
-                             capture_output=True, text=True).stdout.splitlines()[2:]
+        r = subprocess.run(['pdfimages', '-f', str(page), '-l', str(page), '-list', pdf], capture_output=True, text=True)
     except FileNotFoundError:
-        return None
+        die('render.py: pdfimages not found (poppler): install poppler, then run again')
+    if r.returncode:
+        die(f'render.py: pdfimages failed on page {page} ({r.returncode}): {r.stderr.strip()}')
+    out = r.stdout.splitlines()[2:]
     # v2.2: 1-bit scans are often drawn as a "stencil" (image mask), not an "image"; tiny 1x1 helper images have
     # fractional ppi ("0.120") - v2.1 crashed on int("0.120") and ignored stencils (scan read as vector page)
     best = None
@@ -94,8 +109,7 @@ def main():
         uu = float(pg.get('/UserUnit', 1) or 1)
         rot = int(pg.get('/Rotate', 0) or 0) % 360
         ppi = image_ppi(job['pdf'], p)
-        txt = subprocess.run(['pdftotext', '-f', str(p), '-l', str(p), job['pdf'], '-'], capture_output=True,
-                             text=True).stdout
+        txt = pdftotext(['-f', str(p), '-l', str(p), job['pdf'], '-'], 'render.py', p)
         kind = 'scan' if ppi and len(re.sub(r'\s', '', txt)) < 200 else 'vector'
         dpi_req = a.dpi or str(job.get('dpi', 300))
         if dpi_req == 'omr':

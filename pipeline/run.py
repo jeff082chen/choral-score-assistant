@@ -269,6 +269,13 @@ def main():
     if not a.pages:
         return whole(a)
     OUT = a.out
+    if not DRY:
+        # the external programs and models this run uses, at the head of its record (run.log is read by no step)
+        import time, tools
+        from grace_check import GRACE_MODEL
+        with open(os.path.join(a.out, 'run.log'), 'a') as log:
+            log.write(f'== run.py {time.strftime("%Y-%m-%d %H:%M:%S")} pages {a.pages}\n'
+                      + tools.block(None if a.no_model else a.model, None if a.no_model else GRACE_MODEL))
     pdf = os.path.join(a.out, 'score.pdf')
     if not os.path.exists(pdf) and not DRY:
         shutil.copy(a.pdf, pdf)

@@ -25,6 +25,8 @@ GRACE_Q = ('This is a small piece of printed sheet music. A grace note is a note
 GRACE_CROP = (6, 3, 4.5, 260)       # staff spaces left and right of the note, above and below the staff; height in pixels
 
 
+GRACE_MODEL = 'openbmb/minicpm-v4.7:35b-a3b-q4_K_M'      # the local vision model that confirms grace notes
+
 def grace_seen(host, model, img):
     """does the model see a grace note in the picture -> 'yes' / 'no', or None when it cannot be asked.
     Asked in plain words, as it was measured (asked for a JSON object instead, the same model kept 121 of the 147
@@ -129,7 +131,7 @@ def grace_notes(fused, roles, work, host, model, cache, log, page):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--host', default='http://localhost:11434')
-    ap.add_argument('--grace-model', default='openbmb/minicpm-v4.7:35b-a3b-q4_K_M')
+    ap.add_argument('--grace-model', default=GRACE_MODEL)
     a = ap.parse_args()
     import cv2
     from common import load_job, wpath
