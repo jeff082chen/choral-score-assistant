@@ -297,7 +297,9 @@ detector('barlines', 'page_image.image_barlines', 'the bar lines of a system: in
                      ('staves', 0.7, 'staves of the system the line crosses', UNMEASURED),
                      ('least', 2, 'staves the line crosses (where the system has more than one); window half-widths', UNMEASURED),
                      ('one_line', 1.2, 'staff spacing: hits closer than this are one line', UNMEASURED),
-                     ('edge', 3, 'staff spacing: a line nearer the start of the staff is its left edge, nearer its end the end', UNMEASURED)],
+                     ('edge', 3, 'staff spacing: a line nearer the start of the staff is its left edge, nearer its end the end', UNMEASURED),
+                     ('SLANT', 0.04, 'run over rise: the most a system\'s bar lines may lean', 'measured on 001-121: the bar lines of the 63 systems missed for a lean move 0.8 to 2.5 staff spacings over the system'),
+                     ('SLANT_STEP', 0.15, 'staff spacing the bottom staff moves from one slant tried to the next', UNMEASURED)],
          reads=['binary', 'staves'], used_by=['join-groups', 'bar-count', 'image-bar-lines'])
 detector('cross-heads', 'page_image.cross_head', 'whether a notehead is drawn as a cross: ink in its four corners, little in the middle of its sides, no white shut in',
          thresholds=[GREY, ('window', 1.6, 'staff spacing: half the window; and the height of a stem', UNMEASURED),
