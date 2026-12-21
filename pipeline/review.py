@@ -76,7 +76,7 @@ def main():
             for c, b in enumerate(st['bars']):
                 status = own_status(b)
                 src = origin.get((id(st), c))
-                copied = src and own_status(src[0]['bars'][src[1]]) in want and status not in want
+                copied = src and own_status(src[0]['bars'][src[1]]) in want
                 if copied:
                     status = 'copied'
                 hand = [x for x in sv.get('edits') or [] if x.get('col') == c]

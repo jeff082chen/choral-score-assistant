@@ -47,3 +47,8 @@ def test_the_copies_of_a_settled_bar_are_not_listed(tmp_path):
 def test_a_copy_over_a_line_break_goes_back_to_the_bar_it_plays(tmp_path):
     items = job(tmp_path, 'prior', more=[[bar('repeat-sign', sign=True)]])
     assert [(i['bar'], i['reason']) for i in items][-1] == (4, 'copied') and items[-1]['copied_from']['bar'] == 1
+
+
+def test_a_bar_after_a_listed_bar_that_holds_no_sign_is_not_listed(tmp_path):
+    items = job(tmp_path, 'single-invalid', more=[[bar('agree')]])
+    assert [(i['bar'], i['reason']) for i in items] == [(1, 'single-invalid'), (2, 'copied'), (3, 'copied')]
