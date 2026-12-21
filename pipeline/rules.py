@@ -35,6 +35,7 @@ A rule that changes no bar of any score we can check is a rule to take out."""
 import collections, os, re
 
 UNMEASURED = 'UNMEASURED'
+OTTAVA_SET = 'set on 001-121 against the 8va lines printed there, each checked on the page (one tuning on one set of scores; to be checked on others)'
 READS = {'audiveris', 'homr', 'adopted'}
 WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else it looks
 FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
@@ -168,8 +169,9 @@ register('voice-lines',
          'what reaches over a line break follows the voice, not the position of the staff (off: by position)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems', 'clef'], makes='layout')
 register('ottava',
-         'notes under an 8va mark the image shows sound an octave higher (lower for a mark below the staff)',
-         thresholds=[('reach', 1, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:ottava', 'unpitched', 'extents'], makes='octave')
+         'notes under an 8va mark the image shows sound an octave higher (lower for a mark below the staff), from the 8 to the end of its dashed line; a mark on a sung staff is not taken (voices: an 8 above or below one is a word or a dynamic)',
+         thresholds=[('head', 0.5, 'staff spacing: half a notehead, either side of the span of the mark and its line', OTTAVA_SET)],
+         reads=['homr', 'adopted'], evidence=['image:ottava', 'unpitched', 'extents', 'voices'], makes='octave')
 register('line-tie',
          'a tie over a line break inside a page is found as one over a page break is (off: page breaks only)',
          thresholds=[], reads=['homr', 'adopted'], evidence=['image:tie-arrives', 'length', 'neighbour-bars', 'unpitched', 'extents', 'line'], makes='tie')
@@ -368,9 +370,19 @@ detector('ottava', 'page_image.ottava_marks', "the 8 of an '8va' / '8vb' outside
                      ('raised', 0.72, 'its height: where the letters after it end', UNMEASURED), ('after', 2.2, 'staff spacing after it', UNMEASURED),
                      ('band', 0.7, 'its height: the band the letters and dashes stand in', UNMEASURED),
                      ('wide', 0.95, 'its height: an 8 this wide has its letters joined', UNMEASURED),
-                     ('line_max', 60, 'staff spacing: the longest line', UNMEASURED), ('dash', 1.6, 'staff spacing: the longest dash', UNMEASURED),
-                     ('small', 1.2, 'staff spacing: the widest letter', UNMEASURED), ('gap', 1.8, 'staff spacing between dashes', UNMEASURED),
-                     ('line_min', 2.4, 'staff spacing: the shortest line', UNMEASURED)],
+                     ('dash', 1.6, 'staff spacing: the longest dash; its share of the middle dash', UNMEASURED),
+                     ('small', 1.2, 'staff spacing: the widest letter', UNMEASURED), ('gap', 1.8, 'staff spacing between the 8 and its letters', UNMEASURED),
+                     # its dashed line (dashed_line): measured where the rule moves notes, the 142 marks of 001-121
+                     ('thick', 0.12, 'staff spacing: half the band a dash stands in', OTTAVA_SET), ('shortest', 0.25, 'staff spacing: the shortest dash', OTTAVA_SET),
+                     ('clear', 0.45, 'staff spacing above and below a dash, clear of ink', OTTAVA_SET),
+                     ('thin', 0.4, 'staff spacing: the tallest dash; the widest hook', OTTAVA_SET),
+                     ('look', 14, 'staff spacing after the 8 where the row of its dashes is sought', OTTAVA_SET),
+                     ('above', 0.3, 'staff spacing above the 8 where that row may be', OTTAVA_SET),
+                     ('piece', 0.6, 'of the middle dash: the shortest dash (shorter: a stroke of the letters); staff spacing: the least height of a hook', OTTAVA_SET),
+                     ('near', 3, 'staff spacing after the mark where its first dash stands', OTTAVA_SET),
+                     ('blank', 2.5, 'staff spacing of nothing that ends the line; times its own step between dashes, out of step', OTTAVA_SET),
+                     ('step', 0.5, 'staff spacing: the least step counted between dashes', OTTAVA_SET),
+                     ('span', 8, 'staff spacing without a dash over what crosses the line', OTTAVA_SET)],
          reads=['gray', 'staves'], used_by=['ottava'])
 detector('fermata', 'page_image.fermata_marks', 'fermatas outside the staves: a thin arc with a dot at its middle',
          thresholds=[('ink', 150, 'grey level (0 black, 255 white)', UNMEASURED),

@@ -168,7 +168,9 @@ def draw_8va(img, x, y, sp=20, dashes=0):
     r = int(0.45 * sp)
     cv2.circle(img, (x + r + 2, y + r + 2), r, 0, 4)
     cv2.circle(img, (x + r + 2, y + 3 * r), r, 0, 4)
-    cv2.putText(img, 'va', (x + 2 * r + 12, y + r + 6), cv2.FONT_HERSHEY_SIMPLEX, 0.45, 0, 1)
+    b, vx = y + r + 8, x + 2 * r + 10                                   # 'va' in italic strokes, beside the upper ring
+    cv2.line(img, (vx, b - 12), (vx + 3, b), 0, 2); cv2.line(img, (vx + 3, b), (vx + 9, b - 12), 0, 2)
+    cv2.ellipse(img, (vx + 16, b - 5), (4, 6), 20, 0, 360, 0, 2); cv2.line(img, (vx + 21, b - 11), (vx + 19, b), 0, 2)
     for k in range(dashes):
         cv2.line(img, (x + 3 * sp + 14 * k, y + 5), (x + 3 * sp + 14 * k + 7, y + 5), 0, 2)
 
@@ -186,6 +188,39 @@ def test_letters_are_not_an_8va():
     img = blank()
     cv2.putText(img, 'Bass good 8 88', (40, 130), cv2.FONT_HERSHEY_TRIPLEX, 1.3, 0, 2)
     assert page_image.ottava_marks(img, 20, [(200, 280)]) == []
+
+
+def draw_dashes(img, x_from, x_to, y, dash=10, gap=10):
+    """a dashed line at row y, from x_from to its last dash before x_to -> where it ends"""
+    x = x_from
+    while x + dash <= x_to:
+        cv2.rectangle(img, (x, y - 1), (x + dash - 1, y + 1), 0, -1); end = x + dash; x += dash + gap
+    return end
+
+
+def test_the_line_of_an_8va_runs_on_past_what_crosses_it():
+    img = blank(w=900); draw_8va(img, 100, 100)
+    end = draw_dashes(img, 140, 700, 110)
+    cv2.line(img, (300, 60), (300, 180), 0, 2)                          # a stem across it
+    cv2.ellipse(img, (450, 140), (60, 30), 0, 180, 360, 0, 2)          # a slur across it
+    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
+    assert m[4] == end
+
+
+def test_a_long_line_of_an_8va_is_followed_to_its_end():
+    img = blank(w=2200); draw_8va(img, 100, 100)
+    end = draw_dashes(img, 140, 2100, 110)                              # nearly 100 staff spacings
+    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
+    assert m[4] == end
+
+
+def test_the_hook_ends_the_line_of_an_8va():
+    img = blank(w=900); draw_8va(img, 100, 100)
+    end = draw_dashes(img, 140, 400, 110)
+    cv2.rectangle(img, (end + 8, 109), (end + 9, 130), 0, -1)          # its hook, down
+    draw_dashes(img, end + 20, 700, 110)                               # dashes of something else after it
+    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
+    assert m[4] == end + 10
 
 
 def draw_fermata(img, x, y, sp=20):
@@ -223,6 +258,25 @@ def test_mark_between_two_staves_belongs_to_the_lower_one(tmp_path):
     s = system([mk(40), mk(230)], extents=[(60, 560)])
     corrections.ottavas(with_page(tmp_path, img), [s])
     assert [st['bars'][0]['events'][0]['pitches'][0][2] for st in s['staves']] == [4, 5]
+
+
+def test_an_8va_without_a_line_holds_the_notes_at_it_half_a_notehead_either_side(tmp_path):
+    img = blank(); draw_8va(img, 300, 140)                              # the 8 at x 300..323
+    evs = [note(0, 1, 'C4'), note(1, 1, 'D4'), note(2, 1, 'E4'), note(3, 1, 'F4')]
+    xs = (284, 293, 330, 342)                                           # 0.8 and 0.35 staff spacing before it, 0.35 and 0.95 after
+    s = system([staff([bar([dict(e) for e in evs], h=[dict(e, pos=(x, 230)) for e, x in zip(evs, xs)])], top=200, spacing=20.0)],
+               extents=[(60, 560)])
+    corrections.ottavas(with_page(tmp_path, img), [s])
+    assert [e['pitches'][0][2] for e in s['staves'][0]['bars'][0]['events']] == [4, 5, 5, 4]
+
+
+def test_an_8va_on_a_sung_staff_is_not_taken(tmp_path):
+    img = blank(); draw_8va(img, 300, 140)
+    mk = lambda role: staff([bar([note(0, 4, 'C4')], h=[dict(note(0, 4, 'C4'), pos=(310, 230))])], top=200, spacing=20.0, role=role)
+    for role, octave in (('voice', 4), ('instrument', 5), ('keyboard', 5)):
+        s = system([mk(role)], extents=[(60, 560)])
+        corrections.ottavas(with_page(tmp_path, img), [s])
+        assert s['staves'][0]['bars'][0]['events'][0]['pitches'][0][2] == octave, role
 
 
 def test_fermata_over_a_bar_line_holds_the_end_of_the_bar_before(tmp_path):
