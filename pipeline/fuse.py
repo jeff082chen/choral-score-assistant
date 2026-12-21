@@ -341,6 +341,7 @@ def system_columns(idx, staves, A, H, binimg, made):
     (no engine read it), whether they are homr's own, the conflict to report)"""
     # bar columns of the system
     ext = None; conflict = None; own = False
+    lean = []          # what image_barlines says of bar lines leaning as far as it looks (said once)
     sp = staves[idx[0]]['spacing']
     span = dict(x0=min(staves[j]['x0'] for j in idx), x1=max(staves[j]['x1'] for j in idx))     # the system's
     # Audiveris's bars where they run one after the other (bar-order); otherwise they are no reading of the bar lines
@@ -374,7 +375,7 @@ def system_columns(idx, staves, A, H, binimg, made):
                         f'as often -> kept {len(ext)}')
         elif len(ext_h) != len(ext) and rules.on('bar-count'):
             # the engines count the bars of this system differently: count the bar lines in the image
-            ext_i = image_barlines(binimg, [staves[j] for j in idx])
+            ext_i = image_barlines(binimg, [staves[j] for j in idx], lean)
             ni = len(ext_i) if ext_i else None
             singles = [len({e['bar'] for e in H[j]['events']}) for j in idx if j in H and not (j in A and A[j]['kind'] == 'keyboard')]
             if len(singles) > rules.value('bar-count', 'independent_staves'):
@@ -393,7 +394,7 @@ def system_columns(idx, staves, A, H, binimg, made):
     if own:
         # homr gives no bar lines: own_extents puts them between its notes. Where the image shows as many bars,
         # the bar lines measured there are the exact ones.
-        ext_i = image_barlines(binimg, [staves[j] for j in idx])
+        ext_i = image_barlines(binimg, [staves[j] for j in idx], lean)
         if ext_i and len(ext_i) == len(ext) and rules.on('image-bar-lines'):
             if [list(e) for e in ext_i] != [list(e) for e in ext]:
                 made.append(('image-bar-lines', 'extents', 'homr', 'image', ('homr', 'image:barlines')))
@@ -408,6 +409,8 @@ def system_columns(idx, staves, A, H, binimg, made):
                 ext = new
             if said:
                 conflict = (conflict + '; ' if conflict else '') + '; '.join(said)
+    if lean:
+        conflict = (conflict + '; ' if conflict else '') + lean[0]      # the first: both calls look at the same system
     if ext is not None and out_of_order(ext, sp):
         # not made right here (no clamping, no sorting): the system says so, and the review lists it
         conflict = (conflict + '; ' if conflict else '') + 'bar extents: ' + out_of_order(ext, sp)
