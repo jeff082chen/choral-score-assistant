@@ -269,15 +269,16 @@ def ottava_marks(gray, spacing, staff_rows):
         edges = np.flatnonzero(np.diff(np.concatenate([[False], at, [False]]).astype(np.int8)))
         return list(zip(edges[::2], edges[1::2]))
 
-    def dashed_line(x, y, w, h, xs):
-        """where the dashed line after the 8 ends: its last dash, or the hook that closes it; None without dashes.
+    def dashed_line(x, y, w, h, xs, stop):
+        """where the dashed line after the 8 ends, before `stop` (the next 8 on its row): its last dash, or the hook that
+        closes it; None without dashes.
         The line runs along the row of the dashes; it goes on past what crosses it (a stem, a beam, a slur, a word)
         while dashes come again, and it ends at a gap, at dashes out of step with its own, or at its hook."""
         # its row: the row in the height of the 8 that runs through most dashes clear above and below just after it, the middle
         # of those that tie (the letters after the 8 are taller, and their strokes shorter than the dashes)
         found = []
         for r in range(y - int(0.3 * sp), y + h + 1):
-            at, clean = across(r, xs, xs + int(14 * sp), True)
+            at, clean = across(r, xs, min(stop, xs + int(14 * sp)), True)
             found.append([r, [(a, b) for a, b in pieces(clean) if ink[r, xs + a: xs + b].any() and dash(r, xs + a, xs + b, True)]])
         most = max(len(f[1]) for f in found)
         if not most:
@@ -290,8 +291,8 @@ def ottava_marks(gray, spacing, staff_rows):
         gaps = sorted(d[0] - c[1] for c, d in zip(ds, ds[1:]))
         step = max(gaps[int(len(gaps) / 2)], 0.5 * sp) if gaps and gaps[int(len(gaps) / 2)] else None   # its own step between dashes
         dashes, crossed, x_at, last = [], False, xs + ds[0][0], xs + ds[0][0]
-        while x_at < W:
-            at, clean = across(r, x_at, W, False)
+        while x_at < stop:
+            at, clean = across(r, x_at, stop, False)
             moved = False
             for a, b in pieces(at):
                 ok = clean[a:b].all()
@@ -370,9 +371,11 @@ def ottava_marks(gray, spacing, staff_rows):
                 if small or gap > 1.8 * sp:
                     break
         if small:
-            end = dashed_line(x, y, w, h, x + w8)
-            out.append((x, y, x + w, y + h, end if end is not None else x + w))
-    return out
+            out.append((x, y, w, h, w8))
+    # a line ends before the next 8 on its row: the dashes after that 8 are its own line
+    ends = [dashed_line(x, y, w, h, x + w8, min([W] + [o[0] for o in out if o[0] > x + w and o[1] < y + h and y < o[1] + o[3]]))
+            for x, y, w, h, w8 in out]
+    return [(x, y, x + w, y + h, x + w if e is None else e) for (x, y, w, h, w8), e in zip(out, ends)]
 
 
 def fermata_marks(gray, spacing, staff_rows):
