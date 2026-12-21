@@ -169,7 +169,9 @@ def test_homr_staves_tied_three_to_three_do_not_overrule_audiveris_and_the_image
     sts = [staff(100 + 60 * k) for k in range(6)]
     H = {j: homr_n(c) for j, c in enumerate([1, 2, 2, 2, 1, 1])}           # 1 and 2, three staves each
     ext, own, conflict, made = columns(sts, {j: aud(TWO) for j in range(6)}, H, page(sts, [550, X1 - 1]))
-    assert [tuple(b) for b in ext] == TWO and not own and made == [] and conflict is None
+    assert [tuple(b) for b in ext] == TWO and not own and made == []
+    # Audiveris' 2 is one of the tied counts; the staves still disagree, and the review says so
+    assert conflict == "bar count: audiveris 2, homr's staves 1 and 2 as often -> kept 2"
 
 
 def test_homr_staves_tied_one_to_one_leave_audiveris_and_say_so():

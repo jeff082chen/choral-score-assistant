@@ -323,10 +323,10 @@ def system_columns(idx, staves, A, H, binimg, made):
             if tied:
                 conflict = f'bar count: homr\'s staves count {" and ".join(str(c) for c, _ in top[:2])} as often -> kept {len(ext)}'
         elif tied and rules.on('bar-count'):
-            # no count of homr's is a majority: nothing to set against Audiveris's
-            if len(ext) not in {c for c, k in top if k == top[0][1]}:
-                conflict = (f'bar count: audiveris {len(ext)}, homr\'s staves {" and ".join(str(c) for c, _ in top[:2])} '
-                            f'as often -> kept {len(ext)}')
+            # no count of homr's is a majority: nothing to set against Audiveris's; the staves still disagree, so
+            # the system says so even where Audiveris' count is one of the tied ones
+            conflict = (f'bar count: audiveris {len(ext)}, homr\'s staves {" and ".join(str(c) for c, _ in top[:2])} '
+                        f'as often -> kept {len(ext)}')
         elif len(ext_h) != len(ext) and rules.on('bar-count'):
             # the engines count the bars of this system differently: count the bar lines in the image
             ext_i = image_barlines(binimg, [staves[j] for j in idx])
