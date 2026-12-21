@@ -301,6 +301,40 @@ def joined_groups(groups, staves, binimg):
     return merged, joins
 
 
+def notes_by_bar(events):
+    """x of homr's notes of one staff, one list per bar, left to right"""
+    by = collections.defaultdict(list)
+    for e in events:
+        by[e['bar']].append(e['pos'][0])
+    return [by[k] for k in sorted(by)]
+
+
+def bar_lines_in_gaps(ext, lines, bars):
+    """homr's bar extents ext with each bar line between two bars moved onto the one image bar line (x in lines)
+    that stands in the gap between the notes of the two bars (the last note of the one, the first of the next, over
+    every staff in bars, the x of its notes per bar). Where the gap holds no image bar line, or more than one (a double
+    bar line, a repeat sign, or a stem taken for a bar line: which is the bar line is not known), or the gap is none
+    (homr's next bar starts left of the end of the one before: its bars are in doubt), the bar line stays where it is;
+    the last two are said. -> (extents, what is said)"""
+    cuts = [ext[0][0]] + [b for _, b in ext[:-1]] + [ext[-1][1]]
+    said = []
+    for c in range(len(ext) - 1):
+        if not bars:
+            break
+        lo = max(max(b[c]) for b in bars); hi = min(min(b[c + 1]) for b in bars)
+        if hi <= lo:
+            said.append(f"bar line {c + 1}: homr's bar {c + 2} starts left of the end of bar {c + 1} ({hi:.0f} < {lo:.0f}), "
+                        'no image bar line taken')
+            continue
+        inside = [x for x in lines if lo < x < hi]
+        if len(inside) == 1:
+            cuts[c + 1] = inside[0]
+        elif len(inside) > 1:
+            said.append(f"bar line {c + 1}: {len(inside)} image bar lines between homr's bars "
+                        f"({', '.join(f'{x:.0f}' for x in inside)}), none taken")
+    return [(a, b) for a, b in zip(cuts[:-1], cuts[1:])], said
+
+
 def system_columns(idx, staves, A, H, binimg, made):
     """the bar columns of one system (staves idx) from the engines' readings A, H and the bar lines in the image:
     bar-count, image-bar-lines; their decisions appended to made -> (extents or None where the system is left out
@@ -364,6 +398,16 @@ def system_columns(idx, staves, A, H, binimg, made):
             if [list(e) for e in ext_i] != [list(e) for e in ext]:
                 made.append(('image-bar-lines', 'extents', 'homr', 'image', ('homr', 'image:barlines')))
             ext = ext_i
+        elif ext_i and len(ext_i) != len(ext) and rules.on('bar-line-gap'):
+            # the image shows more or fewer bar lines than homr's bars: each of homr's bar lines goes onto the one the
+            # image shows between the notes of the two bars, where there is exactly one
+            bars = [notes_by_bar(H[j]['events']) for j in idx if j in H and len({e['bar'] for e in H[j]['events']}) == len(ext)]
+            new, said = bar_lines_in_gaps(ext, [b for _, b in ext_i[:-1]], bars)
+            if new != ext:
+                made.append(('bar-line-gap', 'extents', [list(e) for e in ext], [list(e) for e in new], ('homr', 'image:barlines')))
+                ext = new
+            if said:
+                conflict = (conflict + '; ' if conflict else '') + '; '.join(said)
     if ext is not None and out_of_order(ext, sp):
         # not made right here (no clamping, no sorting): the system says so, and the review lists it
         conflict = (conflict + '; ' if conflict else '') + 'bar extents: ' + out_of_order(ext, sp)

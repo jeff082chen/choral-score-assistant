@@ -87,6 +87,9 @@ register('bar-order',
 register('image-bar-lines',
          "homr's bars are cut at the bar lines measured in the image when it shows as many",
          thresholds=[], reads=['audiveris', 'homr'], evidence=['image:barlines', 'staff'], makes='layout')
+register('bar-line-gap',
+         "homr's bars, where the image shows more or fewer bar lines than homr's count: each bar line goes onto the one image bar line standing between the notes of the two bars, if there is exactly one",
+         thresholds=[], reads=['homr'], evidence=['image:barlines', 'staff'], makes='layout')
 register('repeat-sign',
          "a bar holding only the sign 'repeat the bar before' plays the bar before it (the sign as the image shows it, "
          "or as Audiveris read it; off: neither)",

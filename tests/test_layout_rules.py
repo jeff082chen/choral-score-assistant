@@ -136,11 +136,68 @@ def test_homr_bars_take_the_bar_lines_the_image_shows_where_it_shows_as_many():
     assert own and [round(b) for _, b in ext][:2] == [380, 720] and made == [('image-bar-lines', 'extents')]
 
 
-def test_homr_bars_keep_their_own_bar_lines_where_the_image_shows_another_count():
+def test_bar_line_gap_off_keeps_homr_bar_lines_where_the_image_shows_another_count(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'bar-line-gap'})
     sts = [staff(100), staff(160)]
     H = {j: homr(THREE) for j in range(2)}
     ext, own, conflict, made = columns(sts, {}, H, page(sts, [550, X1 - 1]))
     assert own and len(ext) == 3 and made == []
+
+
+# bar-line-gap: homr's bar lines onto the image's, where the image shows another count
+
+def homr_at(xs_by_bar):
+    """homr's reading of one staff: notes at these x, one list per bar"""
+    return dict(events=[dict(bar=k, pos=(x, 0)) for k, xs in enumerate(xs_by_bar) for x in xs])
+
+
+NOTES = [[150, 250, 330], [420, 520, 600], [740, 850, 950]]     # bar lines at 400 and 700 on the page; homr's at 375, 670
+
+
+def test_homr_bar_lines_go_onto_the_one_image_bar_line_between_the_bars_notes():
+    sts = [staff(100), staff(160)]
+    H = {j: homr_at(NOTES) for j in range(2)}
+    # the image shows a line more, near the start (a time signature, a repeat sign): it is between no two bars' notes
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [130, 400, 700, X1 - 1]))
+    assert own and [round(b) for _, b in ext][:2] == [400, 700] and conflict is None
+    assert made == [('bar-line-gap', 'extents')]
+
+
+def test_a_bar_line_the_image_misses_stays_between_homr_bars_notes():
+    sts = [staff(100), staff(160)]
+    H = {j: homr_at(NOTES) for j in range(2)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [700, X1 - 1]))       # the dashed one at 400 not seen
+    assert [round(b) for _, b in ext][:2] == [375, 700] and readings_ok(ext)
+
+
+def test_two_image_bar_lines_between_the_notes_of_two_bars_take_neither_and_say_so():
+    sts = [staff(100), staff(160)]
+    H = {j: homr_at(NOTES) for j in range(2)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [360, 400, 700, 880, X1 - 1]))   # a double bar line?
+    assert [round(b) for _, b in ext][:2] == [375, 700]
+    assert conflict == "bar line 1: 2 image bar lines between homr's bars (360, 400), none taken"
+
+
+def test_where_homr_puts_a_bar_s_first_note_left_of_the_bar_before_it_ends_no_image_line_is_taken_and_it_is_said():
+    sts = [staff(100), staff(160)]
+    crossed = [[150, 250, 450], [420, 520, 600], [740, 850, 950]]          # the last note of bar 1 at 450, right of 420
+    H = {j: homr_at(crossed) for j in range(2)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [130, 400, 700, X1 - 1]))
+    assert round(ext[0][1]) == 435 and round(ext[1][1]) == 700
+    assert conflict == "bar line 1: homr's bar 2 starts left of the end of bar 1 (420 < 450), no image bar line taken"
+
+
+def test_the_gap_is_over_every_staff_that_counts_the_bars():
+    sts = [staff(100), staff(160)]
+    other = [[150, 250, 390], [420, 520, 600], [740, 850, 950]]            # this staff's bar 1 ends at 390
+    H = {0: homr_at(NOTES), 1: homr_at(other)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [130, 380, 700, X1 - 1]))   # 380 is inside staff 0's gap only
+    assert round(ext[0][1]) != 380 and round(ext[1][1]) == 700
+
+
+def readings_ok(ext):
+    import readings
+    return readings.out_of_order(ext, SP) is None
 
 
 def test_image_bar_lines_off_keeps_homr_bar_lines(monkeypatch):
