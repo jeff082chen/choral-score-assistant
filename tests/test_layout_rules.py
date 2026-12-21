@@ -127,6 +127,10 @@ def test_answers_that_share_staves_are_one_range():
     # three systems made one, as two answers: so whether the groups found are three, two or one
     for groups in ([[0, 1], [2, 3], [4, 5]], [[0, 1], [2, 3, 4, 5]], [[0, 1, 2, 3], [4, 5]], [[0, 1, 2, 3, 4, 5]]):
         assert _told(sts, groups, 'p1.st2-5', 'p1.st0-3') == [[0, 1, 2, 3, 4, 5]]
+    # sharing a single staff is sharing: 0-2 and 2-4 are one range
+    sts5 = sts[:5]
+    for groups in ([[0, 1], [2], [3, 4]], [[0, 1], [2, 3, 4]]):
+        assert _told(sts5, groups, 'p1.st0-2', 'p1.st2-4') == [[0, 1, 2, 3, 4]]
     # one inside another: the wider one is the range
     assert _told(sts, [[0, 1], [2, 3], [4, 5]], 'p1.st0-5', 'p1.st2-3') == [[0, 1, 2, 3, 4, 5]]
     # answers that only touch stay two: each is checked on its own
