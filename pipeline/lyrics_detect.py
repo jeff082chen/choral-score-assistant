@@ -67,13 +67,21 @@ def text_bands(b, st, next_top=None):
     return [(int(ya + g[0]), int(ya + g[-1])) for g in bands if g[-1] - g[0] >= 0.8 * s]
 
 
-def ocr_band(gray, x0, x1, yt, ybot, s, lang):
+def band_crop(gray, x0, x1, yt, ybot, s):
+    """the pixels ocr_band reads for a text line"""
     pad = int(0.45 * s)
-    crop = gray[max(0, yt - pad):ybot + pad, int(x0):int(x1)]
+    return gray[max(0, yt - pad):ybot + pad, int(x0):int(x1)]
+
+
+BAND_ARGS = ['--psm', '7', 'tsv']
+
+
+def ocr_band(gray, x0, x1, yt, ybot, s, lang):
+    crop = band_crop(gray, x0, x1, yt, ybot, s)
     img = Image.fromarray(crop)
     with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as f:
         img.save(f.name)
-        got = ocr.tesseract([f.name, '-', '-l', lang, '--psm', '7', 'tsv'], 'lyrics_detect.py (the words under a staff)')
+        got = ocr.tesseract([f.name, '-', '-l', lang] + BAND_ARGS, 'lyrics_detect.py (the words under a staff)')
     os.unlink(f.name)
     if got is None:
         return []                   # not read: no language pack
