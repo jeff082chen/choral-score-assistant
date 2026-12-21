@@ -49,3 +49,13 @@ def test_the_words_of_a_text_line_come_left_to_right_whatever_order_pdftotext_gi
     for order in (words, words[::-1], words[2:] + words[:2]):
         got = LD.band_words(order, st, (195, 215))
         assert [x['text'] for x in got] == ['Alto', 'ji', 'sang', 'ma'] and got[1]['hy'] and got[1]['x'] == 518
+
+
+def test_two_lines_of_words_in_one_band_come_line_by_line_not_interleaved():
+    import lyrics_detect as LD
+    st = dict(x0=0, x1=1000, s=10)
+    w = lambda x0, y, t: dict(x0=x0, x1=x0 + 40, y0=y, y1=y + 10, text=t)
+    words = [w(100, 200, 'Sou-'), w(300, 201, 'a'), w(110, 212, 'Row'), w(290, 213, 'now'), w(500, 199, 'lae-'), w(520, 212, 'fine')]
+    for order in (words, words[::-1]):
+        got = LD.band_words(order, st, (195, 225))
+        assert [x['text'] for x in got] == ['Sou', 'a', 'lae', 'Row', 'now', 'fine']
