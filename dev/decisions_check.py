@@ -29,7 +29,7 @@ field. Each difference must be the outcome of a decision, and each decision must
 The decisions about a bar are read in the order made (pipeline/decisions.py): those of the fusion the bar comes
 from (the main one, or the one the last decision of second-reading with field a names, at the bar or, for a page
 taken whole, at its system), those of the merge that took it from there and of the merges after it, those of the
-steps after the merges, then those of arbitrate.py. What another fusion decided about the bar's place is not the
+steps after the merges, then those of grace_check.py. What another fusion decided about the bar's place is not the
 bar's history. A decision that puts other events in the bar (field source or events) closes what went before:
 decisions about single events before it were about the events it replaced and are not held against what stands.
 A bar marked as taken from another fusion (audiveris_page) is one the merges say was taken bar by bar; a merge

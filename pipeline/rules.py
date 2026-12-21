@@ -1,4 +1,4 @@
-"""The rules of fuse.py, readings.py, corrections.py and arbitrate.py, registered by name (stage 2B), so that each
+"""The rules of fuse.py, readings.py, corrections.py and grace_check.py, registered by name (stage 2B), so that each
 can be left out and what it is worth measured (dev/ablate.py), and so that what each one rests on is written down:
 
     CSA_SKIP_RULES=doubling,undot python pipeline/fuse.py JOB.json --out /tmp/without.json

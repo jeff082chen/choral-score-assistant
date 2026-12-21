@@ -22,7 +22,7 @@ def fusion_of(events, **bar):
                                                                                             status='agree', source='audiveris', **bar)])])])
 
 
-def test_the_record_written_and_read_back_and_merged_gives_what_arbitrate_left():
+def test_the_record_written_and_read_back_and_merged_gives_what_grace_check_left():
     import copy, json, fuse
     from fractions import Fraction as F
     before = fusion_of([dict(onset='0', dur='1', rest=False, pitches=[['C', 0, 4]])], not_arbitrated='no picture')

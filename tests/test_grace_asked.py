@@ -1,8 +1,8 @@
-"""arbitrate.grace_notes: which bars get a grace-note question."""
+"""grace_check.grace_notes: which bars get a grace-note question."""
 import hashlib, io, json, os, sys
 from fractions import Fraction as F
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
-import arbitrate, frozen  # noqa: E402
+import grace_check, frozen  # noqa: E402
 
 
 def note(on, grace=None):
@@ -21,9 +21,9 @@ def fused(source, status):
 
 def asked(f):
     iid = 'grace.p1.s0.st0.b0@1'
-    key = hashlib.sha1(json.dumps([iid, 'm', [100, 50], arbitrate.GRACE_Q, arbitrate.GRACE_CROP]).encode()).hexdigest()
+    key = hashlib.sha1(json.dumps([iid, 'm', [100, 50], grace_check.GRACE_Q, grace_check.GRACE_CROP]).encode()).hexdigest()
     roles = [dict(staves=[dict(role='voice')])]
-    return arbitrate.grace_notes(f, roles, '/nonexistent', None, 'm', {key: dict(choice='no')}, io.StringIO(), None)['asked']
+    return grace_check.grace_notes(f, roles, '/nonexistent', None, 'm', {key: dict(choice='no')}, io.StringIO(), None)['asked']
 
 
 def test_a_bar_of_either_engine_is_asked_about():
@@ -39,8 +39,8 @@ def test_a_grace_note_the_model_sees_is_a_decision_at_its_event():
     import decisions
     f = fused('audiveris', 'agree')
     iid = 'grace.p1.s0.st0.b0@1'
-    key = hashlib.sha1(json.dumps([iid, 'm', [100, 50], arbitrate.GRACE_Q, arbitrate.GRACE_CROP]).encode()).hexdigest()
-    arbitrate.grace_notes(f, [dict(staves=[dict(role='voice')])], '/nonexistent', None, 'm', {key: dict(choice='yes')},
+    key = hashlib.sha1(json.dumps([iid, 'm', [100, 50], grace_check.GRACE_Q, grace_check.GRACE_CROP]).encode()).hexdigest()
+    grace_check.grace_notes(f, [dict(staves=[dict(role='voice')])], '/nonexistent', None, 'm', {key: dict(choice='yes')},
                           io.StringIO(), None)
     made = decisions.collect(f['systems'])
     assert {(r['rule'], r['field'], r['at']['onset']) for r in made} == {('grace-seen', 'grace', '1'), ('grace-seen', 'grace_mark', '1')}
@@ -57,8 +57,8 @@ def test_a_grace_note_of_homr_that_grace_both_took_out_of_homrs_bar_is_asked_and
     b = f['systems'][0]['staves'][0]['bars'][0]
     assert 'grace' not in b['events'][1]
     iid = 'grace.p1.s0.st0.b0@1'
-    key = hashlib.sha1(json.dumps([iid, 'm', [100, 50], arbitrate.GRACE_Q, arbitrate.GRACE_CROP]).encode()).hexdigest()
-    got = arbitrate.grace_notes(f, [dict(staves=[dict(role='voice')])], '/nonexistent', None, 'm', {key: dict(choice='yes')},
+    key = hashlib.sha1(json.dumps([iid, 'm', [100, 50], grace_check.GRACE_Q, grace_check.GRACE_CROP]).encode()).hexdigest()
+    got = grace_check.grace_notes(f, [dict(staves=[dict(role='voice')])], '/nonexistent', None, 'm', {key: dict(choice='yes')},
                                 io.StringIO(), None)
     assert got['asked'] == 1 and got['seen'] == 1
     assert b['events'][1]['grace'] == [['D', 0, 4]] and b['events'][1]['grace_mark'] == 'seen'

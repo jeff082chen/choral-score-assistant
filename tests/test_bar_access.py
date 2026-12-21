@@ -4,7 +4,7 @@ fails here, unless it is on something that is not a bar of fused.json, listed be
 import ast, os
 
 PIPELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')
-# the modules that make the readings, adopt a version and correct it (arbitrate.py left this list in stage 2A step 3:
+# the modules that make the readings, adopt a version and correct it (grace_check.py left this list in stage 2A step 3:
 # it sets the adopted events, which is not a read)
 ALLOWED = {'fuse.py', 'corrections.py', 'readings.py', 'bars.py'}
 # (module, the expression subscripted, the key) that are not bars of fused.json

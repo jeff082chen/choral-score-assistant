@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Let a local vision model (Ollama) confirm the grace notes homr read on the sung staves (grace_notes).
 
-usage: arbitrate.py JOB.json [--grace-model openbmb/minicpm-v4.7:35b-a3b-q4_K_M] [--host http://localhost:11434]
+usage: grace_check.py JOB.json [--grace-model openbmb/minicpm-v4.7:35b-a3b-q4_K_M] [--host http://localhost:11434]
 
 The model no longer chooses between the two readings of a bar no rule could settle: measured against fixed homr,
 its choice was no better (001-121: 76.2% against 71.7%; the holdout scores: 64.7% against 63.4%; with new crops 6

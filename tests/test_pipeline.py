@@ -293,10 +293,10 @@ def test_grace_note_seen_by_the_model_stands():
 
 
 def test_grace_answer_is_read_in_words_and_in_json():
-    import arbitrate
+    import grace_check
     for text, said in (('Yes.', 'yes'), ('no', 'no'), ('{"grace": "yes"}', 'yes'), ('{"grace": "no"}', 'no'), ('"yes"', 'yes'),
                        ('{"grace": true}', 'yes'), ('I cannot tell', 'no')):
-        assert arbitrate.grace_answer(text) == said
+        assert grace_check.grace_answer(text) == said
 
 
 def test_length_of_an_unread_opening_comes_from_later_systems():

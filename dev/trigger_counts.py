@@ -13,7 +13,7 @@ Columns, each a count of decisions, none folded into another:
   main       decisions of the main fusion (fusions[0])
   other      decisions of the other fusions together (fusions[1:])
   merged     decisions of the merges and of the steps after the last one (merges, and decisions of step fuse)
-  model      decisions of the model's step (arbitrate.py: adopted.json, or decisions of another step)
+  model      decisions of the model's step (grace_check.py: adopted.json, or decisions of another step)
   scores     the scores in which the rule decided anything, in any column
   jobs       the jobs (DIRs) in which it did"""
 import collections, glob, json, os, sys

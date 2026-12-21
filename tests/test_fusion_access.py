@@ -1,11 +1,11 @@
 """Stage 2A step 3: work/fused.json has one writer (fuse.py) and is read only through bars.py: rules() by the steps
-that run before arbitrate.py, fusion() (the model's changes merged in, work/adopted.json: the grace notes it saw) by arbitrate's own record
+that run before grace_check.py, fusion() (the model's changes merged in, work/adopted.json: the grace notes it saw) by grace_check's own record
 and every step after it. Which module uses which is fixed here, so that a step before the model cannot be wired to
 an earlier run's answers by mistake."""
 import ast, os
 
 PIPELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')
-RULES = {'percussion.py', 'voices.py', 'answer.py', 'questions.py', 'arbitrate.py', 'run.py'}   # before the model
+RULES = {'percussion.py', 'voices.py', 'answer.py', 'questions.py', 'grace_check.py', 'run.py'}   # before the model
 FUSION = {'export.py', 'review.py', 'lyrics.py', 'annotate.py', 'guide.py', 'roman.py', 'run.py'}  # after it
 # 'fused.json' written out elsewhere: fuse.py's output path; run.py's step table (what the steps read and write) and
 # its check that a piece has been fused
@@ -24,7 +24,7 @@ def test_each_step_reads_the_fusion_of_its_place_in_the_run():
             seen[f] = calls(ast.parse(open(os.path.join(PIPELINE, f), encoding='utf-8').read()))
     assert {f for f, c in seen.items() if 'rules' in c} == RULES
     assert {f for f, c in seen.items() if 'fusion' in c} == FUSION
-    assert seen['arbitrate.py'] == {'rules'}         # it starts from fuse.py's fusion and writes the record
+    assert seen['grace_check.py'] == {'rules'}         # it starts from fuse.py's fusion and writes the record
 
 
 def test_no_module_but_bars_opens_fused_json():

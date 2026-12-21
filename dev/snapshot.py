@@ -8,7 +8,7 @@ all that the steps write in one comparable form.
                                            does. --added: artefacts only NEW may hold (newer code adds them)
 
 Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics; with --host also the
-grace check (arbitrate.py), between the questions and the export, asking the model at that address (dev/model_tape.py replay
+grace check (grace_check.py), between the questions and the export, asking the model at that address (dev/model_tape.py replay
 answers there from a tape, without a model). Not run: the engines (their outputs are the input) and the other
 steps that call a model (guide, roman, answer).
 The job folder itself is never written to: its work folder is copied (page images and engine outputs by link).
@@ -77,7 +77,7 @@ def midi(path):
 
 
 def timeless(x):
-    """an artefact without how long the model took (arbitrate.py keeps the seconds of each answer, review.py shows
+    """an artefact without how long the model took (grace_check.py keeps the seconds of each answer, review.py shows
     them): the one thing in the outputs that is not the same from run to run"""
     if isinstance(x, dict):
         return {k: timeless(v) for k, v in x.items() if k != 'seconds'}
@@ -87,8 +87,8 @@ def timeless(x):
 
 
 def with_adopted(work, fused):
-    """the fusion with what arbitrate.py adopted laid over it (stage 2A, step 3: work/adopted.json), so that it can
-    be compared with the fused.json of the code before, which arbitrate.py rewrote. Written here from the description
+    """the fusion with what grace_check.py adopted laid over it (stage 2A, step 3: work/adopted.json), so that it can
+    be compared with the fused.json of the code before, which grace_check.py rewrote. Written here from the description
     of the file, not by calling the pipeline, so that the two are a check on each other:
       {"fused": sha256 of work/fused.json, "voices": sha256 of work/voices.json,
        "top": {field: value}, "bars": {"PAGE.SYSTEM.STAFF.COLUMN": {field: value, or null for a field taken away}}}
@@ -162,7 +162,7 @@ def make(a):
             steps = list(STEPS)
             if a.host:              # the model's part, where run.py has it: after the questions, before the export
                 at = [x[0] for x in steps].index('export')
-                steps.insert(at, ('arbitrate', 'arbitrate.py', ['--host', a.host] + (['--grace-model', a.model] if a.model else []), (0,)))
+                steps.insert(at, ('arbitrate', 'grace_check.py', ['--host', a.host] + (['--grace-model', a.model] if a.model else []), (0,)))
             for step, script, args, ok in steps:
                 args = [x.format(out=os.path.join(root, 'out'), root=root) for x in args]
                 if step == 'export' and said(root).get('tempo'):        # as run.py does: the tempo the user set
@@ -230,7 +230,7 @@ def main():
     sub = ap.add_subparsers(dest='cmd', required=True)
     p = sub.add_parser('make'); p.add_argument('outdir'); p.add_argument('jobs', nargs='+')
     p.add_argument('--host', help='where the model answers (dev/model_tape.py replay): the grace check is then run too')
-    p.add_argument('--model', help='the model named in the questions, when it is not arbitrate.py\'s own default (--grace-model)')
+    p.add_argument('--model', help='the model named in the questions, when it is not grace_check.py\'s own default (--grace-model)')
     p = sub.add_parser('compare'); p.add_argument('old'); p.add_argument('new')
     p.add_argument('--added', default='', type=lambda x: [n for n in x.split(',') if n],
                    help='artefacts NEW may hold that OLD lacks, by their file name in the snapshot (decisions.json): no '

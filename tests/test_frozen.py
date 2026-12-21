@@ -1,5 +1,5 @@
 """Stage 2A: the engines' readings are not changed once fuse_page has placed them in a bar (pipeline/frozen.py),
-the corrections change a copy (fuse.decide, arbitrate.py)"""
+the corrections change a copy (fuse.decide, grace_check.py)"""
 import json, os, sys
 from fractions import Fraction as F
 import pytest

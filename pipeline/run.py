@@ -26,7 +26,7 @@ work/omr there or run anew):
   6b questions about voices, instruments  pipeline/questions.py     (out/questions.md is shown and the run waits;
                                                                      --answer "..." in your own words (local model) or
                                                                      answers.json, then --go)
-  7 confirm homr's grace notes           pipeline/arbitrate.py     (local vision model, Ollama; skipped with --no-model
+  7 confirm homr's grace notes           pipeline/grace_check.py     (local vision model, Ollama; skipped with --no-model
                                                                      or when the server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
   8b list the bars without good evidence pipeline/review.py        (out/review: review.html, review.json, images)
@@ -67,7 +67,7 @@ def dry_print(name, cmd, env=None, ok_codes=(0,)):
 # The steps whose result follows from their input alone: what each reads and writes (paths in the output folder; a
 # folder stands for every file in it). Such a step is skipped when its command, its input and its output are what
 # they were when it last ran there (work/steps.json): nothing it reads has changed, and nobody has changed what it
-# wrote (arbitrate.py writes its changes to work/adopted.json, never into fuse.py's fused.json). An engine whose input changed
+# wrote (grace_check.py writes its changes to work/adopted.json, never into fuse.py's fused.json). An engine whose input changed
 # since it last ran is run with --force, as it keeps the pages it read before otherwise; one whose output alone
 # changed is not run (see step). Not in the table, and run
 # every time as before: the steps that ask the local model (they keep their own answers), the lyrics, the note names.
@@ -344,10 +344,10 @@ def main():
     if not a.no_model:
         try:
             urllib.request.urlopen(a.host.rstrip('/') + '/api/tags', timeout=5).read()
-            step('7 arbitrate', [py, os.path.join(HERE, 'arbitrate.py'), job, '--host', a.host])
+            step('7 grace check', [py, os.path.join(HERE, 'grace_check.py'), job, '--host', a.host])
             used_model = True
         except Exception as e:
-            print(f'== 7 arbitrate skipped: no Ollama server at {a.host} ({type(e).__name__})')
+            print(f'== 7 grace check skipped: no Ollama server at {a.host} ({type(e).__name__})')
     if not used_model:      # no grace note an earlier run's model confirmed stays in force: adopted.json is there only when it ran
         if os.path.exists(os.path.join(a.out, 'work', BAR.ADOPTED)) and DRY is None:
             os.remove(os.path.join(a.out, 'work', BAR.ADOPTED))

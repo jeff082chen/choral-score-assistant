@@ -96,7 +96,7 @@ def test_a_changed_answer_runs_again_from_the_fusion_on(tmp_path, monkeypatch):
 
 
 def test_a_step_whose_output_was_changed_by_another_runs_again(tmp_path, monkeypatch):
-    """arbitrate.py rewrites fused.json: the next run fuses again, as it always did"""
+    """grace_check.py rewrites fused.json: the next run fuses again, as it always did"""
     out = _piece(tmp_path)
     run_once(out, monkeypatch)
     f = json.load(open(out / 'work' / 'fused.json')); f['arbitrated'] = True

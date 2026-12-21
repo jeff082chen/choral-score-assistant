@@ -65,9 +65,9 @@ CASES = {
     'lyrics and the guide fail: the run goes on': case(['--go'], has={'lyrics': True}, codes={'9 lyrics': 2, '10 lyric guide': 1}),
     'note names fail for a voice: the run goes on': case(['--go'], codes={'11 note names S': 1}),
     'export fails: the run stops': case(['--go'], codes={'8 export': 1}),
-    'arbitrate fails: the run stops': case(['--go'], model=True, codes={'7 arbitrate': 1}),
+    'grace check fails: the run stops': case(['--go'], model=True, codes={'7 grace check': 1}),
     # known: any exception in the arbitration step is taken for 'no server' and skipped (kept as it is; see the log)
-    'arbitrate raises: taken for no server': case(['--go'], model=True, codes={'7 arbitrate': RuntimeError('broken')}),
+    'grace check raises: taken for no server': case(['--go'], model=True, codes={'7 grace check': RuntimeError('broken')}),
     # the whole PDF
     'whole PDF, pieces found': case(['--go', '--tempo', '90', '--romanise', '--no-model', '--names', 'jianpu', '--homr', 'h',
                                      '--soundfont', 's', '--unpitched', 'T2', '--programs', 'S=52'], pages=None),

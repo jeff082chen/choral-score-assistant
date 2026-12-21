@@ -31,7 +31,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'prior': 'the two engines differ and no rule decided; the default engine was kept',
        'vote': 'the two engines differ; a third engine decided',
        'single': 'only one engine read this bar',
-       'grace': 'a grace note that homr alone read and the local model saw in the picture (arbitrate.grace_notes)',
+       'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
        'unseen': 'the local model was to look at this place but no picture of it could be cut from the page; the rules\' choice stands'}
 ORDER = list(WHY)

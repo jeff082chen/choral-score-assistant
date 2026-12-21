@@ -1,25 +1,25 @@
 """The fusion of a piece and its bars, read through one place (stage 2A).
 
 A bar holds what each engine read in it, placed in the bar by fuse.py (readings.py), and the version the pipeline
-adopted (fuse.decide, the corrections, arbitrate.py's grace check):
+adopted (fuse.decide, the corrections, grace_check.py's grace check):
 
   reading(bar, 'audiveris' | 'homr')   one engine's events, None where that engine has no reading of the bar
   adopted(bar)                          the adopted events (None in a bar not decided yet)
 
 The fusion itself is two files with one writer each: work/fused.json, what fuse.py made by its rules, and
-work/adopted.json, what arbitrate.py changed in it with the local model (the grace notes it saw; only when the
+work/adopted.json, what grace_check.py changed in it with the local model (the grace notes it saw; only when the
 model ran). The steps read them only through these two, by where they stand in the run:
 
-  rules(work)      the fusion as fuse.py's rules left it: the steps before arbitrate.py (percussion, voices, answer,
+  rules(work)      the fusion as fuse.py's rules left it: the steps before grace_check.py (percussion, voices, answer,
                    questions, run.py's check for cross noteheads), which never see an earlier run's model
-  fusion(work)     the version adopted at the end, the model's changes merged in: every step after arbitrate.py
-                   (arbitrate.py itself starts from rules(work) and writes the record)
+  fusion(work)     the version adopted at the end, the model's changes merged in: every step after grace_check.py
+                   (grace_check.py itself starts from rules(work) and writes the record)
 
 adopted.json: {"fused": sha256 of the fused.json it was made from, "voices": the same of voices.json,
 "top": {key: value}, "bars": {"page.system.staff.col": {key: value}}}: the keys of the fusion and of its bars whose
-value arbitrate.py changed, with their new value (null: the key was taken out). Written even when nothing changed,
+value grace_check.py changed, with their new value (null: the key was taken out). Written even when nothing changed,
 so that a missing file means that the model did not run. One that was not made from the fused.json and voices.json
-there now is not merged (run.py's report says so). "decisions": the decisions of the rules arbitrate.py applied
+there now is not merged (run.py's report says so). "decisions": the decisions of the rules grace_check.py applied
 (grace-seen), in the form of work/decisions.json (pipeline/decisions.py); merge() does not read them."""
 import hashlib, json, os, sys
 
@@ -76,7 +76,7 @@ def fusion(work):
 
 
 def merge(fused, rec):
-    """fused with the record's changes, in place: a key keeps its place, a new one comes last (as arbitrate.py's own
+    """fused with the record's changes, in place: a key keeps its place, a new one comes last (as grace_check.py's own
     changes did)"""
     def put(d, changes):
         for k, v in changes.items():

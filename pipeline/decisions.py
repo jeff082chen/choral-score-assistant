@@ -1,6 +1,6 @@
 """The decisions of the rules (stage 2B): every time a rule changes a value, one record of it.
 
-While fuse.py and arbitrate.py run, a record is kept on what it is about (a bar, a staff, a system) under one hidden
+While fuse.py and grace_check.py run, a record is kept on what it is about (a bar, a staff, a system) under one hidden
 key, so that it goes where that object goes: fuse.py makes every page twice (the first pass only to find the voices)
 and, with a second Audiveris reading, the whole fusion twice, then merge() takes each bar from one of them. Only this
 module touches the key; collect() takes the records off before anything is written, so the key is never in
@@ -39,7 +39,7 @@ written in fusions); with none, the main fusion. Its history is that fusion's de
 merges', then those of the decisions part. A decision is never copied from one part to another, and every part is
 counted on its own (the trigger counts of the rules have one column for each).
 The first pass over the pages (only to find the voices) is not written: its systems are made again.
-work/adopted.json holds those of arbitrate.py under decisions (pipeline/bars.py): the grace notes the model saw
+work/adopted.json holds those of grace_check.py under decisions (pipeline/bars.py): the grace notes the model saw
 (grace-seen). Read them after fuse.py's."""
 
 KEY = '_why'

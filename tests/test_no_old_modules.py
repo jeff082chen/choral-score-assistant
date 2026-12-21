@@ -39,5 +39,5 @@ def test_the_review_list_loads_neither_arbitration_nor_old_modules():
     r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, cwd=os.path.join(ROOT, 'pipeline'))
     assert r.returncode == 0, r.stderr[-2000:]
     loaded = json.loads(r.stdout.strip().splitlines()[-1])
-    assert 'arbitrate' not in loaded and 'arbitrate_prompt' not in loaded
+    assert 'grace_check' not in loaded and 'arbitrate_prompt' not in loaded
     assert not [f for f in loaded if f.startswith(os.path.join(ROOT, 'skill') + os.sep) or f.startswith(os.path.join(ROOT, 'benchmarks') + os.sep)]
