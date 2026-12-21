@@ -233,6 +233,15 @@ def hand_joined(groups, told):
     return out, first, count
 
 
+def joins_held(joins, image_groups, idx):
+    """the decisions of join-groups about the system of staves idx: one for every join of groups it holds, also where
+    the user joined it further (answers.json "joins"). before: the groups of staves the image shows that the join put
+    together, by their place down the page (from 0); after: how many staves each brought. A system left out whole
+    (system_columns finds no bars for it) is in no system made, and its joins are recorded nowhere"""
+    return [('join-groups', 'joined', [i for i, g in enumerate(image_groups) if set(g) <= set(J)], joins[J],
+             ('image:barlines', 'image:staves')) for J in joins if set(J) <= set(idx)]
+
+
 def joins_of(answers, page):
     """answers.json "joins": ["p5.g0", ...] -> the places on this page"""
     return {int(m.group(2)) for m in (re.fullmatch(r'p(\d+)\.g(\d+)', j) for j in (answers or {}).get('joins') or []) if m and int(m.group(1)) == page}
@@ -432,6 +441,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
     H = read_homr(job_work, page, staves)
     systems = []
     groups, binimg = group_systems(img, staves)
+    image_groups = groups
     merged, joins = joined_groups(groups, staves, binimg)
     groups, first_group, by_hand = hand_joined(merged, told)
     for si, idx in enumerate(groups):
@@ -469,8 +479,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             sysrec['joined'] = joins[tuple(idx)]          # the sizes of the groups of staves this system was put together from
         if conflict:
             sysrec['conflicts'].append(conflict)
-        if tuple(idx) in joins:
-            made.append(('join-groups', 'joined', None, joins[tuple(idx)], ('image:barlines', 'image:staves')))
+        made += joins_held(joins, image_groups, idx)
         made += [('staff-from-engine', 'staff', None, pos, ('audiveris', 'image:staves')) for pos, j in enumerate(idx) if id(staves[j]) in added]
         # What belongs to the whole system (the length of a bar, the key, a fermata) is decided by the staves
         # together: each staff gives one vote to every value one of its readings shows, the value most staves show
