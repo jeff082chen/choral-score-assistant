@@ -273,7 +273,7 @@ def ottava_marks(gray, spacing, staff_rows):
         """where the dashed line after the 8 ends, before `stop` (the next 8 on its row): its last dash, or the hook that
         closes it; None without dashes.
         The line runs along the row of the dashes; it goes on past what crosses it (a stem, a beam, a slur, a word)
-        while dashes come again, and it ends at a gap, at dashes out of step with its own, or at its hook."""
+        while dashes come again, and it ends at a gap or at its hook."""
         # its row: the row in the height of the 8 that runs through most dashes clear above and below just after it, the middle
         # of those that tie (the letters after the 8 are taller, and their strokes shorter than the dashes)
         found = []
@@ -288,9 +288,7 @@ def ottava_marks(gray, spacing, staff_rows):
         ds = [(a, b) for a, b in ds if 0.6 * ln <= b - a <= 1.6 * ln] or ds
         if xs + ds[0][0] > x + w + 3 * sp:
             return None                                                 # nothing near the mark
-        gaps = sorted(d[0] - c[1] for c, d in zip(ds, ds[1:]))
-        step = max(gaps[int(len(gaps) / 2)], 0.5 * sp) if gaps and gaps[int(len(gaps) / 2)] else None   # its own step between dashes
-        dashes, crossed, x_at, last = [], False, xs + ds[0][0], xs + ds[0][0]
+        dashes, x_at, last = [], xs + ds[0][0], xs + ds[0][0]
         while x_at < stop:
             at, clean = across(r, x_at, stop, False)
             moved = False
@@ -305,18 +303,12 @@ def ottava_marks(gray, spacing, staff_rows):
                     if max(u, d) >= 0.6 * sp and min(u, d) <= tt:
                         return b                                        # the hook that closes the line (a dash and its hook are a line)
                 if dash(r, a, b, ok):
-                    if dashes and step and not crossed and a - dashes[-1][1] > 2.5 * step:
-                        return ended(dashes)                            # out of step with its dashes: not this line
-                    dashes.append((a, b)); crossed = False
+                    dashes.append((a, b))
                     seg = ink[r - tt: r + tt + 1, a:b].sum(1)
                     nr = r - tt + int(round((seg * np.arange(len(seg))).sum() / seg.sum()))
                     if nr != r and across(r, a, b, True)[1].all():      # follow the row on a dash nothing touches
                         r, x_at, moved = nr, b, True
                         break
-                else:
-                    crossed = True
-                    if dashes and b - dashes[-1][1] > 8 * sp:
-                        return ended(dashes)                            # something on the line, and no dash for long
             if not moved:
                 break
         return ended(dashes)

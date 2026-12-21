@@ -232,24 +232,6 @@ def test_the_line_of_an_8va_ends_at_a_blank():
     assert m[4] == end
 
 
-def test_the_line_of_an_8va_ends_where_dashes_come_out_of_its_step():
-    img = blank(w=900); draw_8va(img, 100, 100)
-    end = draw_dashes(img, 140, 400, 110)                              # a step of 10
-    draw_dashes(img, end + 40, 800, 110, gap=40)                       # 2 staff spacings on, dashes 40 apart
-    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
-    assert m[4] == end
-
-
-def test_the_line_of_an_8va_ends_where_no_dash_comes_after_what_crosses_it():
-    img = blank(w=1200); draw_8va(img, 100, 100)
-    end = draw_dashes(img, 140, 400, 110)
-    for x in range(end + 10, end + 250, 30):                           # stems over 12 staff spacings
-        cv2.line(img, (x, 80), (x, 140), 0, 2)
-    draw_dashes(img, end + 260, 1100, 110)
-    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
-    assert m[4] == end
-
-
 def test_the_line_of_an_8va_ends_before_the_next_8_on_its_row():
     img = blank(w=1000); draw_8va(img, 100, 100)
     end = draw_dashes(img, 140, 400, 110)
