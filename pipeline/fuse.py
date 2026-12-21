@@ -313,9 +313,12 @@ def system_columns(idx, staves, A, H, binimg, made):
     cands = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents']
                                 and not (rules.on('bar-order') and out_of_order(A[j]['extents'], sp)))
     dropped = {tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents']} - set(cands)
+    told = None                         # a reading left out is said, not dropped silently
     if dropped and rules.on('bar-order'):
         for d in sorted(dropped):
             made.append(('bar-order', 'extents', [list(e) for e in d], None, ('audiveris',)))
+        told = ("bar extents: audiveris's bars of this system are out of order (" + out_of_order(list(sorted(dropped)[0]), sp)
+                + '), not taken: check the bars against the page')
     if cands:
         ext = list(cands.most_common(1)[0][0])
     h_counts = collections.Counter(len({e['bar'] for e in H[j]['events']}) for j in idx if j in H)
@@ -351,6 +354,8 @@ def system_columns(idx, staves, A, H, binimg, made):
     if ext is not None and out_of_order(ext, sp):
         # not made right here (no clamping, no sorting): the system says so, and the review lists it
         conflict = (conflict + '; ' if conflict else '') + 'bar extents: ' + out_of_order(ext, sp)
+    if told:
+        conflict = told + ('; ' + conflict if conflict else '')
     if ext is None:
         # A system no engine read is left out. unread-system (kept it as empty bars counted in the image) was removed:
         # it decided nothing in any of the 233 jobs of 001-207, with the model or without; restore it (de71914) when a
@@ -636,7 +641,9 @@ def crowded(systems):
     """A system with at least twice as many staves as the score's usual system may be two systems or more taken as
     one (join-groups, or a brace or line at the left that runs from one system into the next): nothing here is
     changed, the system says so, and the review and the report list it. -> how many systems were noted"""
-    usual = collections.Counter(len(s['staves']) for s in systems).most_common(1)[0][0] if systems else 0
+    top = collections.Counter(len(s['staves']) for s in systems).most_common(2)
+    # the usual count is the one most systems have; where two counts are as common there is none, and nothing is noted
+    usual = top[0][0] if top and (len(top) == 1 or top[0][1] > top[1][1]) else 0
     n = 0
     for s in systems:
         if usual and len(s['staves']) >= 2 * usual:

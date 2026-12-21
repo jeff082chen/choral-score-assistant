@@ -171,8 +171,21 @@ def test_audiveris_bars_that_run_into_each_other_are_no_reading_of_the_bar_lines
     A = {j: aud([(X0, 550), (300, 800), (700, X1)]) for j in range(2)}       # each bar starts inside the one before
     H = {j: homr(THREE) for j in range(2)}
     ext, own, conflict, made = columns(sts, A, H, page(sts, [400, 700, X1 - 1]))
-    assert own and [round(b) for _, b in ext][:2] == [400, 700] and conflict is None
+    assert own and [round(b) for _, b in ext][:2] == [400, 700]
     assert made == [('bar-order', 'extents'), ('image-bar-lines', 'extents')]
+    # the reading left out is said in the system's note: a source not taken is not dropped silently
+    assert conflict == ("bar extents: audiveris's bars of this system are out of order (bar 2 starts inside bar 1 "
+                        "(300 < 550)), not taken: check the bars against the page")
+
+
+def test_a_dropped_reading_is_said_before_the_bar_count_note():
+    sts = [staff(100), staff(160), staff(220)]
+    A = {0: aud([(X0, 550), (300, 800), (700, X1)]), 1: aud(TWO), 2: aud(TWO)}   # one staff's bars run into each other
+    H = {j: homr(THREE) for j in range(3)}
+    ext, own, conflict, made = columns(sts, A, H, page(sts, [400, 700, X1 - 1]))
+    assert own and len(ext) == 3
+    assert conflict.startswith("bar extents: audiveris's bars of this system are out of order (bar 2 starts inside bar 1")
+    assert conflict.endswith('; bar count: audiveris 2, homr 3, image 3 -> kept 3')
 
 
 def test_audiveris_bars_sharing_their_bar_line_are_in_order():
@@ -207,6 +220,14 @@ def test_a_system_with_twice_the_usual_staves_is_noted_and_left_as_it_is():
     assert [bool(s['conflicts']) for s in sy] == [False, False, True, False, False]
     assert sy[2]['conflicts'][0].startswith('8 staves, twice or more the 4 of most systems')
     assert [len(s['staves']) for s in sy] == before
+
+
+def test_no_note_where_two_staff_counts_are_as_common():
+    for counts in ([3, 6, 3, 6], [6, 3, 6, 3]):                       # the order the systems come in decides nothing
+        sy = [dict(staves=[{}] * n, conflicts=[]) for n in counts]
+        assert fuse.crowded(sy) == 0 and all(not s['conflicts'] for s in sy)
+    sy = [dict(staves=[{}] * n, conflicts=[]) for n in (3, 6, 3)]  # 3 is the usual count: the 6 is noted
+    assert fuse.crowded(sy) == 1 and bool(sy[1]['conflicts'])
 
 
 def test_a_score_whose_systems_are_alike_gets_no_note():
