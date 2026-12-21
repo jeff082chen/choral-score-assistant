@@ -42,6 +42,32 @@ def file_hash(path, n=1 << 20):
     return h.hexdigest()[:16]
 
 
+_TESSERACT = []
+
+
+def tesseract_version():
+    """the first line tesseract --version prints ('' without tesseract), asked once"""
+    if not _TESSERACT:
+        try:
+            r = subprocess.run(['tesseract', '--version'], capture_output=True, text=True)
+            _TESSERACT.append(((r.stdout or r.stderr).splitlines() or [''])[0].strip())
+        except OSError:
+            _TESSERACT.append('')
+    return _TESSERACT[0]
+
+
+def ocr_key(pixels, lang, args, *more):
+    """the key a reading by tesseract is kept under: everything its result depends on. The pixels it is given (their
+    hash, not where on the page they were cut: a staff that moves changes the crop), the language, its parameters,
+    the folder of its language files (TESSDATA_PREFIX), tesseract's version and what the caller adds to the result
+    (an offset, a scale)"""
+    h = hashlib.sha256()
+    h.update(json.dumps([list(pixels.shape), str(pixels.dtype), lang, list(args), os.environ.get('TESSDATA_PREFIX', ''),
+                         tesseract_version(), [round(float(m), 6) for m in more]]).encode())
+    h.update(np.ascontiguousarray(pixels).tobytes())
+    return h.hexdigest()
+
+
 def _json_default(o):
     try:
         import numpy as _np

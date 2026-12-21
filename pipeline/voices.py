@@ -34,13 +34,18 @@ DEFAULT_ORDER = {1: ['V'], 2: ['S', 'A'], 3: ['S', 'A', 'B'], 4: ['S', 'A', 'T',
 def ocr_words(image_path, lang='eng', max_side=3000, cache=None):
     """[(text, conf, x0, y0, x1, y1)] in the coordinates of the image file"""
     import cv2
-    if cache and os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(image_path):
-        return [tuple(w) for w in json.load(open(cache))]
+    from common import ocr_key
     img = cv2.imread(image_path, 0)
     k = min(1.0, max_side / max(img.shape))
     small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
+    args = ['--psm', '11', 'tsv']
+    key = ocr_key(small, lang, args, k)
+    if cache and os.path.exists(cache):
+        kept = json.load(open(cache))
+        if isinstance(kept, dict) and kept.get('key') == key:          # the same pixels read the same way
+            return [tuple(w) for w in kept['words']]
     ok, buf = cv2.imencode('.png', small)
-    r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', '11', 'tsv'], input=buf.tobytes(),
+    r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang] + args, input=buf.tobytes(),
                        capture_output=True)
     out = []
     for row in csv.DictReader(io.StringIO(r.stdout.decode('utf-8', 'replace')), delimiter='\t', quoting=csv.QUOTE_NONE):
@@ -53,7 +58,7 @@ def ocr_words(image_path, lang='eng', max_side=3000, cache=None):
             out.append((t, conf, x, y, x + w, y + h))
     if cache:
         os.makedirs(os.path.dirname(cache), exist_ok=True)
-        dump_atomic(out, cache, ensure_ascii=False)
+        dump_atomic(dict(key=key, words=out), cache, ensure_ascii=False)
     return out
 
 
@@ -231,17 +236,24 @@ def text_row(gray, x0, x1, y0, y1, sp):
     return best
 
 
-def margin_name(gray, st, lang='eng'):
+def margin_name(gray, st, lang='eng', kept=None):
     """the text left of one staff, read on its own as one line: a single letter (S, A, T, B) before a staff is
-    passed over when the whole page is read"""
+    passed over when the whole page is read. kept: readings already made, by common.ocr_key (added to)"""
+    from common import ocr_key
     sp = st['spacing']
     crop = gray[max(0, int(st['top'] - 0.5 * sp)):int(st['bottom'] + 0.5 * sp), max(0, int(st['x0'] - 9 * sp)):max(1, int(st['x0'] - 0.6 * sp))]
     if crop.size == 0 or (crop < 140).mean() < 0.002:
         return ''
     k = 24 / sp
     crop = cv2.copyMakeBorder(cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC), 10, 10, 10, 10, cv2.BORDER_CONSTANT, value=255)
+    key = ocr_key(crop, lang, ['--psm', '7'])
+    if kept is not None and key in kept:
+        return kept[key]
     r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', '7'], input=cv2.imencode('.png', crop)[1].tobytes(), capture_output=True)
-    return r.stdout.decode('utf-8', 'replace').strip()
+    text = r.stdout.decode('utf-8', 'replace').strip()
+    if kept is not None:
+        kept[key] = text
+    return text
 
 
 def analyse(job_path, fused, lang='eng'):
@@ -250,8 +262,8 @@ def analyse(job_path, fused, lang='eng'):
     words_by_page = {}; gray_by_page = {}
     systems = fused['systems']
     info = []
-    mpath = os.path.join(work, 'ocr', f'margins.{lang}.json')
-    margins = json.load(open(mpath)) if os.path.exists(mpath) else {}
+    mpath = os.path.join(work, 'ocr', f'margins.{lang}.json')     # readings by common.ocr_key: what was read where
+    margins = {k: v for k, v in (json.load(open(mpath)) if os.path.exists(mpath) else {}).items() if len(k) == 64}
     for s in systems:
         p = s['page']
         if p not in words_by_page:
@@ -276,11 +288,9 @@ def analyse(job_path, fused, lang='eng'):
             lab = [w for w in W if w[4] < st['x0'] and st['top'] - 1.5 * sp < (w[3] + w[5]) / 2 < st['bottom'] + 1.5 * sp]
             label = ' '.join(w[0] for w in sorted(lab, key=lambda w: w[2]))
             if label_voices(label) == [] and gray_by_page[p] is not None:      # no name read with the page: the margin alone
-                key = f'{p}.{s["system"]}.{k}'
-                if key not in margins:
-                    margins[key] = margin_name(gray_by_page[p], st, lang)
-                if label_voices(margins[key]):
-                    label = margins[key]
+                name = margin_name(gray_by_page[p], st, lang, margins)
+                if label_voices(name):
+                    label = name
             rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'],
                             ink=text_row(gray_by_page[p], st['x0'], s['extents'][-1][1] if s.get('extents') else 10 ** 6, st['bottom'] + 1.0 * sp, nxt - 1.0 * sp, sp),
                             lyric_x=sorted(round(w[2]) for w in row)))

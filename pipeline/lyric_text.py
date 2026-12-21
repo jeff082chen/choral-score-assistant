@@ -7,12 +7,13 @@ staff (a keyboard's pedal marks, a cue, the words of the staff below) is not rea
 The lines are found in the image of the page (lyrics_detect.text_bands). On a page with a text layer (vector) the
 words of every line are taken from it; on a page of pixels only the first line is read, by OCR (one tesseract
 call a staff, as the lyrics step made before), and the other lines stay unread (None): reading them would cost one
-OCR call more a line. The OCR of a line is kept in work/ocr/lyrics-p-NNN.LANG.json, under the line's place on the
-page, and is good while that file is newer than the page image (as the page OCR of voices.py in work/ocr)."""
+OCR call more a line. The OCR of a line is kept in work/ocr/lyrics-p-NNN.LANG.json under common.ocr_key: the
+line's pixels, where they start, the language, tesseract's parameters, language folder and version (as the page
+and margin OCR of voices.py in work/ocr): a staff that moves reads its line again."""
 import json, os, re
 import numpy as np
 from PIL import Image
-from common import binarize, line_at, rect_to_orig, wpath
+from common import binarize, line_at, ocr_key, rect_to_orig, wpath
 from jsonio import dump_atomic
 import lyrics_detect as LD
 
@@ -62,7 +63,8 @@ def read(job, recs, lang='eng', source='auto', ocr=None):
         vector = source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector'
         words = LD.pdf_words(job, p, info[str(p)]) if vector else []
         cpath = os.path.join(wpath(job, 'ocr'), f'lyrics-p-{p:03d}.{lang}.json')
-        cache = json.load(open(cpath)) if os.path.exists(cpath) and os.path.getmtime(cpath) >= os.path.getmtime(img) else {}
+        # readings by common.ocr_key of the line's pixels (and where they start: the syllables' x count from there)
+        cache = {k: v for k, v in (json.load(open(cpath)) if os.path.exists(cpath) else {}).items() if len(k) == 64}
         n = len(cache)
         for st in sts:
             xm = (st['x0'] + st['x1']) / 2
@@ -72,7 +74,7 @@ def read(job, recs, lang='eng', source='auto', ocr=None):
             for i, band in enumerate(bands):
                 syl = LD.band_words(words, st, band) if vector else []
                 if not syl and source in ('auto', 'ocr') and i == 0:
-                    key = f'{round(st["x0"])},{round(st["x1"])},{band[0]},{band[1]}'
+                    key = ocr_key(LD.band_crop(gray, st['x0'], st['x1'], band[0], band[1], st['s']), lang, LD.BAND_ARGS, st['x0'])
                     if key not in cache:
                         cache[key] = ocr(gray, st['x0'], st['x1'], band[0], band[1], st['s'], lang)
                     syl = cache[key]
