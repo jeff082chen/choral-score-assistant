@@ -16,6 +16,7 @@ Reasons, strongest first:
   vote             the engines differ, a third engine decided
   single           only one engine read the bar (listed with --include single)
   grace            a grace note stands on the word of homr and the local model (the bar itself may be settled)
+  copied           the bar repeats the bar before by its sign, and that bar is listed: the copy is as unsure (which bar it plays is said)
 Bars decided by agreement or by a length or doubling rule are not listed.
 """
 import argparse, html, json, os
@@ -25,6 +26,7 @@ from bar_text import text
 from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+from corrections import before  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
@@ -33,7 +35,8 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
-       'unseen': 'the local model was to look at this place but no picture of it could be cut from the page; the rules\' choice stands'}
+       'unseen': 'the local model was to look at this place but no picture of it could be cut from the page; the rules\' choice stands',
+       'copied': 'this bar holds the sign \'repeat the bar before\' and plays a bar that is itself listed for review'}
 ORDER = list(WHY)
 
 
@@ -48,13 +51,36 @@ def main():
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
+    first = {}
+    for si, s in enumerate(fused['systems']):
+        for k, st in enumerate(s['staves']):
+            first[id(st)] = bar0 + 1
+        bar0 += s['ncol']
+    bar0 = 0
+
+    def own_status(b):
+        return b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
+    # a bar the sign 'repeat the bar before' filled (corrections.repeat_signs) plays what it copied, and so is as unsure
+    # as the bar it copied: where that bar is listed, so is the copy, saying which bar it plays. Its content is unchanged
+    origin = {}
+    for s, came in zip(fused['systems'], before(fused['systems'])):
+        for k, (st, prev) in enumerate(zip(s['staves'], came)):
+            last = (prev[0], len(prev[0]['bars']) - 1) if len(prev) == 1 and prev[0]['bars'] else None
+            for c, b in enumerate(st['bars']):
+                if b.get('status') == 'repeat-sign' and last:
+                    origin[(id(st), c)] = origin.get((id(last[0]), last[1]), last)
+                last = (st, c)
     for si, s in enumerate(fused['systems']):
         for k, st in enumerate(s['staves']):
             sv = vj['systems'][si]['staves'][k]
             for c, b in enumerate(st['bars']):
-                status = b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
+                status = own_status(b)
+                src = origin.get((id(st), c))
+                copied = src and own_status(src[0]['bars'][src[1]]) in want and status not in want
+                if copied:
+                    status = 'copied'
                 hand = [x for x in sv.get('edits') or [] if x.get('col') == c]
-                if status not in want:
+                if status not in want and not copied:
                     if hand:
                         status = 'hand'
                     elif any(e.get('grace_mark') == 'seen' for e in BAR.adopted(b) or []):
@@ -74,6 +100,10 @@ def main():
                           readings={'audiveris': text(BAR.reading(b, 'audiveris')) if BAR.reading(b, 'audiveris') is not None else None,
                                     'homr': text(BAR.reading(b, 'homr')) if BAR.reading(b, 'homr') is not None else None},
                           verdict=None, correction=None)
+                if copied:
+                    sb = src[0]['bars'][src[1]]
+                    it['copied_from'] = dict(bar=first[id(src[0])] + src[1], reason=own_status(sb))
+                    it['why'] += f' (bar {it["copied_from"]["bar"]}, listed as {own_status(sb)})'
                 if hand:        # what the user wrote: the kept reading above is the page's, before these
                     it['by_hand'] = [dict(op=x['op'], at_beat=str(F(x['onset']) + 1), notes=x.get('pitches'), length=x.get('dur')) for x in hand]
                 seen = [e for e in BAR.adopted(b) or [] if e.get('grace_mark') == 'seen']
