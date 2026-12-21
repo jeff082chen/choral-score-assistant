@@ -195,6 +195,23 @@ def test_the_gap_is_over_every_staff_that_counts_the_bars():
     assert round(ext[0][1]) != 380 and round(ext[1][1]) == 700
 
 
+def test_a_staff_homr_read_with_a_bar_fewer_has_no_say_in_the_gap():
+    sts = [staff(100), staff(160), staff(220)]
+    short = [[150, 250, 330, 420, 520], [740, 850, 950]]                  # its bars 1 and 2 read as one, up to 520
+    H = {0: homr_at(NOTES), 1: homr_at(NOTES), 2: homr_at(short)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [130, 400, 700, X1 - 1]))
+    assert [round(b) for _, b in ext][:2] == [400, 700] and conflict is None and made == [('bar-line-gap', 'extents')]
+
+
+def test_a_bar_line_note_is_said_after_the_bar_count_note_of_the_system():
+    sts = [staff(100), staff(160), staff(220)]
+    crossed = [[150, 250, 450], [420, 520, 600], [740, 850, 950]]
+    ext, own, conflict, made = columns(sts, {j: aud(TWO) for j in range(3)}, {j: homr_at(crossed) for j in range(3)},
+                                       page(sts, [130, 400, 700, X1 - 1]))
+    assert conflict == ("bar count: audiveris 2, homr 3, image 4 -> kept 3; "
+                        "bar line 1: homr's bar 2 starts left of the end of bar 1 (420 < 450), no image bar line taken")
+
+
 def readings_ok(ext):
     import readings
     return readings.out_of_order(ext, SP) is None
