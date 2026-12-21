@@ -10,7 +10,7 @@
 | homr 0.7.x | 第二個讀譜引擎 | 需要 Python 3.11 或 3.12，建議裝在獨立的虛擬環境，以 `--homr` 或環境變數 `CSA_HOMR` 指定執行檔 |
 | tesseract | 讀譜表名稱、速度記號、歌詞草稿 | 至少 `eng`；漢字歌詞另需 `chi_tra` |
 | fluidsynth、ffmpeg、一個 GM soundfont | 產生 mp3 | 沒有時只輸出 MIDI；soundfont 會在常見位置尋找，也可用 `--soundfont` 指定 |
-| Ollama 與 `qwen3.8:27b-q4_K_M` | 仲裁、歌詞導讀、理解使用者的回答 | 沒有時加 `--no-model`，或改用雲端工作階段（見 `cloud-session.zh-TW.md`） |
+| Ollama 與 `qwen3.8:27b-q4_K_M` | 歌詞導讀、理解使用者的回答 | 沒有時加 `--no-model`，或改用雲端工作階段（見 `cloud-session.zh-TW.md`） |
 | `openbmb/minicpm-v4.7:35b-a3b-q4_K_M`（選用） | 確認人聲譜表上的倚音（`--grace-model`） | 沒有安裝時這一步整個跳過，倚音回到原規則（兩個引擎都讀到才保留） |
 | 教育部辭典資料（選用） | 台語、客語歌詞的拼音 | 見第五節 |
 
@@ -33,7 +33,7 @@ python pipeline/run.py SCORE.pdf OUT_DIR --pages 3-12    # 指定頁碼，當成
 | `--romanise` | 沒有辭典時也在漢字歌詞下方加拼音（由模型判斷，可靠度較低） |
 | `--programs T2=cello,S=52` | 個別聲部的音色 |
 | `--unpitched T2,B2:1-8` | 沒有音高的聲部與小節（唸白、拍手）；叉形符頭通常會自動判定，不需要指定 |
-| `--no-model` | 不使用模型：規則決定不了的小節採預設讀法並標為未確認，沒有歌詞導讀 |
+| `--no-model` | 不使用模型：不確認倚音，沒有歌詞導讀 |
 | `--model`、`--host` | 模型名稱與 Ollama 的位址 |
 | `--go`、`--answer "…"` | 見下一節 |
 
@@ -60,7 +60,7 @@ python pipeline/run.py SCORE.pdf OUT_DIR --pages 3-12    # 指定頁碼，當成
 | --- | --- |
 | `midi/`、`audio/` | `all`（全體）、`<聲部>`（單獨）、`<聲部>_guide`（該聲部大聲、其他小聲）；同一行有 divisi 的聲部另有 `-upper`、`-lower`；有伴奏時有 `piano`、`instrument`、`all_with_accompaniment` |
 | `report.md` | 讀譜摘要：每種決定方式的小節數、用了什麼速度、需要確認的地方 |
-| `review/` | 證據不足的小節，每筆附原因、兩個引擎各自的讀法、模型的回答與該小節的截圖（`review.html` 給人看，`review.json` 給程式） |
+| `review/` | 證據不足的小節，每筆附原因、兩個引擎各自的讀法與該小節的截圖（`review.html` 給人看，`review.json` 給程式） |
 | `lyrics_guide.md` | 歌詞導讀草稿：歌詞原文、拼讀、翻譯與解析 |
 | `<聲部>` 的音名 PDF | 在原譜上印該聲部的音名，導讀附在最後；有辭典或要求時，漢字歌詞下方印拼音 |
 | `questions.md` | 流程對聲部的判讀與提問 |
@@ -100,4 +100,4 @@ CSA_SKIP_RULES=doubling,undot python pipeline/fuse.py JOB.json --out /tmp/withou
 | `dev/model_tape.py replay 帶子資料夾` | 不需要模型，只從帶子回答；帶子上沒有的請求會被拒絕並記入 `misses.jsonl`，代表問題的文字、圖片或選項變了 |
 | `dev/assign_cases.py 基準資料夾 OUT.json` | 從基準產生 `tests/data/assign_cases.json`：聲部判定的輸入（去掉音高與歌詞，只留數量與譜表名稱）與它的答案 |
 
-規則：純結構性的修改必須讓 `snapshot.py compare` 對全部樂譜回報相同；有意改變讀譜結果的修改，以它列出的差異逐項對照譜面。兩份基準必須在同一台機器上產生，因為文字辨識的結果隨 tesseract 版本而異。基準與帶子含有樂譜衍生的內容，放在儲存庫之外。`snapshot.py` 目前不重跑需要模型的步驟（仲裁、歌詞導讀、羅馬拼音、回答解讀）；這些步驟以帶子重放後再納入。
+規則：純結構性的修改必須讓 `snapshot.py compare` 對全部樂譜回報相同；有意改變讀譜結果的修改，以它列出的差異逐項對照譜面。兩份基準必須在同一台機器上產生，因為文字辨識的結果隨 tesseract 版本而異。基準與帶子含有樂譜衍生的內容，放在儲存庫之外。`snapshot.py` 目前不重跑需要模型的步驟（倚音確認、歌詞導讀、羅馬拼音、回答解讀）；這些步驟以帶子重放後再納入。

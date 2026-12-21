@@ -485,8 +485,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -786,8 +784,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -1299,8 +1295,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -1451,8 +1445,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -4895,8 +4887,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "m:1",
      "--host",
      "http://h:1"
     ],
@@ -5559,8 +5549,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -5813,8 +5801,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -6063,8 +6049,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -6327,8 +6311,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -6581,8 +6563,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -6835,8 +6815,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],
@@ -8087,8 +8065,6 @@
      "PY",
      "PIPE/arbitrate.py",
      "OUT/job.json",
-     "--model",
-     "qwen3.8:27b-q4_K_M",
      "--host",
      "http://localhost:11434"
     ],

@@ -28,13 +28,13 @@ def test_the_record_written_and_read_back_and_merged_gives_what_arbitrate_left()
     before = fusion_of([dict(onset='0', dur='1', rest=False, pitches=[['C', 0, 4]])], not_arbitrated='no picture')
     after = copy.deepcopy(before)
     b = after['systems'][0]['staves'][0]['bars'][0]
-    b.update(events=[dict(onset=F(0), dur=F(1), rest=False, pitches=[['D', 0, 4]])], status='model', decided_from='agree')
+    b.update(events=[dict(onset=F(0), dur=F(1), rest=False, pitches=[['C', 0, 4]], grace=[['D', 0, 4]], grace_mark='seen')])
     b.pop('not_arbitrated'); after['grace_checks'] = dict(asked=1, seen=0)
     rec = json.loads(json.dumps(bars.record(before, after, fuse.to_json)))
     assert rec['bars']['1.0.0.0']['not_arbitrated'] is None and 'a' not in rec['bars']['1.0.0.0']
     merged = bars.merge(json.loads(json.dumps(before, default=fuse.to_json)), rec)
     assert merged == json.loads(json.dumps(after, default=fuse.to_json))
-    assert list(merged['systems'][0]['staves'][0]['bars'][0]) == ['a', 'h', 'events', 'status', 'source', 'decided_from']
+    assert list(merged['systems'][0]['staves'][0]['bars'][0]) == ['a', 'h', 'events', 'status', 'source']
 
 
 def test_a_record_of_other_files_is_not_merged(tmp_path, capsys):

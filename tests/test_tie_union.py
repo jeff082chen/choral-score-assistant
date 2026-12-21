@@ -27,7 +27,7 @@ def test_a_tie_one_engine_saw_is_added():
 
 
 def test_a_tie_neither_engine_saw_but_another_rule_set_stays():
-    # the last note tied over the line break by page-tie: neither engine sees it; arbitrate.py runs tidy again
+    # a tie set before tie-union (as page-tie sets one over a line break): neither engine sees it
     assert ties(bar((False, False), (False, False), (False, True))) == [False, True]
 
 

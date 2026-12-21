@@ -1,8 +1,8 @@
 """Shared pieces of the reading probe: the answer format, ground truth from MusicXML, comparison."""
 from fractions import Fraction as F
 import os, sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'pipeline'))
-from arbitrate_prompt import describe  # noqa: E402,F401  (moved to the pipeline, which uses it)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from arbitrate_prompt import describe  # noqa: E402,F401
 
 DUR_TYPES = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd']
 

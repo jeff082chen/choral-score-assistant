@@ -39,9 +39,8 @@ written in fusions); with none, the main fusion. Its history is that fusion's de
 merges', then those of the decisions part. A decision is never copied from one part to another, and every part is
 counted on its own (the trigger counts of the rules have one column for each).
 The first pass over the pages (only to find the voices) is not written: its systems are made again.
-work/adopted.json holds those of arbitrate.py under decisions (pipeline/bars.py). Read them after fuse.py's: where
-the model had a bar take the other engine's reading, the decisions fuse.py left about that bar describe the version
-it replaced; what stands now is described by adopted.json's."""
+work/adopted.json holds those of arbitrate.py under decisions (pipeline/bars.py): the grace notes the model saw
+(grace-seen). Read them after fuse.py's."""
 
 KEY = '_why'
 WRITTEN = '_written'     # on a record kept under KEY: written already (collect(mark=True)); never itself written
@@ -136,9 +135,9 @@ class watch:
     noted on its bar with the onset of the event. A bar whose events the rule replaces by others (not the same onsets
     in the same order: a bar filled whole) is one decision about the bar: field events, the number of events before
     and after. What the rule leaves as it was is no decision."""
-    def __init__(self, rule, systems, step='fuse'):
+    def __init__(self, rule, systems):
         import rules
-        self.rule, self.systems, self.step = rule, systems, step
+        self.rule, self.systems = rule, systems
         r = rules.REGISTRY[rule]
         self.origin = r.reads + r.evidence        # what it rests on, as registered
 
@@ -159,7 +158,7 @@ class watch:
         for b, old, was in zip(self.bars(), self.before, self.fields):
             for f in sorted(set(was) | {k for k in b if k not in OWN}):
                 if was.get(f) != b.get(f):
-                    note(b, self.rule, f, was.get(f), b.get(f), self.origin, step=self.step)
+                    note(b, self.rule, f, was.get(f), b.get(f), self.origin)
             for f, x, y, on in changes(old, bars.adopted(b) or []):
-                note(b, self.rule, f or 'events', x, y, self.origin, onset=on, step=self.step)
+                note(b, self.rule, f or 'events', x, y, self.origin, onset=on)
         return False

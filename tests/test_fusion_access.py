@@ -1,7 +1,7 @@
 """Stage 2A step 3: work/fused.json has one writer (fuse.py) and is read only through bars.py: rules() by the steps
-that run before arbitrate.py, fusion() (the model's changes merged in, work/adopted.json) by arbitrate's own record
+that run before arbitrate.py, fusion() (the model's changes merged in, work/adopted.json: the grace notes it saw) by arbitrate's own record
 and every step after it. Which module uses which is fixed here, so that a step before the model cannot be wired to
-an earlier run's choices by mistake."""
+an earlier run's answers by mistake."""
 import ast, os
 
 PIPELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')

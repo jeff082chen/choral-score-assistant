@@ -47,23 +47,23 @@ def test_events_that_are_not_the_readings_need_a_decision_for_the_whole_bar(tmp_
     assert kinds(tmp_path, bar, [R('silent-bar', 'events', 2, 3)]) == ['stale:events']      # it says three, the bar has one
 
 
-MOVED = dict(a=[E('0')], h=[E('0', pitches=[['D', 0, 4]])], events=[E('0')], status='model', source='audiveris')
+MOVED = dict(a=[E('0')], h=[E('0', pitches=[['D', 0, 4]])], events=[E('0')], status='rule-doubling', source='audiveris')
 FIRST = R('prefer-homr', 'source', None, 'homr')
 
 
 def test_the_last_choice_recorded_is_the_reading_the_bar_has(tmp_path):
-    """the model moved the bar from homr to Audiveris (external review 2026-12-19, case 1)"""
+    """a later rule moved the bar from homr to Audiveris (external review 2026-12-19, case 1: then the model's choice)"""
     assert kinds(tmp_path, MOVED, []) == ['choice']
-    assert kinds(tmp_path, MOVED, [FIRST, R('model-choice', 'source', 'homr', 'audiveris')]) == []
+    assert kinds(tmp_path, MOVED, [FIRST, R('doubling', 'source', 'homr', 'audiveris')]) == []
     assert kinds(tmp_path, MOVED, [FIRST]) == ['stale:source']                                                # the move left no record
-    assert kinds(tmp_path, MOVED, [FIRST, R('model-choice', 'source', 'homr', 'homr')]) == ['stale:source']     # its record says homr
-    assert kinds(tmp_path, MOVED, [FIRST, R('model-choice', 'source', 'audiveris', 'audiveris')]) == ['gap:source']
+    assert kinds(tmp_path, MOVED, [FIRST, R('doubling', 'source', 'homr', 'homr')]) == ['stale:source']     # its record says homr
+    assert kinds(tmp_path, MOVED, [FIRST, R('doubling', 'source', 'audiveris', 'audiveris')]) == ['gap:source']
 
 
 def test_what_was_decided_about_the_events_of_a_reading_that_was_replaced_is_not_held_against_the_bar(tmp_path):
     tie = R('tie-union', 'ties', [False], [True], onset='0')
-    assert kinds(tmp_path, MOVED, [FIRST, tie, R('model-choice', 'source', 'homr', 'audiveris')]) == []
-    assert kinds(tmp_path, MOVED, [FIRST, R('model-choice', 'source', 'homr', 'audiveris'), tie]) == ['stale:ties']
+    assert kinds(tmp_path, MOVED, [FIRST, tie, R('doubling', 'source', 'homr', 'audiveris')]) == []
+    assert kinds(tmp_path, MOVED, [FIRST, R('doubling', 'source', 'homr', 'audiveris'), tie]) == ['stale:ties']
 
 
 def test_a_decision_about_an_event_left_what_the_event_has_or_what_a_later_one_found(tmp_path):
@@ -124,8 +124,8 @@ def test_a_decision_about_a_system_a_staff_or_a_column_is_read_and_explains_no_e
 
 
 def test_the_first_choice_recorded_found_no_reading_chosen(tmp_path):
-    """the choice of fuse.py deleted, the move of the model left (independent verification 2026-12-19)"""
-    assert kinds(tmp_path, MOVED, [R('model-choice', 'source', 'homr', 'audiveris')]) == ['gap:source']
+    """the first choice deleted, the later move left (independent verification 2026-12-19)"""
+    assert kinds(tmp_path, MOVED, [R('doubling', 'source', 'homr', 'audiveris')]) == ['gap:source']
 
 
 def test_a_decision_about_a_value_the_bar_does_not_hold_is_counted_not_checked(tmp_path):

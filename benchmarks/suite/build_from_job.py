@@ -21,7 +21,8 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'pipeline'))
 import mxl
-from arbitrate import as_probe_events
+sys.path.insert(0, os.path.join(HERE, '..', 'reading_probe'))
+from arbitrate_prompt import as_probe_events  # noqa: E402
 from evaluate import notes
 
 

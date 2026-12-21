@@ -1,5 +1,5 @@
-"""The engines' readings, once fuse_page has placed them in a bar, are not changed again (stage 2A): fuse.decide and
-arbitrate.py adopt a copy, and the corrections change only that copy.
+"""The engines' readings, once fuse_page has placed them in a bar, are not changed again (stage 2A): fuse.decide adopts a
+copy, and the corrections and arbitrate.py's grace check change only that copy.
 
 Under tests and the dev tools (CSA_GUARD_READINGS=1) the readings are held in lists and dicts that refuse every
 change, so that a correction that writes to a reading fails there. A normal run does not pay for it.

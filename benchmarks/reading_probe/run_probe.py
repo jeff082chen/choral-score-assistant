@@ -20,8 +20,6 @@ import argparse, base64, copy, hashlib, json, os, random, sys, time, urllib.requ
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import probe_lib as C
-sys.path.insert(0, os.path.join(HERE, '..', '..', 'pipeline'))
-# the arbitration question and the client live in the pipeline, which uses them (moved there unchanged)
 from arbitrate_prompt import KEY_TEXT, CLEF_TEXT, RULES, context, ARBITRATE_SCHEMA, prompt_arbitrate, ask  # noqa: E402
 
 

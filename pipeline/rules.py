@@ -187,15 +187,7 @@ register('breve',
          thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
 register('grace-seen',
          'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
-         thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark',
-         departs="by its reason it asks about every grace note homr read. Not asked in a bar the model, having compared the two readings, gave to Audiveris: homr's reading "
-                 "was turned down there, so no grace note is taken from it. The same reason holds for a bar the model, "
-                 "having compared them, left with Audiveris; those are still asked about, only so that the questions stay "
-                 "those of the baseline: whether they should not be is left to the recognition fixes, with the real model "
-                 "and the pages")
-register('model-choice',
-         'on a sung staff, a bar the rules decided between two readings takes the one the local model picks in the picture',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['model', 'length', 'extents'], makes='choice')
+         thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark')
 register('system-key',
          "the staves of a system have one key, the one most of the keys the two engines read at the start of each staff show; where none has most, homr's, as a preference measured where the two engines read a key differently, and marked for the user; a staff that is no sung staff and that both engines read in another key in many of its systems is a transposing instrument and keeps its own; a key that changes inside a system is decided bar column by bar column the same way, from the first column that decides the key the last one decides, where the next system opens in it; a staff read with fewer signs than the key in force takes them where the other engine read the note with the sign",
          thresholds=[('votes', 3, 'key readings of the system (two a staff)', 'set on 001-121 against the keys printed there (one tuning on one set of scores; to be checked on others)'),

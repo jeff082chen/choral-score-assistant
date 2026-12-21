@@ -11,20 +11,17 @@
 | decision | bars | share |
 |---|---|---|
 | both engines agree | 3 | 30.0% |
-| fixed preference (unchecked) | 1 | 10.0% |
-| local model | 1 | 10.0% |
+| fixed preference (unchecked) | 2 | 20.0% |
 | no reading | 1 | 10.0% |
 | bar length rule | 1 | 10.0% |
 | one engine only, wrong length | 1 | 10.0% |
 | one engine only | 1 | 10.0% |
 | doubling rule | 1 | 10.0% |
 
-Local model: m:1.
-
 ## Bars to check by ear or eye
 
 - bar 2 S (page 1): prior
-- bar 3 S (page 1): model
+- bar 3 S (page 1): prior
 - bar 3 A (page 1): missing
 - bar 5 S (page 2): single-invalid
 
@@ -34,8 +31,7 @@ Local model: m:1.
 
 ## Not shown to the local model (no picture of the place could be cut from the page)
 
-- bar 4 (page 2, system 1, staff 1): no image of the page; it keeps the reading the rules chose
-- bar 5 (page 2, system 1, staff 2), grace note: no place on the page; it keeps the reading the rules chose
+- bar 5 (page 2, system 1, staff 2), grace note: no place on the page; it stays as the rules left it
 
 ## Systems put together by your answer (the page was read as separate systems there)
 

@@ -12,8 +12,7 @@ trust the pipeline's word. Nothing in the practice material is changed by this s
 Reasons, strongest first:
   missing          no engine read the bar: the bar is empty in the output
   single-invalid   one engine read it and the reading does not fill the bar
-  prior            the engines differ, no rule decided, the default engine was taken
-  model            the engines differ, a local model picked one reading (or said neither is right)
+  prior            the engines differ, no rule decided, the default engine (homr) was taken
   vote             the engines differ, a third engine decided
   single           only one engine read the bar (listed with --include single)
   grace            a grace note stands on the word of homr and the local model (the bar itself may be settled)
@@ -30,7 +29,6 @@ import bars as BAR  # noqa: E402
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
        'prior': 'the two engines differ and no rule decided; the default engine was kept',
-       'model': 'the two engines differ; a local model chose between them',
        'vote': 'the two engines differ; a third engine decided',
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (arbitrate.grace_notes)',
@@ -46,16 +44,7 @@ def main():
     import cv2
     work = os.path.join(a.job_dir, 'work')
     fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
-    want = {'missing', 'single-invalid', 'prior', 'model', 'vote'} | set(filter(None, a.include.split(',')))
-    arb = {}
-    p = os.path.join(work, 'arbitration.jsonl')
-    if os.path.exists(p):
-        for line in open(p):
-            try:
-                r = json.loads(line)
-                arb[r.get('id')] = r      # the last answer for a bar wins
-            except ValueError:
-                pass
+    want = {'missing', 'single-invalid', 'prior', 'vote'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
@@ -99,9 +88,6 @@ def main():
                     it['not_arbitrated'] = b['not_arbitrated']
                     if status != 'unseen':
                         it['why'] += '; the local model was not shown it: ' + b['not_arbitrated']
-                r = arb.get(iid) if status == 'model' else None
-                if r:
-                    it['model'] = {x: r[x] for x in ('model', 'choice', 'seconds', 'error') if x in r}
                 if s['page'] not in pages:
                     # the page as the staves were measured on it: straightened where staves.py did that
                     f = next((os.path.join(d, n) for d in ([] if a.pages else [os.path.join(work, 'rect')]) + [pdir]
@@ -128,13 +114,11 @@ def main():
     e = html.escape
     rows = []
     for i in items:
-        m = i.get('model')
         rows.append(f'<section><h3>{e(i["reason"])}: page {i["page"]}, system {i["system"]}, staff {i["staff"]}'
                     f'{" (" + e(i["part"]) + ")" if i["part"] else ""}, bar {i["bar"]}</h3><p>{e(i["why"])}</p>'
                     + (f'<img src="{e(i["image"])}">' if i.get('image') else '<p>(no page image)</p>')
                     + f'<table><tr><th>kept ({e(str(i["kept_from"]))})</th><td>{e(i["kept"])}</td></tr>'
                     + ''.join(f'<tr><th>{n}</th><td>{e(v) if v is not None else "did not read this bar"}</td></tr>' for n, v in i['readings'].items())
-                    + (f'<tr><th>model</th><td>{e(json.dumps(m, ensure_ascii=False))}</td></tr>' if m else '')
                     + f'</table><p class="m">{e(i["clef"])} clef, key {i["key_fifths"]:+d} fifths, bar length {e(str(i["time"]))}; pitches are sounding pitches</p></section>')
     open(os.path.join(out, 'review.html'), 'w').write(
         '<!doctype html><meta charset="utf-8"><title>Bars to review</title><style>body{font:15px/1.5 sans-serif;max-width:60em;margin:2em auto;padding:0 1em}'

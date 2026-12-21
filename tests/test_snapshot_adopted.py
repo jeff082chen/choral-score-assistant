@@ -9,7 +9,7 @@ import snapshot  # noqa: E402
 
 def _work(tmp, adopted):
     fused = dict(pages=[1], systems=[dict(page=1, system=0, staves=[dict(bars=[
-        dict(a=[1], h=[2], events=[1], status='prior', source='audiveris', uncertain=True),
+        dict(a=[1], h=[2], events=[2], status='prior', source='homr', uncertain=True, not_arbitrated='no picture'),
         dict(a=[3], h=[3], events=[3], status='agree', source='audiveris')])])])
     (tmp / 'fused.json').write_text(json.dumps(fused)); (tmp / 'voices.json').write_text('{"voices": ["S"]}')
     sha = lambda n: hashlib.sha256((tmp / n).read_bytes()).hexdigest()
@@ -19,10 +19,10 @@ def _work(tmp, adopted):
 
 def test_adopted_fields_are_laid_over_the_bars_and_the_top(tmp_path):
     fused = _work(tmp_path, dict(top=dict(grace_checks=dict(asked=1, seen=0)),
-                                 bars={'1.0.0.0': dict(events=[2], status='model', source='homr', decided_from='prior', uncertain=None)}))
+                                 bars={'1.0.0.0': dict(events=[4], not_arbitrated=None)}))
     got = snapshot.with_adopted(str(tmp_path), fused)
     b0, b1 = got['systems'][0]['staves'][0]['bars']
-    assert b0 == dict(a=[1], h=[2], events=[2], status='model', source='homr', decided_from='prior')
+    assert b0 == dict(a=[1], h=[2], events=[4], status='prior', source='homr', uncertain=True)
     assert b1 == dict(a=[3], h=[3], events=[3], status='agree', source='audiveris')
     assert got['grace_checks'] == dict(asked=1, seen=0)
 
@@ -40,7 +40,7 @@ def test_a_file_made_for_another_fusion_fails(tmp_path):
 
 
 def test_a_bar_the_fusion_does_not_have_fails(tmp_path):
-    fused = _work(tmp_path, dict(top={}, bars={'9.0.0.0': dict(status='model')}))
+    fused = _work(tmp_path, dict(top={}, bars={'9.0.0.0': dict(events=[4])}))
     with pytest.raises(SystemExit):
         snapshot.with_adopted(str(tmp_path), fused)
 

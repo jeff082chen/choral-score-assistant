@@ -26,8 +26,8 @@ work/omr there or run anew):
   6b questions about voices, instruments  pipeline/questions.py     (out/questions.md is shown and the run waits;
                                                                      --answer "..." in your own words (local model) or
                                                                      answers.json, then --go)
-  7 let the local model settle the rest   pipeline/arbitrate.py     (Ollama; skipped with --no-model or when the
-                                                                     server does not answer)
+  7 confirm homr's grace notes           pipeline/arbitrate.py     (local vision model, Ollama; skipped with --no-model
+                                                                     or when the server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
   8b list the bars without good evidence pipeline/review.py        (out/review: review.html, review.json, images)
   9 read the words under the voices       pipeline/lyrics.py        (tesseract; OCR draft)
@@ -91,7 +91,7 @@ IO = {
                   ['work/questions.json', 'out/questions.md', 'out/questions']),
     'export': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/percussion.json', 'answers.json', 'job.json'],
                ['out/export_report.json', 'out/midi', 'out/audio', 'out/score.musicxml']),
-    'review': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/arbitration.jsonl', 'work/pages', 'work/rect', 'job.json'],
+    'review': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/pages', 'work/rect', 'job.json'],
                ['out/review']),
 }
 ARGS_AS_SUCH = ('--jobs',)
@@ -344,11 +344,11 @@ def main():
     if not a.no_model:
         try:
             urllib.request.urlopen(a.host.rstrip('/') + '/api/tags', timeout=5).read()
-            step('7 arbitrate', [py, os.path.join(HERE, 'arbitrate.py'), job, '--model', a.model, '--host', a.host])
+            step('7 arbitrate', [py, os.path.join(HERE, 'arbitrate.py'), job, '--host', a.host])
             used_model = True
         except Exception as e:
             print(f'== 7 arbitrate skipped: no Ollama server at {a.host} ({type(e).__name__})')
-    if not used_model:      # no choice of an earlier run's model stays in force: adopted.json is there only when it ran
+    if not used_model:      # no grace note an earlier run's model confirmed stays in force: adopted.json is there only when it ran
         if os.path.exists(os.path.join(a.out, 'work', BAR.ADOPTED)) and DRY is None:
             os.remove(os.path.join(a.out, 'work', BAR.ADOPTED))
     ex = [py, os.path.join(HERE, 'export.py'), job, '--out', os.path.join(a.out, 'out'), '--program', str(a.program)]
@@ -387,7 +387,7 @@ def main():
     if DRY:
         DRY('report', [], None, ())
         return
-    report(a.out, used_model, a.model)
+    report(a.out)
 
 
 def whole(a):
@@ -438,7 +438,7 @@ def whole(a):
     sys.exit(1 if failed else 0)
 
 
-def report(out, used_model, model):
+def report(out):
     fused = BAR.fusion(os.path.join(out, 'work'))
     adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
@@ -452,7 +452,7 @@ def report(out, used_model, model):
                 continue
             for c, b in enumerate(x['bars']):
                 st[b['status']] += 1
-                if b['status'] in ('prior', 'single-invalid', 'missing') or b.get('model_says_neither'):
+                if b['status'] in ('prior', 'single-invalid', 'missing'):
                     unc.append((bar0 + c + 1, '+'.join(role['voices']), s['page'], b['status']))
         bar0 += s['ncol']
     n = sum(st.values())
@@ -464,14 +464,13 @@ def report(out, used_model, model):
          '## How each voice bar was decided', '',
          '| decision | bars | share |', '|---|---|---|']
     names = dict(agree='both engines agree', **{'rule-length': 'bar length rule', 'rule-doubling': 'doubling rule',
-                 'model': 'local model' if used_model else 'local model (not run)', 'prior': 'fixed preference (unchecked)',
+                 'prior': 'fixed preference (unchecked)',
                  'single': 'one engine only', 'single-invalid': 'one engine only, wrong length', 'missing': 'no reading'})
     for k, v in st.most_common():
         L.append(f'| {names.get(k, k)} | {v} | {100 * v / n:.1f}% |')
-    L += ['', f'Local model: {model if used_model else "not used"}.']
     if adoption == 'stale':
-        L += ['', "**The local model's choices are not used**: work/adopted.json was made from another fused.json or "
-              'voices.json than the ones there now; the bars keep the readings the rules chose.']
+        L += ['', "**The grace notes the local model confirmed are not used**: work/adopted.json was made from another "
+              'fused.json or voices.json than the ones there now; the bars keep what the rules made of them.']
     L += ['', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
     gc = fused.get('grace_checks')
@@ -481,9 +480,8 @@ def report(out, used_model, model):
               + (' The model could not be asked for the rest.' if gc.get('stopped') else '')]
     if fused.get('not_arbitrated'):
         L += ['', '## Not shown to the local model (no picture of the place could be cut from the page)', '']
-        L += [f'- bar {x["bar"]} (page {x["page"]}, system {x["system"]}, staff {x["staff"]})'
-              f'{"" if x["what"] == "bar" else ", " + x["what"]}: {x["why"]}; '
-              'it keeps the reading the rules chose' for x in fused['not_arbitrated']]
+        L += [f'- bar {x["bar"]} (page {x["page"]}, system {x["system"]}, staff {x["staff"]}), {x["what"]}: {x["why"]}; '
+              'it stays as the rules left it' for x in fused['not_arbitrated']]
     if exp.get('systems_joined_by_hand'):
         L += ['', '## Systems put together by your answer (the page was read as separate systems there)', '']
         L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' for x in exp['systems_joined_by_hand']]

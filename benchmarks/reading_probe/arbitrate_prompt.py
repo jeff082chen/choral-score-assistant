@@ -1,8 +1,29 @@
-"""The question the arbitration step puts to the local vision model (two readings of one bar: A, B or neither),
-and the client that sends it (Ollama). Moved from benchmarks/reading_probe (run_probe.py, probe_lib.describe), where
-the question was measured; those now take it from here. The words of the question are as they were there.
+"""The question the pipeline's arbitration step put to the local vision model (two readings of one bar: A, B or
+neither), and the client that sends it (Ollama). Measured here first, then used by the pipeline, and moved back
+here when the pipeline stopped asking it (the model's choice was no better than fixed homr). The words of the
+question are as they were measured; to measure a better model the same way, run_probe.py asks it.
 """
 import base64, json, time, urllib.request, urllib.error
+from fractions import Fraction as F
+
+TYPES = {F(4): 'whole', F(2): 'half', F(1): 'quarter', F(1, 2): 'eighth', F(1, 4): '16th', F(1, 8): '32nd'}
+ACC = {0: '', 1: '#', -1: 'b', 2: '##', -2: 'bb'}
+
+
+def as_probe_events(events, octave_up):
+    """pipeline events -> the event format the question was measured with (rests between notes included)"""
+    out = []
+    for e in sorted(events, key=lambda e: F(e['onset'])):
+        d = F(e['dur'])
+        # the plainest spelling of the length: no triplet before a triplet, fewer dots before more
+        # (a quarter is also "a dotted quarter under a triplet": 3/2 x 2/3)
+        cands = [(trip, dd, name) for base, name in TYPES.items() for dd, mul in ((0, F(1)), (1, F(3, 2)), (2, F(7, 4)))
+                 for trip, k in ((False, F(1)), (True, F(2, 3))) if d == base * mul * k]
+        trip, dots, typ = min(cands) if cands else (False, 0, None)
+        out.append(dict(rest=bool(e['rest']), type=typ or 'quarter', dots=dots, triplet=trip,
+                        pitches=[f'{s}{ACC.get(int(a), "")}{int(o) + octave_up}' for s, a, o in e['pitches']],
+                        tie=any(e['ties']) if e['ties'] else False))
+    return out
 
 
 def describe(events):

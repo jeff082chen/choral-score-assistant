@@ -1,4 +1,4 @@
-"""After a reading is chosen for every bar (fuse.decide, arbitrate.py): marks that cannot be right are dropped and
+"""After a reading is chosen for every bar (fuse.decide): marks that cannot be right are dropped and
 what the engines give in part is completed. Each rule is one function; tidy() runs those that look at one system,
 the others follow a staff from system to system.
 
@@ -69,7 +69,7 @@ def tie_union(system, n):
     """Where both engines read the same notes, a tie that either of them saw is kept: each misses ties the other
     sees far more often than it invents one (a curve that is a slur: see ties_by_the_page). On a bar without pitch,
     only a tie both saw. Where neither saw one, the rule says nothing: a tie another rule found in the image (over a
-    line break, in a chord, against a new word) is not undone when arbitrate.py runs the rules again.
+    line break, in a chord, against a new word) is not undone by it.
     The same notes are the same heads: onset, length, letter and octave. The accidental is not compared: system-key
     and tied-pitch settle it after this rule, and tied-pitch carries an accidental only over a tie already there."""
     def flags(evs):
@@ -127,10 +127,10 @@ TIDY = (('fermata-vote', fermata_vote), ('grace-both', grace_both), ('silent-bar
         ('chord-tie', chord_tie))
 
 
-def tidy(system, step='fuse'):
+def tidy(system):
     """the rules that look at one system, in this order -> counts of what was changed"""
     n = collections.Counter()
-    with decisions.watch('cross-heads', [system], step):
+    with decisions.watch('cross-heads', [system]):
         # keyboard-no-cross keeps the test from a keyboard's staves (cross): no such bar is ever marked, so nothing
         # changes there and nothing is noted. What it does shows with it off, as the bars cross-heads then marks
         for st in system['staves']:
@@ -139,7 +139,7 @@ def tidy(system, step='fuse'):
                     b['unpitched'] = True
     for name, rule in TIDY:
         if rules.on(name):
-            with decisions.watch(name, [system], step):
+            with decisions.watch(name, [system]):
                 rule(system, n)
     return n
 
@@ -280,10 +280,10 @@ def notes_and_ties(system):
     return [[(e.get('pitches'), e.get('ties')) for e in b.get('events') or []] for st in system['staves'] for b in st['bars']]
 
 
-def settle(sy, step='fuse'):
+def settle(sy):
     """A tie a rule completes can carry an accidental on (tied-pitch), and an accidental carried on can make two
-    chords the same (chord-tie): after the other corrections (in the fusion, and in arbitrate.py for the bars the
-    model took over) the two run again until neither changes anything.
+    chords the same (chord-tie): after the other corrections of the fusion the two run again until neither changes
+    anything.
     This ends: chord-tie only adds ties, and with the ties as they stand one pass of tied-pitch leaves nothing for a
     second (it goes through the systems in order, each note set from the one tied to it). AGAIN is a guard: a system
     still changed in the last round is noted as a conflict, not passed over. -> counts of what was changed"""
@@ -293,10 +293,10 @@ def settle(sy, step='fuse'):
         more = collections.Counter()
         if rules.on('chord-tie'):
             for s in sy:
-                with decisions.watch('chord-tie', [s], step):
+                with decisions.watch('chord-tie', [s]):
                     chord_tie(s, more)
         if rules.on('tied-pitch'):
-            with decisions.watch('tied-pitch', sy, step):
+            with decisions.watch('tied-pitch', sy):
                 more['accidental kept over a tie'] += tied_pitch(sy)
         tidied.update(more)
         if not sum(more.values()):

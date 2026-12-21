@@ -16,7 +16,7 @@
 | `rules.py` | 所有規則的名稱與一句話說明，可逐條關閉 |
 | `voices.py`、`percussion.py` | 找出並命名聲部；單線打擊譜 |
 | `questions.py`、`answer.py` | 向使用者提問；把使用者的回答轉成設定 |
-| `arbitrate.py` | 本地模型看圖仲裁規則決定不了的小節 |
+| `arbitrate.py` | 本地模型看圖確認 homr 讀到的倚音 |
 | `export.py`、`gm.py` | MIDI 與音檔 |
 | `review.py` | 列出證據不足的小節與截圖 |
 | `lyrics.py`、`guide.py`、`lexicon.py`、`roman.py` | 歌詞、導讀（翻譯與解析）、辭典查音、拼音標注 |

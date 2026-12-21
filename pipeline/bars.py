@@ -1,14 +1,14 @@
 """The fusion of a piece and its bars, read through one place (stage 2A).
 
 A bar holds what each engine read in it, placed in the bar by fuse.py (readings.py), and the version the pipeline
-adopted (fuse.decide, the corrections, arbitrate.py):
+adopted (fuse.decide, the corrections, arbitrate.py's grace check):
 
   reading(bar, 'audiveris' | 'homr')   one engine's events, None where that engine has no reading of the bar
   adopted(bar)                          the adopted events (None in a bar not decided yet)
 
 The fusion itself is two files with one writer each: work/fused.json, what fuse.py made by its rules, and
-work/adopted.json, what arbitrate.py changed in it with the local model (only when the model ran). The steps read
-them only through these two, by where they stand in the run:
+work/adopted.json, what arbitrate.py changed in it with the local model (the grace notes it saw; only when the
+model ran). The steps read them only through these two, by where they stand in the run:
 
   rules(work)      the fusion as fuse.py's rules left it: the steps before arbitrate.py (percussion, voices, answer,
                    questions, run.py's check for cross noteheads), which never see an earlier run's model
@@ -20,8 +20,7 @@ adopted.json: {"fused": sha256 of the fused.json it was made from, "voices": the
 value arbitrate.py changed, with their new value (null: the key was taken out). Written even when nothing changed,
 so that a missing file means that the model did not run. One that was not made from the fused.json and voices.json
 there now is not merged (run.py's report says so). "decisions": the decisions of the rules arbitrate.py applied
-(the model's choices, the corrections it runs again), in the form of work/decisions.json (pipeline/decisions.py);
-merge() does not read them."""
+(grace-seen), in the form of work/decisions.json (pipeline/decisions.py); merge() does not read them."""
 import hashlib, json, os, sys
 
 ENGINES = {'audiveris': 'a', 'homr': 'h'}

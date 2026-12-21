@@ -1,6 +1,6 @@
 """The text lines printed under the sung staves and the syllables on them: read once, by fuse.py, and kept in
-fused.json (st['lyric_text']), so that slur-new-word (fuse.py, and arbitrate.py when it runs the corrections
-again) and the lyrics (lyrics_detect.py, which puts the syllables on the notes) go by the same text.
+fused.json (st['lyric_text']), so that slur-new-word (fuse.py) and the lyrics (lyrics_detect.py, which puts the
+syllables on the notes) go by the same text.
 
 A sung staff is a staff voices.py gives the role voice with a voice named (sung_staff); the text under any other
 staff (a keyboard's pedal marks, a cue, the words of the staff below) is not read here.
