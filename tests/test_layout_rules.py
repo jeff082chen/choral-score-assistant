@@ -257,6 +257,14 @@ def test_homr_staves_tied_one_to_one_leave_audiveris_and_say_so():
     assert len(ext) == 2 and made == [] and conflict == "bar count: audiveris 2, homr's staves 6 and 3 as often -> kept 2"
 
 
+def test_bar_count_off_leaves_a_tie_among_homr_staves_unsaid(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'bar-count'})
+    sts = [staff(100), staff(160)]
+    H = {0: homr_n(6), 1: homr(THREE)}
+    ext, own, conflict, made = columns(sts, {j: aud(TWO) for j in range(2)}, H, page(sts, [400, 700, X1 - 1]))
+    assert [tuple(b) for b in ext] == TWO and not own and made == [] and conflict is None
+
+
 def test_without_audiveris_a_tie_among_homr_staves_is_reported():
     sts = [staff(100), staff(160)]
     ext, own, conflict, made = columns(sts, {}, {0: homr_n(2), 1: homr(THREE)}, page(sts, []))
