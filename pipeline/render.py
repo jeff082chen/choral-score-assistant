@@ -27,6 +27,16 @@ def pdftotext(args, who, page):
     return r.stdout
 
 
+def pdftoppm(args, page):
+    """a page image from pdftoppm; a program not there or failing stops the step and says which"""
+    try:
+        r = subprocess.run(['pdftoppm'] + args, capture_output=True, text=True)
+    except FileNotFoundError:
+        die('render.py: pdftoppm not found (poppler): install poppler, then run again')
+    if r.returncode:
+        die(f'render.py: pdftoppm failed on page {page} ({r.returncode}): {r.stderr.strip()}')
+
+
 def image_ppi(pdf, page):
     """effective ppi of the largest image on the page (pdfimages -list), or None"""
     # None is for a page with no image in it; pdfimages not there, or failing, is no answer about the page
@@ -66,8 +76,7 @@ def omr_dpi_needed(pdf, pages, probe_dpi=200):
     with tempfile.TemporaryDirectory() as tmp:
         for p in pages[::max(1, len(pages) // 5)][:5]:
             out = os.path.join(tmp, f'p{p}')
-            subprocess.run(['pdftoppm', '-f', str(p), '-l', str(p), '-singlefile', '-cropbox', '-r', str(probe_dpi), '-gray',
-                            '-png', pdf, out], check=True)
+            pdftoppm(['-f', str(p), '-l', str(p), '-singlefile', '-cropbox', '-r', str(probe_dpi), '-gray', '-png', pdf, out], p)
             try:
                 lt, d = run_lengths(binarize(np.array(Image.open(out + '.png').convert('L'))))
                 vals.append(d)
@@ -126,8 +135,7 @@ def main():
             continue
         # -r is per inch of PDF user space; UserUnit scales user space -> physical size
         r = dpi * uu
-        subprocess.run(['pdftoppm', '-f', str(p), '-l', str(p), '-singlefile', '-cropbox', '-r', f'{r:.4f}', '-gray',
-                        '-png', job['pdf'], out[:-4]], check=True)
+        pdftoppm(['-f', str(p), '-l', str(p), '-singlefile', '-cropbox', '-r', f'{r:.4f}', '-gray', '-png', job['pdf'], out[:-4]], p)
         w, h = Image.open(out).size
         info[str(p)] = dict(img_w=w, img_h=h, dpi=dpi, rotate=rot, crop=crop,
                             media=[float(mb.left), float(mb.bottom), float(mb.right), float(mb.top)],

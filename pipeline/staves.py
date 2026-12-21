@@ -15,7 +15,7 @@ import numpy as np
 import cv2
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(__file__))
-from common import load_job, wpath, binarize, find_font, parse_pages, write_json_atomic
+from common import load_job, wpath, binarize, find_font, parse_pages, write_json_atomic, die
 
 
 def run_lengths(b, axis_cols=60):
@@ -314,7 +314,11 @@ def straight_staves(gray, d_hint=None):
 
 
 def overview(job, pages, st):
-    font = ImageFont.truetype(find_font(['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf']), 40)
+    path = find_font(['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'])
+    if not path:
+        die('staves.py: no font for the overview sheets (fontconfig\'s fc-match found none, nor DejaVu Sans): '
+            'install fontconfig or a DejaVu font, or run with --no-overview')
+    font = ImageFont.truetype(path, 40)
     os.makedirs(wpath(job, 'overview'), exist_ok=True)
     thumbs = []
     from common import page_image_path

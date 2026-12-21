@@ -47,6 +47,25 @@ import bars as BAR  # noqa: E402
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
 NO_AUDIO = 4     # exit code (export.NO_AUDIO, and the run's): all is written but the audio asked for (out/report.md says why)
+NO_TEXT = 5      # exit code: all is written, but tesseract lacks the language pack of --lang: no text was read (ocr.py)
+NO_AUDIO_NO_TEXT = 6
+OCR_KEYS = ('fuse', 'percussion', 'voices')      # the steps of the table that read text with tesseract in --lang
+
+
+def partial(no_audio, no_text):
+    """the exit code of a run that wrote everything but its audio, its text, or both; 0 for a whole run"""
+    return NO_AUDIO_NO_TEXT if no_audio and no_text else NO_AUDIO if no_audio else NO_TEXT if no_text else 0
+
+
+def text_said(lang):
+    """the text tesseract reads in lang, in words: read, or which language pack it lacks and what is lost"""
+    import ocr
+    miss = ocr.lacking(lang)
+    if not miss:
+        return None
+    return (f'not read: tesseract has no language pack {", ".join(miss)} (installed: {", ".join(ocr.installed()) or "none"}); '
+            'voice names, tempo marks, percussion staff names, piece titles and the lyrics of pages without a text layer '
+            'were not read')
 # tesseract starts one thread per core for every small crop and the threads then wait on each other: on a machine
 # with few cores, or with two runs side by side, a step of seconds took minutes. One thread per call is never slower.
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')
@@ -213,7 +232,14 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
         ins, outs, names = (IO[key] + ((),))[:3]
         before = records().get(key)
         now = dict(code_of_the_step=code_digest(cmd), cmd=said(cmd, env, names), input=digest(ins))
+        if key in OCR_KEYS and '--lang' in cmd:
+            import ocr
+            miss = ocr.lacking(cmd[cmd.index('--lang') + 1])
+            if miss:
+                now['lacking_language_packs'] = miss
         same = bool(before) and {k: before.get(k) for k in now} == now
+        # a step that read no text for want of a language pack runs again once the pack is there
+        same = same and before.get('lacking_language_packs') == now.get('lacking_language_packs')
         # an engine that could not read a page (exit 1) runs again, and tries that page again
         # export without the audio it was asked for runs again: the program or sound font it lacked may be there now
         if same and before.get('output') == digest(outs) and (key not in FORCE or before['code'] == 0) \
@@ -399,17 +425,22 @@ def main():
     if DRY:
         DRY('report', [], None, ())
         return
-    finish(a.out, exported)
+    finish(a.out, exported, text_said(a.lang))
 
 
-def finish(out, exported):
-    """the report, the audio's line in run.log, and the exit code NO_AUDIO where export made no audio it was asked for"""
-    audio = report(out)
+def finish(out, exported, text=None):
+    """the report, the lines of the audio and the text in run.log, and the exit code where export made no audio it was
+    asked for (NO_AUDIO), tesseract read no text (text: what it lacks; NO_TEXT), or both"""
+    audio = report(out, text)
     with open(os.path.join(out, 'run.log'), 'a') as log:
-        log.write(f'audio: {audio}\n')
+        log.write(f'audio: {audio}\n' + f'text: {text or "read"}\n')
     if exported == NO_AUDIO:
         print(f'AUDIO NOT MADE: {audio}', file=sys.stderr)
-        sys.exit(NO_AUDIO)
+    if text:
+        print(f'TEXT NOT READ: {text}', file=sys.stderr)
+    code = partial(exported == NO_AUDIO, bool(text))
+    if code:
+        sys.exit(code)
 
 
 def whole(a):
@@ -431,7 +462,7 @@ def whole(a):
     if not seg['pieces']:
         sys.exit('no music found in this PDF')
     L = ['# Pieces found', '', '| # | pages | title read | folder | result |', '|---|---|---|---|---|']
-    failed = no_audio = 0
+    failed = no_audio = no_text = 0
     for pc in seg['pieces']:
         out = os.path.join(a.out, pc['slug'])
         cmd = [py, os.path.abspath(__file__), a.pdf, out, '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
@@ -450,18 +481,20 @@ def whole(a):
         else:
             print(f'#### piece {pc["index"]}: pages {pc["first"]}-{pc["last"]} -> {out}', flush=True)
             rc = subprocess.run(cmd).returncode
-        failed += rc not in (0, WAITING, NO_AUDIO)
-        no_audio += rc == NO_AUDIO
+        failed += rc not in (0, WAITING, NO_AUDIO, NO_TEXT, NO_AUDIO_NO_TEXT)
+        no_audio += rc in (NO_AUDIO, NO_AUDIO_NO_TEXT)
+        no_text += rc in (NO_TEXT, NO_AUDIO_NO_TEXT)
         L.append(f'| {pc["index"]} | {pc["first"]}-{pc["last"]} | {pc["title"] or ""} | {pc["slug"]} | '
-                 f'{"ok" if rc == 0 else "waiting for you: out/questions.md" if rc == WAITING else "ok, but no audio: out/report.md" if rc == NO_AUDIO else "failed"} |')
+                 f'{"ok" if rc == 0 else "waiting for you: out/questions.md" if rc == WAITING else "ok, but no audio: out/report.md" if rc == NO_AUDIO else "ok, but no text read: out/report.md" if rc == NO_TEXT else "ok, but no audio and no text read: out/report.md" if rc == NO_AUDIO_NO_TEXT else "failed"} |')
     if not DRY:
         L += [''] + [f'- {n}' for n in seg['notes']]
         open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
         print('pieces:', os.path.join(a.out, 'pieces.md'))
-    sys.exit(1 if failed else NO_AUDIO if no_audio else 0)
+    # the titles of the pieces are read with tesseract too (segment.py)
+    sys.exit(1 if failed else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang)))))
 
 
-def report(out):
+def report(out, text=None):
     fused = BAR.fusion(os.path.join(out, 'work'))
     adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
@@ -485,7 +518,7 @@ def report(out):
          f'- Voices: {", ".join(voices["voices"])}', f'- Bars: {exp["bars"]} written, {exp["bars_played"]} played with repeats',
          f'- Tempo: {exp["tempo"]} ({exp["tempo_source"]}); marks at bars {exp["tempo_marks"]}',
          f'- Fermatas: {exp["fermatas"]}; repeat ends at bars {[i + 1 for i in exp["repeats"]]}',
-         f'- Files: {exp["midi_files"]} MIDI, {exp["audio_files"]} mp3', f'- Audio: {audio}', '',
+         f'- Files: {exp["midi_files"]} MIDI, {exp["audio_files"]} mp3', f'- Audio: {audio}'] + ([f'- Text: {text}'] if text else []) + ['',
          '## How each voice bar was decided', '',
          '| decision | bars | share |', '|---|---|---|']
     names = dict(agree='both engines agree', **{'rule-length': 'bar length rule', 'rule-doubling': 'doubling rule',

@@ -11,12 +11,13 @@ Evidence, all from the page image through OCR (tesseract) and from the layout:
 - a system with the same staves as the system before keeps the same voices in the same order; when the number of
   voice staves changes and nothing is printed, voices are matched in order by clef, and the system is flagged.
 """
-import argparse, collections, csv, io, json, os, re, statistics, subprocess, sys
+import argparse, collections, csv, io, json, os, re, statistics, sys
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')      # see run.py: one thread per tesseract call
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import ocr  # noqa: E402
 
 EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
@@ -40,10 +41,11 @@ def ocr_words(image_path, lang='eng', max_side=3000, cache=None):
     k = min(1.0, max_side / max(img.shape))
     small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
     ok, buf = cv2.imencode('.png', small)
-    r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', '11', 'tsv'], input=buf.tobytes(),
-                       capture_output=True)
+    got = ocr.tesseract(['stdin', 'stdout', '-l', lang, '--psm', '11', 'tsv'], 'voices.py (the words of the page)', buf.tobytes())
+    if got is None:
+        return []                   # not read (no language pack): kept in no cache, so a run with the pack reads it
     out = []
-    for row in csv.DictReader(io.StringIO(r.stdout.decode('utf-8', 'replace')), delimiter='\t', quoting=csv.QUOTE_NONE):
+    for row in csv.DictReader(io.StringIO(got.decode('utf-8', 'replace')), delimiter='\t', quoting=csv.QUOTE_NONE):
         t = (row.get('text') or '').strip()
         try:
             conf = float(row['conf']); x, y, w, h = (int(row[c]) / k for c in ('left', 'top', 'width', 'height'))
@@ -114,7 +116,7 @@ def tempo_words(words):
     return out
 
 
-def metronome_marks(gray, x0, x1, y0, y1, sp):
+def metronome_marks(gray, x0, x1, y0, y1, sp, lang='eng'):
     """Metronome marks ('note = number') in a region of the page, found by shape: an equals sign (two flat bars,
     one over the other) with a note standing in front of it; the number behind it is then read on its own.
     -> [(x on the page, beats per minute, note value in quarters)]"""
@@ -152,9 +154,11 @@ def metronome_marks(gray, x0, x1, y0, y1, sp):
             if crop.size == 0:
                 continue
             crop = cv2.copyMakeBorder(crop, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
-            r = subprocess.run(['tesseract', 'stdin', 'stdout', '--psm', '7'], input=cv2.imencode('.png', crop)[1].tobytes(),
-                               capture_output=True)
-            m = re.match(r'\s*\(?(?:c\.?|ca\.?|circa)?\s*(\d{2,3})(?!\d)', r.stdout.decode('utf-8', 'replace'))
+            got = ocr.tesseract(['stdin', 'stdout', '-l', lang, '--psm', '7'], 'voices.py (a metronome mark)',
+                                cv2.imencode('.png', crop)[1].tobytes())
+            if got is None:
+                return []
+            m = re.match(r'\s*\(?(?:c\.?|ca\.?|circa)?\s*(\d{2,3})(?!\d)', got.decode('utf-8', 'replace'))
             if not m or not 30 <= int(m.group(1)) <= 240:
                 continue
             # the indication starts where its line of text starts ('Adagio, note = 56' belongs to the bar under the A)
@@ -240,8 +244,8 @@ def margin_name(gray, st, lang='eng'):
         return ''
     k = 24 / sp
     crop = cv2.copyMakeBorder(cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC), 10, 10, 10, 10, cv2.BORDER_CONSTANT, value=255)
-    r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', '7'], input=cv2.imencode('.png', crop)[1].tobytes(), capture_output=True)
-    return r.stdout.decode('utf-8', 'replace').strip()
+    got = ocr.tesseract(['stdin', 'stdout', '-l', lang, '--psm', '7'], 'voices.py (a staff name)', cv2.imencode('.png', crop)[1].tobytes())
+    return None if got is None else got.decode('utf-8', 'replace').strip()
 
 
 def analyse(job_path, fused, lang='eng'):
@@ -278,9 +282,15 @@ def analyse(job_path, fused, lang='eng'):
             if label_voices(label) == [] and gray_by_page[p] is not None:      # no name read with the page: the margin alone
                 key = f'{p}.{s["system"]}.{k}'
                 if key not in margins:
-                    margins[key] = margin_name(gray_by_page[p], st, lang)
-                if label_voices(margins[key]):
-                    label = margins[key]
+                    got = margin_name(gray_by_page[p], st, lang)
+                    if got is None:         # not read: no language pack; nothing is kept for it
+                        got = ''
+                    else:
+                        margins[key] = got
+                else:
+                    got = margins[key]
+                if label_voices(got):
+                    label = got
             rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'],
                             ink=text_row(gray_by_page[p], st['x0'], s['extents'][-1][1] if s.get('extents') else 10 ** 6, st['bottom'] + 1.0 * sp, nxt - 1.0 * sp, sp),
                             lyric_x=sorted(round(w[2]) for w in row)))
@@ -294,7 +304,7 @@ def analyse(job_path, fused, lang='eng'):
         events = []
         if gray_by_page[p] is not None:
             right = s['extents'][-1][1] if s.get('extents') else gray_by_page[p].shape[1]
-            for x, bpm, unit in metronome_marks(gray_by_page[p], top['x0'] - 6 * sp, right, top['top'] - 9 * sp, top['top'] - 1 * sp, sp):
+            for x, bpm, unit in metronome_marks(gray_by_page[p], top['x0'] - 6 * sp, right, top['top'] - 9 * sp, top['top'] - 1 * sp, sp, lang):
                 events.append(dict(x=x, kind='mark', bpm=float(bpm * unit), printed=bpm, unit=str(unit)))
         events += [dict(x=x, kind=kind) for x, kind in tempo_words(above)]
         ext = s.get('extents') or [(top['x0'], top['x1'])]

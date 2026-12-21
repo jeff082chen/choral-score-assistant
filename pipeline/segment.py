@@ -20,10 +20,11 @@ Engraving conventions used (no knowledge of any particular score):
 A piece that begins in the middle of a page is not found (reported limit); such a page stays in the earlier piece.
 The title is the largest line of text above the first staff (tesseract); it only names the output folder.
 """
-import argparse, csv, io, json, os, re, statistics, subprocess, sys
+import argparse, csv, io, json, os, re, statistics, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
+import ocr  # noqa: E402
 
 GAP, INDENT = 8.0, 3.0          # staff spaces
 MIN_WIDTH = 0.5                 # a music staff covers at least this share of the page width
@@ -103,13 +104,11 @@ def title_above(image_path, y_limit, spacing, lang):
     k = 2.0 if spacing < 14 else 1.0
     crop = cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC) if k != 1 else crop
     ok, buf = cv2.imencode('.png', crop)
-    try:
-        r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', '11', 'tsv'], input=buf.tobytes(),
-                           capture_output=True)
-    except FileNotFoundError:
-        return None, 0.0
+    got = ocr.tesseract(['stdin', 'stdout', '-l', lang, '--psm', '11', 'tsv'], 'segment.py (the title of a piece)', buf.tobytes())
+    if got is None:
+        return None, 0.0            # not read: no language pack (tesseract not there stops the step)
     lines = {}
-    for row in csv.DictReader(io.StringIO(r.stdout.decode('utf-8', 'replace')), delimiter='\t', quoting=csv.QUOTE_NONE):
+    for row in csv.DictReader(io.StringIO(got.decode('utf-8', 'replace')), delimiter='\t', quoting=csv.QUOTE_NONE):
         t = (row.get('text') or '').strip()
         try:
             conf = float(row['conf']); h = int(row['height']) / k; x = int(row['left']) / k

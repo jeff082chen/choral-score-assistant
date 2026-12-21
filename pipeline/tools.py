@@ -53,11 +53,12 @@ def soundfont(given=None):
 
 def versions(model=None, grace_model=None, homr=None, sf=None):
     """-> [(program, its version or 'missing')], in the order the steps use them"""
-    import omr
+    import omr, ocr
     rows = [('poppler (pdftotext)', first_line(['pdftotext', '-v'])),
             ('poppler (pdftoppm)', first_line(['pdftoppm', '-v'])),
             ('poppler (pdfimages)', first_line(['pdfimages', '-v'])),
             ('tesseract', first_line(['tesseract', '--version'])),
+            ('tesseract languages', ', '.join(ocr.installed()) or None),
             ('audiveris', audiveris_version(omr.find_audiveris())),
             ('homr', homr_version(homr or omr.find_homr())),
             ('fluidsynth', first_line(['fluidsynth', '--version'])),

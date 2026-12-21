@@ -11,12 +11,13 @@ order-preserving dynamic programme (cost = x distance; notes may stay without sy
 without a note is flagged "align": "none"). A missing verse is an ERROR (v1 silently used the last line).
 OCR text is a draft: status "ocr" until checked/typed ("checked").
 """
-import argparse, copy, html, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, copy, html, json, os, re, sys, tempfile
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
-from common import (load_job, wpath, binarize, line_at, rect_to_orig, die, write_json_atomic,
+from common import (load_job, wpath, binarize, line_at, rect_to_orig, write_json_atomic,
                     EXIT_BLOCKED)
+import ocr
 
 
 def staves_from_notes(job, recs, parts):
@@ -72,8 +73,11 @@ def ocr_band(gray, x0, x1, yt, ybot, s, lang):
     img = Image.fromarray(crop)
     with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as f:
         img.save(f.name)
-        out = subprocess.run(['tesseract', f.name, '-', '-l', lang, '--psm', '7', 'tsv'], capture_output=True, text=True).stdout
+        got = ocr.tesseract([f.name, '-', '-l', lang, '--psm', '7', 'tsv'], 'lyrics_detect.py (the words under a staff)')
     os.unlink(f.name)
+    if got is None:
+        return []                   # not read: no language pack
+    out = got.decode('utf-8', 'replace')
     toks = []
     for line in out.splitlines()[1:]:
         f = line.split('\t')
@@ -205,7 +209,6 @@ def cmd_detect(a):
         from common import parse_pages
         keep = set(parse_pages(a.pages, info['_pdf']['pages']))
         sts = [st for st in sts if st['page'] in keep]
-    have_ocr = shutil.which('tesseract') is not None
     res, pdfw, problems = {}, {}, []
     allst = {}
     for st in sts:
@@ -231,8 +234,6 @@ def cmd_detect(a):
                 pdfw[p] = pdf_words(job, p, info[str(p)])
             syl = band_words(pdfw[p], st, band)
         if not syl and not have and a.source in ('auto', 'ocr'):
-            if not have_ocr:
-                die('tesseract not installed: type the text with "lyrics.py set" instead')
             syl = ocr_band(gray, st['x0'], st['x1'], band[0], band[1], st['s'], a.lang)
         if a.roman_band is not None:
             rb = a.verse + a.roman_band

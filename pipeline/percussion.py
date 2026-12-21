@@ -16,13 +16,14 @@ A staff is named by the words printed at its start (Djembe, Hand claps); an unna
 place, counted from the bottom, of the system before. "continue ... until m. 113, beat 1" printed over a staff
 repeats the bar it stands over up to that bar; bars printed later stand as printed.
 """
-import argparse, collections, io, json, os, re, subprocess, sys, zipfile
+import argparse, collections, io, json, os, re, sys, zipfile
 import xml.etree.ElementTree as ET
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import ocr  # noqa: E402
 REST = {'WHOLE_REST': None, 'HALF_REST': F(2), 'QUARTER_REST': F(1), 'EIGHTH_REST': F(1, 2), 'ONE_16TH_REST': F(1, 4), 'ONE_32ND_REST': F(1, 8)}
 PLAIN = 0.05            # what a change of note length, or a note under a sixteenth, costs against nearness (in quarters)
 DIRECTIONS = {'ad', 'lib', 'lib.', 'simile', 'sim.', 'cont.', 'continue', 'pattern', 'opt.', 'optional'}
@@ -144,8 +145,8 @@ def read_text(gray, x0, y0, x1, y1, lang, psm='6'):
         return ''
     k = 2.0 if crop.shape[0] < 400 else 1.0
     crop = cv2.copyMakeBorder(cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC), 10, 10, 10, 10, cv2.BORDER_CONSTANT, value=255)
-    r = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', psm], input=cv2.imencode('.png', crop)[1].tobytes(), capture_output=True)
-    return r.stdout.decode('utf-8', 'replace').strip()
+    got = ocr.tesseract(['stdin', 'stdout', '-l', lang, '--psm', psm], 'percussion.py (a staff name)', cv2.imencode('.png', crop)[1].tobytes())
+    return '' if got is None else got.decode('utf-8', 'replace').strip()       # None: not read, no language pack
 
 
 def staff_name(text):
