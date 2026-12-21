@@ -39,3 +39,13 @@ def test_lyr1_left_anchor_cannot_excuse_an_ordinary_syllable():
             dict(x0=150, x1=170, x=160, text='three')]
     L.align(syls, notes, s)
     assert [(y['note'], y['anchor']) for y in syls] == [('a', 'center'), ('b', 'center'), ('c', 'center')]
+
+
+def test_the_words_of_a_text_line_come_left_to_right_whatever_order_pdftotext_gives():
+    import lyrics_detect as LD
+    st = dict(x0=0, x1=1000, s=10)
+    w = lambda x0, x1, t: dict(x0=x0, x1=x1, y0=200, y1=210, text=t)
+    words = [w(590, 688, 'sang'), w(505, 530, 'ji-'), w(407, 507, 'Alto'), w(723, 760, 'ma')]
+    for order in (words, words[::-1], words[2:] + words[:2]):
+        got = LD.band_words(order, st, (195, 215))
+        assert [x['text'] for x in got] == ['Alto', 'ji', 'sang', 'ma'] and got[1]['hy'] and got[1]['x'] == 518
