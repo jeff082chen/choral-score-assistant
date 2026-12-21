@@ -369,3 +369,21 @@ def test_three_staves_of_a_count_tied_with_three_of_another_are_no_independent_m
     H = {j: homr_n(c) for j, c in enumerate([1, 1, 1, 2, 2, 2, 1, 1])}       # the keyboard's two staves tip homr's count to 1
     ext, own, conflict, made = columns(sts, A, H, page(sts, [550, X1 - 1]))
     assert [tuple(b) for b in ext] == TWO and made == [] and 'kept 2' in conflict
+
+
+def test_fuse_page_records_the_join_of_groups_in_its_decisions(tmp_path, monkeypatch):
+    # the page as fuse_page makes it, with what the image and the engines give put in place: two groups of staves
+    # the image shows (0, 1 and 2, 3) that join-groups puts together into one system
+    import cv2, numpy as np, decisions
+    (tmp_path / 'pages').mkdir()
+    cv2.imwrite(str(tmp_path / 'pages' / 'p-001.png'), np.full((400, X1 + 50), 255, np.uint8))
+    sts = [staff(100), staff(160), staff(220), staff(280)]
+    monkeypatch.setattr(fuse, 'audiveris_staves', lambda work, page: [])
+    monkeypatch.setattr(fuse, 'read_audiveris', lambda work, page, staves: {})
+    monkeypatch.setattr(fuse, 'read_homr', lambda work, page, staves: {})
+    monkeypatch.setattr(fuse, 'group_systems', lambda img, staves: ([[0, 1], [2, 3]], img))
+    monkeypatch.setattr(fuse, 'joined_groups', lambda groups, staves, b: ([[0, 1, 2, 3]], {(0, 1, 2, 3): [2, 2]}))
+    monkeypatch.setattr(fuse, 'system_columns', lambda idx, staves, A, H, b, made: ([(X0, 500), (500, X1)], False, None))
+    systems = fuse.fuse_page(str(tmp_path), 1, sts, None, None)
+    made = [d for d in decisions.collect(systems) if d['rule'] == 'join-groups']
+    assert [(d['before'], d['after'], d['at']) for d in made] == [([0, 1], [2, 2], dict(page=1, system=0))]
