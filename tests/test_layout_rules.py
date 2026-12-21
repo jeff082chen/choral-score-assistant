@@ -80,6 +80,17 @@ def test_join_groups_off_joins_none(monkeypatch):
     assert fuse.joined_groups([[0, 1], [2, 3]], sts, img) == ([[0, 1], [2, 3]], {})
 
 
+def test_every_join_of_groups_is_recorded_on_the_system_that_holds_it():
+    image = [[0], [1, 2], [3, 4], [5], [6, 7]]
+    joins = {(1, 2, 3, 4): [2, 2], (5, 6, 7): [1, 2]}
+    rec = lambda before, after: ('join-groups', 'joined', before, after, ('image:barlines', 'image:staves'))
+    assert fuse.joins_held(joins, image, [1, 2, 3, 4]) == [rec([1, 2], [2, 2])]           # the system is the join
+    # the user joined it further (with the staff above, and with the next join): each join is still recorded
+    assert fuse.joins_held(joins, image, [0, 1, 2, 3, 4]) == [rec([1, 2], [2, 2])]
+    assert fuse.joins_held(joins, image, [1, 2, 3, 4, 5, 6, 7]) == [rec([1, 2], [2, 2]), rec([3, 4], [1, 2])]
+    assert fuse.joins_held(joins, image, [0]) == []
+
+
 # bar-count, image-bar-lines
 
 def columns(sts, A, H, img):
