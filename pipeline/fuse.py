@@ -323,17 +323,30 @@ def system_columns(idx, staves, A, H, binimg, made):
         ext = list(cands.most_common(1)[0][0])
     h_counts = collections.Counter(len({e['bar'] for e in H[j]['events']}) for j in idx if j in H)
     if h_counts:
-        n = h_counts.most_common(1)[0][0]
+        top = h_counts.most_common()
+        tied = len(top) > 1 and top[0][1] == top[1][1]      # homr's staves count the bars differently, as many each way
+        n = top[0][0]
         ref = next(j for j in idx if j in H and len({e['bar'] for e in H[j]['events']}) == n)
         ext_h = own_extents(H[ref]['events'], span)
         if ext is None:
+            # homr is all there is: its bars stand, the first count of the tie among them (no evidence for it)
             ext = ext_h; own = True
+            if tied:
+                conflict = f'bar count: homr\'s staves count {" and ".join(str(c) for c, _ in top[:2])} as often -> kept {len(ext)}'
+        elif tied and rules.on('bar-count'):
+            # no count of homr's is a majority: nothing to set against Audiveris's
+            if len(ext) not in {c for c, k in top if k == top[0][1]}:
+                conflict = (f'bar count: audiveris {len(ext)}, homr\'s staves {" and ".join(str(c) for c, _ in top[:2])} '
+                            f'as often -> kept {len(ext)}')
         elif len(ext_h) != len(ext) and rules.on('bar-count'):
             # the engines count the bars of this system differently: count the bar lines in the image
             ext_i = image_barlines(binimg, [staves[j] for j in idx])
             ni = len(ext_i) if ext_i else None
             singles = [len({e['bar'] for e in H[j]['events']}) for j in idx if j in H and not (j in A and A[j]['kind'] == 'keyboard')]
-            singles = [n for n in singles if n == collections.Counter(singles).most_common(1)[0][0]] if len(singles) > rules.value('bar-count', 'independent_staves') else singles
+            if len(singles) > rules.value('bar-count', 'independent_staves'):
+                # more staves than needed: those of the count most of them read, when one count is read most
+                sc = collections.Counter(singles).most_common()
+                singles = [] if len(sc) > 1 and sc[0][1] == sc[1][1] else [n for n in singles if n == sc[0][0]]
             note = f'bar count: audiveris {len(ext)}, homr {len(ext_h)}, image {ni}'
             # homr reads every staff on its own: three or more staves with the same count are independent
             # observations; otherwise the image count decides between the two engines

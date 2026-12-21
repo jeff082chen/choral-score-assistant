@@ -233,3 +233,44 @@ def test_no_note_where_two_staff_counts_are_as_common():
 def test_a_score_whose_systems_are_alike_gets_no_note():
     sy = [dict(staves=[{}] * 6, conflicts=[]) for _ in range(3)]
     assert fuse.crowded(sy) == 0 and fuse.crowded([]) == 0 and all(not s['conflicts'] for s in sy)
+# a tie among homr's staves is no majority
+
+def homr_n(n):
+    """homr's reading of one staff with n bars over the staff"""
+    w = (X1 - X0) / n
+    return homr([(X0 + k * w, X0 + (k + 1) * w) for k in range(n)])
+
+
+def test_homr_staves_tied_three_to_three_do_not_overrule_audiveris_and_the_image():
+    sts = [staff(100 + 60 * k) for k in range(6)]
+    H = {j: homr_n(c) for j, c in enumerate([1, 2, 2, 2, 1, 1])}           # 1 and 2, three staves each
+    ext, own, conflict, made = columns(sts, {j: aud(TWO) for j in range(6)}, H, page(sts, [550, X1 - 1]))
+    assert [tuple(b) for b in ext] == TWO and not own and made == [] and conflict is None
+
+
+def test_homr_staves_tied_one_to_one_leave_audiveris_and_say_so():
+    sts = [staff(100), staff(160)]
+    H = {0: homr_n(6), 1: homr(THREE)}
+    ext, own, conflict, made = columns(sts, {j: aud(TWO) for j in range(2)}, H, page(sts, [400, 700, X1 - 1]))
+    assert len(ext) == 2 and made == [] and conflict == "bar count: audiveris 2, homr's staves 6 and 3 as often -> kept 2"
+
+
+def test_without_audiveris_a_tie_among_homr_staves_is_reported():
+    sts = [staff(100), staff(160)]
+    ext, own, conflict, made = columns(sts, {}, {0: homr_n(2), 1: homr(THREE)}, page(sts, []))
+    assert own and conflict == "bar count: homr's staves count 2 and 3 as often -> kept 2"
+
+
+def test_homr_majority_of_three_staves_still_decides():
+    sts = [staff(100 + 60 * k) for k in range(5)]
+    H = {j: homr_n(c) for j, c in enumerate([3, 3, 3, 2, 2])}
+    ext, own, conflict, made = columns(sts, {j: aud(TWO) for j in range(5)}, H, page(sts, []))
+    assert len(ext) == 3 and own and ('bar-count', 'ncol') in made
+
+
+def test_three_staves_of_a_count_tied_with_three_of_another_are_no_independent_majority():
+    sts = [staff(100 + 60 * k) for k in range(8)]
+    A = {j: aud(TWO, 'keyboard' if j >= 6 else 'single') for j in range(8)}
+    H = {j: homr_n(c) for j, c in enumerate([1, 1, 1, 2, 2, 2, 1, 1])}       # the keyboard's two staves tip homr's count to 1
+    ext, own, conflict, made = columns(sts, A, H, page(sts, [550, X1 - 1]))
+    assert [tuple(b) for b in ext] == TWO and made == [] and 'kept 2' in conflict
