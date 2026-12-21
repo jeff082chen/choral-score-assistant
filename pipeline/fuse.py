@@ -630,7 +630,10 @@ def system_key(systems):
     than 'majority' of them is the system's. Where none has and the readings differ, homr's own votes decide, if most of them are one key and
     that key is among those with the most votes: a preference measured on 001-121 (where the engines read a staff's
     key differently, homr was right on 324 staves, Audiveris on 171; on the scores held out, 311 and 62), not a sign that homr is reliable; such a system
-    is marked (key_by 'tie') and noted in its conflicts, for the user to say the key. With neither, the staves keep
+    is marked (key_by 'tie') and noted in its conflicts, for the user to say the key. A key all of whose votes come
+    from one engine, which reads another key on some staves, is taken the same way and marked key_by 'one-engine' (on
+    001-121, 3 systems, all right; on the scores held out, 20, 3 wrong: about 1 in 8, where the systems not marked are
+    wrong about 1 in 100). With neither, the staves keep
     their keys as read, and where these differ (a transposing instrument aside) the system notes it in its conflicts.
     Every staff then has the system's key (st['key']; before: Audiveris' key of the staff, or homr's where Audiveris
     has no reading of it), one decision of field key on the staff, but a staff that is no sung staff (the role
@@ -676,11 +679,13 @@ def system_key(systems):
         return hk.most_common(1)[0][0] if hk else None
 
     def vote(sts, reads):
-        """the key of the readings of these staves (reads(st) -> (Audiveris', homr's)), and how: None, or 'tie'"""
+        """the key of the readings of these staves (reads(st) -> (Audiveris', homr's)), and how: None, 'tie', or
+        'one-engine' (a majority of votes that all come from one engine, which does not read it on every staff)"""
         votes = collections.Counter(k for st in sts for k in reads(st) if k is not None)
         best = votes.most_common()
         if best and best[0][1] >= rules.value('system-key', 'votes') and best[0][1] > rules.value('system-key', 'majority') * sum(votes.values()):
-            return best[0][0], None
+            one = len(best) > 1 and any(all(reads(st)[e] is None for st in sts) for e in (0, 1))
+            return best[0][0], 'one-engine' if one else None
         if len(best) > 1:         # the readings disagree (one key read by all, on too few staves, is left as read)
             top = {x for x, c in best if c == best[0][1]}
             own = collections.Counter(reads(st)[1] for st in sts if reads(st)[1] is not None).most_common(2)
@@ -704,7 +709,8 @@ def system_key(systems):
             turn.append(None); continue
         new = known[-1][1]
         start = next(c for c, kc, _ in known if kc == new)
-        turn.append((start, new, any(by for c, kc, by in known if c >= start and kc == new)))
+        how = {by for c, kc, by in known if c >= start and kc == new}
+        turn.append((start, new, 'tie' if 'tie' in how else 'one-engine' if how == {'one-engine'} else None))
     apart = collections.Counter(); seen = collections.Counter()
     for s, (k, _) in zip(systems, cons):
         for i, st in enumerate(s['staves']):
@@ -722,10 +728,12 @@ def system_key(systems):
             continue
         if by:
             s['key_by'] = by
-            s['conflicts'].append(f'key: the staves do not agree on the key; homr\'s {k} is taken (a preference, not a reading both engines share)')
+            s['conflicts'].append(f'key: the staves do not agree on the key; homr\'s {k} is taken (a preference, not a reading both engines share)'
+                                  if by == 'tie' else f'key: {k} is read by one engine only, and not on every staff; no reading of the other bears it out')
         if tn and tn[2]:
-            s['key_by'] = 'tie'
-            s['conflicts'].append(f'key: from bar {tn[0] + 1} the staves do not agree on the new key; homr\'s {tn[1]} is taken (a preference, not a reading both engines share)')
+            s['key_by'] = tn[2] if s.get('key_by') != 'tie' else 'tie'
+            s['conflicts'].append(f'key: from bar {tn[0] + 1} the staves do not agree on the new key; homr\'s {tn[1]} is taken (a preference, not a reading both engines share)'
+                                  if tn[2] == 'tie' else f'key: from bar {tn[0] + 1}, {tn[1]} is read by one engine only, and not on every staff; no reading of the other bears it out')
         for i, st in enumerate(s['staves']):
             if not pitched(st):
                 continue

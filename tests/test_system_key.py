@@ -244,14 +244,44 @@ def test_a_bar_taken_from_the_other_reading_brings_the_key_that_reading_read_it_
     assert st['bars'][0]['a_key'] == -1
 
 
+def unplaced(*ks):
+    """staves whose Audiveris reading was not placed in bars: homr's keys ks alone vote"""
+    out = [staff(0, k) for k in ks]
+    for st in out:
+        st['bars'][0]['a_key'] = None
+    return out
+
+
 def test_a_reading_audiveris_could_not_place_in_bars_has_no_vote():
     # Audiveris read no sharps on three staves but its bars were not taken (a bar count the others do not share):
-    # homr's three sharps are the key by the votes, not by a preference
-    sy = system(*[staff(0, 3) for _ in range(3)])
-    for st in sy['staves']:
-        st['bars'][0]['a_key'] = None
+    # homr's three sharps are the key by the votes, not by a preference; homr reads it on every staff, so it is
+    # not noted
+    sy = system(*unplaced(3, 3, 3))
     system_key([sy])
-    assert keys(sy) == [3, 3, 3] and 'key_by' not in sy
+    assert keys(sy) == [3, 3, 3] and 'key_by' not in sy and not sy['conflicts']
+
+
+def test_a_key_one_engine_alone_decides_and_reads_differently_on_its_staves_is_noted():
+    sy = system(*unplaced(3, 3, 3, 3, 0))
+    system_key([sy])
+    assert keys(sy) == [3, 3, 3, 3, 3] and sy['key_by'] == 'one-engine'
+    assert sy['conflicts'] == ['key: 3 is read by one engine only, and not on every staff; no reading of the other bears it out']
+    both = system(staff(3, 3), staff(3, 3), staff(3, 3), staff(0, 3))     # both engines vote: nothing to note
+    system_key([both])
+    assert keys(both) == [3, 3, 3, 3] and 'key_by' not in both
+
+
+def test_a_change_of_key_one_engine_alone_reads_and_not_on_every_staff_is_noted():
+    # the system opens in no sharps by both engines; from the second bar on homr alone reads two, on four staves of
+    # five (Audiveris' reading of the staves has no key there)
+    sy = long_system(*[long_staff([0, None, None], [0, 2, 2]) for _ in range(4)], long_staff([0, None, None], [0, 0, 0]))
+    system_key([sy])
+    assert [b.get('key') for b in sy['staves'][0]['bars']] == [None, 2, 2]
+    assert sy['key_by'] == 'one-engine'
+    assert sy['conflicts'] == ['key: from bar 2, 2 is read by one engine only, and not on every staff; no reading of the other bears it out']
+    same = long_system(*[long_staff([0, None, None], [0, 2, 2]) for _ in range(3)])    # on every staff: not noted
+    system_key([same])
+    assert [b.get('key') for b in same['staves'][0]['bars']] == [None, 2, 2] and 'key_by' not in same
 
 
 def test_a_system_whose_votes_settle_no_key_notes_staves_left_in_different_keys():
