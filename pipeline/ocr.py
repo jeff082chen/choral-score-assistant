@@ -90,6 +90,11 @@ def tesseract(args, who, data=None):
                   f'--dir FOLDER, then run with CSA_TESSDATA=FOLDER)', file=sys.stderr)
         return None
     r = subprocess.run(command() + list(args), input=data, capture_output=True)
+    gone = [x.split("Can't open", 1)[1].strip() for x in r.stderr.decode('utf-8', 'replace').splitlines() if "read_params_file: Can't open" in x]
+    if gone:
+        # a config (the output format: tsv) tesseract did not find: it writes plain text instead and ends with 0
+        die(f'{who}: tesseract has no config {", ".join(gone)} in its folder ({data_dir() or "its own"})'
+            + (f': python dev/tessdata.py configs --from TESSERACT_FOLDER --dir {data_dir()}' if data_dir() else ''))
     if r.returncode:
         last = r.stderr.decode('utf-8', 'replace').strip().splitlines()
         die(f'{who}: tesseract failed ({r.returncode})' + (f': {last[-1]}' if last else ''))

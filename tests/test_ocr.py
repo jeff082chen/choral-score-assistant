@@ -152,3 +152,13 @@ def test_the_record_tells_each_pack_by_where_it_comes_from_and_a_file_not_the_ma
 def test_the_steps_that_read_text_run_again_when_the_folder_of_language_files_changes():
     import run
     assert all('CSA_TESSDATA' in run.IO[k][2] for k in run.OCR_KEYS)
+
+
+def test_a_config_tesseract_does_not_find_stops_the_step(path, tmp_path, monkeypatch, capsys):
+    # without configs/tsv tesseract writes plain text, not tsv, and ends with 0: read as words, it would be wrong
+    d = tmp_path / 'tessdata'; d.mkdir()
+    monkeypatch.setenv('CSA_TESSDATA', str(d))
+    fake(path, err="read_params_file: Can't open tsv\nEstimating resolution as 304\n")
+    with pytest.raises(SystemExit):
+        ocr.tesseract(['stdin', 'stdout', '-l', 'eng', '--psm', '11', 'tsv'], 'voices.py (x)', b'png')
+    assert f'voices.py (x): tesseract has no config tsv in its folder ({d})' in capsys.readouterr().err

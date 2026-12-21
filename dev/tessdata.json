@@ -1,5 +1,135 @@
 {
  "commit": "e12c65a915945e4c28e237a9b52bc4a8f39a0cec",
+ "configs": {
+  "configs/alto": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "23a038ff290c7471a1a8aa4b5d23e310b0bf49f718480dad6b619a7d06eca330"
+  },
+  "configs/ambigs.train": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "717e534fd4330ed3f9bdb006f0465aa2633cca866786a8f8d469dbd4b01c10c2"
+  },
+  "configs/api_config": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "2929bc0f1d2ba77f28cfc230f7b835b2b54038c0f9d2e8e4c5ada43803c999fd"
+  },
+  "configs/bigram": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "65e6583abc617a34d4091285181f2493d312c296a85629ac3c092d3b93b6e554"
+  },
+  "configs/box.train": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "a421355e3488bf3fdfc14a1bdcca08c6f6414ec92c53f0eea22317c868c1a623"
+  },
+  "configs/box.train.stderr": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "3e62cd37d2383abf0c6dfa5ba39fd1187fcff6856c4f4f27ea1554cb4c1874d2"
+  },
+  "configs/digits": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "e757d95bb1e51444860ea10d7f2c8bb8a0c9c4ccc58a0e8c67e8dc2933a56e2e"
+  },
+  "configs/get.images": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "28c774c157a2f48d835a1d58f5a35dd70106c136e176572ee43bbf46f3d65c92"
+  },
+  "configs/hocr": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "d6a7ec7c5143317a59fce2393054f6b7a8261824b934e7426fdd24febc929ad6"
+  },
+  "configs/inter": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "46303bf83668e446f4966d1ebf7418ad9f0c5e08836bc59d98cae3bbfc3aee9d"
+  },
+  "configs/kannada": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "7d34fec99283142a3a22d157dc5cc8824b93ee923e576e6bfd1b026039c2e8f0"
+  },
+  "configs/linebox": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "eb0279527b009a53432a9e1dde85bf42814901393546bc365bb61837f83355c9"
+  },
+  "configs/logfile": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "5eed5e41e5fbbf0862836c0e4cda7821f8e08441645858ec6821ab41d926e195"
+  },
+  "configs/lstm.train": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "3d1f8e5ab4e41467fdd938dc4d266eea081b477f8d74ab6b198dd1d854b5301c"
+  },
+  "configs/lstmbox": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "61255d1b7c9df76b673ff43d2d91cda7f4c3c2e7d7f0643a71b212739833017e"
+  },
+  "configs/lstmdebug": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "62d40d7a7d80315e10cdca2561d2ddf2981f53dfdbd567513b04d36f3add7f4e"
+  },
+  "configs/makebox": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "a8fe20a2bc9ff1e9e8ed06d56845336c978627b8e965600abd63f1f412c18ffe"
+  },
+  "configs/page": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "6e4b43f27a77124e66c87fce8de518ff81e918d3cc36fe71a3d01179c1856a07"
+  },
+  "configs/pdf": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "54d56e81dfefe289b0d2e4c7bc9bbe662711f5b8255c128b73bcd66efb6bba1a"
+  },
+  "configs/quiet": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "8a93fad8251f61b5f17b8628203a0e068c71e0907cd63012ab22afb7b560fce3"
+  },
+  "configs/rebox": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "73ca35d7d71084fb88e2eb9a5c53ad91682754b3aecb918dece7591ec22a0b26"
+  },
+  "configs/strokewidth": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "ffb140aadd3e26d0d9b3b355d592b50cff8b2c3ce0394b4a6de4fabc1c0942c9"
+  },
+  "configs/tsv": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "59d079bb75d8b3d7c839a3564580cb559e362c93a9d70f234e421c0c3e767e04"
+  },
+  "configs/txt": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "9bcbdbe285fd3a024be563cb237751ceb3435d86610e231f08894023321af5d7"
+  },
+  "configs/unlv": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "1b02e7801de71f0757a26ba6d749e9182a0d9971929966bebb67f99db8733f40"
+  },
+  "configs/wordstrbox": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "9d1787cdce085ad36dc9d6ba6b2702ac262beaf06a0bb4a0b84355f6458261e5"
+  },
+  "tessconfigs/batch": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "d91107c3a8c1c311b00c64aee56cbce4d48894c6e5762165f1ec7871c7b7bf4e"
+  },
+  "tessconfigs/batch.nochop": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "5acabb534cfd4fd8fe111c854955e1ffa9390619ef43775b1a5fbaf5283f68bb"
+  },
+  "tessconfigs/matdemo": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "d098cdf6ffe691ccc9dfa4490603f6ae33cdd313010cedfa50007ebde3ddd2d0"
+  },
+  "tessconfigs/msdemo": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "0ed753a05ea60766f4269d81873b6390e937ea2df1758de91c57db7e92429555"
+  },
+  "tessconfigs/nobatch": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  "tessconfigs/segdemo": {
+   "from": "tesseract 5.5.0_1 (Homebrew)",
+   "sha256": "7ec19f77f8c76b4dfb33ec8b13e11d7685ae5c9cf6eca4e7333cce0513ddac56"
+  }
+ },
  "files": {
   "chi_sim": {
    "from": "tessdata_best",

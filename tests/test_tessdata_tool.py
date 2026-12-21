@@ -51,3 +51,22 @@ def test_check_says_which_files_are_missing_or_differ(man, tmp_path, capsys):
 def test_git_object_id_is_the_one_git_gives(tmp_path):
     p = tmp_path / 'f'; p.write_bytes(b'hello\n')
     assert td.git_blob(str(p)) == 'ce013625030ba8dba906f756967f9e9ca394464a'
+
+
+def test_configs_are_copied_and_checked(man, tmp_path, capsys):
+    src = tmp_path / 'src'
+    for sub in ('configs', 'tessconfigs'):
+        (src / sub).mkdir(parents=True)
+    (src / 'configs' / 'tsv').write_text('tessedit_create_tsv 1\n'); (src / 'tessconfigs' / 'batch').write_text('x\n')
+    d = tmp_path / 'd'; d.mkdir()
+    for lang, b in (('eng', b'eng'), ('fra', b'french')):
+        (d / f'{lang}.traineddata').write_bytes(b)
+    td.configs(types.SimpleNamespace(dir=str(d), source=str(src), note='tesseract'))
+    with pytest.raises(SystemExit) as e:
+        td.check(types.SimpleNamespace(dir=str(d), langs=[]))
+    assert e.value.code == 0                                    # every file the one the manifest names
+    (d / 'configs' / 'tsv').write_text('changed\n')
+    with pytest.raises(SystemExit) as e:
+        td.check(types.SimpleNamespace(dir=str(d), langs=[]))
+    assert e.value.code == 1
+    assert 'configs/tsv: DIFFERS' in capsys.readouterr().out
