@@ -115,22 +115,16 @@ def pdf_words(job, page, info):
         words.append(dict(x0=x0 * k, x1=x1 * k, y0=y0 * k, y1=y1 * k, text=html.unescape(m.group(5))))
     return words
 def band_words(words, st, band):
-    """the words of a page's text layer (pdf_words) on a text line under the staff, as syllables: line by line from
-    the top (a band of the image can hold two lines of words that touch), each left to right. The order is the
-    page's, not the order pdftotext gives them in (another poppler version gives another order)"""
-    got = []
-    for w in words:
-        cy = (w['y0'] + w['y1']) / 2
-        if st['x0'] <= (w['x0'] + w['x1']) / 2 <= st['x1'] and band[0] - 0.5 * st['s'] <= cy <= band[1] + 0.5 * st['s']:
-            got.append((cy, w))
-    lines = []          # a word whose middle is below the last line's lowest word by more than half a staff space starts a line
-    for cy, w in sorted(got, key=lambda g: (g[0], g[1]['x0'])):
-        if not lines or cy - lines[-1][-1][0] > 0.5 * st['s']:
-            lines.append([])
-        lines[-1].append((cy, w))
+    """the words of a page's text layer (pdf_words) on a text line under the staff, as syllables, left to right (by
+    x0, x1, then the word: the order of the page, not the order pdftotext gives them in, which another poppler
+    version changes). The band is taken as one line: the words of one printed line do not all have the same box (two
+    runs of one line 0.5 and 1.03 staff spaces apart in height, 085 and 044), and no band of 001-121 holds two printed
+    lines of lyrics. A band that does is read interleaved (a known limit)"""
+    got = [w for w in words if st['x0'] <= (w['x0'] + w['x1']) / 2 <= st['x1']
+           and band[0] - 0.5 * st['s'] <= (w['y0'] + w['y1']) / 2 <= band[1] + 0.5 * st['s']]
     return [dict(x0=round(w['x0']), x1=round(w['x1']), x=round((w['x0'] + w['x1']) / 2), text=w['text'].strip('-–'),
                  hy=w['text'].endswith('-'), status='pdftext')
-            for line in lines for _, w in sorted(line, key=lambda g: (g[1]['x0'], g[1]['x1'], g[0], g[1]['text']))]
+            for w in sorted(got, key=lambda w: (w['x0'], w['x1'], w['text']))]
 
 
 HEAD_HALF = 0.59       # half a black notehead in staff spaces (SMuFL noteheadBlack advance 1.18 sp)

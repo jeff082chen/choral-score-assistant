@@ -51,11 +51,15 @@ def test_the_words_of_a_text_line_come_left_to_right_whatever_order_pdftotext_gi
         assert [x['text'] for x in got] == ['Alto', 'ji', 'sang', 'ma'] and got[1]['hy'] and got[1]['x'] == 518
 
 
-def test_two_lines_of_words_in_one_band_come_line_by_line_not_interleaved():
+def test_words_of_one_line_with_boxes_of_different_heights_are_not_split():
+    # 085 p3: the runs of one printed line 0.5 staff spaces apart in height; 044 p7: 1.03 apart. Taken as two lines
+    # the run on the right came first
     import lyrics_detect as LD
-    st = dict(x0=0, x1=1000, s=10)
-    w = lambda x0, y, t: dict(x0=x0, x1=x0 + 40, y0=y, y1=y + 10, text=t)
-    words = [w(100, 200, 'Sou-'), w(300, 201, 'a'), w(110, 212, 'Row'), w(290, 213, 'now'), w(500, 199, 'lae-'), w(520, 212, 'fine')]
-    for order in (words, words[::-1]):
-        got = LD.band_words(order, st, (195, 225))
-        assert [x['text'] for x in got] == ['Sou', 'a', 'lae', 'Row', 'now', 'fine']
+    st = dict(x0=0, x1=3000, s=20)
+    w = lambda x0, y, t: dict(x0=x0, x1=x0 + 60, y0=y, y1=y + 45, text=t)
+    for dy in (10.02, 20.6):
+        words = [w(300, 2800 + dy, "n'a-"), w(420, 2800 + dy, 'man-'), w(560, 2800 + dy, 'dla!'),
+                 w(1700, 2800, 'Wen-'), w(1800, 2800, 'hli-'), w(1900, 2800, 'zi-'), w(2050, 2800, 'yo')]
+        for order in (words, words[::-1]):
+            got = LD.band_words(order, st, (2790, 2860))
+            assert [x['text'] for x in got] == ["n'a", 'man', 'dla!', 'Wen', 'hli', 'zi', 'yo']
