@@ -15,6 +15,7 @@ IMAGES = {'gray': 'gray', 'img': 'gray', 'binimg': 'binary', 'staves': 'staves',
           'staff_rows': 'staves'}
 # the other parameters a detector takes: a place on the page and its scale, and how a test is put
 PLACES = {'x', 'y', 'sp', 'spacing', 'top', 'bottom', 'xa', 'xb', 'x_from', 'onward', 'reach'}
+SAID = {'said'}         # a list the detector writes into what it found it cannot be sure of: no input
 
 
 def tree(module):
@@ -92,7 +93,7 @@ def test_a_detector_declares_what_its_code_uses(name):
     assert values <= mine, (name, sorted(values - mine))
     # the images it reads are its parameters
     params = [a.arg for a in f.args.args + f.args.kwonlyargs] + [a.arg for a in (f.args.vararg, f.args.kwarg) if a]
-    unknown = [a for a in params if a not in IMAGES and a not in PLACES]
+    unknown = [a for a in params if a not in IMAGES and a not in PLACES and a not in SAID]
     assert not unknown, (name, 'parameters neither an image nor a place', unknown)
     assert set(d.reads) == {IMAGES[a] for a in params if a in IMAGES}, (name, d.reads)
 

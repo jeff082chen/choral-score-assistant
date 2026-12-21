@@ -71,9 +71,10 @@ def eight_under_clef(gray, st):
     return EIGHT[0] <= 0.5 + depth / sp <= EIGHT[1]
 
 
-def image_barlines(binimg, sts):
+def image_barlines(binimg, sts, said=None):
     """x of the bar lines of one system, from the image: a bar line crosses every staff from its top line to its
-    bottom line at the same x (a stem does that on one staff at most). -> extents [(xa, xb)] of the bars"""
+    bottom line at the same x (a stem does that on one staff at most). -> extents [(xa, xb)] of the bars. Where the
+    bar lines lean as far as is looked for (SLANT), a note goes into said (a list): they may lean further."""
     import numpy as np
     x0 = int(min(s['x0'] for s in sts)); x1 = int(max(s['x1'] for s in sts))
     sp = sts[0]['spacing']
@@ -114,6 +115,9 @@ def image_barlines(binimg, sts):
             tops = [sl for sl in tops if abs(sl) == min(abs(t) for t in tops)]
             if len(tops) == 1:
                 hit = hit | voted(tops[0], len(sts))
+                if abs(tops[0]) == max(abs(sl) for sl in tried) and said is not None:
+                    said.append(f'bar lines lean {abs(tops[0]):.3f}, as far as the image is looked at ({SLANT}): '
+                                'some may lean further and be missed')
     hit = np.where(hit)[0]
     xs = []
     for x in hit:
