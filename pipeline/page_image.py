@@ -261,8 +261,8 @@ def ottava_marks(gray, spacing, staff_rows):
         return u, d
 
     def dash(r, a, b, clean):
-        """a dash: thin, short, clear above or below"""
-        return clean and 0.25 * sp <= b - a <= 1.6 * sp and sum(height(r, a, b)) + 1 <= 0.4 * sp
+        """a dash: thin, not too short, clear above or below"""
+        return clean and 0.25 * sp <= b - a and sum(height(r, a, b)) + 1 <= 0.4 * sp
 
     def pieces(at):
         """runs of ink: [(start, end)]"""
