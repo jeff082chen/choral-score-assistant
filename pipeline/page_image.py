@@ -7,6 +7,9 @@ Nothing here knows of the engines' readings: every function takes the image and 
 THR = 0.95
 SLANT = 0.04       # how far the bar lines of a system may lean (run over rise): a page scanned askew
 SLANT_STEP = 0.15  # staff spacing: the slants tried move the bottom staff this much one from the next
+GROWN = 0.08       # share of a staff's rows where ink grows out of a column's side: a stem's head or flag
+GROWN_REACH = 0.4  # staff spacing the ink must run on from the column's edge, with no gap
+COLUMN = 0.8       # height of the staff a column covers to count as the column's width
 
 
 JOIN = 0.9          # share of the gap between two staves that the line down the left edge must cover
@@ -104,7 +107,7 @@ def image_barlines(binimg, sts, said=None):
     # is the one under which the most columns are a bar line, and where slants either side of upright do equally
     # well, none is. A line found under it is added to the upright ones only where it crosses every staff: the
     # slant is one more thing chosen, so a line it alone shows needs more staves.
-    hit = voted(0)
+    hit = voted(0); slope = 0
     tall = mids[-1] - mids[0]
     if tall > 0:
         step = SLANT_STEP * sp / tall
@@ -114,10 +117,38 @@ def image_barlines(binimg, sts, said=None):
             tops = [sl for sl in tried if score[sl] == max(score.values())]
             tops = [sl for sl in tops if abs(sl) == min(abs(t) for t in tops)]
             if len(tops) == 1:
-                hit = hit | voted(tops[0], len(sts))
+                hit = hit | voted(tops[0], len(sts)); slope = tops[0]
                 if abs(tops[0]) == max(abs(sl) for sl in tried) and said is not None:
                     said.append(f'bar lines lean {abs(tops[0]):.3f}, as far as the image is looked at ({SLANT}): '
                                 'some may lean further and be missed')
+    def grown(x):
+        """Is the line at x (of the system, under the slant taken) a stem on every staff? A notehead or a flag grows out
+        of its stem's side: ink runs on from the column's edge, with no gap, GROWN_REACH or further, on more than GROWN
+        of the staff's rows (from a staff spacing above its top line to one below its bottom line, the staff lines left
+        out). A clef, a time signature, a note or the dots of a repeat stand apart from a bar line. A line counts as a
+        stem only where every staff says so (a bar line a note touches on one staff stays)."""
+        H, W = binimg.shape
+        for s in sts:
+            sp = s['spacing']; top, bot = int(round(s['lines'][0])), int(round(s['lines'][4]))
+            c = int(round(x + slope * ((top + bot) / 2 - ym)))
+            if c - k < 0 or c + k >= W:
+                return False
+            cov = (binimg[top:bot + 1, c - k:c + k + 1] == 0).mean(axis=0)
+            a = b = c - k + int(np.argmax(cov))
+            while a > 0 and (binimg[top:bot + 1, a - 1] == 0).mean() >= COLUMN:
+                a -= 1
+            while b + 1 < W and (binimg[top:bot + 1, b + 1] == 0).mean() >= COLUMN:
+                b += 1
+            reach = max(1, int(round(GROWN_REACH * sp)))
+            ya, yb = max(0, int(top - sp)), min(H, int(bot + sp) + 1)
+            rows = np.ones(yb - ya, bool)
+            for y in s['lines']:
+                rows[max(0, int(round(y)) - 2 - ya):max(0, int(round(y)) + 3 - ya)] = False
+            sides = [binimg[ya:yb, lo:hi][rows] == 0 for lo, hi in ((a - reach, a), (b + 1, b + 1 + reach)) if lo >= 0 and hi <= W]
+            if max((float(sd.all(axis=1).mean()) for sd in sides if sd.size), default=0.0) <= GROWN:
+                return False
+        return True
+
     hit = np.where(hit)[0]
     xs = []
     for x in hit:
@@ -126,7 +157,7 @@ def image_barlines(binimg, sts, said=None):
         else:
             xs.append([x])
     bl = [x0 + (g[0] + g[-1]) / 2 for g in xs]
-    bl = [x for x in bl if x - x0 > 3 * sp]
+    bl = [x for x in bl if x - x0 > 3 * sp and not grown(x)]
     if not bl:
         return None
     cuts = [x0] + bl
