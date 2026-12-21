@@ -272,35 +272,6 @@ def with_engine_staves(staves, extra):
     return sorted(staves, key=mid_y), added
 
 
-def joined_groups(groups, staves, binimg):
-    """the groups of staves of a page (group_systems), two neighbours joined where they are one system (join-groups)
-    -> (groups, {joined group: the sizes of the groups it was put together from})"""
-    # Some scores draw no line down the left edge between the voices and the keyboard. Two neighbouring groups
-    # are still one system when their bar lines stand at the same places and they are no further apart than
-    # staves inside a system are.
-    merged = []; joins = {}
-    # how far apart staves inside a system are on this page, for two groups of one staff each that show none
-    page_inner = [staves[b]['lines'][0] - staves[a]['lines'][4] for g in groups for a, b in zip(g, g[1:])]
-    for idx in groups:
-        if merged and rules.on('join-groups'):
-            up = merged[-1]
-            e1 = image_barlines(binimg, [staves[j] for j in up]); e2 = image_barlines(binimg, [staves[j] for j in idx])
-            sp = staves[idx[0]]['spacing']
-            gap = staves[idx[0]]['lines'][0] - staves[up[-1]]['lines'][4]
-            inner = [staves[b]['lines'][0] - staves[a]['lines'][4] for g in (up, idx) for a, b in zip(g, g[1:])] or page_inner
-            # bar lines inside the line (the left edge is not one); one may be missed in either group, and a
-            # staff on its own shows stems as bar lines that a group of staves does not
-            b1, b2 = sorted(([a for a, _ in e[1:]] for e in (e1 or [], e2 or [])), key=len)
-            same = sum(any(abs(x - y) <= rules.value('join-groups', 'same_x') * sp for y in b2) for x in b1)
-            if len(b1) >= rules.value('join-groups', 'bar_lines') and same == len(b1) \
-                    and len(b2) - len(b1) <= max(1, int(len(b1) * rules.value('join-groups', 'count_apart'))) \
-                    and inner and gap <= rules.value('join-groups', 'gap') * max(inner):
-                joins[tuple(up + idx)] = joins.pop(tuple(up), [len(up)]) + [len(idx)]
-                merged[-1] = up + idx; continue
-        merged.append(list(idx))
-    return merged, joins
-
-
 def notes_by_bar(events):
     """x of homr's notes of one staff, one list per bar, left to right"""
     by = collections.defaultdict(list)
@@ -432,8 +403,13 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
     H = read_homr(job_work, page, staves)
     systems = []
     groups, binimg = group_systems(img, staves)
-    merged, joins = joined_groups(groups, staves, binimg)
-    groups, first_group, by_hand = hand_joined(merged, told)
+    # join-groups (two neighbouring groups of staves with bar lines at the same places taken as one system) was
+    # removed: on the 6 pages where it acted in 001-207 it was right on 2 and wrong on 4 (not joining is right on 4 of
+    # them), and asking for no tie between the usual group sizes changed none of them. A page then left as groups is
+    # a known limit: several groups of one staff that are one system, or voices and keyboard drawn as two groups; the
+    # user joins them (answers.json "joins"), and a system with twice the usual staves is still noted. Restore it
+    # (from d574128) when such pages turn up often enough to measure it again, on more than these 6.
+    groups, first_group, by_hand = hand_joined(groups, told)
     for si, idx in enumerate(groups):
         made = []                   # decisions about the system, noted on it once it is made: (rule, field, before, after, from)
         ext, own, conflict = system_columns(idx, staves, A, H, binimg, made)
@@ -465,12 +441,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         sysrec['group'] = first_group[si]
         if by_hand[si] > 1:
             sysrec['joined_by_hand'] = by_hand[si]      # the user said these systems are one (answers.json "joins")
-        if tuple(idx) in joins:
-            sysrec['joined'] = joins[tuple(idx)]          # the sizes of the groups of staves this system was put together from
         if conflict:
             sysrec['conflicts'].append(conflict)
-        if tuple(idx) in joins:
-            made.append(('join-groups', 'joined', None, joins[tuple(idx)], ('image:barlines', 'image:staves')))
         made += [('staff-from-engine', 'staff', None, pos, ('audiveris', 'image:staves')) for pos, j in enumerate(idx) if id(staves[j]) in added]
         # What belongs to the whole system (the length of a bar, the key, a fermata) is decided by the staves
         # together: each staff gives one vote to every value one of its readings shows, the value most staves show

@@ -1,4 +1,4 @@
-"""The layout rules of fuse.py (staff-from-engine, join-groups, bar-count, image-bar-lines), each where
+"""The layout rules of fuse.py (staff-from-engine, bar-count, image-bar-lines), each where
 it acts and where it does not, on staves and pages made up here: no score."""
 import os, sys
 import numpy as np
@@ -51,33 +51,12 @@ def test_staff_from_engine_off_adds_none(monkeypatch):
     assert fuse.with_engine_staves([staff(100)], [staff(300)])[1] == []
 
 
-# join-groups
+# join-groups was removed: groups of staves stay as the left edge made them
 
-def test_two_groups_with_their_bar_lines_at_the_same_places_and_as_close_as_staves_inside_are_one_system():
-    sts = [staff(100), staff(160), staff(220), staff(280)]       # 20 between staves everywhere
-    img = page(sts, [300, 500, 700, 900, X1 - 1])
-    merged, joins = fuse.joined_groups([[0, 1], [2, 3]], sts, img)
-    assert merged == [[0, 1, 2, 3]] and joins == {(0, 1, 2, 3): [2, 2]}
-
-
-def test_two_groups_with_bar_lines_at_other_places_stay_two_systems():
-    sts = [staff(100), staff(160), staff(220), staff(280)]
-    img = page(sts, {0: [300, 500, 700, 900, X1 - 1], 1: [300, 500, 700, 900, X1 - 1],
-                     2: [250, 450, 650, 850, X1 - 1], 3: [250, 450, 650, 850, X1 - 1]})
-    assert fuse.joined_groups([[0, 1], [2, 3]], sts, img) == ([[0, 1], [2, 3]], {})
-
-
-def test_two_groups_further_apart_than_staves_inside_a_system_stay_two_systems():
-    sts = [staff(100), staff(160), staff(400), staff(460)]       # 20 inside, 200 between the groups
-    img = page(sts, [300, 500, 700, 900, X1 - 1])
-    assert fuse.joined_groups([[0, 1], [2, 3]], sts, img) == ([[0, 1], [2, 3]], {})
-
-
-def test_join_groups_off_joins_none(monkeypatch):
-    monkeypatch.setattr(rules, 'SKIP', {'join-groups'})
-    sts = [staff(100), staff(160), staff(220), staff(280)]
-    img = page(sts, [300, 500, 700, 900, X1 - 1])
-    assert fuse.joined_groups([[0, 1], [2, 3]], sts, img) == ([[0, 1], [2, 3]], {})
+def test_groups_of_staves_are_joined_only_where_the_user_said_so():
+    assert not hasattr(fuse, 'joined_groups') and 'join-groups' not in rules.REGISTRY
+    assert fuse.hand_joined([[0, 1], [2, 3]], set())[0] == [[0, 1], [2, 3]]
+    assert fuse.hand_joined([[0, 1], [2, 3]], {0})[0] == [[0, 1, 2, 3]]
 
 
 # bar-count, image-bar-lines

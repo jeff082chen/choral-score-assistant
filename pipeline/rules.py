@@ -74,9 +74,6 @@ def register(name, why, thresholds, reads, evidence, makes, departs=None, follow
 register('staff-from-engine',
          'a staff Audiveris measured where the image detector found none is added',
          thresholds=[('apart', 2.5, 'staff spacing', UNMEASURED)], reads=['audiveris'], evidence=['image:staves'], makes='layout')
-register('join-groups',
-         'two groups of staves with bar lines at the same places are one system',
-         thresholds=[('same_x', 0.6, 'staff spacing', UNMEASURED), ('bar_lines', 3, 'bar lines in a group', UNMEASURED), ('count_apart', 0.5, 'bar lines of the smaller group (at least 1)', UNMEASURED), ('gap', 1.3, 'widest gap between staves inside a system', UNMEASURED)], reads=[], evidence=['image:barlines', 'image:staves'], makes='layout')
 register('bar-count',
          'engines count the bars of a system differently: three staves of homr, or the image, decide',
          thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves', 'staff'], makes='layout')
@@ -279,7 +276,7 @@ detector('staves', 'staves.detect', 'the five-line staves of a page: where their
                      ('strip', 7, 'staff spacing: the width of a strip', UNMEASURED),
                      ('short', 12, 'staff spacing: the shortest staff', UNMEASURED),
                      ('clash', 4.6, 'staff spacing: two staves this close are one', UNMEASURED)],
-         reads=['gray'], used_by=['staff-from-engine', 'join-groups'])
+         reads=['gray'], used_by=['staff-from-engine'])
 detector('systems', 'page_image.group_systems', 'the staves of a page that one line down their left edge joins into a system',
          thresholds=[('JOIN', 0.9, 'gap between two staves the line must cover', UNMEASURED),
                      ('LEAN', 0.06, 'rise over run of the line', UNMEASURED),
@@ -298,7 +295,7 @@ detector('barlines', 'page_image.image_barlines', 'the bar lines of a system: in
                      ('least', 2, 'staves the line crosses (where the system has more than one); window half-widths', UNMEASURED),
                      ('one_line', 1.2, 'staff spacing: hits closer than this are one line', UNMEASURED),
                      ('edge', 3, 'staff spacing: a line nearer the start of the staff is its left edge, nearer its end the end', UNMEASURED)],
-         reads=['binary', 'staves'], used_by=['join-groups', 'bar-count', 'image-bar-lines'])
+         reads=['binary', 'staves'], used_by=['bar-count', 'image-bar-lines'])
 detector('cross-heads', 'page_image.cross_head', 'whether a notehead is drawn as a cross: ink in its four corners, little in the middle of its sides, no white shut in',
          thresholds=[GREY, ('window', 1.6, 'staff spacing: half the window; and the height of a stem', UNMEASURED),
                      ('lines', 0.75, 'width of the window a staff line inks', UNMEASURED),
