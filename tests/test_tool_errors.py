@@ -8,17 +8,20 @@ import render, lyrics_detect, tools  # noqa: E402
 
 
 def fake(bin_dir, name, out='', code=0, err=''):
+    """a program that prints out and err and ends with code, written in this Python (its absolute path: the PATH
+    of the test holds nothing else)"""
     p = bin_dir / name
-    p.write_text(f"#!/bin/sh\nprintf '%s' '{out}'\nprintf '%s' '{err}' >&2\nexit {code}\n")
+    p.write_text(f"#!{sys.executable}\nimport sys\nsys.stdout.write({out!r})\nsys.stderr.write({err!r})\nsys.exit({code})\n")
     p.chmod(p.stat().st_mode | stat.S_IEXEC)
 
 
 @pytest.fixture
 def path(tmp_path, monkeypatch):
-    """a PATH holding only the programs a test fakes (and the shell they are written in)"""
+    """a PATH holding only the programs a test fakes: whatever the machine has installed (poppler in /usr/bin on
+    Linux, in Homebrew's folder on a Mac) is out of it"""
     b = tmp_path / 'bin'
     b.mkdir()
-    monkeypatch.setenv('PATH', f'{b}:/bin')
+    monkeypatch.setenv('PATH', str(b))
     return b
 
 
@@ -38,8 +41,8 @@ def test_image_ppi_stops_where_pdfimages_fails(path, capsys):
 
 
 def test_image_ppi_is_none_for_a_page_without_images(path):
-    fake(path, 'pdfimages', out='page num type width height color comp bpc enc interp object ID x-ppi y-ppi size ratio\\n'
-                                 '---------------------------------------------------------------------\\n')
+    fake(path, 'pdfimages', out='page num type width height color comp bpc enc interp object ID x-ppi y-ppi size ratio\n'
+                                 '---------------------------------------------------------------------\n')
     assert render.image_ppi('score.pdf', 1) is None
 
 
@@ -83,3 +86,12 @@ def test_versions_say_each_program_or_that_it_is_missing(path, monkeypatch):
     assert got['tesseract'] == 'tesseract 5.5.0' and got['audiveris'] == 'missing' and got['homr'] == 'missing'
     assert got['ollama model'] == 'qwen3.8:27b-q4_K_M' and got['ollama grace model'] == '(none: --no-model)'
     assert tools.block('m', 'g').startswith('external programs:\n  poppler (pdftotext): pdftotext version 24.02.0\n')
+
+
+def test_versions_never_fail_and_are_quick_where_nothing_is_installed(path, monkeypatch):
+    import time
+    monkeypatch.delenv('CSA_HOMR', raising=False)
+    t = time.time()
+    got = dict(tools.versions())
+    assert time.time() - t < 10 and got['poppler (pdftotext)'] == 'missing' and got['tesseract'] == 'missing'
+    assert got['homr'] in ('missing',) or got['homr'].startswith('homr')       # ~/.local/bin/homr is looked for too

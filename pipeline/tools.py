@@ -1,7 +1,10 @@
 """The external programs the steps run, and their versions, for the record of a run (run.py writes them at the head
 of OUT/run.log) and of a baseline (its README: python pipeline/tools.py [--model M] [--grace-model M]).
 A program that is not there is written as missing: a run without it fails at the step that needs it (render.py,
-lyrics_detect.py and the others say which program), and the record says why."""
+lyrics_detect.py and the others say which program), and the record says why. Nothing here fails for a program not
+there: the engines are looked for as omr.py looks for them (a name on PATH or a file that exists), and a program
+that does not answer within 60 s is written as missing.
+run.py adds one block to OUT/run.log on every run of a folder (appended: the record of a folder holds every run's)."""
 import argparse, os, plistlib, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
