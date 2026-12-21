@@ -223,6 +223,40 @@ def test_the_hook_ends_the_line_of_an_8va():
     assert m[4] == end + 10
 
 
+def test_the_line_of_an_8va_ends_at_a_blank():
+    img = blank(w=900); draw_8va(img, 100, 100)
+    end = draw_dashes(img, 140, 400, 110)
+    cv2.line(img, (end + 8, 80), (end + 8, 140), 0, 2)                   # a stem at its end
+    draw_dashes(img, end + 70, 800, 110)                               # 3 staff spacings on, other dashes: a word's hyphens
+    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
+    assert m[4] == end
+
+
+def test_the_line_of_an_8va_ends_where_dashes_come_out_of_its_step():
+    img = blank(w=900); draw_8va(img, 100, 100)
+    end = draw_dashes(img, 140, 400, 110)                              # a step of 10
+    draw_dashes(img, end + 40, 800, 110, gap=40)                       # 2 staff spacings on, dashes 40 apart
+    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
+    assert m[4] == end
+
+
+def test_the_line_of_an_8va_ends_where_no_dash_comes_after_what_crosses_it():
+    img = blank(w=1200); draw_8va(img, 100, 100)
+    end = draw_dashes(img, 140, 400, 110)
+    for x in range(end + 10, end + 250, 30):                           # stems over 12 staff spacings
+        cv2.line(img, (x, 80), (x, 140), 0, 2)
+    draw_dashes(img, end + 260, 1100, 110)
+    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
+    assert m[4] == end
+
+
+def test_one_dash_after_an_8va_is_no_line():
+    img = blank(); draw_8va(img, 100, 100)
+    draw_dashes(img, 160, 171, 101)                                    # above the letters
+    [m] = page_image.ottava_marks(img, 20, [(250, 330)])
+    assert m[4] == m[2]
+
+
 def draw_fermata(img, x, y, sp=20):
     cv2.ellipse(img, (x, y), (int(1.1 * sp), int(0.9 * sp)), 0, 180, 360, 0, 3)
     cv2.circle(img, (x, y - 3), int(0.2 * sp), 0, -1)
