@@ -1,5 +1,5 @@
-"""OCR readings are kept under everything they depend on (common.ocr_key): the pixels tesseract is given, the
-language, its parameters, the folder of its language files, its version. A reading is made again where one of them
+"""OCR readings are kept under everything they depend on (ocr.key): the pixels tesseract is given, the
+language, its parameters, its version and the language files and configs it reads (by sha256). A reading is made again where one of them
 changes and taken from work/ocr where none does. No tesseract is run: a stand-in counts the calls."""
 import json, os, sys
 import numpy as np
@@ -13,10 +13,19 @@ TSV = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth
 
 
 @pytest.fixture
-def calls(monkeypatch):
+def tessdata(tmp_path):
+    d = tmp_path / 'tessdata'; (d / 'configs').mkdir(parents=True)
+    for lang in ('eng', 'lat'):
+        (d / f'{lang}.traineddata').write_bytes(lang.encode())
+    (d / 'configs' / 'tsv').write_text('tessedit_create_tsv 1\n')
+    return d
+
+
+@pytest.fixture
+def calls(monkeypatch, tessdata):
     got = []
-    monkeypatch.setattr(common, 'tesseract_version', lambda: 'tesseract 5.5.0')
-    monkeypatch.delenv('TESSDATA_PREFIX', raising=False)
+    monkeypatch.setattr(ocr, 'version', lambda: 'tesseract 5.5.0')
+    monkeypatch.setattr(ocr, 'folder', lambda: str(tessdata))
 
     def tesseract(args, who, data=None):
         got.append(args)
@@ -46,15 +55,28 @@ def test_a_page_whose_pixels_changed_is_read_again(tmp_path, calls):
     assert len(calls) == 2
 
 
-def test_another_language_folder_or_version_reads_again(tmp_path, calls, monkeypatch):
+def test_another_language_language_file_config_or_version_reads_again(tmp_path, calls, tessdata, monkeypatch):
     p, c = page(tmp_path), str(tmp_path / 'ocr' / 'p-001.eng.json')
     voices.ocr_words(p, 'eng', cache=c)
     voices.ocr_words(p, 'eng+lat', cache=c)
-    monkeypatch.setenv('TESSDATA_PREFIX', str(tmp_path / 'tessdata'))
+    (tessdata / 'lat.traineddata').write_bytes(b'lat, best')         # another file in the same folder
     voices.ocr_words(p, 'eng+lat', cache=c)
-    monkeypatch.setattr(common, 'tesseract_version', lambda: 'tesseract 5.5.6')
+    (tessdata / 'configs' / 'tsv').write_text('tessedit_create_tsv 1\ntessedit_pageseg_mode 6\n')
     voices.ocr_words(p, 'eng+lat', cache=c)
-    assert len(calls) == 4
+    monkeypatch.setattr(ocr, 'version', lambda: 'tesseract 5.5.6')
+    voices.ocr_words(p, 'eng+lat', cache=c)
+    assert len(calls) == 5
+
+
+def test_the_folder_a_reading_is_keyed_by_is_the_one_tesseract_is_told(tmp_path, monkeypatch):
+    # CSA_TESSDATA gives tesseract --tessdata-dir and is the folder whose files the key takes
+    import importlib
+    importlib.reload(ocr)
+    d = tmp_path / 'mine'; d.mkdir()
+    monkeypatch.setenv('CSA_TESSDATA', str(d))
+    monkeypatch.setattr(ocr.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(OSError()))
+    assert ocr.command()[-2:] == ['--tessdata-dir', str(d)] and ocr.folder() == str(d)
+    importlib.reload(ocr)
 
 
 def test_a_cache_of_the_old_form_is_read_again(tmp_path, calls):
@@ -79,18 +101,18 @@ def test_a_margin_is_read_again_where_the_staff_moved(calls):
     assert len(calls) == 2
 
 
-def test_a_lyric_line_is_read_again_where_its_pixels_changed(tmp_path, monkeypatch):
+def test_a_lyric_line_is_read_again_where_its_pixels_changed(tmp_path, tessdata, monkeypatch):
     import test_lyric_text as T
     job = T.job_with_page(tmp_path, 'raster')
     monkeypatch.setattr(LD, 'text_bands', lambda b, st, next_top=None: [(150, 170)])
-    monkeypatch.setattr(common, 'tesseract_version', lambda: 'tesseract 5.5.0')
+    monkeypatch.setattr(ocr, 'version', lambda: 'tesseract 5.5.0'); monkeypatch.setattr(ocr, 'folder', lambda: str(tessdata))
     n = []
-    ocr = lambda gray, x0, x1, yt, yb, s, lang: n.append(1) or [T.syl('la', 110, 130)]
+    read = lambda gray, x0, x1, yt, yb, s, lang: n.append(1) or [T.syl('la', 110, 130)]
     recs = [dict(sid='p1.s0.st0', page=1, x0=100, x1=380, s=10, segs=[[100, 100, 10], [380, 100, 10]])]
-    lyric_text.read(job, recs, 'eng', ocr=ocr); lyric_text.read(job, recs, 'eng', ocr=ocr)
+    lyric_text.read(job, recs, 'eng', ocr=read); lyric_text.read(job, recs, 'eng', ocr=read)
     assert len(n) == 1
     from PIL import Image
     pg = os.path.join(job['work'], 'pages', 'p-001.png')
     a = np.array(Image.open(pg).convert('L')); a[155:165, 200:220] = 0; Image.fromarray(a).save(pg)
-    lyric_text.read(job, recs, 'eng', ocr=ocr)
+    lyric_text.read(job, recs, 'eng', ocr=read)
     assert len(n) == 2

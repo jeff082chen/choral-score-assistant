@@ -9,6 +9,9 @@ import hashlib, json, os, shutil, subprocess, sys
 from common import die
 
 _LANGS = {}
+_FOLDER = {}
+_HASHES = {}
+_VERSION = []
 _SAID = set()
 MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dev', 'tessdata.json')
 
@@ -31,9 +34,67 @@ def installed():
             r = subprocess.run(command() + ['--list-langs'], capture_output=True, text=True, timeout=60)
             lines = (r.stdout + r.stderr).splitlines()
             _LANGS[key] = sorted(x.strip() for x in lines if x.strip() and not x.startswith('List of'))
+            # 'List of available languages in "/opt/homebrew/share/tessdata/" (3):': the folder it reads
+            _FOLDER[key] = next((x.split('"')[1] for x in lines if x.startswith('List of') and x.count('"') >= 2), key)
         except (OSError, subprocess.TimeoutExpired):
             _LANGS[key] = []
     return _LANGS[key]
+
+
+def folder():
+    """the folder tesseract reads its language files from: CSA_TESSDATA, or the one it names itself (its own, or
+    TESSDATA_PREFIX)"""
+    installed()
+    return _FOLDER.get(data_dir()) or data_dir() or ''
+
+
+def _sha256(path):
+    st = os.stat(path)
+    k = (path, st.st_size, st.st_mtime_ns)
+    if k not in _HASHES:
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for b in iter(lambda: f.read(1 << 20), b''):
+                h.update(b)
+        _HASHES[k] = h.hexdigest()
+    return _HASHES[k]
+
+
+def version():
+    """the first line tesseract --version prints ('' without tesseract), asked once"""
+    if not _VERSION:
+        try:
+            r = subprocess.run(['tesseract', '--version'], capture_output=True, text=True, timeout=60)
+            _VERSION.append(((r.stdout or r.stderr).splitlines() or [''])[0].strip())
+        except (OSError, subprocess.TimeoutExpired):
+            _VERSION.append('')
+    return _VERSION[0]
+
+
+def used(lang, args):
+    """what of tesseract a reading with -l lang and args depends on: its version, and the sha256 of each language
+    file and each config (an output format such as tsv) it reads, from the folder it reads them from (CSA_TESSDATA,
+    as command() gives it, or its own): a file changed in the same folder changes the reading"""
+    d = folder(); out = [version()]
+    names = [x + '.traineddata' for x in (lang or 'eng').split('+') if x] + [os.path.join('configs', a) for a in args
+                                                                             if os.path.isfile(os.path.join(d, 'configs', a))]
+    for n in names:
+        p = os.path.join(d, n)
+        out.append([n, _sha256(p) if os.path.isfile(p) else None])
+    return out
+
+
+def key(pixels, lang, args, *more):
+    """the key a reading by tesseract is kept under: everything its result depends on. The pixels it is given (their
+    hash, not where on the page they were cut: a staff that moves changes the crop), the language, its parameters,
+    what of tesseract it uses (used: its version, its language files and configs, by sha256) and what the caller adds
+    to the result (an offset, a scale)"""
+    import numpy as np
+    h = hashlib.sha256()
+    h.update(json.dumps([list(pixels.shape), str(pixels.dtype), lang, list(args), used(lang, args),
+                         [round(float(m), 6) for m in more]]).encode())
+    h.update(np.ascontiguousarray(pixels).tobytes())
+    return h.hexdigest()
 
 
 def described():
