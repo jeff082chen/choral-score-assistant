@@ -226,11 +226,104 @@ def ottava_marks(gray, spacing, staff_rows):
     """The 8 of an '8va' / '8vb', found by its shape: outside the staves, one stroke around two upright holes that
     stand one above the other and fill its height, nothing else on it, and after it small raised letters (joined to
     it or not) or the dashes of its line. A mark whose letters stand on the line of the 8 is not found. Neither engine reads the mark when it stands without a line.
+    Its dashed line is followed along the row of its dashes, past what crosses it, to its last dash or its hook, however
+    long it is (dashed_line).
     staff_rows: [(top, bottom)] of the page's staves. -> [(x0, y0, x1, y1, x_end)]: the mark, and where its dashed
     line ends (x1 where there is none)"""
     import cv2, numpy as np
     sp = spacing
     ink = (gray < 185).astype(np.uint8)
+    H, W = ink.shape
+    t = max(1, int(round(0.12 * sp)))                  # half the height of the band a dash stands in
+    tt = t + 1
+    off = int(round(0.45 * sp))                        # above and below a dash, nothing; something across it has ink there
+
+    def across(r, xa, xb, strict):
+        """per column from xa: ink at row r, and whether it is clear above or below it (strict: above and below)"""
+        xa, xb = max(0, xa), min(W, xb)
+        if r - off < 0 or r + off >= H:
+            return np.zeros(max(0, xb - xa), bool), np.zeros(max(0, xb - xa), bool)
+        at = ink[r - t: r + t + 1, xa:xb].any(0).astype(bool)
+        up, down = ink[r - off, xa:xb].astype(bool), ink[r + off, xa:xb].astype(bool)
+        return at, at & ~((up | down) if strict else (up & down))
+
+    def height(r, a, b):
+        """how far the ink at row r runs up and down in the middle column of a..b"""
+        col = ink[:, int((a + b) / 2)]
+        if not col[r - t: r + t + 1].any():
+            return 0, 0
+        r0 = r - t + int(np.argmax(col[r - t: r + t + 1]))
+        u = d = 0
+        while r0 - u - 1 >= 0 and col[r0 - u - 1]:
+            u += 1
+        while r0 + d + 1 < H and col[r0 + d + 1]:
+            d += 1
+        return u, d
+
+    def dash(r, a, b, clean):
+        """a dash: thin, short, clear above or below"""
+        return clean and 0.25 * sp <= b - a <= 1.6 * sp and sum(height(r, a, b)) + 1 <= 0.4 * sp
+
+    def pieces(at):
+        """runs of ink: [(start, end)]"""
+        edges = np.flatnonzero(np.diff(np.concatenate([[False], at, [False]]).astype(np.int8)))
+        return list(zip(edges[::2], edges[1::2]))
+
+    def dashed_line(x, y, w, h, xs):
+        """where the dashed line after the 8 ends: its last dash, or the hook that closes it; None without dashes.
+        The line runs along the row of the dashes; it goes on past what crosses it (a stem, a beam, a slur, a word)
+        while dashes come again, and it ends at a gap, at dashes out of step with its own, or at its hook."""
+        # its row: the row in the height of the 8 that runs through most dashes clear above and below just after it, the middle
+        # of those that tie (the letters after the 8 are taller, and their strokes shorter than the dashes)
+        found = []
+        for r in range(y - int(0.3 * sp), y + h + 1):
+            at, clean = across(r, xs, xs + int(14 * sp), True)
+            found.append([r, [(a, b) for a, b in pieces(clean) if ink[r, xs + a: xs + b].any() and dash(r, xs + a, xs + b, True)]])
+        most = max(len(f[1]) for f in found)
+        if not most:
+            return None
+        r, ds = [f for f in found if len(f[1]) == most][int(len([f for f in found if len(f[1]) == most]) / 2)]
+        ln = sorted(b - a for a, b in ds)[int(len(ds) / 2)]
+        ds = [(a, b) for a, b in ds if 0.6 * ln <= b - a <= 1.6 * ln] or ds
+        if xs + ds[0][0] > x + w + 3 * sp:
+            return None                                                 # nothing near the mark
+        gaps = sorted(d[0] - c[1] for c, d in zip(ds, ds[1:]))
+        step = max(gaps[int(len(gaps) / 2)], 0.5 * sp) if gaps and gaps[int(len(gaps) / 2)] else None   # its own step between dashes
+        dashes, crossed, x_at, last = [], False, xs + ds[0][0], xs + ds[0][0]
+        while x_at < W:
+            at, clean = across(r, x_at, W, False)
+            moved = False
+            for a, b in pieces(at):
+                ok = clean[a:b].all()
+                a, b = x_at + a, x_at + b
+                if a - last > 2.5 * sp:
+                    return ended(dashes)                                # a gap
+                last = b
+                if ok and dashes and b - a <= 0.4 * sp:
+                    u, d = height(r, a, b)
+                    if max(u, d) >= 0.6 * sp and min(u, d) <= tt:
+                        return b                                        # the hook that closes the line (a dash and its hook are a line)
+                if dash(r, a, b, ok):
+                    if dashes and step and not crossed and a - dashes[-1][1] > 2.5 * step:
+                        return ended(dashes)                            # out of step with its dashes: not this line
+                    dashes.append((a, b)); crossed = False
+                    seg = ink[r - tt: r + tt + 1, a:b].sum(1)
+                    nr = r - tt + int(round((seg * np.arange(len(seg))).sum() / seg.sum()))
+                    if nr != r and across(r, a, b, True)[1].all():      # follow the row on a dash nothing touches
+                        r, x_at, moved = nr, b, True
+                        break
+                else:
+                    crossed = True
+                    if dashes and b - dashes[-1][1] > 8 * sp:
+                        return ended(dashes)                            # something on the line, and no dash for long
+            if not moved:
+                break
+        return ended(dashes)
+
+    def ended(dashes):
+        """the end of a line of two dashes or more; one alone may be a stroke of the letters"""
+        return dashes[-1][1] if len(dashes) > 1 else None
+
     cs, hier = cv2.findContours(ink, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     out = []
     for i, c in enumerate(cs if hier is not None else ()):
@@ -262,23 +355,23 @@ def ottava_marks(gray, spacing, staff_rows):
         after = ink[y + int(0.72 * h): y + h, x + w8 + 1: x + w8 + int(2.2 * sp)]
         if (first <= 0.12 * w8).mean() > 0.75 or after.any():
             continue                                                # a straight back: a B; or what follows is not raised: a word
-        # after it: smaller letters, or dashes; the line runs on while short strokes follow each other
+        # after it: smaller letters, or dashes; the letters alone are no line, nor is something long
         band = ink[y: y + int(0.7 * h), :]
         cols = band.any(axis=0)
-        end, run, gap, small = x + w, 0, 0, w > 0.95 * h
-        for xx in range(x + w8, min(len(cols), x + w + int(60 * sp))):
+        run, gap, small = 0, 0, w > 0.95 * h
+        for xx in range(x + w8, len(cols)):
             if cols[xx]:
                 run += 1; gap = 0
                 if run > 1.6 * sp:
-                    end -= run - 1; break                           # something long: not a dash
-                end = xx
+                    break                                           # something long: not a dash
             else:
                 small = small or 0 < run <= 1.2 * sp
                 run = 0; gap += 1
-                if gap > 1.8 * sp:
+                if small or gap > 1.8 * sp:
                     break
-        if small:                                                   # the letters alone are no line
-            out.append((x, y, x + w, y + h, max(end, x + w) if end - (x + w8) > 2.4 * sp else x + w))
+        if small:
+            end = dashed_line(x, y, w, h, x + w8)
+            out.append((x, y, x + w, y + h, end if end is not None else x + w))
     return out
 
 

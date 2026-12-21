@@ -309,9 +309,13 @@ def settle(sy):
 
 def ottavas(job_work, systems):
     """Notes under an '8va' sound an octave higher than printed, notes over an '8vb' (or an 8va set below the staff)
-    an octave lower. The mark belongs to the staff under it, below the last staff of a system to that one; it holds for the notes under its dashed line,
-    or, without a line, for the notes right at it. Where a note stands on the page is known from homr; a bar homr did
-    not read cannot be placed and is marked unsure. -> number of notes moved"""
+    an octave lower. The mark belongs to the staff under it, below the last staff of a system to that one; it holds for
+    the notes from the 8 to the end of its dashed line (page_image.ottava_marks), or, without a line, for the notes
+    right at it: a note counts whose head is over that span, half a notehead either side of its centre. A mark on a
+    sung staff is not taken: voices are written in octave clefs, not under 8va lines, and above and below a sung staff
+    stand its words and dynamics, which an 8 is read in (an italic g, a written character, an ff); a staff the user
+    names an instrument is no sung staff. Where a note stands on the page is known from homr; a bar homr did not read
+    cannot be placed and is marked unsure. -> number of notes moved"""
     n = 0
     pages = collections.defaultdict(list)
     for s in systems:
@@ -328,9 +332,11 @@ def ottavas(job_work, systems):
             under = [t for t in s['staves'] if t['top'] > y]
             if y > st['bottom'] and under:          # between two staves of a system: an 8va stands over its staff
                 st = under[0]
+            if st.get('role') == 'voice':
+                continue
             up = 1 if y < st['top'] else -1
-            r = rules.value('ottava', 'reach') * sp
-            lo, hi = x0 - r, (x_end if x_end > x1 else x1 + r) + r
+            head = rules.value('ottava', 'head') * sp
+            lo, hi = x0 - head, (x_end if x_end > x1 else x1 + head)
             for b, (xa, xb) in zip(st['bars'], s.get('extents') or []):
                 if xb < lo or xa > hi or not b.get('events') or b.get('unpitched'):
                     continue
