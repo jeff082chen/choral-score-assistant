@@ -194,3 +194,21 @@ def test_a_bar_that_ends_before_it_starts_is_reported():
     import readings
     assert readings.out_of_order([(X0, 550), (550, 500)], SP) == 'bar 2 ends before it starts (550, 500)'
     assert readings.out_of_order(THREE, SP) is None
+
+
+# a system with twice the usual staves is noted for review, and nothing in it is changed
+
+def test_a_system_with_twice_the_usual_staves_is_noted_and_left_as_it_is():
+    def system(n):
+        return dict(staves=[dict(bars=[]) for _ in range(n)], conflicts=[])
+    sy = [system(4), system(4), system(8), system(4), system(6)]
+    before = [len(s['staves']) for s in sy]
+    assert fuse.crowded(sy) == 1
+    assert [bool(s['conflicts']) for s in sy] == [False, False, True, False, False]
+    assert sy[2]['conflicts'][0].startswith('8 staves, twice or more the 4 of most systems')
+    assert [len(s['staves']) for s in sy] == before
+
+
+def test_a_score_whose_systems_are_alike_gets_no_note():
+    sy = [dict(staves=[{}] * 6, conflicts=[]) for _ in range(3)]
+    assert fuse.crowded(sy) == 0 and fuse.crowded([]) == 0 and all(not s['conflicts'] for s in sy)

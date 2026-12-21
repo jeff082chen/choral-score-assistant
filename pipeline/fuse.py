@@ -632,6 +632,20 @@ def signed(step, key):
     return 1 if step in 'FCGDAEB'[:max(key, 0)] else -1 if step in 'BEADGCF'[:max(-key, 0)] else 0
 
 
+def crowded(systems):
+    """A system with at least twice as many staves as the score's usual system may be two systems or more taken as
+    one (join-groups, or a brace or line at the left that runs from one system into the next): nothing here is
+    changed, the system says so, and the review and the report list it. -> how many systems were noted"""
+    usual = collections.Counter(len(s['staves']) for s in systems).most_common(1)[0][0] if systems else 0
+    n = 0
+    for s in systems:
+        if usual and len(s['staves']) >= 2 * usual:
+            s['conflicts'].append(f'{len(s["staves"])} staves, twice or more the {usual} of most systems of this score: '
+                                  'it may be two systems or more read as one; check its bars against the page')
+            n += 1
+    return n
+
+
 def system_key(systems):
     """The staves of a system have one key signature, decided by the staves together (rule system-key). Every
     staff with pitches gives two votes, the key each engine read at its start: Audiveris' (one key a staff; none where
@@ -946,6 +960,7 @@ def main():
         with decisions.watch('ottava', sy):
             tidied['note under an 8va'] = ottavas(work, sy)
     tidied.update(settle(sy))      # chord-tie and tied-pitch again, after the rest (corrections.settle)
+    tidied['system with twice the usual staves, noted'] = crowded(sy)
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     made = decisions.collect(res['systems'], to_json)
