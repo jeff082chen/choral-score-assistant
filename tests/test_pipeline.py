@@ -250,6 +250,14 @@ def test_the_line_of_an_8va_ends_where_no_dash_comes_after_what_crosses_it():
     assert m[4] == end
 
 
+def test_the_line_of_an_8va_ends_before_the_next_8_on_its_row():
+    img = blank(w=1000); draw_8va(img, 100, 100)
+    end = draw_dashes(img, 140, 400, 110)
+    draw_8va(img, end + 30, 100); draw_dashes(img, end + 70, 800, 110)    # 1.5 staff spacings on, the next 8va
+    first, second = sorted(page_image.ottava_marks(img, 20, [(250, 330)]))
+    assert first[4] < second[0] and second[4] > second[2] + 300
+
+
 def test_one_dash_after_an_8va_is_no_line():
     img = blank(); draw_8va(img, 100, 100)
     draw_dashes(img, 160, 171, 101)                                    # above the letters
