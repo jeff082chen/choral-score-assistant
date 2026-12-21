@@ -5,6 +5,8 @@ only the sign 'repeat the bar before', whether a curve arrives at a note from th
 Nothing here knows of the engines' readings: every function takes the image and a place on it."""
 
 THR = 0.95
+SLANT = 0.04       # how far the bar lines of a system may lean (run over rise): a page scanned askew
+SLANT_STEP = 0.15  # staff spacing: the slants tried move the bottom staff this much one from the next
 
 
 JOIN = 0.9          # share of the gap between two staves that the line down the left edge must cover
@@ -75,13 +77,44 @@ def image_barlines(binimg, sts):
     import numpy as np
     x0 = int(min(s['x0'] for s in sts)); x1 = int(max(s['x1'] for s in sts))
     sp = sts[0]['spacing']
-    votes = np.zeros(x1 - x0 + 1)
+    k = max(1, int(sp * 0.3))
+    need = max(2, 0.7 * len(sts)) if len(sts) > 1 else 1
+    cols, mids = [], []
     for s in sts:
         top, bot = int(round(s['lines'][0])), int(round(s['lines'][4]))
-        col = (binimg[top:bot + 1, x0:x1 + 1] == 0).mean(axis=0) >= THR
-        k = max(1, int(sp * 0.3))
-        votes += np.convolve(col, np.ones(2 * k + 1), 'same') > 0
-    hit = np.where(votes >= max(2, 0.7 * len(sts)) if len(sts) > 1 else votes >= 1)[0]
+        cols.append((binimg[top:bot + 1, x0:x1 + 1] == 0).mean(axis=0) >= THR)
+        mids.append((top + bot) / 2)
+    ym = (mids[0] + mids[-1]) / 2
+
+    def voted(slope, least=need):
+        # each staff's columns moved by where a line of this slant crosses it, against the middle of the system
+        votes = np.zeros(x1 - x0 + 1)
+        for col, y in zip(cols, mids):
+            d = int(round(slope * (y - ym)))
+            moved = np.zeros_like(col)
+            if d >= 0:
+                moved[:len(col) - d] = col[d:]
+            else:
+                moved[-d:] = col[:d]
+            votes += np.convolve(moved, np.ones(2 * k + 1), 'same') > 0
+        return votes >= least
+    # A page scanned askew leans the bar lines of a system further from the top staff to the bottom one than the
+    # window k allows. The slants tried are those that move the top and bottom staves further than k; the one taken
+    # is the one under which the most columns are a bar line, and where slants either side of upright do equally
+    # well, none is. A line found under it is added to the upright ones only where it crosses every staff: the
+    # slant is one more thing chosen, so a line it alone shows needs more staves.
+    hit = voted(0)
+    tall = mids[-1] - mids[0]
+    if tall > 0:
+        step = SLANT_STEP * sp / tall
+        tried = [sl for n in range(1, int(SLANT / step) + 1) for sl in (n * step, -n * step) if abs(sl) * tall / 2 > k]
+        score = {sl: int(voted(sl).sum()) for sl in tried}
+        if score and max(score.values()) > int(hit.sum()):
+            tops = [sl for sl in tried if score[sl] == max(score.values())]
+            tops = [sl for sl in tops if abs(sl) == min(abs(t) for t in tops)]
+            if len(tops) == 1:
+                hit = hit | voted(tops[0], len(sts))
+    hit = np.where(hit)[0]
     xs = []
     for x in hit:
         if xs and x - xs[-1][-1] <= 1.2 * sp:
