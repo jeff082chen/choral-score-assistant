@@ -80,6 +80,10 @@ register('join-groups',
 register('bar-count',
          'engines count the bars of a system differently: three staves of homr, or the image, decide',
          thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves', 'staff'], makes='layout')
+register('bar-order',
+         "Audiveris's bars of a system, where they do not run one after the other (a bar ends before it starts, or the next starts inside it), are no reading of its bar lines",
+         thresholds=[('overlap', 2, 'staff spacing two neighbouring bars may share (the bar line between them)', 'measured on 001-121: Audiveris bars share up to 1.5; the one system whose bars ran into each other, 17.6 to 21.3')],
+         reads=['audiveris'], evidence=['staff'], makes='layout')
 register('image-bar-lines',
          "homr's bars are cut at the bar lines measured in the image when it shows as many",
          thresholds=[], reads=['audiveris', 'homr'], evidence=['image:barlines', 'staff'], makes='layout')

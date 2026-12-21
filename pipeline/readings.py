@@ -155,13 +155,28 @@ def homr_bars(events, extents, own=False):
 
 
 def own_extents(events, st):
-    """bar extents from homr's own measures (used when Audiveris gives none for the system)"""
+    """bar extents from homr's own measures (used when Audiveris gives none for the system): cut between its notes,
+    from the x0 to the x1 of st, the system's span (not one staff's: a staff measured short would cut its bars
+    inside the others' first or last bar)"""
     by = collections.OrderedDict()
     for e in sorted(events, key=lambda e: e['pos'][0]):
         by.setdefault(e['bar'], []).append(e['pos'][0])
     xs = list(by.values())
     cuts = [st['x0']] + [(max(xs[i]) + min(xs[i + 1])) / 2 for i in range(len(xs) - 1)] + [st['x1'] + 1]
     return list(zip(cuts[:-1], cuts[1:]))
+
+
+def out_of_order(ext, sp):
+    """what is wrong with the bar extents of a system, or None: each bar runs left to right, and the next one starts
+    where it ends (bar extents share the bar line between them, up to rules bar-order 'overlap')"""
+    import rules
+    for c, (xa, xb) in enumerate(ext):
+        if not xa < xb:
+            return f'bar {c + 1} ends before it starts ({xa:.0f}, {xb:.0f})'
+    for c in range(len(ext) - 1):
+        if ext[c + 1][0] < ext[c][1] - rules.value('bar-order', 'overlap') * sp:
+            return f'bar {c + 2} starts inside bar {c + 1} ({ext[c + 1][0]:.0f} < {ext[c][1]:.0f})'
+    return None
 
 
 def audiveris_staves(job_work, page):

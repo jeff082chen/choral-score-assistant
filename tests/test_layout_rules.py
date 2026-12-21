@@ -155,3 +155,42 @@ def test_a_system_no_engine_read_is_left_out_whatever_the_image_shows():
     sts = [staff(100), staff(160)]
     for lines in ([400, 700, X1 - 1], []):
         assert columns(sts, {}, {}, page(sts, lines)) == (None, False, None, [])
+
+
+# the system's span; bar-order; bars out of order are reported, not made right
+
+def test_homr_bars_run_over_the_system_where_the_staff_homr_counts_on_was_measured_short():
+    sts = [dict(staff(100), x0=600), staff(160)]                  # the first staff measured from 600 only
+    H = {j: homr(THREE) for j in range(2)}
+    ext, own, conflict, made = columns(sts, {}, H, page(sts, [550, X1 - 1]))
+    assert own and ext[0][0] == X0 and ext[-1][1] == X1 + 1 and conflict is None
+
+
+def test_audiveris_bars_that_run_into_each_other_are_no_reading_of_the_bar_lines():
+    sts = [staff(100), staff(160)]
+    A = {j: aud([(X0, 550), (300, 800), (700, X1)]) for j in range(2)}       # each bar starts inside the one before
+    H = {j: homr(THREE) for j in range(2)}
+    ext, own, conflict, made = columns(sts, A, H, page(sts, [400, 700, X1 - 1]))
+    assert own and [round(b) for _, b in ext][:2] == [400, 700] and conflict is None
+    assert made == [('bar-order', 'extents'), ('image-bar-lines', 'extents')]
+
+
+def test_audiveris_bars_sharing_their_bar_line_are_in_order():
+    sts = [staff(100), staff(160)]
+    A = {j: aud([(X0, 555), (545, X1)]) for j in range(2)}                   # 1 staff spacing shared
+    ext, own, conflict, made = columns(sts, A, {j: homr(TWO) for j in range(2)}, page(sts, []))
+    assert [tuple(b) for b in ext] == [(X0, 555), (545, X1)] and made == [] and conflict is None
+
+
+def test_bar_order_off_takes_audiveris_bars_as_they_are_and_the_system_reports_them(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'bar-order'})
+    sts = [staff(100), staff(160)]
+    bad = [(X0, 550), (300, 800), (700, X1)]
+    ext, own, conflict, made = columns(sts, {j: aud(bad) for j in range(2)}, {j: homr(THREE) for j in range(2)}, page(sts, []))
+    assert [tuple(b) for b in ext] == bad and made == [] and conflict == 'bar extents: bar 2 starts inside bar 1 (300 < 550)'
+
+
+def test_a_bar_that_ends_before_it_starts_is_reported():
+    import readings
+    assert readings.out_of_order([(X0, 550), (550, 500)], SP) == 'bar 2 ends before it starts (550, 500)'
+    assert readings.out_of_order(THREE, SP) is None

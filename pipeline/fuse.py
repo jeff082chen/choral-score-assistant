@@ -52,7 +52,7 @@ sys.path.insert(0, HERE)
 import readings, rules
 from frozen import freeze, copied
 from page_image import group_systems, image_barlines, cross_head, repeat_glyph, eight_under_clef
-from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, audiveris_staves,
+from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, out_of_order, audiveris_staves,
                       undot)
 import decisions  # noqa: E402
 import bars as BAR  # noqa: E402
@@ -307,14 +307,22 @@ def system_columns(idx, staves, A, H, binimg, made):
     (no engine read it), whether they are homr's own, the conflict to report)"""
     # bar columns of the system
     ext = None; conflict = None; own = False
-    cands = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents'])
+    sp = staves[idx[0]]['spacing']
+    span = dict(x0=min(staves[j]['x0'] for j in idx), x1=max(staves[j]['x1'] for j in idx))     # the system's
+    # Audiveris's bars where they run one after the other (bar-order); otherwise they are no reading of the bar lines
+    cands = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents']
+                                and not (rules.on('bar-order') and out_of_order(A[j]['extents'], sp)))
+    dropped = {tuple(A[j]['extents']) for j in idx if j in A and A[j]['extents']} - set(cands)
+    if dropped and rules.on('bar-order'):
+        for d in sorted(dropped):
+            made.append(('bar-order', 'extents', [list(e) for e in d], None, ('audiveris',)))
     if cands:
         ext = list(cands.most_common(1)[0][0])
     h_counts = collections.Counter(len({e['bar'] for e in H[j]['events']}) for j in idx if j in H)
     if h_counts:
         n = h_counts.most_common(1)[0][0]
         ref = next(j for j in idx if j in H and len({e['bar'] for e in H[j]['events']}) == n)
-        ext_h = own_extents(H[ref]['events'], staves[ref])
+        ext_h = own_extents(H[ref]['events'], span)
         if ext is None:
             ext = ext_h; own = True
         elif len(ext_h) != len(ext) and rules.on('bar-count'):
@@ -340,6 +348,9 @@ def system_columns(idx, staves, A, H, binimg, made):
             if [list(e) for e in ext_i] != [list(e) for e in ext]:
                 made.append(('image-bar-lines', 'extents', 'homr', 'image', ('homr', 'image:barlines')))
             ext = ext_i
+    if ext is not None and out_of_order(ext, sp):
+        # not made right here (no clamping, no sorting): the system says so, and the review lists it
+        conflict = (conflict + '; ' if conflict else '') + 'bar extents: ' + out_of_order(ext, sp)
     if ext is None:
         # A system no engine read is left out. unread-system (kept it as empty bars counted in the image) was removed:
         # it decided nothing in any of the 233 jobs of 001-207, with the model or without; restore it (de71914) when a
