@@ -19,15 +19,21 @@ def fused(source, status):
     return dict(systems=[dict(page=1, system=0, staves=[dict(bars=[b], spacing=10, top=0, bottom=40)])])
 
 
-def asked(f):
+def asked(f, role='voice'):
     iid = 'grace.p1.s0.st0.b0@1'
     key = hashlib.sha1(json.dumps([iid, 'm', [100, 50], grace_check.GRACE_Q, grace_check.GRACE_CROP]).encode()).hexdigest()
-    roles = [dict(staves=[dict(role='voice')])]
+    roles = [dict(staves=[dict(role=role)])]
     return grace_check.grace_notes(f, roles, '/nonexistent', None, 'm', {key: dict(choice='no')}, io.StringIO(), None)['asked']
 
 
 def test_a_bar_of_either_engine_is_asked_about():
     assert asked(fused('audiveris', 'agree')) == 1 and asked(fused('homr', 'prior')) == 1
+
+
+def test_a_keyboard_or_instrument_staff_is_not_asked_about():
+    """grace notes are confirmed on sung staves only, until a keyboard grace note's pitch can be trusted (Jeffrey,
+    2026-12-20): homr's grace note on another staff is not put to the model"""
+    assert asked(fused('homr', 'agree'), 'keyboard') == 0 and asked(fused('homr', 'agree'), 'instrument') == 0
 
 
 def test_a_bar_without_pitches_is_not_asked_about():
@@ -44,6 +50,7 @@ def test_a_grace_note_the_model_sees_is_a_decision_at_its_event():
                           io.StringIO(), None)
     made = decisions.collect(f['systems'])
     assert {(r['rule'], r['field'], r['at']['onset']) for r in made} == {('grace-seen', 'grace', '1'), ('grace-seen', 'grace_mark', '1')}
+    assert {r['step'] for r in made} == {'arbitrate'}      # the step's own name, kept so that earlier outputs compare
 
 
 def test_a_grace_note_of_homr_that_grace_both_took_out_of_homrs_bar_is_asked_and_put_back():
