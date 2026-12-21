@@ -127,14 +127,15 @@ def pdf_words(job, page, info):
         words.append(dict(x0=x0 * k, x1=x1 * k, y0=y0 * k, y1=y1 * k, text=html.unescape(m.group(5))))
     return words
 def band_words(words, st, band):
-    """the words of a page's text layer (pdf_words) on a text line under the staff, as syllables"""
+    """the words of a page's text layer (pdf_words) on a text line under the staff, as syllables, left to right.
+    The order is the page's, not the order pdftotext gives them in (another poppler version gives another order)"""
     out = []
     for w in words:
         cy = (w['y0'] + w['y1']) / 2
         if st['x0'] <= (w['x0'] + w['x1']) / 2 <= st['x1'] and band[0] - 0.5 * st['s'] <= cy <= band[1] + 0.5 * st['s']:
-            out.append(dict(x0=round(w['x0']), x1=round(w['x1']), x=round((w['x0'] + w['x1']) / 2),
-                            text=w['text'].strip('-–'), hy=w['text'].endswith('-'), status='pdftext'))
-    return out
+            out.append((w['x0'], w['x1'], w['y0'], w['text']))
+    return [dict(x0=round(x0), x1=round(x1), x=round((x0 + x1) / 2), text=t.strip('-–'), hy=t.endswith('-'), status='pdftext')
+            for x0, x1, _, t in sorted(out)]
 
 
 HEAD_HALF = 0.59       # half a black notehead in staff spaces (SMuFL noteheadBlack advance 1.18 sp)
