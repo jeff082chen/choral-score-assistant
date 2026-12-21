@@ -83,3 +83,27 @@ def test_a_lean_is_taken_only_where_it_shows_more_than_upright_does():
     # three upright lines and one leaning: one slant stands for the whole system, and upright shows more
     img = np.minimum(page(SIX, [300, 500, 700]), page(SIX, [850], lean=0.03))
     assert lines_of(SIX, img) == [302, 502, 702]
+
+
+def test_bar_lines_leaning_as_far_as_is_looked_for_are_noted(monkeypatch):
+    # the lean found is the largest tried: the lines may lean further, and the caller is told so
+    monkeypatch.setattr(page_image, 'SLANT', 0.02)
+    said = []
+    got = page_image.image_barlines(page(SIX, [400, 700], lean=0.03), SIX, said)
+    assert got is not None and len(said) == 1 and 'as far as the image is looked at (0.02)' in said[0]
+    said = []
+    monkeypatch.setattr(page_image, 'SLANT', 0.04)
+    page_image.image_barlines(page(SIX, [400, 700], lean=0.03), SIX, said)
+    assert said == []
+
+
+def test_a_system_says_its_bar_lines_lean_as_far_as_is_looked_for(monkeypatch):
+    import fuse
+    monkeypatch.setattr(page_image, 'SLANT', 0.02)
+    img = page(SIX, [400, 700], lean=0.03)
+    homr = lambda bars: dict(events=[dict(bar=k, pos=((a + b) / 2, 0), onset='0', dur='1', pitches=[], rest=True)
+                                     for k, (a, b) in enumerate(bars)])
+    H = {j: homr([(X0, 400), (400, 700), (700, X1)]) for j in range(len(SIX))}
+    made = []
+    ext, own, conflict, = fuse.system_columns(list(range(len(SIX))), SIX, {}, H, img, made)
+    assert conflict and 'as far as the image is looked at' in conflict
