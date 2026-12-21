@@ -93,7 +93,8 @@ def dry_print(name, cmd, env=None, ok_codes=(0,)):
 # every time as before: the steps that ask the local model (they keep their own answers), the lyrics, the note names.
 # Not listed: work/ocr, the cache of text read from the page images (fuse.py and voices.py read and write it); it
 # follows from the page images, which are listed, and tells by their time whether an entry is still good.
-# A third item names the environment variables whose value changes the result (which homr reads). ARGS_AS_SUCH:
+# A third item names the environment variables whose value changes the result (which homr reads; where tesseract
+# finds its language files). ARGS_AS_SUCH:
 # arguments that do not change the result (how many pages are read at once).
 IO = {
     'render': (['score.pdf', 'job.json'], ['work/page_info.json', 'work/pages']),
@@ -103,10 +104,10 @@ IO = {
     'audiveris-heads': (['work/pages', 'work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-heads']),
     'homr': (['work/pages', 'work/page_info.json', 'job.json'], ['work/omr/homr'], ('CSA_HOMR',)),
     'fuse': (['work/omr', 'work/staves.json', 'work/page_info.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
-             ['work/fused.json', 'work/decisions.json']),
-    'percussion': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'answers.json', 'job.json'], ['work/percussion.json']),
+             ['work/fused.json', 'work/decisions.json'], ('CSA_TESSDATA',)),
+    'percussion': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'answers.json', 'job.json'], ['work/percussion.json'], ('CSA_TESSDATA',)),
     'voices': (['work/fused.json', 'work/pages', 'work/rect', 'work/page_info.json', 'answers.json', 'job.json'],
-               ['work/voices.json']),
+               ['work/voices.json'], ('CSA_TESSDATA',)),
     'questions': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
                   ['work/questions.json', 'out/questions.md', 'out/questions']),
     'export': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/percussion.json', 'answers.json', 'job.json'],

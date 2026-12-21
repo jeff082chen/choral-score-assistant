@@ -11,7 +11,7 @@ def fake(bin_dir, langs=('eng', 'osd'), code=0, out='text\n', err=''):
     """a tesseract that lists langs, writes out (stdout) and err and ends with code, and notes each call"""
     p = bin_dir / 'tesseract'
     p.write_text(f"#!{sys.executable}\nimport sys\na = sys.argv[1:]\nopen({str(bin_dir / 'calls')!r}, 'a').write(' '.join(a) + '\\n')\n"
-                 f"if a == ['--list-langs']:\n    print('List of available languages in \"/x/tessdata/\" ({len(langs)}):')\n"
+                 f"if a[-1:] == ['--list-langs']:\n    print('List of available languages in \"/x/tessdata/\" ({len(langs)}):')\n"
                  f"    print('\\n'.join({list(langs)!r}))\n    sys.exit(0)\n"
                  f"sys.stdin.buffer.read()\nsys.stdout.write({out!r})\nsys.stderr.write({err!r})\nsys.exit({code})\n")
     p.chmod(p.stat().st_mode | stat.S_IEXEC)
@@ -22,6 +22,7 @@ def path(tmp_path, monkeypatch):
     b = tmp_path / 'bin'
     b.mkdir()
     monkeypatch.setenv('PATH', str(b))
+    monkeypatch.delenv('CSA_TESSDATA', raising=False)
     monkeypatch.setattr(ocr, '_LANGS', {})
     monkeypatch.setattr(ocr, '_SAID', set())
     return b
@@ -50,7 +51,8 @@ def test_a_missing_language_pack_reads_nothing_says_so_once_and_runs_no_tesserac
     assert ocr.tesseract(['stdin', 'stdout', '-l', 'chi_tra'], 'voices.py (x)', b'png') is None
     assert ocr.tesseract(['stdin', 'stdout', '-l', 'chi_tra'], 'voices.py (y)', b'png') is None
     err = capsys.readouterr().err
-    assert err.count('TEXT NOT READ: tesseract has no language pack chi_tra (voices.py (x); installed: eng, osd)') == 1
+    assert err.count('TEXT NOT READ: tesseract has no language pack chi_tra (voices.py (x); installed: eng, osd; '
+                     'to add it: python dev/tessdata.py add chi_tra --dir FOLDER, then run with CSA_TESSDATA=FOLDER)') == 1
     assert calls(path) == ['--list-langs']
 
 
@@ -91,7 +93,7 @@ def test_tools_record_the_installed_language_packs(path, monkeypatch):
     fake(path, langs=('eng', 'snum'))
     monkeypatch.setattr(omr, 'find_audiveris', lambda: None); monkeypatch.setattr(omr, 'find_homr', lambda: None)
     monkeypatch.setattr(export, 'find_soundfont', lambda given=None: None)
-    assert dict(tools.versions())['tesseract languages'] == 'eng, snum'
+    assert dict(tools.versions())['tesseract languages'] == "from tesseract's own folder: eng, snum"
 
 
 def test_pdftoppm_not_there_or_failing_says_so(path, capsys):
@@ -113,3 +115,40 @@ def test_no_font_for_the_overview_says_so(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         staves.overview(None, [], {})
     assert 'staves.py: no font for the overview sheets' in capsys.readouterr().err
+
+
+# CSA_TESSDATA: the language files in a folder of their own
+
+def test_the_folder_of_language_files_is_given_to_every_call(path, tmp_path, monkeypatch):
+    d = tmp_path / 'tessdata'; d.mkdir()
+    monkeypatch.setenv('CSA_TESSDATA', str(d))
+    fake(path)
+    assert ocr.tesseract(['stdin', 'stdout', '-l', 'eng'], 'x', b'png') == b'text\n'
+    assert calls(path) == [f'--tessdata-dir {d} --list-langs', f'--tessdata-dir {d} stdin stdout -l eng']
+
+
+def test_a_folder_of_language_files_that_is_not_there_stops_the_step(path, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv('CSA_TESSDATA', str(tmp_path / 'none'))
+    fake(path)
+    with pytest.raises(SystemExit):
+        ocr.tesseract(['stdin', 'stdout', '-l', 'eng'], 'voices.py (x)', b'png')
+    assert f'voices.py (x): CSA_TESSDATA={tmp_path / "none"} is no folder' in capsys.readouterr().err
+
+
+def test_the_record_tells_each_pack_by_where_it_comes_from_and_a_file_not_the_manifests(path, tmp_path, monkeypatch):
+    import hashlib, json
+    d = tmp_path / 'tessdata'; d.mkdir()
+    (d / 'eng.traineddata').write_bytes(b'eng as installed'); (d / 'chi_tra.traineddata').write_bytes(b'something else')
+    m = tmp_path / 'tessdata.json'
+    m.write_text(json.dumps(dict(files=dict(
+        eng={'sha256': hashlib.sha256(b'eng as installed').hexdigest(), 'from': 'tesseract 5.5.0_1 (Homebrew)'},
+        chi_tra={'sha256': hashlib.sha256(b'the pinned file').hexdigest(), 'from': 'tessdata_best'}))))
+    monkeypatch.setattr(ocr, 'MANIFEST', str(m)); monkeypatch.setenv('CSA_TESSDATA', str(d))
+    fake(path, langs=('chi_tra', 'eng', 'jpn'))
+    assert ocr.described() == (f'from {d} (CSA_TESSDATA): chi_tra (NOT the file dev/tessdata.json names), '
+                               'eng (tesseract 5.5.0_1 (Homebrew)), jpn (not in dev/tessdata.json)')
+
+
+def test_the_steps_that_read_text_run_again_when_the_folder_of_language_files_changes():
+    import run
+    assert all('CSA_TESSDATA' in run.IO[k][2] for k in run.OCR_KEYS)

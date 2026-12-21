@@ -58,7 +58,7 @@ def versions(model=None, grace_model=None, homr=None, sf=None):
             ('poppler (pdftoppm)', first_line(['pdftoppm', '-v'])),
             ('poppler (pdfimages)', first_line(['pdfimages', '-v'])),
             ('tesseract', first_line(['tesseract', '--version'])),
-            ('tesseract languages', ', '.join(ocr.installed()) or None),
+            ('tesseract languages', ocr.described()),
             ('audiveris', audiveris_version(omr.find_audiveris())),
             ('homr', homr_version(homr or omr.find_homr())),
             ('fluidsynth', first_line(['fluidsynth', '--version'])),

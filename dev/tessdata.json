@@ -1,0 +1,91 @@
+{
+ "commit": "e12c65a915945e4c28e237a9b52bc4a8f39a0cec",
+ "files": {
+  "chi_sim": {
+   "from": "tessdata_best",
+   "sha256": "4fef2d1306c8e87616d4d3e4c6c67faf5d44be3342290cf8f2f0f6e3aa7e735b",
+   "size": 13077423
+  },
+  "chi_tra": {
+   "from": "tessdata_best",
+   "sha256": "1aa60488574cafa69486d919284f079ca9b68fcc7f6ad8dc1ff1b318dfd97028",
+   "size": 12985735
+  },
+  "deu": {
+   "from": "tessdata_best",
+   "sha256": "8407331d6aa0229dc927685c01a7938fc5a641d1a9524f74838cdac599f0d06e",
+   "size": 8628461
+  },
+  "eng": {
+   "from": "tesseract 5.5.0_1 (Homebrew): the file every baseline was read with",
+   "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+   "size": 4113088
+  },
+  "est": {
+   "from": "tessdata_best",
+   "sha256": "d7bfea95a53c302b378655314adc366e294a5a95d7d611911fce5e66318d3ccd",
+   "size": 15833749
+  },
+  "fin": {
+   "from": "tessdata_best",
+   "sha256": "96745dd0900fe997541516863d859616df6120430db546424feae72923828423",
+   "size": 14369979
+  },
+  "fra": {
+   "from": "tessdata_best",
+   "sha256": "907743d98915c91a3906dfbf6e48b97598346698fe53aaa797e1a064ffcac913",
+   "size": 3972885
+  },
+  "ita": {
+   "from": "tessdata_best",
+   "sha256": "8df9c89176fb93f56bf4b2d4ede04c01c1f31d4b7697fbd76cc336df700f3f38",
+   "size": 8863635
+  },
+  "jpn": {
+   "from": "tessdata_best",
+   "sha256": "36bdf9ac823f5911e624c30d0553e890b8abc7c31a65b3ef14da943658c40b79",
+   "size": 14330109
+  },
+  "kor": {
+   "from": "tessdata_best",
+   "sha256": "f888d4038348a0c3d25151e7f452bda0d74ca275b18cab146798bcbb94084fff",
+   "size": 12528128
+  },
+  "lat": {
+   "from": "tessdata_best",
+   "sha256": "60054dd32ac03ebd9b4f87d0665bd491a7ffe0d3ee99ceb91aefaf348b65e94f",
+   "size": 9705145
+  },
+  "nld": {
+   "from": "tessdata_best",
+   "sha256": "92e7a1ad4bf8082e268de57c7823316ec024935702c6ed2a1e473b3a071aa733",
+   "size": 8903736
+  },
+  "osd": {
+   "from": "tesseract 5.5.0_1 (Homebrew): the file every baseline was read with",
+   "sha256": "9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff",
+   "size": 10562727
+  },
+  "por": {
+   "from": "tessdata_best",
+   "sha256": "711de9dbb8052067bd42f16b9119967f30bada80d57e2ef24f65d09f531adb04",
+   "size": 8159939
+  },
+  "snum": {
+   "from": "tesseract 5.5.0_1 (Homebrew): the file every baseline was read with",
+   "sha256": "36f772980ff17c66a767f584a0d80bf2302a1afa585c01a226c1863afcea1392",
+   "size": 8467391
+  },
+  "spa": {
+   "from": "tessdata_best",
+   "sha256": "e2c1ffdad8b30f26c45d4017a9183d3a7f9aa69e59918be4f88b126fac99ab2c",
+   "size": 13570187
+  },
+  "vie": {
+   "from": "tessdata_best",
+   "sha256": "b6b49293d95d0b6dbd8780174627e82c75be957b6f4ed9862155540d6b00bb45",
+   "size": 12435550
+  }
+ },
+ "repo": "tesseract-ocr/tessdata_best"
+}
