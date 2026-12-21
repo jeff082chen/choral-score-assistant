@@ -181,7 +181,22 @@ def layout_ids(voices):
     return ids, pages
 
 
-def find(fused, voices, answers):
+def image_tops(work):
+    """the staves the image detector found (work/staves.json), page by page: {page: [the top line of each, counted
+    from 0 down the page]}, which is how answers.json "joins" names them"""
+    p = os.path.join(work, 'staves.json')
+    return {int(k): [st['lines'][0] for st in v] for k, v in json.load(open(p)).items()} if os.path.exists(p) else {}
+
+
+def staves_joined(upper, lower, tops):
+    """two systems of a page made one, as answers.json "joins" keeps it: "pP.stA-B", A the first staff of upper and B
+    the last of lower that the image detector found (tops: image_tops) -> that, or None where neither has one"""
+    k = [tops.get(upper['page'], []).index(st['top']) for s in (upper, lower) for st in s['staves']
+         if st.get('top') in tops.get(upper['page'], [])]
+    return f'p{upper["page"]}.st{k[0]}-{k[-1]}' if k else None
+
+
+def find(fused, voices, answers, tops=None):
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
     asked = {}
@@ -244,6 +259,8 @@ def find(fused, voices, answers):
             k = sum(1 for x in systems[:si + 1] if x['page'] == s['page'])        # counted from 1 down the page
             qs.append(dict(kind='one staff', system=si, page=s['page'], above=True, count=(k - 1, k),
                            note=f'System {k} of page {s["page"]} is one staff alone, right under system {k - 1}'))
+            if tops is not None:        # what answers.json "joins" keeps when the answer says they are one
+                qs[-1]['joins'] = staves_joined(systems[si - 1], s, tops)
     # No tempo number was read over the first system: the practice files begin at the default tempo. The score may
     # print none there (a word alone, or nothing), or the number was missed: the picture shows which.
     first = (systems[0]['page'], systems[0]['system']) if systems else None
@@ -312,7 +329,7 @@ def main():
     os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
     for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions
         os.remove(old)
-    qs = find(fused, voices, load_answers(a.job))
+    qs = find(fused, voices, load_answers(a.job), image_tops(work))
     pq, plines = percussion_questions(work, fused['systems'])
     qs += [] if load_answers(a.job).get('confirmed') else pq
     ids, where = layout_ids(voices)

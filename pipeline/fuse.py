@@ -45,7 +45,7 @@ The work is split over four modules: page_image.py (what the image shows), readi
 staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
 The rules are named in rules.py.
 """
-import argparse, collections, glob, json, os, re, sys
+import argparse, collections, glob, json, math, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -220,31 +220,77 @@ def merge(main, alt, heads=False, variants=('', '')):
     return dict(main, systems=out, merge=dict(note))
 
 
-def hand_joined(groups, told):
-    """The systems of a page as the image shows them (lists of staff indices), with those the user said are one
-    system put together: told holds the place, counted from 0 down the page, of every system that is one with the
-    system under it. -> (systems, the place of the first image system of each, how many image systems each holds)"""
+class JoinAnswer(SystemExit):
+    """an answer of answers.json "joins" that cannot be done as it is written: the run stops, naming it"""
+
+
+def hand_joined(groups, told, staves=(), pictured=()):
+    """The systems of a page as the image shows them (lists of indices into staves), with those the user said are
+    one system put together. told: the answers about this page, (answer, first, last) of the staves the image
+    detector found on the page (pictured, staves.json, counted from 0 down the page) that are one system. The range
+    holds those staves and any an engine added among them, or after the last of them up to the next staff the image
+    detector found (or the foot of the page), or before the first of them down from the one above it (or the head of
+    the page): a staff the image missed is named by the staves the image found around it. An answer puts together
+    the groups that lie wholly in its range; where they are one already, it does nothing. A group that reaches out
+    of the range, or a range of staves the page does not have, stops the run (JoinAnswer): the answer was given for
+    other systems than these.
+    -> (systems, the place of the first image system of each, how many image systems each holds)"""
+    together = set()            # i: group i is one system with group i - 1
+    for said, a, b in told:
+        if not 0 <= a <= b < len(pictured):
+            raise JoinAnswer(f'answers.json "joins" {said!r}: the page has {len(pictured)} staves (counted from 0), '
+                             f'not {a} to {b}')
+        lo = mid_y(pictured[a - 1]) if a else -math.inf
+        hi = mid_y(pictured[b + 1]) if b + 1 < len(pictured) else math.inf
+        within = [[lo < mid_y(staves[j]) < hi for j in g] for g in groups]
+        out = [i for i, w in enumerate(within) if any(w) and not all(w)]
+        if out:
+            raise JoinAnswer(f'answers.json "joins" {said!r}: the system of staves {groups[out[0]][0]}-{groups[out[0]][-1]} '
+                             f'(as found on the page now) reaches out of staves {a}-{b}; say again which systems are one')
+        inside = [i for i, w in enumerate(within) if all(w)]
+        together |= set(inside[1:])
     out, first, count = [], [], []
     for i, idx in enumerate(groups):
-        if out and i - 1 in told:
+        if out and i in together:
             out[-1] = out[-1] + list(idx); count[-1] += 1
         else:
             out.append(list(idx)); first.append(i); count.append(1)
     return out, first, count
 
 
-def joins_held(joins, image_groups, idx):
+def joins_held(joins, image_groups, idx, number=lambda j: j):
     """the decisions of join-groups about the system of staves idx: one for every join of groups it holds, also where
     the user joined it further (answers.json "joins"). before: the groups of staves the image shows that the join put
-    together, by their place down the page (from 0); after: how many staves each brought. A system left out whole
+    together, each as the first and last of its staves the image detector found (number: their place down the page,
+    counted from 0, the form of answers.json "joins"); after: how many staves each brought. A system left out whole
     (system_columns finds no bars for it) is in no system made, and its joins are recorded nowhere"""
-    return [('join-groups', 'joined', [i for i, g in enumerate(image_groups) if set(g) <= set(J)], joins[J],
+    def span(g):
+        k = [number(j) for j in g if number(j) is not None]
+        return [k[0], k[-1]] if k else None
+    return [('join-groups', 'joined', [span(g) for g in image_groups if set(g) <= set(J)], joins[J],
              ('image:barlines', 'image:staves')) for J in joins if set(J) <= set(idx)]
 
 
+JOINS = r'p(\d+)\.st(\d+)-(\d+)'      # answers.json "joins": page, first and last staff (staves.json, from 0)
+
+
 def joins_of(answers, page):
-    """answers.json "joins": ["p5.g0", ...] -> the places on this page"""
-    return {int(m.group(2)) for m in (re.fullmatch(r'p(\d+)\.g(\d+)', j) for j in (answers or {}).get('joins') or []) if m and int(m.group(1)) == page}
+    """answers.json "joins": ["p5.st0-5", ...] (the staves of page 5 from the first to the sixth are one system) ->
+    the answers about this page, (answer, first, last). One in the old form ("p5.g0", a group counted down the page,
+    which means another group when the groups found change) or in no form stops the run (JoinAnswer)"""
+    told = []
+    for j in (answers or {}).get('joins') or []:
+        m = re.fullmatch(JOINS, str(j))
+        if m:
+            if int(m.group(1)) == page:
+                told.append((j, int(m.group(2)), int(m.group(3))))
+        elif re.fullmatch(r'p\d+\.g\d+', str(j)):
+            raise JoinAnswer(f'answers.json "joins" {j!r} counts a group of staves down the page, which is another group '
+                             'when the groups found change: write it as the staves it joins ("p5.st0-5"), with '
+                             'dev/joins_to_staves.py at the commit the answer was given under')
+        else:
+            raise JoinAnswer(f'answers.json "joins" {j!r}: not a page and its staves ("p5.st0-5")')
+    return told
 
 
 def system_usual(col_votes, h_len, before, made):
@@ -446,7 +492,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
     groups, binimg = group_systems(img, staves)
     image_groups = groups
     merged, joins = joined_groups(groups, staves, binimg)
-    groups, first_group, by_hand = hand_joined(merged, told)
+    groups, first_group, by_hand = hand_joined(merged, told, staves, staves_all)
+    number = {id(x): k for k, x in enumerate(staves_all)}     # a staff's place down the page as the image detector found it
     for si, idx in enumerate(groups):
         made = []                   # decisions about the system, noted on it once it is made: (rule, field, before, after, from)
         ext, own, conflict = system_columns(idx, staves, A, H, binimg, made)
@@ -474,7 +521,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 h_bars = h_bars and [[] if g else b for b, g in zip(h_bars, sign)]
             rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars, sign=sign, aside=aside))
         sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], length_by=[], repeats=[], endings=[], conflicts=[])
-        # where the systems of the page stand as the image shows them, for an answer that joins two of them
+        # the place of its first group of staves as the image shows them (no longer read: answers.json "joins" names staves)
         sysrec['group'] = first_group[si]
         if by_hand[si] > 1:
             sysrec['joined_by_hand'] = by_hand[si]      # the user said these systems are one (answers.json "joins")
@@ -482,7 +529,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             sysrec['joined'] = joins[tuple(idx)]          # the sizes of the groups of staves this system was put together from
         if conflict:
             sysrec['conflicts'].append(conflict)
-        made += joins_held(joins, image_groups, idx)
+        made += joins_held(joins, image_groups, idx, lambda j: number.get(id(staves[j])))
         made += [('staff-from-engine', 'staff', None, pos, ('audiveris', 'image:staves')) for pos, j in enumerate(idx) if id(staves[j]) in added]
         # What belongs to the whole system (the length of a bar, the key, a fermata) is decided by the staves
         # together: each staff gives one vote to every value one of its readings shows, the value most staves show
