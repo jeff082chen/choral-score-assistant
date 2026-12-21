@@ -44,7 +44,14 @@ def homr_version(exe):
     return f'homr {v} ({exe})' if v and re.match(r'^[\w.+-]+$', v) else f'homr at {exe}'
 
 
-def versions(model=None, grace_model=None):
+def soundfont(given=None):
+    """the sound font export.py would take (given: run.py's --soundfont), with its size (a bank of the same name can differ)"""
+    from export import find_soundfont
+    p = find_soundfont(given)
+    return p and f'{p} ({os.path.getsize(p)} bytes)'
+
+
+def versions(model=None, grace_model=None, homr=None, sf=None):
     """-> [(program, its version or 'missing')], in the order the steps use them"""
     import omr
     rows = [('poppler (pdftotext)', first_line(['pdftotext', '-v'])),
@@ -52,13 +59,16 @@ def versions(model=None, grace_model=None):
             ('poppler (pdfimages)', first_line(['pdfimages', '-v'])),
             ('tesseract', first_line(['tesseract', '--version'])),
             ('audiveris', audiveris_version(omr.find_audiveris())),
-            ('homr', homr_version(omr.find_homr()))]
+            ('homr', homr_version(homr or omr.find_homr())),
+            ('fluidsynth', first_line(['fluidsynth', '--version'])),
+            ('ffmpeg', first_line(['ffmpeg', '-version'])),
+            ('sound font', soundfont(sf))]
     rows += [('ollama model', model or '(none: --no-model)'), ('ollama grace model', grace_model or '(none: --no-model)')]
     return [(k, v or 'missing') for k, v in rows]
 
 
-def block(model=None, grace_model=None):
-    return '\n'.join(['external programs:'] + [f'  {k}: {v}' for k, v in versions(model, grace_model)]) + '\n'
+def block(model=None, grace_model=None, homr=None, sf=None):
+    return '\n'.join(['external programs:'] + [f'  {k}: {v}' for k, v in versions(model, grace_model, homr, sf)]) + '\n'
 
 
 if __name__ == '__main__':

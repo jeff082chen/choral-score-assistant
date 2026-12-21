@@ -6,7 +6,8 @@ usage: export.py JOB.json [--out out] [--tempo 96] [--program 0] [--programs T2=
 
 Files: OUT/midi/all.mid (voices), OUT/midi/<voice>.mid (that voice alone), OUT/midi/<voice>_guide.mid (that voice
 loud, the others soft), piano.mid (the keyboard staves), instrument.mid (other staves without words),
-all_with_accompaniment.mid, and the same names as .mp3 under OUT/audio when fluidsynth and ffmpeg are installed.
+all_with_accompaniment.mid, and the same names as .mp3 under OUT/audio (fluidsynth, ffmpeg and a sound font). Audio
+asked for and not made is said in export_report.json "audio" and on stderr, and the exit code is 4 (NO_AUDIO).
 A voice whose staff holds two notes at once (divisi) also gets <voice>-upper and <voice>-lower (three or more
 lines: <voice>-div1 ... from the top).
 """
@@ -589,17 +590,35 @@ def find_soundfont(explicit=None):
     return None
 
 
+NO_AUDIO = 4        # exit code: everything is written but the audio that was asked for (export_report.json "audio")
+
+
+def audio_said(au):
+    """the audio of export_report.json in words: made, not asked for, or what it lacks and which files failed"""
+    if not au['asked']:
+        return 'not asked for (--no-audio)'
+    if au['lacks']:
+        return 'not made: ' + ', '.join(au['lacks']) + ' not found'
+    if au['failed']:
+        return f'{au["made"]} of {au["of"]} made; ' + '; '.join(f'{x["file"]}: {x["why"]}' for x in au['failed'])
+    return f'{au["made"]} of {au["of"]} made'
+
+
 def render(mid, mp3, sf):
+    """-> None when the mp3 is made, else what failed (the program, its exit code, the last line it wrote)"""
     wav = mp3[:-4] + '.wav'
     os.makedirs(os.path.dirname(mp3), exist_ok=True)
+    def said(prog, r):
+        last = (r.stderr or b'').decode(errors='replace').strip().splitlines()
+        return f'{prog} failed ({r.returncode})' + (f': {last[-1]}' if last else '')
     r = subprocess.run(['fluidsynth', '-ni', '-g', '0.8', '-F', wav, '-r', '44100', sf, mid], capture_output=True)
     if r.returncode or not os.path.exists(wav):
-        return False
+        return said('fluidsynth', r) if r.returncode else 'fluidsynth wrote no sound'
     r = subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav,
                         # one loudness for every file (EBU R128 -18 LUFS, peaks <= -1.5 dBTP): a single voice is as loud as the tutti
-                        '-af', 'loudnorm=I=-18:TP=-1.5:LRA=11', '-ar', '44100', '-codec:a', 'libmp3lame', '-q:a', '4', mp3])
+                        '-af', 'loudnorm=I=-18:TP=-1.5:LRA=11', '-ar', '44100', '-codec:a', 'libmp3lame', '-q:a', '4', mp3], capture_output=True)
     os.remove(wav)
-    return r.returncode == 0
+    return said('ffmpeg', r) if r.returncode else None
 
 
 def main():
@@ -768,13 +787,21 @@ def main():
             os.remove(old)
     rendered = 0
     sf = find_soundfont(a.soundfont)
-    if not a.no_audio and shutil.which('fluidsynth') and shutil.which('ffmpeg') and sf:
+    # audio asked for and not made is said, never skipped in silence: what it lacks, or which files failed. The run
+    # goes on (the MIDI, MusicXML and review list are of use without it); the exit code NO_AUDIO tells the caller
+    lacks = [] if a.no_audio else [t for t in ('fluidsynth', 'ffmpeg') if not shutil.which(t)] + ([] if sf else ['a sound font'])
+    failed = []
+    if not a.no_audio and not lacks:
         for f in files:
             src = os.path.join(out, 'midi', f + '.mid')
             if f in heard:
                 src = os.path.join(out, 'audio', f + '.sound.mid')
                 write_midi(src, heard[f], tempo_map, total, metre, keys, {**{n: 0 for n in acc}, **prog} if f != 'all' else prog)
-            rendered += render(src, os.path.join(out, 'audio', f + '.mp3'), sf)
+            why = render(src, os.path.join(out, 'audio', f + '.mp3'), sf)
+            if why:
+                failed.append(dict(file=f, why=why))
+            else:
+                rendered += 1
             if f in heard:
                 os.remove(src)
     rep = dict(tracks_share_a_channel=shared, bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
@@ -783,7 +810,8 @@ def main():
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
                timbres={v: gm.NAMES[prog.get(v, prog[''])] for v in names},
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),
-               audio_files=rendered, soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
+               audio_files=rendered, audio=dict(asked=not a.no_audio, made=rendered, of=0 if a.no_audio else len(files), lacks=lacks, failed=failed),
+               soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
     # Every voice file that is not a section's or a divided voice's whole is one line of melody. Where one still holds
     # two notes at a time (a chord one engine alone read, taken for a stray note), the place is listed.
@@ -802,6 +830,9 @@ def main():
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
     dump_atomic(rep, os.path.join(out, 'export_report.json'), indent=1)
     print(json.dumps(rep))
+    if lacks or failed:
+        print(f'AUDIO NOT MADE: {audio_said(rep["audio"])}', file=sys.stderr)
+        sys.exit(NO_AUDIO)
 
 
 if __name__ == '__main__':

@@ -5,6 +5,7 @@
 - Tempo: 84 (the first tempo mark); marks at bars [1]
 - Fermatas: 1; repeat ends at bars [3]
 - Files: 6 MIDI, 0 mp3
+- Audio: not made: fluidsynth not found
 
 ## How each voice bar was decided
 

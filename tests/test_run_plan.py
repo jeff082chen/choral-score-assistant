@@ -73,6 +73,8 @@ CASES = {
                                      '--soundfont', 's', '--unpitched', 'T2', '--programs', 'S=52'], pages=None),
     'whole PDF, plain': case([], pages=None),
     'whole PDF, a piece waits and one fails': case([], pages=None, codes={'piece 1': 3, 'piece 2': 1}),
+    'whole PDF, a piece without its audio': case([], pages=None, codes={'piece 2': 4}),
+    'whole PDF, a piece without its audio and one fails': case([], pages=None, codes={'piece 1': 1, 'piece 2': 4}),
     'whole PDF, no music': case([], pages=None, has={'no_pieces': True}),
 }
 

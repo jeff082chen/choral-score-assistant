@@ -43,7 +43,7 @@ def run_once(out, monkeypatch, args=('--go',), codes=None):
     monkeypatch.setattr(run.shutil, 'which', lambda name: None)
     monkeypatch.delenv('CSA_HOMR', raising=False)
     import tools
-    monkeypatch.setattr(tools, 'block', lambda model=None, grace=None: f'external programs:\n  ollama model: {model}\n')
+    monkeypatch.setattr(tools, 'block', lambda model=None, *rest: f'external programs:\n  ollama model: {model}\n')
     monkeypatch.setattr(sys, 'argv', ['run.py', str(out / 'score.pdf'), str(out), '--pages', '1'] + list(args))
     try:
         run.main()
@@ -284,3 +284,28 @@ def test_no_module_of_the_pipeline_reads_a_log():
             opened += [(f, m.group(0)) for m in re.finditer(r"open\(([^()]|\([^()]*\))*\)", src) if '.log' in m.group(0)]
     assert {x for _, x in named} == {'run.log'} and {f for f, _ in named} == {'omr.py', 'run.py', 'tools.py'}   # run.py also writes one (the programs' versions); tools.py: its docstring
     assert opened and all(re.search(r""", ['"][wa]['"]\)$""", o) for _, o in opened), opened
+
+
+def test_export_that_made_no_audio_it_was_asked_for_runs_again_the_next_time(tmp_path, monkeypatch):
+    """the program or sound font it lacked may be there now; an export that made its audio is skipped as before"""
+    import run
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch, codes={'8 export': run.NO_AUDIO})
+    assert run_once(out, monkeypatch) == ['8 export']
+    assert run_once(out, monkeypatch) == []
+
+
+def test_the_run_ends_with_no_audio_where_export_made_none_and_run_log_says_why(tmp_path, monkeypatch, capsys):
+    import pytest, run
+    monkeypatch.setattr(run, 'report', lambda out: 'not made: fluidsynth not found')
+    with pytest.raises(SystemExit) as e:
+        run.finish(str(tmp_path), run.NO_AUDIO)
+    assert e.value.code == run.NO_AUDIO and 'AUDIO NOT MADE: not made: fluidsynth not found' in capsys.readouterr().err
+    monkeypatch.setattr(run, 'report', lambda out: 'not asked for (--no-audio)')
+    run.finish(str(tmp_path), 0)                                            # no exit: the run ends as usual
+    assert (tmp_path / 'run.log').read_text() == 'audio: not made: fluidsynth not found\naudio: not asked for (--no-audio)\n'
+
+
+def test_run_and_export_give_no_audio_the_same_code():
+    import run, export
+    assert run.NO_AUDIO == export.NO_AUDIO and run.NO_AUDIO not in (0, 1, run.WAITING)

@@ -46,6 +46,7 @@ import bars as BAR  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
+NO_AUDIO = 4     # exit code (export.NO_AUDIO, and the run's): all is written but the audio asked for (out/report.md says why)
 # tesseract starts one thread per core for every small crop and the threads then wait on each other: on a machine
 # with few cores, or with two runs side by side, a step of seconds took minutes. One thread per call is never slower.
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')
@@ -214,7 +215,9 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
         now = dict(code_of_the_step=code_digest(cmd), cmd=said(cmd, env, names), input=digest(ins))
         same = bool(before) and {k: before.get(k) for k in now} == now
         # an engine that could not read a page (exit 1) runs again, and tries that page again
-        if same and before.get('output') == digest(outs) and (key not in FORCE or before['code'] == 0):
+        # export without the audio it was asked for runs again: the program or sound font it lacked may be there now
+        if same and before.get('output') == digest(outs) and (key not in FORCE or before['code'] == 0) \
+                and not (key == 'export' and before['code'] == NO_AUDIO):
             print(f'== {name}: unchanged since it last ran, skipped', flush=True)
             return before['code']
         # An engine's reading may be put there from elsewhere (read on another machine): an engine whose code,
@@ -277,7 +280,7 @@ def main():
         from grace_check import GRACE_MODEL
         with open(os.path.join(a.out, 'run.log'), 'a') as log:
             log.write(f'== run.py {time.strftime("%Y-%m-%d %H:%M:%S")} pages {a.pages}\n'
-                      + tools.block(None if a.no_model else a.model, None if a.no_model else GRACE_MODEL))
+                      + tools.block(None if a.no_model else a.model, None if a.no_model else GRACE_MODEL, a.homr, a.soundfont))
     pdf = os.path.join(a.out, 'score.pdf')
     if not os.path.exists(pdf) and not DRY:
         shutil.copy(a.pdf, pdf)
@@ -370,7 +373,7 @@ def main():
         ex += ['--unpitched', a.unpitched]
     if a.programs:
         ex += ['--programs', a.programs]
-    step('8 export', ex, key='export')
+    exported = step('8 export', ex, ok_codes=(0, NO_AUDIO), key='export')
     step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out], key='review')
     # the words: read under every voice staff (OCR draft), then the guide (text, romanisation, translation, notes)
     # by the local model; neither may stop the run, the music is already written
@@ -396,7 +399,17 @@ def main():
     if DRY:
         DRY('report', [], None, ())
         return
-    report(a.out)
+    finish(a.out, exported)
+
+
+def finish(out, exported):
+    """the report, the audio's line in run.log, and the exit code NO_AUDIO where export made no audio it was asked for"""
+    audio = report(out)
+    with open(os.path.join(out, 'run.log'), 'a') as log:
+        log.write(f'audio: {audio}\n')
+    if exported == NO_AUDIO:
+        print(f'AUDIO NOT MADE: {audio}', file=sys.stderr)
+        sys.exit(NO_AUDIO)
 
 
 def whole(a):
@@ -418,7 +431,7 @@ def whole(a):
     if not seg['pieces']:
         sys.exit('no music found in this PDF')
     L = ['# Pieces found', '', '| # | pages | title read | folder | result |', '|---|---|---|---|---|']
-    failed = 0
+    failed = no_audio = 0
     for pc in seg['pieces']:
         out = os.path.join(a.out, pc['slug'])
         cmd = [py, os.path.abspath(__file__), a.pdf, out, '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
@@ -437,14 +450,15 @@ def whole(a):
         else:
             print(f'#### piece {pc["index"]}: pages {pc["first"]}-{pc["last"]} -> {out}', flush=True)
             rc = subprocess.run(cmd).returncode
-        failed += rc not in (0, WAITING)
+        failed += rc not in (0, WAITING, NO_AUDIO)
+        no_audio += rc == NO_AUDIO
         L.append(f'| {pc["index"]} | {pc["first"]}-{pc["last"]} | {pc["title"] or ""} | {pc["slug"]} | '
-                 f'{"ok" if rc == 0 else "waiting for you: out/questions.md" if rc == WAITING else "failed"} |')
+                 f'{"ok" if rc == 0 else "waiting for you: out/questions.md" if rc == WAITING else "ok, but no audio: out/report.md" if rc == NO_AUDIO else "failed"} |')
     if not DRY:
         L += [''] + [f'- {n}' for n in seg['notes']]
         open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
         print('pieces:', os.path.join(a.out, 'pieces.md'))
-    sys.exit(1 if failed else 0)
+    sys.exit(1 if failed else NO_AUDIO if no_audio else 0)
 
 
 def report(out):
@@ -452,6 +466,8 @@ def report(out):
     adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
+    from export import audio_said
+    audio = audio_said(exp['audio'])
     st = collections.Counter(); unc = []
     bar0 = 0
     for si, s in enumerate(fused['systems']):
@@ -469,7 +485,7 @@ def report(out):
          f'- Voices: {", ".join(voices["voices"])}', f'- Bars: {exp["bars"]} written, {exp["bars_played"]} played with repeats',
          f'- Tempo: {exp["tempo"]} ({exp["tempo_source"]}); marks at bars {exp["tempo_marks"]}',
          f'- Fermatas: {exp["fermatas"]}; repeat ends at bars {[i + 1 for i in exp["repeats"]]}',
-         f'- Files: {exp["midi_files"]} MIDI, {exp["audio_files"]} mp3', '',
+         f'- Files: {exp["midi_files"]} MIDI, {exp["audio_files"]} mp3', f'- Audio: {audio}', '',
          '## How each voice bar was decided', '',
          '| decision | bars | share |', '|---|---|---|']
     names = dict(agree='both engines agree', **{'rule-length': 'bar length rule', 'rule-doubling': 'doubling rule',
@@ -512,6 +528,7 @@ def report(out):
     L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' for s in fused['systems'] for c in s['conflicts']]
     open(os.path.join(out, 'out', 'report.md'), 'w').write('\n'.join(L) + '\n')
     print('report:', os.path.join(out, 'out', 'report.md'))
+    return audio
 
 
 if __name__ == '__main__':

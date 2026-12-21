@@ -81,7 +81,17 @@ def test_versions_say_each_program_or_that_it_is_missing(path, monkeypatch):
     import omr
     monkeypatch.setattr(omr, 'find_audiveris', lambda: None)
     monkeypatch.setattr(omr, 'find_homr', lambda: None)
+    fake(path, 'fluidsynth', out='FluidSynth runtime version 2.6.3\nCopyright')
+    import export
+    monkeypatch.setattr(export, 'find_soundfont', lambda given=None: None)
     got = dict(tools.versions('qwen3.8:27b-q4_K_M', None))
+    assert got['fluidsynth'] == 'FluidSynth runtime version 2.6.3' and got['ffmpeg'] == 'missing' and got['sound font'] == 'missing'
+    bank = path / 'bank.sf2'
+    bank.write_bytes(b'sfbk')
+    monkeypatch.setattr(export, 'find_soundfont', lambda given=None: given)
+    assert dict(tools.versions(sf=str(bank)))['sound font'] == f'{bank} (4 bytes)'
+    assert dict(tools.versions(homr=str(path / 'given_homr')))['homr'] == f'homr at {path / "given_homr"}'    # run.py's --homr
+
     assert got['poppler (pdftotext)'] == 'pdftotext version 24.02.0' and got['poppler (pdfimages)'] == 'missing'
     assert got['tesseract'] == 'tesseract 5.5.0' and got['audiveris'] == 'missing' and got['homr'] == 'missing'
     assert got['ollama model'] == 'qwen3.8:27b-q4_K_M' and got['ollama grace model'] == '(none: --no-model)'
