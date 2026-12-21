@@ -299,7 +299,11 @@ detector('barlines', 'page_image.image_barlines', 'the bar lines of a system: in
                      ('one_line', 1.2, 'staff spacing: hits closer than this are one line', UNMEASURED),
                      ('edge', 3, 'staff spacing: a line nearer the start of the staff is its left edge, nearer its end the end', UNMEASURED),
                      ('SLANT', 0.04, 'run over rise: the most a system\'s bar lines may lean (a system whose lines lean this far says so)', 'measured: the largest lean taken is 0.0235 on 001-121 (250 systems of 2320 lean) and 0.034 on 122-207; set above both, not from them'),
-                     ('SLANT_STEP', 0.15, 'staff spacing the bottom staff moves from one slant tried to the next', UNMEASURED)],
+                     ('SLANT_STEP', 0.15, 'staff spacing the bottom staff moves from one slant tried to the next', UNMEASURED),
+                     ('GROWN', 0.08, "share of a staff's rows where ink grows out of a line's side: above it on every staff, a stem", 'measured: on 001-121, of the columns at a bar line (37811 staff columns) 99% have 0.073 or less, of the other columns passing the test on a staff (28672) 10% have 0.076 or less and half 0.182; set at the bar lines\' 99%, before the systems were looked at'),
+                     ('GROWN_REACH', 0.4, 'staff spacing ink must run on from a line\'s edge to have grown out of it', UNMEASURED),
+                     ('COLUMN', 0.8, "height of the staff a column covers to count in a line's width", UNMEASURED),
+                     ('LINE_ROWS', 0.2, "staff spacing either side of a staff line's middle taken as the line where ink grows out of a line", 'convention: a staff line is about 0.13 staff spacing thick (SMuFL staffLineThickness), so 0.2 either side covers it with room for a scan; in staff spacings, it holds at every resolution')],
          reads=['binary', 'staves'], used_by=['join-groups', 'bar-count', 'image-bar-lines'])
 detector('cross-heads', 'page_image.cross_head', 'whether a notehead is drawn as a cross: ink in its four corners, little in the middle of its sides, no white shut in',
          thresholds=[GREY, ('window', 1.6, 'staff spacing: half the window; and the height of a stem', UNMEASURED),
