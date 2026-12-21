@@ -42,6 +42,8 @@ def run_once(out, monkeypatch, args=('--go',), codes=None):
     monkeypatch.setattr(urllib.request, 'urlopen', lambda *x, **k: (_ for _ in ()).throw(OSError('no server')))
     monkeypatch.setattr(run.shutil, 'which', lambda name: None)
     monkeypatch.delenv('CSA_HOMR', raising=False)
+    import tools
+    monkeypatch.setattr(tools, 'block', lambda model=None, grace=None: f'external programs:\n  ollama model: {model}\n')
     monkeypatch.setattr(sys, 'argv', ['run.py', str(out / 'score.pdf'), str(out), '--pages', '1'] + list(args))
     try:
         run.main()
@@ -237,6 +239,18 @@ def test_a_dry_run_does_not_stop_a_later_run_in_the_same_process_from_keeping_it
     assert not (out / 'work' / 'steps.json').exists()
     run_once(out, monkeypatch)
     assert (out / 'work' / 'steps.json').exists() and run.KEEP
+
+
+def test_every_run_adds_the_external_programs_to_run_log_and_a_dry_run_writes_none(tmp_path, monkeypatch):
+    out = _piece(tmp_path)
+    run_once(out, monkeypatch, ('--go', '--no-model'))
+    log = (out / 'run.log').read_text()
+    assert log.startswith('== run.py ') and 'pages 1\nexternal programs:\n  ollama model: None\n' in log
+    run_once(out, monkeypatch, ('--go', '--dry-run'))
+    assert (out / 'run.log').read_text() == log                             # a dry run writes none
+    run_once(out, monkeypatch, ('--go',))
+    assert (out / 'run.log').read_text().startswith(log) and (out / 'run.log').read_text().count('external programs:') == 2
+    assert 'ollama model: qwen3.8:27b-q4_K_M' in (out / 'run.log').read_text()
 
 
 def test_a_step_of_the_table_that_runs_no_pipeline_script_is_an_error():

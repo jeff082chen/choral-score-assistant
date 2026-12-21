@@ -269,9 +269,10 @@ def main():
     if not a.pages:
         return whole(a)
     OUT = a.out
-    if not DRY:
+    if not a.dry_run:
         # the external programs and models this run uses, at the head of its record (run.log is read by no step).
-        # a.out was made above; each run of the same folder adds its own block, so the record keeps every run's
+        # a.out was made above; each run of the same folder adds its own block, so the record keeps every run's.
+        # A --dry-run runs nothing and writes none
         import time, tools
         from grace_check import GRACE_MODEL
         with open(os.path.join(a.out, 'run.log'), 'a') as log:
