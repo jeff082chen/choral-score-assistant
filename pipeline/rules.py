@@ -380,9 +380,7 @@ detector('ottava', 'page_image.ottava_marks', "the 8 of an '8va' / '8vb' outside
                      ('above', 0.3, 'staff spacing above the 8 where that row may be', OTTAVA_SET),
                      ('piece', 0.6, 'of the middle dash: the shortest dash (shorter: a stroke of the letters); staff spacing: the least height of a hook', OTTAVA_SET),
                      ('near', 3, 'staff spacing after the mark where its first dash stands', OTTAVA_SET),
-                     ('blank', 2.5, 'staff spacing of nothing that ends the line; times its own step between dashes, out of step', OTTAVA_SET),
-                     ('step', 0.5, 'staff spacing: the least step counted between dashes', OTTAVA_SET),
-                     ('span', 8, 'staff spacing without a dash over what crosses the line', OTTAVA_SET)],
+                     ('blank', 2.5, 'staff spacing of nothing that ends the line', OTTAVA_SET)],
          reads=['gray', 'staves'], used_by=['ottava'])
 detector('fermata', 'page_image.fermata_marks', 'fermatas outside the staves: a thin arc with a dot at its middle',
          thresholds=[('ink', 150, 'grey level (0 black, 255 white)', UNMEASURED),
