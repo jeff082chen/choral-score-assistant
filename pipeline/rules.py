@@ -193,11 +193,11 @@ register('tie-union',
          'where both engines read the same notes, a tie either saw is kept (the same notes: onset, length, letter and octave; the accidental is not compared, system-key and tied-pitch settle it, and tied-pitch needs the tie first)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['unpitched'], makes='tie')
 register('slur-new-word',
-         'a tie leading to a note with a new word under it is a slur; a word is taken only where two readings agree: a word the OCR of the whole page begins (page-text) where the lyric text read under a sung staff has a syllable with a letter (lyrics), from syllable_before before the syllable to syllable_after after its end',
+         'a tie leading to a note with a new word under it is a slur; a word is taken only where two readings agree: a word the OCR of the whole page begins (page-text) where the lyric text read under a sung staff has a syllable with a letter (lyrics), from syllable_before before the syllable to syllable_after after its end; a tie both engines read is kept whatever the words are',
          thresholds=[('centre', 0.5, 'staff spacing', UNMEASURED), ('before', 1.5, 'staff spacing', UNMEASURED), ('after', 2.5, 'staff spacing', UNMEASURED),
                      ('syllable_before', 1.0, 'staff spacing', UNMEASURED + ': set by hand, not tuned'),
                      ('syllable_after', 0.5, 'staff spacing', UNMEASURED + ': set by hand, not tuned')],
-         reads=['homr', 'adopted'], evidence=['page-text', 'lyrics', 'voices', 'length', 'neighbour-bars', 'unpitched'], makes='tie')
+         reads=['audiveris', 'homr', 'adopted'], evidence=['page-text', 'lyrics', 'voices', 'length', 'neighbour-bars', 'unpitched'], makes='tie')
 register('chord-tie',
          'a chord tied in part to the same chord is tied whole',
          thresholds=[], reads=['adopted'], evidence=['length', 'neighbour-bars'], makes='tie')

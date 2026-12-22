@@ -496,10 +496,19 @@ def fermatas(job_work, systems):
     return n
 
 
+def both_tied(b, e, names):
+    """whether each engine's own reading of the bar has a tie from the moment of e at one of the names (letter, octave)"""
+    def tied(engine):
+        return any(t and (p[0], p[2]) in names for r in BAR.reading(b, engine) or [] if F(r['onset']) == F(e['onset'])
+                   for p, t in zip(r['pitches'], r.get('ties') or []))
+    return tied('audiveris') and tied('homr')
+
+
 def sung_anew(systems):
     """A tied note is not sung anew: where a word begins under the note a tie leads to (notes placed by homr's
     positions in the bars homr read as they stand, each word given to the note it begins nearest to and close
-    by), the curve is a slur and the tie is dropped.
+    by), the curve is a slur and the tie is dropped; but not where both engines read a tie from that note: a word is
+    misread, or placed under the wrong note, more often than both see a tie that is not there.
     -> number of ties dropped"""
     dropped = 0
     for s in systems:
@@ -524,7 +533,7 @@ def sung_anew(systems):
                     continue
                 ties = list(e.get('ties') or [False] * len(e['pitches']))
                 tied = [k for k, p in enumerate(e['pitches']) if (p[0], p[2]) in both and ties[k]]
-                if tied and x1 in sung:
+                if tied and x1 in sung and not both_tied(b0, e, both):
                     for k in tied:
                         ties[k] = False
                     b0['events'][i] = dict(e, ties=ties); dropped += 1
