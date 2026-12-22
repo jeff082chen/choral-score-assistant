@@ -30,6 +30,20 @@ def cross(staff):
     return out
 
 
+def fermata_homr(system, n):
+    """Where the engines agree on the notes and Audiveris's reading was taken, a fermata homr read over one of them (or over
+    a rest that begins at the same moment) goes with it, and then faces the vote of the staves as any other. Only homr's:
+    checked on the page, 80 of the 83 this adds are printed, while of 20 only Audiveris read and the vote dropped none is."""
+    for st in system['staves']:
+        for b in st['bars']:
+            if b.get('status') != 'agree' or b.get('source') != 'audiveris':
+                continue
+            seen = {(F(e['onset']), bool(e['rest'])) for e in BAR.reading(b, 'homr') or [] if e.get('fermata')}
+            for i, e in enumerate(b.get('events') or []):
+                if not e.get('fermata') and (F(e['onset']), bool(e['rest'])) in seen:
+                    b['events'][i] = dict(e, fermata=True); n['fermata from homr'] += 1
+
+
 def fermata_vote(system, n):
     """A fermata stops every part, so it stands on every staff, over notes and rests alike: one that fewer than half
     of them show is an accent, a tenuto dash or a dynamic the engine took for one (the same vote of the staves as
@@ -124,7 +138,7 @@ def chord_tie(system, n):
             t0 += F(b['L']) if b.get('L') else F(0)
 
 
-TIDY = (('fermata-vote', fermata_vote), ('grace-both', grace_both), ('silent-bar', silent_bar), ('tie-union', tie_union),
+TIDY = (('fermata-homr', fermata_homr), ('fermata-vote', fermata_vote), ('grace-both', grace_both), ('silent-bar', silent_bar), ('tie-union', tie_union),
         ('chord-tie', chord_tie))
 
 

@@ -176,6 +176,10 @@ register('rest-or-notes',
 register('doubling',
          "the reading with more notes of its own that another staff has at the same moment stands; Audiveris's only if another staff has every one of them",
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='choice', follows=['length', 'rest-or-notes'])
+register('fermata-homr',
+         "where the engines agree on the notes and Audiveris's reading was taken, a fermata homr read there is kept (then the vote of the "
+         'staves: fermata-vote); on the development scores it adds 83, of which 80 are printed',
+         thresholds=[], reads=['homr', 'adopted'], evidence=[], makes='mark')
 register('fermata-vote',
          'a fermata fewer than half the staves show is dropped',
          thresholds=[('share', 0.5, 'staves of the system with a reading', UNMEASURED)], reads=['adopted'], evidence=['other-staves'], makes='mark')
