@@ -455,6 +455,11 @@ def test_fuse_page_records_the_join_of_groups_in_its_decisions(tmp_path, monkeyp
     systems = fuse.fuse_page(str(tmp_path), 1, sts, None, None)
     made = [d for d in decisions.collect(systems) if d['rule'] == 'join-groups']
     assert [(d['before'], d['after'], d['at']) for d in made] == [([[0, 1], [2, 3]], [2, 2], dict(page=1, system=0))]
+    assert systems[0]['conflicts'] == []
+    # what does not fit in a page Audiveris cut into movements is said once, on the page's first system
+    monkeypatch.setattr(fuse.readings, 'movement_trouble', lambda work, page: ['movement 2 has no file'])
+    monkeypatch.setattr(fuse, 'joined_groups', lambda groups, staves, b: ([[0, 1], [2, 3]], {}))
+    assert [s['conflicts'] for s in fuse.fuse_page(str(tmp_path), 1, sts, None, None)] == [['movement 2 has no file'], []]
     # an engine found a staff over them that the image detector missed: the page's staves are counted with it, the
     # record names the image's staves as staves.json (and answers.json "joins") counts them
     monkeypatch.setattr(fuse, 'audiveris_staves', lambda work, page: [staff(20)])

@@ -4,7 +4,11 @@
 - homr_bars, own_extents: homr's notes sorted into the bar columns of the system;
 - undot: a homr bar that overfills by the dots the image does not show;
 - notes_of, fill_of: what two readings of a bar are compared by."""
+<<<<<<< HEAD
 import collections, glob, json, os, sys
+=======
+import collections, glob, os, re, sys
+>>>>>>> c96e6d9 (Every movement of a page is read: Audiveris writes a MusicXML file for each movement it cuts a page into, and only the first was looked at; what does not fit together is said on the page's first system)
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -49,6 +53,7 @@ def aud_dir(job_work, page):
     return d
 
 
+<<<<<<< HEAD
 READINGS = {'': 'the page as it is', '-rect': 'the straightened page', '-heads': 'the page read for cross noteheads'}
 
 
@@ -69,35 +74,78 @@ def engines_missing(job_work, page):
         tried = [(r, d, pat) for r, d, pat in tried if os.path.isdir(d)] or tried[:1]
         none = [(r, d) for r, d, pat in tried if not glob.glob(os.path.join(d, pat))]
         out += [dict(engine=engine, reading=r, why=why(d), one_engine=len(none) == len(tried)) for r, d in none]
+=======
+def movement_files(d):
+    """the MusicXML files of a book of one page, by the number Audiveris gives the movement: it starts a new movement,
+    and writes a file of its own for it, where it takes a system to begin a piece (an indented first system, say).
+    p-012.mxl is a page of one movement; p-012.mvt2.mxl comes before p-012.mvt10.mxl -> {number from 1: path}"""
+    out = {}
+    for f in glob.glob(os.path.join(d, '*.mxl')):
+        m = re.search(r'\.mvt(\d+)\.mxl$', f)
+        out[int(m.group(1)) if m else 1] = f
+    return dict(sorted(out.items()))
+
+
+def movement_trouble(job_work, page):
+    """what does not fit together in the readings of a page Audiveris cut into movements -> [text], for every way it
+    read the page: a movement of the sheet with no file, a file with no movement on the sheet, another number of
+    systems in the file than on the sheet, systems that do not come one under the other"""
+    import omr
+    out = []
+    for v in ('', '-rect', '-heads'):
+        d = os.path.join(job_work, 'omr', 'audiveris' + v, f'p-{page:03d}')
+        files = movement_files(d); om = glob.glob(os.path.join(d, '*.omr'))
+        if not om or not files:
+            continue
+        sheet = omr.read_omr_sheet(om[0]); told = []
+        on_sheet = collections.Counter(m + 1 for m, _ in sheet['movements'])
+        if set(files) == set(on_sheet) == {1}:
+            continue                                    # a page of one movement
+        for n in sorted(set(files) | set(on_sheet)):
+            if n not in files or n not in on_sheet:
+                told.append(f'movement {n} has ' + ('no file: its systems are not read' if n in on_sheet else 'no system on the sheet'))
+                continue
+            got = max((1 + sum(1 for m in p['measures'][1:] if m['new_system']) for p in mxl.read(files[n]) if p['measures']), default=0)
+            if got != on_sheet[n]:
+                told.append(f'movement {n} has {got} systems in its file and {on_sheet[n]} on the sheet')
+        tops = [min(omr.staff_line_y(sheet['staves'][k]['lines'], sheet['staves'][k]['left'])[0] for k in ks) for ks in sheet['systems'] if ks]
+        if any(b <= a for a, b in zip(tops, tops[1:])):
+            told.append('its systems do not come one under the other')
+        out += [f'audiveris{v} read this page as {len(on_sheet)} movements: {t}' for t in told]
+>>>>>>> c96e6d9 (Every movement of a page is read: Audiveris writes a MusicXML file for each movement it cuts a page into, and only the first was looked at; what does not fit together is said on the page's first system)
     return out
 
 
 def read_audiveris(job_work, page, staves):
-    """-> {staff index: dict(clef, system_key, bars=[events], extents=[(xa, xb)] | None, kind)}"""
+    """every movement of the page (movement_files) -> {staff index: dict(clef, system_key, bars=[events], extents=[(xa, xb)] | None, kind)}"""
     import omr
     d = aud_dir(job_work, page)
-    mx = sorted(glob.glob(os.path.join(d, '*.mxl'))); om = glob.glob(os.path.join(d, '*.omr'))
-    if not mx or not om:
+    files = movement_files(d); om = glob.glob(os.path.join(d, '*.omr'))
+    if not files or not om:
         return {}
-    parts = mxl.read(mx[0])
     sheet = omr.read_omr_sheet(om[0])
     out = {}
-    per_sys = []                      # per part: measures split at system breaks
-    for p in parts:
-        runs, cur = [], []
-        for m in p['measures']:
-            if m['new_system'] and cur:
-                runs.append(cur); cur = []
-            cur.append(m)
-        runs.append(cur); per_sys.append(runs)
+    movements = {}                    # number -> (parts, per part: measures split at system breaks)
+    for n, f in files.items():
+        parts, per_sys = mxl.read(f), []
+        for p in parts:
+            runs, cur = [], []
+            for m in p['measures']:
+                if m['new_system'] and cur:
+                    runs.append(cur); cur = []
+                cur.append(m)
+            runs.append(cur); per_sys.append(runs)
+        movements[n] = parts, per_sys
     for sid, st in sheet['staves'].items():
         xm = (st['left'] + st['right']) / 2
         ys = omr.staff_line_y(st['lines'], xm)
         j = nearest_staff(staves, ys[2], 1.5)
         pi = st['logical'] - 1
-        if j is None or pi >= len(parts) or st['system'] >= len(per_sys[pi]):
+        movement, nth = sheet['movements'][st['system']]          # the parts and the systems are counted anew in each
+        parts, per_sys = movements.get(movement + 1, ((), ()))
+        if j is None or pi >= len(parts) or nth >= len(per_sys[pi]):
             continue
-        ms = per_sys[pi][st['system']]
+        ms = per_sys[pi][nth]
         if not ms:                     # a part without a bar in this system (a page the engine gave up on half-way)
             continue
         stacks = sheet['stacks'][st['system']]

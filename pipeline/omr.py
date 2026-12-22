@@ -215,11 +215,14 @@ def cmd_run(a):
 
 
 def read_omr_sheet(path):
-    """-> dict(staves={id: {...}}, stacks=[...], heads=[...], alters=[...], systems=[...])"""
+    """-> dict(staves={id: {...}}, stacks=[...], heads=[...], alters=[...], systems=[...], movements=[...])
+    movements: for each system of the sheet, (its movement, its place in that movement), both from 0: a <page> of the
+    sheet is a movement"""
     z = zipfile.ZipFile(path)
     name = next(n for n in z.namelist() if re.match(r'sheet#\d+/sheet#\d+\.xml$', n))
     root = ET.fromstring(z.read(name))
-    out = dict(staves={}, stacks=[], heads=[], alters=[], systems=[])
+    out = dict(staves={}, stacks=[], heads=[], alters=[], systems=[],
+               movements=[(m, k) for m, pg in enumerate(root.iter('page')) for k, _ in enumerate(pg.iter('system'))])
     sc = root.find('scale/interline')
     out['interline'] = float(sc.get('main')) if sc is not None else None
     for si, sysx in enumerate(root.iter('system')):
