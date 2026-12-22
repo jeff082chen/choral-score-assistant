@@ -49,9 +49,11 @@ def geometry(job, r):
                 bot=lambda x: conv(x, line_at(segs, x)[0] + 4 * line_at(segs, x)[1]))
 
 
-def read(job, recs, lang='eng', source='auto', ocr=None):
+def read(job, recs, lang='eng', source='auto', ocr=None, trouble=None):
     """-> {sid: dict(bands=[[top, bottom], ...], lines=[syllables of each line, or None where not read], lang)}.
-    ocr(gray, x0, x1, top, bottom, s, lang) reads a line (lyrics_detect.ocr_band; a test passes its own)"""
+    ocr(gray, x0, x1, top, bottom, s, lang) reads a line (lyrics_detect.ocr_band; a test passes its own).
+    A page whose text layer cannot be taken apart is read as a page of pixels, and why is put in trouble: {page: why}"""
+    import text_layer
     ocr = ocr or LD.ocr_band
     info = json.load(open(wpath(job, 'page_info.json')))
     out = {}
@@ -63,7 +65,15 @@ def read(job, recs, lang='eng', source='auto', ocr=None):
         gray = np.array(Image.open(img).convert('L'))
         b = binarize(gray)
         vector = source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector'
-        words = LD.pdf_words(job, p, info[str(p)], lang) if vector else []
+        words = []
+        if vector:
+            try:
+                words = LD.pdf_words(job, p, info[str(p)], lang)
+            except text_layer.Unreadable as e:
+                vector = False
+                print(f'page {p}: {text_layer.said_unreadable(e)}')
+                if trouble is not None:
+                    trouble[p] = str(e)
         cpath = os.path.join(wpath(job, 'ocr'), f'lyrics-p-{p:03d}.{lang}.json')
         # readings by ocr.key of the line's pixels (and where they start: the syllables' x count from there)
         cache = {k: v for k, v in (json.load(open(cpath)) if os.path.exists(cpath) else {}).items() if len(k) == 64}
