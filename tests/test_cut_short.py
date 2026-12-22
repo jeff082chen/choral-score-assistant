@@ -9,7 +9,7 @@ import corrections, rules
 
 
 def n(on, dur, step='C', octave=4):
-    return dict(onset=str(on), dur=str(dur), pitches=[[step, 0, octave]], rest=False)
+    return dict(onset=str(on), dur=str(dur), pitches=[[step, 0, octave]], ties=[False], rest=False)
 
 
 def rest(on, dur):
