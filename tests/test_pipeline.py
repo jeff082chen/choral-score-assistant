@@ -388,6 +388,27 @@ def test_tie_to_a_note_with_a_new_word_is_a_slur():
     assert first[0]['ties'] == [False] and first[1]['ties'] == [True]
 
 
+@pytest.mark.parametrize('audiveris, homr, dropped', [((True, 'A4', 0), (True, 'A4', 0), 0), ((True, 'A4', 0), (False, 'A4', 0), 1), ((False, 'A4', 0), (True, 'A4', 0), 1),
+                                                      ((True, 'A4', 0), (True, 'C5', 0), 1), ((True, 'C5', 0), (True, 'A4', 0), 1), (None, (True, 'A4', 0), 1)])
+def test_a_tie_both_engines_read_is_kept_over_a_new_word(audiveris, homr, dropped):
+    # the adopted notes are those of homr, which places them; the reading of Audiveris is compared by moment, letter and octave
+    places = [dict(pos=(20, 110)), dict(pos=(60, 110))]
+    read = lambda said: said and [note(said[2], 2, said[1], ties=[said[0]]), note(2, 2, 'A4')]
+    events = [note(0, 2, 'A4', ties=[True], **places[0]), note(2, 2, 'A4', **places[1])]
+    b = bar(events, a=read(audiveris), h=[dict(e, pos=p['pos']) for e, p in zip(read(homr), places)], source='homr')
+    s = system([staff([b], lyric_x=[58])])
+    assert corrections.sung_anew([s]) == dropped
+    assert b['events'][0]['ties'] == [not dropped]
+
+
+def test_a_tie_the_engines_read_from_different_notes_is_not_read_by_both():
+    early, late = note(0, 1, 'A4', ties=[True]), note(1, 1, 'A4', ties=[True])
+    plain = lambda e: dict(e, ties=[False])
+    assert corrections.both_tied(bar([], a=[early], h=[early]), early, {('A', 4)})
+    assert not corrections.both_tied(bar([], a=[early, plain(late)], h=[plain(early), late]), early, {('A', 4)})
+    assert not corrections.both_tied(bar([], a=[early], h=[early]), early, {('A', 3)})
+
+
 def test_grace_note_seen_by_the_model_stands():
     import collections, corrections
     ev = lambda **k: dict(onset='0', dur='1', rest=False, pitches=[['A', 0, 4]], ties=[False], grace=[['B', 0, 4]], **k)
