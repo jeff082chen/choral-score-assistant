@@ -34,6 +34,10 @@ def test_a_line_inside_a_five_line_staff_and_one_found_twice_are_said():
     said = percussion.unsure_lines(lines, SYSTEMS, {id(x) for x in lines})
     assert [(u['y'], [w.split(':')[0] for w in u['why']]) for u in said] == [
         (740, ['inside a five-line staff']), (1200, ['next to another one-line staff']), (1230, ['next to another one-line staff'])]
+    # a line on the top or the bottom line of a staff (a line of that staff taken for a one-line staff) is inside it
+    for y in (500, 500 + 4 * SP):
+        lines = [line(y)]
+        assert [w.split(':')[0] for u in percussion.unsure_lines(lines, SYSTEMS, {id(lines[0])}) for w in u['why']] == ['inside a five-line staff']
     # lines further apart than 1.5 spacings, outside every staff and placed: nothing said
     lines = [line(1200), line(1200 + 1.5 * SP + 1)]
     assert percussion.unsure_lines(lines, SYSTEMS, {id(x) for x in lines}) == []
