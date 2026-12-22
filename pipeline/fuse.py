@@ -674,6 +674,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         times = collections.Counter(tuple(t) for r in rows if r['a'] and r['a_bars'] for t in r['a']['time'] if t)
         sysrec['time'] = list(times.most_common(1)[0][0]) if times else None
         systems.append(sysrec)
+    if systems:
+        systems[0]['conflicts'] += readings.movement_trouble(job_work, page)
     return systems
 
 
