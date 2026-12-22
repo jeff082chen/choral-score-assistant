@@ -149,3 +149,49 @@ def test_a_bar_with_a_key_of_its_own_needs_the_decision_that_gave_it(tmp_path):
     assert kinds(tmp_path, bar, [R('system-key', 'key', None, -3)]) == []
     assert kinds(tmp_path, bar, [R('system-key', 'key', None, -2)]) == ['stale:key']       # it says two flats, the bar has three
     assert kinds(tmp_path, bar, [R('system-key', 'key', 0, -3)]) == ['gap:key']            # a bar has no key before one is decided
+
+
+def _system(tmp, system, made, second=None, merge=None):
+    fused = dict(systems=[dict(dict(page=1, system=0, staves=[dict(bars=[])] * 4), **system)])
+    (tmp / 'fused.json').write_text(json.dumps(fused))
+    (tmp / 'decisions.json').write_text(json.dumps(PARTS(made, second, merge)))
+    return sorted(m[0] for m in decisions_check.check(str(tmp)))
+
+
+J = lambda before, after, system=0: dict(rule='join-groups', field='joined', before=before, after=after, at=dict(page=1, system=system))
+
+
+def test_a_system_put_together_from_groups_needs_the_decision_that_left_its_sizes(tmp_path):
+    assert _system(tmp_path, dict(joined=[2, 2]), []) == ['join']
+    assert _system(tmp_path, dict(joined=[2, 2]), [J([[0, 1], [2, 3]], [2, 2])]) == []
+    assert _system(tmp_path, dict(joined=[2, 2]), [J([[0, 1], [2, 3]], [2, 2], system=1)]) == ['join']        # another system
+    assert _system(tmp_path, dict(joined=[2, 2]), [J([[0, 0], [1, 3]], [1, 3])]) == ['join']                  # other sizes
+
+
+def test_a_decision_of_join_groups_at_a_system_not_put_together_is_stale(tmp_path):
+    assert _system(tmp_path, {}, [J([[0, 1], [2, 3]], [2, 2])]) == ['stale:join']
+    assert _system(tmp_path, dict(joined_by_hand=1), [J([[0, 1], [2, 3]], [2, 2])]) == ['stale:join']
+    # the user joined the system further: it holds the join without being that join alone
+    assert _system(tmp_path, dict(joined_by_hand=2), [J([[0, 1], [2, 3]], [2, 2])]) == []
+
+
+def test_a_decision_of_join_groups_names_one_group_for_every_size_each_within_it_and_apart(tmp_path):
+    held = lambda before, after=[2, 2]: _system(tmp_path, dict(joined=after), [J(before, after)])
+    assert held([[0, 1], [2, 3]]) == []
+    assert held(None) == ['stale:join']                         # the groups not named
+    assert held([[0, 1]]) == ['stale:join']                     # one group for two sizes
+    assert held([[0, 3]], [4]) == ['stale:join']                # a join of one group is none
+    assert held([[0, 2], [3, 3]]) == ['stale:join']             # three staves in a group of two
+    assert held([[1, 0], [2, 3]]) == ['stale:join']             # first after last
+    assert held([[0, 1], [1, 2]]) == ['stale:join']             # sharing a staff
+    assert held([[2, 3], [0, 1]]) == ['stale:join']             # not from the top down
+    assert held([[1, 1], [2, 3]]) == []                         # a staff an engine added has no number
+    assert held([None, [0, 1]]) == []                           # a group of such staves alone
+
+
+def test_the_join_of_a_page_taken_whole_is_read_in_the_fusion_it_comes_from(tmp_path):
+    took = [dict(rule='second-reading', field='a', before='audiveris-rect', after='audiveris', at=dict(page=1, system=0))]
+    join = [J([[0, 1], [2, 3]], [2, 2])]
+    assert _system(tmp_path, dict(joined=[2, 2]), join, second=[], merge=took) == ['join']       # the main fusion's is not its history
+    assert _system(tmp_path, dict(joined=[2, 2]), [], second=join, merge=took) == []
+    assert _system(tmp_path, {}, join, second=[], merge=took) == []                               # nor held against it

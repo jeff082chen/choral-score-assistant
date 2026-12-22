@@ -39,6 +39,17 @@ Printed: the differences that have no decision and the decisions contradicted, c
 there is any. While the rules are being registered the count goes down with every rule that writes its decisions;
 at the end of stage 2B it is 0.
 
+Besides the bars, the systems: a system put together from groups of staves the image shows apart (its "joined":
+how many staves each group brought) is the outcome of join-groups, read among the decisions of the fusion the system
+comes from (the main one, or the one a page taken whole comes from), at the system:
+
+  a system with "joined"           -> a decision of join-groups at the system that left those sizes            (join)
+  a decision of join-groups at a system
+                                   -> the system is one put together ("joined", or joined further by the user,
+                                      "joined_by_hand"); where it has "joined", some decision left it; it names
+                                      one group for every size it left, each no wider than its size (a staff an
+                                      engine added has no number), from the top down and apart     (stale:join)
+
 A decision whose change a later rule undid is no fault where the later rule recorded it.
 Not checked: the lengths the system gives its columns and the clef of a staff (fused.json holds no reading of
 them to compare with); the status of a bar apart from its decisions; what the events are after a decision with field events (it records how many, not which); which of
@@ -124,6 +135,7 @@ def load(work):
                         b.pop(field, None) if value is None else b.__setitem__(field, value)
     of = origin(fusions, merges)
     of.wrong = takings(fusions, merges)
+    of.joins = joins(fused, fusions, of)
 
     def at_bar(made):       # of one bar; one of a staff, a system or a column of a system explains no event
         out = collections.defaultdict(list)
@@ -140,6 +152,31 @@ def load(work):
         i, m, _ = of(*place)
         return f_bar[i][place] + [d for x in m_bar[(m or 0):] for d in x[place]] + a_bar[place]
     return fused, history, of
+
+
+def joins(fused, fusions, of):
+    """the systems put together from groups of staves, held against the decisions of join-groups of the fusion each
+    system comes from -> [(kind, place, detail)]"""
+    wrong = []
+    for s in fused['systems']:
+        place = (s['page'], s['system'])
+        made = [d for d in fusions[of(s['page'], s['system'], None, None)[0]][1]
+                if d['rule'] == 'join-groups' and d['at'] == dict(page=s['page'], system=s['system'])]
+        if 'joined' in s and not any(same(d['after'], s['joined']) for d in made):
+            wrong.append(('join', place, f'put together from groups of {s["joined"]} staves, no decision left that'))
+        if made and 'joined' not in s and not s.get('joined_by_hand', 1) > 1:
+            wrong.append(('stale:join', place, f'{len(made)} decisions of join-groups, the system is not one put together'))
+        for d in made:
+            spans, sizes = d['before'], d['after']
+            if not isinstance(spans, list) or not isinstance(sizes, list) or len(spans) != len(sizes) or len(sizes) < 2:
+                wrong.append(('stale:join', place, f'groups {spans!r} for the sizes {sizes!r}'))
+                continue
+            named = [(g, n) for g, n in zip(spans, sizes) if g is not None]
+            if any(not 0 <= g[0] <= g[1] or g[1] - g[0] + 1 > n for g, n in named):
+                wrong.append(('stale:join', place, f'a group of {spans!r} is wider than its size in {sizes!r}'))
+            elif any(x[0][1] >= y[0][0] for x, y in zip(named, named[1:])):
+                wrong.append(('stale:join', place, f'the groups {spans!r} are not apart, from the top down'))
+    return wrong
 
 
 def onset(x):
@@ -163,7 +200,7 @@ def check(work):
     """-> [(kind, place, detail)] for every difference without a decision, and every decision that what stands
     contradicts"""
     fused, history, of = load(work)
-    missing = [('origin', place, detail) for place, detail in of.wrong]
+    missing = [('origin', place, detail) for place, detail in of.wrong] + of.joins
     for s in fused['systems']:
         for k, st in enumerate(s['staves']):
             for c, b in enumerate(st['bars']):
