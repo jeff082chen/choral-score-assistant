@@ -262,6 +262,12 @@ register('length-other',
          '(weak evidence: of 23 such bars of the development scores 8 had a wrong length, two fewer would be under the share of the '
          'reason prior; the length not taken was right in 6 of the 8, but wrong in all of the other 15, so nothing is changed by it)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='prompt')
+register('reading-gap',
+         "where a bar's length chose the reading taken and that reading has a time in it that no note and no rest of any voice covers, "
+         'the bar is listed for review; the reading is not changed (of 30 such bars of the development scores 16 were wrong, of 30 '
+         'without a gap 3; the other reading was right in 5 of the 16). Those where the other staff of the same instrument has notes '
+         'there come last (UNVERIFIED: that they are right more often was seen in the same sample, 13 of 26, and not measured on others)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['length', 'voices'], makes='prompt', follows=['not-filled', 'length-other'])
 register('other-reading',
          'where a page was fused twice, a bar one fusion could not settle and the other did, with other notes, is listed for review '
          '(ON TRIAL: of 30 such bars of the development scores 12 were wrong, 3 of them in the score that gave the idea; the notes '
