@@ -105,7 +105,7 @@ TEMPO_WORDS = [   # (pattern on the cleaned words of a line, what it does to the
 
 
 def tempo_words(words):
-    """tempo directions among OCR words -> [(x, kind)]"""
+    """tempo directions among OCR words -> [(left edge, right edge of the words matched, kind)]"""
     out = []
     ws = sorted(words, key=lambda w: w[2])
     for i, w in enumerate(ws):
@@ -115,9 +115,26 @@ def tempo_words(words):
         if nxt:
             two = one + ' ' + clean(nxt[0]).rstrip('.')
         for pat, kind in TEMPO_WORDS:
-            if (two and re.fullmatch(pat, two)) or re.fullmatch(pat, one):
-                out.append((w[2], kind)); break
+            pair = bool(two and re.fullmatch(pat, two))
+            if pair or re.fullmatch(pat, one):
+                out.append((w[2], nxt[4] if pair else w[4], kind)); break
     return out
+
+
+def tempo_col(ext, x, x1, sp):
+    """the bar column of a tempo direction. Words belong to the bar their middle stands over: they are often
+    printed a little before the note they begin at, so that the left edge lies before the bar line. A metronome mark
+    is known by its left edge alone (x1 None) and may start up to a staff space before its bar."""
+    at = x + sp if x1 is None else (x + x1) / 2
+    return max([c for c, (xa, xb) in enumerate(ext) if xa <= at] or [0])
+
+
+def tempo_events(words, marks, ext, sp):
+    """the tempo directions over a system, left to right, each at its bar: words = the OCR words over the first staff,
+    marks = metronome_marks of the same region -> [dict(x, kind, col; of a mark also bpm, printed, unit)]"""
+    events = [dict(x=x, kind='mark', bpm=float(bpm * unit), printed=bpm, unit=str(unit), col=tempo_col(ext, x, None, sp)) for x, bpm, unit in marks]
+    events += [dict(x=x, kind=kind, col=tempo_col(ext, x, x1, sp)) for x, x1, kind in tempo_words(words)]
+    return sorted(events, key=lambda e: e['x'])
 
 
 def metronome_marks(gray, x0, x1, y0, y1, sp, lang='eng'):
@@ -305,16 +322,11 @@ def analyse(job_path, fused, lang='eng'):
         if p not in gray_by_page:
             gray_by_page[p] = cv2.imread(src, 0)
         sp = top['spacing']
-        events = []
+        marks = []
         if gray_by_page[p] is not None:
             right = s['extents'][-1][1] if s.get('extents') else gray_by_page[p].shape[1]
-            for x, bpm, unit in metronome_marks(gray_by_page[p], top['x0'] - 6 * sp, right, top['top'] - 9 * sp, top['top'] - 1 * sp, sp, lang):
-                events.append(dict(x=x, kind='mark', bpm=float(bpm * unit), printed=bpm, unit=str(unit)))
-        events += [dict(x=x, kind=kind) for x, kind in tempo_words(above)]
-        ext = s.get('extents') or [(top['x0'], top['x1'])]
-        for e in events:
-            e['col'] = max([c for c, (xa, xb) in enumerate(ext) if xa <= e['x'] + sp] or [0])
-        events.sort(key=lambda e: e['x'])
+            marks = metronome_marks(gray_by_page[p], top['x0'] - 6 * sp, right, top['top'] - 9 * sp, top['top'] - 1 * sp, sp, lang)
+        events = tempo_events(above, marks, s.get('extents') or [(top['x0'], top['x1'])], sp)
         info.append(dict(staves=rec, tempo=events,
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     os.makedirs(os.path.dirname(mpath), exist_ok=True)
