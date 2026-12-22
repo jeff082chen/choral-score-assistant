@@ -206,6 +206,8 @@ def test_doubtful_bar_lengths():
     rest = dict(a=[], h=[], events=[])
     assert 'rest in every part' in why(_system([3, 4], [[rest, _bar(4)]], rest_lengths=[0]))[1]
     assert why(_system([4, 4], [[rest, _bar(4)]], metre=[4, 4], rest_lengths=[0])) == {}     # the next bar bears it out
+    # beside a bar in doubt, in a system of three lengths: only that bar is said, not the ones around it
+    assert list(why(_system([4, 8, 3, 3, 4], [[_bar(4), _bar(4, 4), one(3), one(3), _bar(4)]], metre=[4, 4]))) == [2]
 
 
 def _question_job(tmp_path, tempos=(), flags=()):
