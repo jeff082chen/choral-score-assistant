@@ -13,6 +13,9 @@ def test_each_reason_is_read_from_what_the_engine_printed():
     assert omr.why_unread('Traceback ...\nMemoryError', 1) == 'crashed: MemoryError'
     assert omr.why_unread('', 'timeout') == 'timed out'
     assert omr.why_unread('nothing said', 1) == 'unknown'
+    # its own refusal is what it says even if the run then ran out of time; time before an exception it printed on the way
+    assert omr.why_unread('too low interline value of 10 pixels', 'timeout').startswith('refused: staff lines 10')
+    assert omr.why_unread('SomeException got over', 'timeout') == 'timed out'
 
 
 def page(work, engine, n, out=None, why=None):
@@ -24,6 +27,15 @@ def page(work, engine, n, out=None, why=None):
     s[str(n)] = dict(code=0 if out else 1, why=why); st.write_text(json.dumps(s))
 
 
+def straightened(work, *pages):
+    (work / 'rect').mkdir(exist_ok=True)
+    for n in pages:
+        (work / 'rect' / f'p-{n:03d}.png').write_bytes(b'')
+
+
+AS_IS, STRAIGHT, HEADS = 'the page as it is', 'the straightened page', 'the page read for cross noteheads'
+
+
 def test_the_pages_an_engine_left_unread_are_given_with_why(tmp_path):
     page(tmp_path, 'audiveris', 1, 'p-001.mxl'); page(tmp_path, 'homr', 1, 'p-001.musicxml')
     page(tmp_path, 'audiveris', 2, why='crashed: IllegalArgumentException'); page(tmp_path, 'homr', 2, 'p-002.musicxml')
@@ -31,9 +43,46 @@ def test_the_pages_an_engine_left_unread_are_given_with_why(tmp_path):
     page(tmp_path, 'audiveris', 4); page(tmp_path, 'homr', 4)            # read before the reason was kept: unknown
     got = {n: readings.engines_missing(str(tmp_path), n) for n in range(1, 5)}
     assert got[1] == []
-    assert got[2] == [dict(engine='Audiveris', why='crashed: IllegalArgumentException')]
-    assert got[3] == [dict(engine='homr', why='timed out')]
-    assert got[4] == [dict(engine='Audiveris', why='unknown'), dict(engine='homr', why='unknown')]
+    assert got[2] == [dict(engine='Audiveris', reading=AS_IS, why='crashed: IllegalArgumentException', one_engine=True)]
+    assert got[3] == [dict(engine='homr', reading=AS_IS, why='timed out', one_engine=True)]
+    assert got[4] == [dict(engine='Audiveris', reading=AS_IS, why='unknown', one_engine=True),
+                      dict(engine='homr', reading=AS_IS, why='unknown', one_engine=True)]
+
+
+def test_a_reading_that_failed_where_another_of_the_engine_is_there_is_said_but_is_not_one_engine(tmp_path):
+    straightened(tmp_path, 1, 2)
+    page(tmp_path, 'homr', 1, 'a.musicxml'); page(tmp_path, 'homr', 2, 'a.musicxml')
+    page(tmp_path, 'audiveris', 1, why='crashed: NullPointerException'); page(tmp_path, 'audiveris-rect', 1, 'a.mxl')
+    assert readings.engines_missing(str(tmp_path), 1) == [
+        dict(engine='Audiveris', reading=AS_IS, why='crashed: NullPointerException', one_engine=False)]
+    page(tmp_path, 'audiveris', 2, 'a.mxl'); page(tmp_path, 'audiveris-rect', 2, why='timed out')
+    page(tmp_path, 'audiveris-heads', 2, why='crashed: MemoryError')
+    assert readings.engines_missing(str(tmp_path), 2) == [
+        dict(engine='Audiveris', reading=STRAIGHT, why='timed out', one_engine=False),
+        dict(engine='Audiveris', reading=HEADS, why='crashed: MemoryError', one_engine=False)]
+
+
+def test_where_every_reading_failed_each_is_said_with_its_own_reason_and_it_is_one_engine(tmp_path):
+    straightened(tmp_path, 1)
+    page(tmp_path, 'homr', 1, 'a.musicxml')
+    for v, why in (('', 'crashed: A1Exception'), ('-rect', 'crashed: B1Exception'), ('-heads', 'timed out')):
+        page(tmp_path, 'audiveris' + v, 1, why=why)
+    assert readings.engines_missing(str(tmp_path), 1) == [
+        dict(engine='Audiveris', reading=r, why=w, one_engine=True)
+        for r, w in ((AS_IS, 'crashed: A1Exception'), (STRAIGHT, 'crashed: B1Exception'), (HEADS, 'timed out'))]
+
+
+def test_a_reading_of_a_straightened_page_that_is_gone_does_not_count(tmp_path):
+    page(tmp_path, 'homr', 1, 'a.musicxml'); page(tmp_path, 'homr', 2, 'a.musicxml')
+    page(tmp_path, 'audiveris', 1, why='timed out'); page(tmp_path, 'audiveris-rect', 1, 'a.mxl')
+    page(tmp_path, 'audiveris', 2, 'a.mxl'); page(tmp_path, 'audiveris-rect', 2, why='timed out')
+    assert readings.engines_missing(str(tmp_path), 1) == [dict(engine='Audiveris', reading=AS_IS, why='timed out', one_engine=True)]
+    assert readings.engines_missing(str(tmp_path), 2) == []
+
+
+def test_an_engine_that_never_tried_the_page_is_said_too(tmp_path):
+    page(tmp_path, 'audiveris', 1, 'a.mxl')
+    assert readings.engines_missing(str(tmp_path), 1) == [dict(engine='homr', reading=AS_IS, why='unknown', one_engine=True)]
 
 
 def test_run_page_keeps_what_the_engine_printed_and_why(tmp_path, monkeypatch):
@@ -75,12 +124,15 @@ def test_the_run_report_and_the_run_log_say_the_pages(tmp_path, capsys):
     (w / 'voices.json').write_text(json.dumps(dict(voices=['S'], systems=[], flags=[])))
     exp = dict(bars=0, bars_played=0, tempo=100, tempo_source='printed', tempo_marks={}, fermatas=0, repeats=[], midi_files=0,
                audio_files=0, audio=dict(asked=False, made=0, of=0, lacks=[], failed=[]),
-               engines_missing=[dict(page=3, engine='Audiveris', why='crashed: NullPointerException')])
+               engines_missing=[dict(page=3, engine='Audiveris', reading=AS_IS, why='crashed: NullPointerException', one_engine=True),
+                                dict(page=4, engine='Audiveris', reading=STRAIGHT, why='timed out', one_engine=False)])
     (tmp_path / 'out' / 'export_report.json').write_text(json.dumps(exp))
     run.report(str(tmp_path))
-    md = (tmp_path / 'out' / 'report.md').read_text()
-    assert '## Pages read by one engine only' in md and '- page 3: Audiveris has no reading of it (crashed: NullPointerException)' in md
-    assert 'page 3: read by one engine only, Audiveris has no reading of it (crashed: NullPointerException)' in capsys.readouterr().out
+    md, log = (tmp_path / 'out' / 'report.md').read_text(), capsys.readouterr().out
+    for line in ('page 3: read by one engine only, Audiveris has no reading of it (the page as it is: crashed: NullPointerException)',
+                 'page 4: Audiveris did not read the straightened page (timed out); its other reading of the page is used'):
+        assert '- ' + line in md and line in log
+    assert '## Pages an engine did not read' in md
 
 
 def test_the_review_says_it_for_each_system_of_the_page(tmp_path, monkeypatch):
@@ -89,13 +141,15 @@ def test_the_review_says_it_for_each_system_of_the_page(tmp_path, monkeypatch):
     systems = [dict(page=p, system=k, ncol=0, staves=[], conflicts=[]) for p, k in ((1, 0), (2, 0), (2, 1))]
     monkeypatch.setattr(review.BAR, 'fusion', lambda work: dict(systems=systems))
     (w / 'voices.json').write_text(json.dumps(dict(systems=[dict(staves=[])] * 3)))
-    two = [dict(engine='Audiveris', why='unknown'), dict(engine='homr', why='timed out')]
+    two = [dict(engine='Audiveris', reading=STRAIGHT, why='unknown', one_engine=False),
+           dict(engine='homr', reading=AS_IS, why='timed out', one_engine=True)]
     monkeypatch.setattr(review.readings, 'engines_missing', lambda work, p: two if p == 2 else [])
     monkeypatch.setattr(sys, 'argv', ['review.py', str(tmp_path)])
     review.main()
     notes = json.load(open(tmp_path / 'out' / 'review' / 'review.json'))['system_notes']
-    assert notes == [dict(page=2, system=s, note=f'this page has one engine only: {m["engine"]} has no reading of it ({m["why"]})')
-                     for s in (1, 2) for m in two]
+    assert notes == [dict(page=2, system=s, note=n) for s in (1, 2) for n in (
+        'Audiveris did not read the straightened page, its other reading is used (unknown)',
+        'this page has one engine only: homr has no reading of it (timed out)')]
 
 
 def test_export_report_lists_them_by_page(tmp_path, monkeypatch):

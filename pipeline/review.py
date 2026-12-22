@@ -143,7 +143,8 @@ def main():
         if s['page'] not in missing:
             missing[s['page']] = readings.engines_missing(work, s['page'])
         notes += [dict(page=s['page'], system=s['system'] + 1,
-                       note=f'this page has one engine only: {m["engine"]} has no reading of it ({m["why"]})')
+                       note=(f'this page has one engine only: {m["engine"]} has no reading of it' if m['one_engine'] else
+                             f'{m["engine"]} did not read {m["reading"]}, its other reading is used') + f' ({m["why"]})')
                   for m in missing[s['page']]]
     items.sort(key=lambda i: (ORDER.index(i['reason']), i['bar'], i['staff']))
     total = sum(len(st['bars']) for s in fused['systems'] for st in s['staves'])

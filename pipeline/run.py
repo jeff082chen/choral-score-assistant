@@ -495,6 +495,12 @@ def whole(a):
     sys.exit(1 if failed else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang)))))
 
 
+def said_missing(m):
+    """an entry of export_report's engines_missing in words"""
+    return (f'read by one engine only, {m["engine"]} has no reading of it ({m["reading"]}: {m["why"]})' if m['one_engine'] else
+            f'{m["engine"]} did not read {m["reading"]} ({m["why"]}); its other reading of the page is used')
+
+
 def report(out, text=None):
     fused = BAR.fusion(os.path.join(out, 'work'))
     adoption = BAR.state(os.path.join(out, 'work'))
@@ -532,10 +538,10 @@ def report(out, text=None):
               'fused.json or voices.json than the ones there now; the bars keep what the rules made of them.']
     miss = exp.get('engines_missing') or []
     if miss:
-        L += ['', '## Pages read by one engine only (its bars have nothing to be checked against)', '']
-        L += [f'- page {m["page"]}: {m["engine"]} has no reading of it ({m["why"]})' for m in miss]
+        L += ['', '## Pages an engine did not read (where it read none of them, the bars have nothing to be checked against)', '']
+        L += [f'- page {m["page"]}: {said_missing(m)}' for m in miss]
         for m in miss:
-            print(f'page {m["page"]}: read by one engine only, {m["engine"]} has no reading of it ({m["why"]})')
+            print(f'page {m["page"]}: {said_missing(m)}')
     L += ['', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
     gc = fused.get('grace_checks')
