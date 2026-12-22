@@ -486,7 +486,7 @@ def system_columns(idx, staves, A, H, binimg, made):
                 ext = new
             if said:
                 conflict = (conflict + '; ' if conflict else '') + '; '.join(said)
-    if ext and not own and rules.on('first-column'):
+    if ext and rules.on('first-column'):
         # the first bar begins where the system does. Audiveris measures it from one staff, and a staff that sets in
         # later on the page (a bent or pale left edge) would leave the first notes of the others in no bar.
         early = [e['pos'][0] for j in idx if j in H for e in H[j]['events'] if not e.get('rest') and span['x0'] <= e['pos'][0] < ext[0][0]]
@@ -1081,7 +1081,12 @@ def run(job_path, pages=None, lang='eng'):
             st['lyric_x'] = lyric_text.starts_read([t for line in text['lines'] if line for t in line],
                                                    rec.get('lyric_x', []), st['spacing']) if text else []
     return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems,
-                set_aside=[aside_record(s) for s in left if (s['page'], s['system']) not in by_user])
+                set_aside=[aside_record(s) for s in not_answered(left, by_user)])
+
+
+def not_answered(left, by_user):
+    """the systems left out of the piece (left) but those the user answered about (by_user: their page and number)"""
+    return [s for s in left if (s['page'], s['system']) not in by_user]
 
 
 def aside_record(s):

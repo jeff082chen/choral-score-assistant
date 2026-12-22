@@ -1,10 +1,11 @@
 """One staff alone over part of the line, in a piece whose systems have more staves: left out of the piece until the user
 says it is music of it, asked about and said on the review list (voices.assign, fuse.py, questions.py, answer.py); the
 first bar of a system begins where the system does, and notes that stand in no bar are said (fuse.py). Made-up systems."""
-import json, os, sys
+import json, os, subprocess, sys
 from fractions import Fraction as F
 import pytest
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
+PIPELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')
+sys.path.insert(0, PIPELINE)
 import answer, fuse, questions, readings, rules, voices  # noqa: E402
 from test_layout_rules import X0, X1, page, staff  # noqa: E402
 
@@ -124,3 +125,55 @@ def test_a_note_homr_s_own_measure_puts_in_a_bar_is_not_lost():
     ev = [note(90), note(400), note(700, 1)]                  # as many measures as bars: the place decides nothing
     ext = [(100, 550), (550, 1000)]
     assert sum(map(len, readings.homr_bars(ev, ext))) == 3 and fuse.in_no_bar(ev, readings.homr_bars(ev, ext), ext, 0) == []
+
+
+def test_a_system_the_user_answered_about_is_not_asked_about_again():
+    assert fuse.not_answered([dict(page=4, system=1), dict(page=5, system=0)], {(4, 1)}) == [dict(page=5, system=0)]
+
+
+# where it is said
+
+def test_the_review_list_says_what_is_not_in_the_output(tmp_path):
+    from test_review_copied import job
+    job(tmp_path, 'agree')
+    f = json.load(open(tmp_path / 'work' / 'fused.json')); f['set_aside'] = [ASIDE]
+    json.dump(f, open(tmp_path / 'work' / 'fused.json', 'w'))
+    subprocess.run([sys.executable, os.path.join(PIPELINE, 'review.py'), str(tmp_path)], check=True, capture_output=True)
+    note, = [n for n in json.load(open(tmp_path / 'out' / 'review' / 'review.json'))['system_notes'] if 'p4.s1' in n['note']]
+    assert (note['page'], note['system']) == (4, 2) and 'not in the output' in note['note']
+
+
+def test_the_run_report_says_it_too(tmp_path):
+    import run
+    from test_run_report import _piece
+    _piece(tmp_path)
+    f = json.load(open(tmp_path / 'work' / 'fused.json')); f['set_aside'] = [ASIDE]
+    json.dump(f, open(tmp_path / 'work' / 'fused.json', 'w'))
+    run.report(str(tmp_path))
+    assert '- page 4 system 2: One staff over part of the line (p4.s1), left out of the piece' in (tmp_path / 'out' / 'report.md').read_text()
+
+
+def test_the_answer_step_takes_the_written_form_without_the_model_and_says_what_it_did(tmp_path):
+    (tmp_path / 'work').mkdir(); json.dump(dict(pdf='x.pdf', mode='midi'), open(tmp_path / 'job.json', 'w'))
+    json.dump(dict(systems=[], set_aside=[ASIDE]), open(tmp_path / 'work' / 'fused.json', 'w'))
+    json.dump(dict(voices=['S'], systems=[]), open(tmp_path / 'work' / 'voices.json', 'w'))
+    json.dump({}, open(tmp_path / 'work' / 'staves.json', 'w'))
+    r = subprocess.run([sys.executable, os.path.join(PIPELINE, 'answer.py'), str(tmp_path / 'job.json'), 'p4.s1: S', '--host', 'http://localhost:1'],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert 'p4.s1: part of the piece, as S' in r.stdout and 'settings changed' in r.stdout
+    assert json.load(open(tmp_path / 'answers.json'))['staves'] == {'p4.s1.st0': 'S'}
+
+
+def test_a_note_in_no_bar_reaches_the_notes_of_its_system(tmp_path, monkeypatch):
+    import cv2
+    from test_layout_rules import homr
+    sts = [staff(100), staff(160)]
+    (tmp_path / 'pages').mkdir(); cv2.imwrite(str(tmp_path / 'pages' / 'p-001.png'), page(sts, [550, X1 - 1]))
+    ev = [dict(note(x, b), clef=None, key=0, time=None, repeat=(0, 0), endings=[], voice=1, staff=1, mlen=F(4)) for x, b in ((X0 - 20, 0), (300, 0), (700, 1), (800, 2))]
+    monkeypatch.setattr(fuse, 'read_homr', lambda *a: {0: dict(events=ev, clef=None, kind=None)})
+    monkeypatch.setattr(fuse, 'read_audiveris', lambda *a: {}); monkeypatch.setattr(fuse, 'audiveris_staves', lambda *a: [])
+    monkeypatch.setattr(fuse, 'system_columns', lambda *a: ([(X0, 550), (550, X1)], False, None))
+    monkeypatch.setattr(fuse, 'group_systems', lambda img, st: ([[0, 1]], img))
+    s, = fuse.fuse_page(str(tmp_path), 1, sts, None, None)
+    assert [c for c in s['conflicts'] if c.startswith('staff 1: notes homr read outside every bar')]
