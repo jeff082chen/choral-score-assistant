@@ -48,3 +48,10 @@ def test_marks_and_words_come_left_to_right_each_at_its_own_bar():
     got = voices.tempo_events([word('rit.', 470, 540), word('dolce', 600, 700)], [(885, 60, F(3, 2)), (110, 72, F(1))], BARS, SP)
     assert got == [dict(x=110, kind='mark', bpm=72.0, printed=72, unit='1', col=0), dict(x=470, kind='slower', col=1),
                    dict(x=885, kind='mark', bpm=90.0, printed=60, unit='3/2', col=2)]
+
+
+def test_an_abbreviation_that_is_an_ordinary_word_is_a_direction_only_with_its_full_stop():
+    kinds = lambda *ws: [k for _, _, k in voices.tempo_words([word(t, 100 + 100 * i, 180 + 100 * i) for i, t in enumerate(ws)])]
+    assert kinds('String', 'Bass') == kinds('string') == []
+    assert kinds('string.') == kinds('stringendo') == ['faster']
+    assert kinds('rit') == kinds('rit.') == kinds('rall') == ['slower'] and kinds('accel') == ['faster']      # no such words: the OCR loses many stops

@@ -102,6 +102,7 @@ from fractions import Fraction as F
 TEMPO_WORDS = [   # (pattern on the cleaned words of a line, what it does to the tempo)
     (r'\b(a tempo|tempo primo|tempo i)\b', 'a tempo'), (r'\b(rit|ritard|ritardando|rall|rallentando|riten|ritenuto|allarg|allargando)\b', 'slower'),
     (r'\b(accel|accelerando|string|stringendo)\b', 'faster'), (r'\bmeno mosso\b', 'meno mosso'), (r'\bpi[uù] mosso\b', 'piu mosso')]
+ALSO_A_WORD = {'string'}       # abbreviations that are an ordinary word too (String Bass): a direction only with the full stop
 
 
 def tempo_words(words):
@@ -114,9 +115,10 @@ def tempo_words(words):
         one, two = clean(w[0]).rstrip('.'), None
         if nxt:
             two = one + ' ' + clean(nxt[0]).rstrip('.')
+        word_only = one in ALSO_A_WORD and '.' not in w[0]
         for pat, kind in TEMPO_WORDS:
             pair = bool(two and re.fullmatch(pat, two))
-            if pair or re.fullmatch(pat, one):
+            if pair or re.fullmatch(pat, one) and not word_only:
                 out.append((w[2], nxt[4] if pair else w[4], kind)); break
     return out
 
