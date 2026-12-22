@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')
 
-E = dict(onset='0', dur='1', pitches=[['E', 0, 4]], rest=False)
+E = dict(onset='0', dur='1', pitches=[['E', 0, 4]], ties=[False], rest=False)
 
 
 def bar(status, events=(E,), sign=False):
@@ -26,8 +26,10 @@ def job(tmp, first_status, more=()):
     for i, bars in enumerate(more):
         systems.append(dict(page=1, system=i + 1, ncol=len(bars), extents=[[100 + 300 * c, 400 + 300 * c] for c in range(len(bars))],
                             staves=[st(bars)]))
+    for s in systems:
+        s.update(lengths=[b['L'] for b in s['staves'][0]['bars']], repeats=[[0, 0]] * s['ncol'])
     json.dump(dict(systems=systems), open(w / 'fused.json', 'w'))
-    json.dump(dict(systems=[dict(staves=[dict(role='voice', voices=['S'])]) for _ in systems]), open(w / 'voices.json', 'w'))
+    json.dump(dict(voices=['S'], systems=[dict(evidence={}, staves=[dict(role='voice', voices=['S'])]) for _ in systems]), open(w / 'voices.json', 'w'))
     subprocess.run([sys.executable, os.path.join(HERE, 'review.py'), str(tmp)], check=True, capture_output=True)
     return json.load(open(tmp / 'out' / 'review' / 'review.json'))['items']
 

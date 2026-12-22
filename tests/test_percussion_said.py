@@ -100,7 +100,7 @@ def test_a_run_records_empty_bars_and_the_line_under_the_last_system(tmp_path, m
 
 def test_review_json_holds_the_percussion_items_and_notes(tmp_path, monkeypatch):
     work = tmp_path / 'work'; work.mkdir()
-    (work / 'voices.json').write_text(json.dumps(dict(systems=[])))
+    (work / 'voices.json').write_text(json.dumps(dict(voices=[], systems=[])))
     (work / 'percussion.json').write_text(json.dumps(dict(instruments=[], unsolved=[], empty_bars=[],
                                                           unsure_lines=[dict(page=1, y=900, strokes=1, rests=0, near=None, why=['not placed'])])))
     monkeypatch.setattr(review.BAR, 'fusion', lambda w: dict(systems=[]))

@@ -83,7 +83,7 @@ def test_divisi_lines_of_different_rhythm():
 
 def test_a_bar_of_odd_length_is_reported():
     bars = [dict(L=F(4), page=1), dict(L=F(13, 3), page=1), dict(L=F(4), page=2)]
-    per = dict(S=[[], [], [dict(onset=F(3), dur=F(2), notes=[(60, False)])]])
+    per = dict(S=[[], [], [dict(onset=F(3), dur=F(2), notes=[(60, False)], staff=0, spell={60: ['C', 0, 4]})]])
     found = export.odd_lengths(bars, per)
     assert [x['bar'] for x in found] == [2, 3]
 

@@ -233,7 +233,7 @@ def build(fused, voices, default_tempo):
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(UNPITCHED, any(t for _, t in ps))]
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
-                                                     spell={midi_pitch(p): p for p in pitches}, grace=pitches is not e['pitches'],
+                                                     spell={midi_pitch(p): p for p in pitches}, staff=sk, grace=pitches is not e['pitches'],
                                                      sure=st['bars'][c].get('status') == 'agree' or written is not BAR.adopted(st['bars'][c])))
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
     # anywhere else is not one (the engines take other lines for brackets).
@@ -431,19 +431,32 @@ def metre_of(system, c, L, seen, before=None):
     return (L.numerator, 4 * L.denominator)
 
 
+def past_end(bars, per_voice):
+    """the notes of the voices that end after the end of their bar -> {bar: {staff of its system: (voices, [(onset,
+    dur, pitches)])}}, bars and staves counted from 0"""
+    out = {}
+    for v, bar_events in per_voice.items():
+        for i, ev in enumerate(bar_events[:len(bars)]):
+            for e in ev:
+                if bars[i]['L'] and e['onset'] + e['dur'] > bars[i]['L']:
+                    vs, notes = out.setdefault(i, {}).setdefault(e['staff'], (set(), set()))
+                    vs.add(v); notes.add((e['onset'], e['dur'], tuple(tuple(p) for _, p in sorted(e['spell'].items()))))
+    return {i: {k: (sorted(vs), sorted(notes)) for k, (vs, notes) in by.items()} for i, by in out.items()}
+
+
 def odd_lengths(bars, per_voice):
     """Bars whose length is suspect: one such bar moves every later bar off the beat, which is heard as nothing but
     shows in a notation program as quintuplets and septuplets from there on.
     -> [dict(bar, page, length, why)]: a length that is no count of halves, quarters, eighths...; a length unlike both
     its neighbours' that neither repeats (a change of metre holds for more than one bar, a pickup stands at an end);
     notes that run past the end of their bar."""
-    out = []
+    out = []; past = past_end(bars, per_voice)
     for i, b in enumerate(bars):
         L = b['L']; why = []
         if L.denominator & (L.denominator - 1):
             why.append(f'its length, {L} quarter notes, is not a whole number of eighths or sixteenths')
-        over = sorted({v for v, ev in per_voice.items() if i < len(ev) and any(e['onset'] + e['dur'] > L for e in ev[i])})
-        if over and L:
+        over = sorted({v for vs, _ in past.get(i, {}).values() for v in vs})
+        if over:
             why.append(f'notes of {", ".join(over)} run past its end ({L} quarter notes)')
         if why:
             out.append(dict(bar=i + 1, page=b['page'], length=str(L), why='; '.join(why)))

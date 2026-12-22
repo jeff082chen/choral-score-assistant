@@ -16,13 +16,15 @@ Reasons, strongest first:
   vote             the engines differ, a third engine decided
   cut-short        the length of the bar chose the shorter of two readings, and the longer one holds all its notes and
                    goes on after its end (corrections.left_out): notes may be missing from the output
+  past-end         a note of a voice ends after the end of the bar (export.past_end): the length of the bar and the notes
+                   kept do not go together. A bar listed for another reason keeps that reason and is told this as well
   single           only one engine read the bar (listed with --include single)
   grace            a grace note stands on the word of homr and the local model (the bar itself may be settled)
   copied           the bar repeats the bar before by its sign, and that bar is listed: the copy is as unsure (which bar it plays is said)
   percussion       a one-line percussion staff (work/percussion.json): a bar whose strokes do not fill it, a bar where
                    nothing was read, or a whole staff not read as it stands (given to no system, lying inside a
                    five-line staff, or next to another one-line staff); the last also as a note on the system
-Bars decided by agreement or by a length or doubling rule are not listed, but for cut-short.
+Bars decided by agreement or by a length or doubling rule are not listed, but for cut-short and past-end.
 """
 import argparse, collections, html, json, os
 from fractions import Fraction as F
@@ -31,7 +33,7 @@ from bar_text import text
 from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import readings  # noqa: E402
+import export, readings, rules  # noqa: E402
 from corrections import left_out, played, said_left_out  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
@@ -39,6 +41,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'prior': 'the two engines differ and no rule decided; the default engine was kept',
        'vote': 'the two engines differ; a third engine decided',
        'cut-short': 'the shorter of two readings was taken',      # and what the other holds: corrections.said_left_out
+       'past-end': 'notes of a voice end after the end of the bar',      # and which notes, in main
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
@@ -83,6 +86,12 @@ def percussion_items(work, fused):
     return items, notes
 
 
+def past_end_notes(notes):
+    """the notes that end after the end of a bar (export.past_end) -> [dict(at_beat, reading)]"""
+    return [dict(at_beat=f'{float(on) + 1:g}', reading=text([dict(onset=on, dur=dur, rest=False, pitches=ps, ties=[False] * len(ps))]))
+            for on, dur, ps in notes]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job_dir'); ap.add_argument('--include', default=''); ap.add_argument('--pages')
@@ -90,7 +99,7 @@ def main():
     import cv2
     work = os.path.join(a.job_dir, 'work')
     fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
-    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short'} | set(filter(None, a.include.split(',')))
+    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
@@ -101,9 +110,19 @@ def main():
         bar0 += s['ncol']
     bar0 = 0
 
-    def own_status(b):
+    over = {}         # (staff, bar) -> its notes that end after the end of the bar, as the export plays them
+    if rules.on('past-end'):
+        gbars, per_voice, _, _ = export.build(fused, vj, None)
+        at = [(s, c) for s in fused['systems'] for c in range(s['ncol'])]
+        over = {(id(at[i][0]['staves'][k]), at[i][1]): (notes, gbars[i]['L'])
+                for i, by in export.past_end(gbars, per_voice).items() for k, (_, notes) in by.items()}
+
+    def own_status(st, c):
+        b = st['bars'][c]
         if left_out(b):
             return 'cut-short'
+        if (id(st), c) in over and b.get('status') not in want:
+            return 'past-end'
         return b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
     # a bar the sign 'repeat the bar before' filled (corrections.repeat_signs) plays what it copied, and so is as unsure
     # as the bar it copied: where that bar is listed, so is the copy, saying which bar it plays. Its content is unchanged
@@ -112,9 +131,9 @@ def main():
         for k, st in enumerate(s['staves']):
             sv = vj['systems'][si]['staves'][k]
             for c, b in enumerate(st['bars']):
-                status = own_status(b)
+                status = own_status(st, c)
                 src = origin.get((id(st), c))
-                copied = src and own_status(src[0]['bars'][src[1]]) in want
+                copied = src and own_status(*src) in want
                 if copied:
                     status = 'copied'
                 hand = [x for x in sv.get('edits') or [] if x.get('col') == c]
@@ -142,9 +161,14 @@ def main():
                     it['why'] = said_left_out(b)
                     it['left_out'] = [dict(at_beat=str(F(e['onset']) + 1), reading=text([e])) for e in left_out(b)]
                 if copied:
-                    sb = src[0]['bars'][src[1]]
-                    it['copied_from'] = dict(bar=first[id(src[0])] + src[1], reason=own_status(sb))
-                    it['why'] += f' (bar {it["copied_from"]["bar"]}, listed as {own_status(sb)})'
+                    it['copied_from'] = dict(bar=first[id(src[0])] + src[1], reason=own_status(*src))
+                    it['why'] += f' (bar {it["copied_from"]["bar"]}, listed as {own_status(*src)})'
+                if (id(st), c) in over:
+                    notes, length = over[id(st), c]
+                    it['past_end'] = past_end_notes(notes)
+                    it['why'] = ((it['why'] + '; ') if status != 'past-end' else '') + (
+                        f'the bar is taken to be {length} quarter notes long, and these notes end after that: '
+                        + '; '.join(f'beat {x["at_beat"]}: {x["reading"]}' for x in it['past_end']))
                 if hand:        # what the user wrote: the kept reading above is the page's, before these
                     it['by_hand'] = [dict(op=x['op'], at_beat=str(F(x['onset']) + 1), notes=x.get('pitches'), length=x.get('dur')) for x in hand]
                 seen = [e for e in BAR.adopted(b) or [] if e.get('grace_mark') == 'seen']

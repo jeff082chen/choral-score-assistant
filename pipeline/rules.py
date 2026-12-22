@@ -235,6 +235,10 @@ register('cut-short',
          'where the length of the bar chose the shorter of two readings and the longer one holds all its notes and goes on '
          'after its end, notes may be missing from the output: the bar is listed for review',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length', 'neighbour-bars', 'line'], makes='prompt')
+register('past-end',
+         'where a note of a voice ends after the end of its bar (export.past_end), the length of the bar and the notes kept do '
+         'not go together: the bar is listed for review',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='prompt')
 
 
 

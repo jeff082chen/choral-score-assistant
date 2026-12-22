@@ -176,9 +176,9 @@ def test_the_run_report_and_the_run_log_say_the_pages(tmp_path, capsys):
 def test_the_review_says_it_once_on_the_first_system_of_the_page(tmp_path, monkeypatch):
     import review
     w = tmp_path / 'work'; w.mkdir()
-    systems = [dict(page=p, system=k, ncol=0, staves=[], conflicts=[]) for p, k in ((1, 0), (2, 0), (2, 1))]
+    systems = [dict(page=p, system=k, ncol=0, lengths=[], repeats=[], staves=[], conflicts=[]) for p, k in ((1, 0), (2, 0), (2, 1))]
     monkeypatch.setattr(review.BAR, 'fusion', lambda work: dict(systems=systems))
-    (w / 'voices.json').write_text(json.dumps(dict(systems=[dict(staves=[])] * 3)))
+    (w / 'voices.json').write_text(json.dumps(dict(voices=[], systems=[dict(evidence={}, staves=[])] * 3)))
     two = [one('Audiveris', (STRAIGHT, 'unknown'), one_engine=False), one('homr', (AS_IS, 'timed out'))]
     monkeypatch.setattr(review.readings, 'engines_missing', lambda work, p, ss: two if p == 2 and ss == systems[1:] else [])
     monkeypatch.setattr(sys, 'argv', ['review.py', str(tmp_path)])
