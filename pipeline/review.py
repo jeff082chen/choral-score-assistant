@@ -22,6 +22,8 @@ Reasons, strongest first:
                    and the last bar of the piece aside. On an instrument of two staves a line may go over to the other
                    staff: where the other staff fills the bar exactly the item says so and comes after the others
   drum-rest        a staff with a percussion clef, a bar only one engine read, and that one as silent
+  other-reading    the page was fused twice, the other fusion could not settle the bar and had taken other notes in it
+                   (corrections.other_reading); not listed where length-other names the whole bar
   length-other     the page was read twice by Audiveris, and the two fusions take the bar to be of different lengths: one item
                    for the bar, not one for each of its staves (unit "bar")
   single           only one engine read the bar (listed with --include single)
@@ -41,7 +43,7 @@ from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import export, questions, readings, rules  # noqa: E402
-from corrections import left_out, played, said_left_out  # noqa: E402
+from corrections import left_out, other_reading, played, said_left_out  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
@@ -51,6 +53,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'past-end': 'notes of a voice end after the end of the bar',      # and which notes, in main
        'not-filled': 'the notes and rests kept do not fill the bar exactly',      # and by how much: main
        'drum-rest': 'only one engine read this bar of a percussion staff, and read no note in it: strokes or a repeat sign may be printed there',
+       'other-reading': 'another reading of the page left this bar in doubt, with other notes than those kept',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
@@ -150,7 +153,7 @@ def main():
     import cv2
     work = os.path.join(a.job_dir, 'work')
     fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
-    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest'} | set(filter(None, a.include.split(',')))
+    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest', 'other-reading'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
@@ -196,6 +199,8 @@ def main():
             it['image'] = f'images/{it["id"]}.png'
             cv2.imwrite(os.path.join(out, it['image']), crop)
 
+    whole_bar = {(id(st), c) for _, s, c in length_items(fused) for st in s['staves']}
+
     def own_status(st, c):
         b = st['bars'][c]
         if left_out(b):
@@ -206,6 +211,8 @@ def main():
             return 'not-filled'
         if drum_rest(st, b):
             return 'drum-rest'
+        if (id(st), c) not in whole_bar and other_reading(b):
+            return 'other-reading'
         return b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
     # a bar the sign 'repeat the bar before' filled (corrections.repeat_signs) plays what it copied, and so is as unsure
     # as the bar it copied: where that bar is listed, so is the copy, saying which bar it plays. Its content is unchanged
@@ -255,6 +262,10 @@ def main():
                 if status == 'not-filled':
                     x = it['not_filled'] = unfilled[id(st), c]
                     it['why'] += f': they last {x["ends"]} quarter notes and the bar is taken to be {x["length"]}' + (f'. {OTHER_STAFF[0].upper()}{OTHER_STAFF[1:]}' if x['other_staff_fills'] else '')
+                if status == 'other-reading':
+                    x = other_reading(b)
+                    it['other_reading'] = dict(reason=x['reason'], notes=text(x['taken']))
+                    it['why'] += f' ({x["reason"]} there): ' + (text(x['taken']) or 'nothing read')
                 if hand:        # what the user wrote: the kept reading above is the page's, before these
                     it['by_hand'] = [dict(op=x['op'], at_beat=str(F(x['onset']) + 1), notes=x.get('pitches'), length=x.get('dur')) for x in hand]
                 seen = [e for e in BAR.adopted(b) or [] if e.get('grace_mark') == 'seen']

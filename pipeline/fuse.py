@@ -58,7 +58,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
 import decisions  # noqa: E402
 import bar_text  # noqa: E402
 import bars as BAR  # noqa: E402
-from corrections import settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
+from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
 from jsonio import dump_atomic  # noqa: E402
 
 
@@ -216,6 +216,7 @@ def merge(main, alt, heads=False, variants=('', ''), twice=()):
                 x['length_other'] = [None if F(p) == F(q) else q for p, q in zip(x['lengths'], y['lengths'])]
             for sx, sy in zip(x['staves'], y['staves']):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
+                    doubts = doubted_there(bx, by)
                     if better_evidence(by, bx, heads and cr):
                         sx['bars'][i] = dict(by, audiveris_page='alt'); note['bars_from_alt'] += 1
                         # what the bar was until now, and the fusion it is taken from: what each decision rests on
@@ -224,6 +225,8 @@ def merge(main, alt, heads=False, variants=('', ''), twice=()):
                         if bx['L'] != by['L']:     # its length is the other fusion's (the system's record is of the first)
                             decisions.note(sx['bars'][i], 'second-reading', 'L', bx['L'], by['L'], origin)
                         staff_taken(sx, sy, sx['bars'][i], bx, origin)
+                    if doubts:
+                        sx['bars'][i]['doubted_there'] = doubts
             out.append(x)
     # a system one fusion left out of the piece and the other did not is in the piece where the page taken has it
     there = {(s['page'], s['system']) for s in out}; aside = {}
@@ -232,6 +235,12 @@ def merge(main, alt, heads=False, variants=('', ''), twice=()):
             if (x['page'], x['system']) not in there:
                 aside.setdefault((x['page'], x['system']), x)
     return dict(main, systems=out, merge=dict(note), set_aside=[aside[k] for k in sorted(aside)])
+
+
+def doubted_there(bx, by):
+    """what the two fusions of a bar, and those merged into bx before, had taken where they could not settle it: [dict(reason, taken)],
+    one for each such fusion. The review list names the bar where the fusion kept settled it otherwise (corrections.other_reading)"""
+    return list(bx.get('doubted_there') or []) + [dict(reason=r, taken=copied(b.get('events') or [])) for b in (bx, by) for r in [doubted(b)] if r]
 
 
 def read_twice(first, second, variant):

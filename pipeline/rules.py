@@ -262,6 +262,11 @@ register('length-other',
          '(weak evidence: of 23 such bars of the development scores 8 had a wrong length, two fewer would be under the share of the '
          'reason prior; the length not taken was right in 6 of the 8, but wrong in all of the other 15, so nothing is changed by it)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='prompt')
+register('other-reading',
+         'where a page was fused twice, a bar one fusion could not settle and the other did, with other notes, is listed for review '
+         '(ON TRIAL: of 30 such bars of the development scores 12 were wrong, 3 of them in the score that gave the idea; the notes '
+         'of the other fusion were right in 3 of the 12)',
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='prompt', follows=['cut-short', 'past-end', 'not-filled', 'length-other'])
 
 
 
