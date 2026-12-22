@@ -177,3 +177,31 @@ def test_a_note_in_no_bar_reaches_the_notes_of_its_system(tmp_path, monkeypatch)
     monkeypatch.setattr(fuse, 'group_systems', lambda img, st: ([[0, 1]], img))
     s, = fuse.fuse_page(str(tmp_path), 1, sts, None, None)
     assert [c for c in s['conflicts'] if c.startswith('staff 1: notes homr read outside every bar')]
+
+
+def answered(tmp, monkeypatch, capsys, said, understood=None):
+    """the answer step in this process, the model's reading of the words put in place"""
+    import answer
+    if not (tmp / 'work').exists():
+        (tmp / 'work').mkdir(); json.dump(dict(pdf='x.pdf', mode='midi'), open(tmp / 'job.json', 'w'))
+        json.dump(dict(systems=[], set_aside=[ASIDE]), open(tmp / 'work' / 'fused.json', 'w'))
+        json.dump(dict(voices=['S'], systems=[]), open(tmp / 'work' / 'voices.json', 'w'))
+        json.dump({}, open(tmp / 'work' / 'staves.json', 'w'))
+    ans = dict(voices=[], renames=[], reading_options=[], settings={}, confirmed=False, unclear=[])
+    monkeypatch.setattr(answer.guide, 'ask', lambda *a: dict(ans, **(understood or {})))
+    monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp / 'job.json'), said])
+    answer.main()
+    return json.load(open(tmp / 'answers.json')), capsys.readouterr().out
+
+
+def test_an_answer_in_other_words_does_not_look_as_if_it_had_settled_it(tmp_path, monkeypatch, capsys):
+    # the worst case: the model understands the words as a yes and finds nothing unclear in them
+    a, out = answered(tmp_path, monkeypatch, capsys, 'yes, the short line on page 4 is a solo', dict(confirmed=True))
+    assert not a.get('staves')                                       # so fuse.py asks about it again
+    assert 'STILL OPEN: page 4 system 2 is still left out of the piece, and this answer does not settle it' in out
+    assert '(as "p4.s1: S")' in out and '"p4.s1: skip"' in out
+
+
+def test_once_it_is_answered_in_the_form_it_is_no_longer_said_to_be_open(tmp_path, monkeypatch, capsys):
+    assert 'STILL OPEN' not in answered(tmp_path, monkeypatch, capsys, 'p4.s1: skip')[1]
+    assert 'STILL OPEN' not in answered(tmp_path, monkeypatch, capsys, 'yes', dict(confirmed=True))[1]      # a later answer

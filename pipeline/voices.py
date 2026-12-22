@@ -423,6 +423,8 @@ def assign(fused, info):
     # One staff alone over part of the width, in a piece whose systems have more: an ossia, a boxed text read as a
     # staff, or a line sung alone. Nothing here tells these apart, so the user is asked (questions.py) and until then it
     # is no part of the piece: a bar too many moves every bar number after it.
+    # UNVERIFIED: NARROW was not set for this. Of the four one-staff systems of the development scores the two that are no
+    # music of the piece are 0.28 and 0.59 of the usual width, so one lies right at the limit; the other two are over 0.9.
     most = collections.Counter(len(s['staves']) for s in systems).most_common(1)[0][0] if systems else 0
     alone = lambda s: len(s['staves']) == 1 and most > 1 and usual and 0 < width(s) < NARROW * usual
     named = lambda r: bool(label_voices(r['label']) or solo_name(r['label']))

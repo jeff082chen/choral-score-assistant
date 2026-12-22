@@ -197,6 +197,15 @@ def set_aside(said, fused, out):
     return told, bad, rest
 
 
+def still_open(fused, out):
+    """the systems left out of the piece that no answer has settled yet, each with the form that settles it: an answer in
+    other words is not read as one about them, and must not look as if it had been"""
+    done = {k.rsplit('.', 1)[0] for k in out.get('staves') or {}}
+    return [f'page {x["page"]} system {x["system"] + 1} is still left out of the piece, and this answer does not settle it. '
+            f'If it is music of the piece, answer "{s}: " and what each staff is (as "{s}: S"); if not, "{s}: skip"'
+            for x in fused.get('set_aside') or [] for s in [questions.slot_of(x)] if s not in done]
+
+
 def joined_systems(said, fused, out, tops):
     """Two systems of a page that are one system (the line that joins their staves was not seen), written out:
         page 5 systems 1+2 are one system       (also p5 s1+2: one system; 第 5 頁第 1、2 系統是同一個系統)
@@ -511,6 +520,8 @@ def main():
         print(f'  {k}: {questions.setting(out, k) or d.get("shown", "")}' + ('' if (out.get('settings') or {}).get(k) else ' (default)'))
     for u in ans['unclear']:
         print(f'  NOT understood: {u}')
+    for w in still_open(fused, out):
+        print(f'  STILL OPEN: {w}')
     print('  confirmed: go on' if out['confirmed'] else '  settings changed: check the lines above, then run with --go, or answer again' if changed
           else '  not confirmed yet: run with --go when this is right, or answer again')
 
