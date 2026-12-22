@@ -66,6 +66,32 @@ def test_a_page_read_with_the_switch_on_before_there_were_two_readings_is_read_a
     assert job()[0] == []
 
 
+@pytest.mark.parametrize('args, folder', [(('--engine', 'homr'), 'homr'), (('--source', 'rect'), 'audiveris-rect')])
+def test_a_reading_that_never_had_the_switch_is_not_made_again(job, monkeypatch, args, folder):
+    """homr has no such switch, and a straightened page was always read without it"""
+    monkeypatch.setattr(omr, 'find_homr', lambda: 'homr')
+    (job.work / 'rect').mkdir(); (job.work / 'rect' / 'p-002.png').write_bytes(b'')
+    assert (f'{folder}/p-002', False) in job(*args)[0]
+    path = job.work / 'omr' / folder / 'status.json'
+    st = json.loads(path.read_text())
+    for x in st.values():
+        x.pop('one_line', None)
+    path.write_text(json.dumps(st))
+    assert job(*args)[0] == []
+
+
+def test_a_page_tried_once_more_is_read_with_the_switch_again(job, monkeypatch):
+    seen = []
+
+    def fails(*a):
+        seen.append(a[-1]); os.makedirs(a[3], exist_ok=True)
+        return dict(code=1, musicxml=None, omr=None, why='unknown')
+    monkeypatch.setattr(omr, 'run_page', fails)
+    with pytest.raises(AssertionError):             # exit 1: a page was not read
+        job('--one-line')
+    assert seen == [True, True]
+
+
 def test_a_page_that_has_no_such_staff_any_more_keeps_no_reading_of_it(job):
     job('--one-line')
     job.lone.clear()
