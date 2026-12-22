@@ -46,9 +46,12 @@ comes from (the main one, or the one a page taken whole comes from), at the syst
   a system with "joined"           -> a decision of join-groups at the system that left those sizes            (join)
   a decision of join-groups at a system
                                    -> the system is one put together ("joined", or joined further by the user,
-                                      "joined_by_hand"); where it has "joined", some decision left it; it names
-                                      one group for every size it left, each no wider than its size (a staff an
-                                      engine added has no number), from the top down and apart     (stale:join)
+                                      "joined_by_hand")                                            (stale:join)
+  a decision of join-groups in any fusion (also one no system of fused.json comes from: its systems are not
+  written, and it is held against itself only)
+                                   -> it names one group for every size it left, each no wider than its size
+                                      (a staff an engine added has no number), from the top down and apart
+                                                                                                   (stale:join)
 
 A decision whose change a later rule undid is no fault where the later rule recorded it.
 Not checked: the lengths the system gives its columns and the clef of a staff (fused.json holds no reading of
@@ -166,16 +169,22 @@ def joins(fused, fusions, of):
             wrong.append(('join', place, f'put together from groups of {s["joined"]} staves, no decision left that'))
         if made and 'joined' not in s and not s.get('joined_by_hand', 1) > 1:
             wrong.append(('stale:join', place, f'{len(made)} decisions of join-groups, the system is not one put together'))
-        for d in made:
+    # what a decision of join-groups says of itself, in every fusion: the systems of another fusion than the one a
+    # page comes from are not in fused.json, and its decisions can only be held against themselves
+    for reading, decided in fusions:
+        for d in decided:
+            if d['rule'] != 'join-groups':
+                continue
+            place = (d['at']['page'], d['at']['system'])
             spans, sizes = d['before'], d['after']
             if not isinstance(spans, list) or not isinstance(sizes, list) or len(spans) != len(sizes) or len(sizes) < 2:
-                wrong.append(('stale:join', place, f'groups {spans!r} for the sizes {sizes!r}'))
+                wrong.append(('stale:join', place, f'{reading}: groups {spans!r} for the sizes {sizes!r}'))
                 continue
             named = [(g, n) for g, n in zip(spans, sizes) if g is not None]
             if any(not 0 <= g[0] <= g[1] or g[1] - g[0] + 1 > n for g, n in named):
-                wrong.append(('stale:join', place, f'a group of {spans!r} is wider than its size in {sizes!r}'))
+                wrong.append(('stale:join', place, f'{reading}: a group of {spans!r} is wider than its size in {sizes!r}'))
             elif any(x[0][1] >= y[0][0] for x, y in zip(named, named[1:])):
-                wrong.append(('stale:join', place, f'the groups {spans!r} are not apart, from the top down'))
+                wrong.append(('stale:join', place, f'{reading}: the groups {spans!r} are not apart, from the top down'))
     return wrong
 
 

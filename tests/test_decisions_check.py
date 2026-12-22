@@ -195,3 +195,11 @@ def test_the_join_of_a_page_taken_whole_is_read_in_the_fusion_it_comes_from(tmp_
     assert _system(tmp_path, dict(joined=[2, 2]), join, second=[], merge=took) == ['join']       # the main fusion's is not its history
     assert _system(tmp_path, dict(joined=[2, 2]), [], second=join, merge=took) == []
     assert _system(tmp_path, {}, join, second=[], merge=took) == []                               # nor held against it
+
+
+def test_a_decision_of_join_groups_in_a_fusion_no_system_comes_from_is_held_against_itself(tmp_path):
+    good, bad = [J([[0, 1], [2, 3]], [2, 2])], [J([[0, 1], [1, 3]], [2, 2])]
+    assert _system(tmp_path, dict(joined=[2, 2]), good, second=good, merge=[]) == []
+    assert _system(tmp_path, dict(joined=[2, 2]), good, second=bad, merge=[]) == ['stale:join']
+    assert _system(tmp_path, {}, [], second=bad, merge=[]) == ['stale:join']                   # at a system the main fusion did not join
+    assert _system(tmp_path, {}, [], second=good, merge=[]) == []
