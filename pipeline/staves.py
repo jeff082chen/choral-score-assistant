@@ -51,25 +51,43 @@ def line_mask(b, d):
 BEND = 0.5
 
 
+def strip_width(d):
+    return int(max(60, 7 * d))
+
+
+def thin(d):
+    """staff lines are at most this thick; beams (~0.5 space) are thicker"""
+    return max(3, 0.32 * d)
+
+
+def strip_runs(hm, sw):
+    """the rows with a line in each of the half-overlapping strips of the page: (x_center, ink share of each row, [runs
+    of neighbouring rows])"""
+    for x0 in range(0, hm.shape[1] - sw // 2, sw // 2):
+        prof = hm[:, x0:x0 + sw].mean(axis=1)
+        runs = []
+        for r in np.where(prof > 0.45)[0]:
+            if runs and r - runs[-1][-1] <= 1:
+                runs[-1].append(r)
+            else:
+                runs.append([r])
+        yield x0 + sw / 2, prof, runs
+
+
+def thin_lines(gray):
+    """every thin horizontal line of a page, of a five-line staff or not -> ([(x_center, [y of each line])] for the
+    strips, the page's staff spacing, the width of a strip)"""
+    b = binarize(gray); _, d = run_lengths(b); sw = strip_width(d)
+    return [(x, [float(np.average(r, weights=prof[r])) for r in runs if len(r) <= thin(d)])
+            for x, prof, runs in strip_runs(line_mask(b, d), sw)], d, sw
+
+
 def strip_groups(hm, d, sw, lt=0):
     """5-line groups per vertical strip: list of (x_center, [y0..y4]); lt: the thickness of the page's lines, given
     only for the first look at the page (the looks for small and for pale staves have their own allowances)"""
-    H, W = hm.shape
     out = []
-    for x0 in range(0, W - sw // 2, sw // 2):           # half-overlapping strips
-        prof = hm[:, x0:x0 + sw].mean(axis=1)
-        rows = np.where(prof > 0.45)[0]
-        if len(rows) < 5:
-            continue
-        cur, runs = [rows[0]], []
-        for r in rows[1:]:
-            if r - cur[-1] <= 1:
-                cur.append(r)
-            else:
-                runs.append(cur); cur = [r]
-        runs.append(cur)
-        # staff lines are thin; beams (~0.5 space) are not
-        thin, heavy = max(3, 0.32 * d), max(3, 0.32 * d, min(lt + 1, 0.45 * d))
+    for x, prof, runs in strip_runs(hm, sw):
+        heavy = max(thin(d), min(lt + 1, 0.45 * d))
 
         def groups(cap):
             cents = [float(np.average(cur, weights=prof[cur])) for cur in runs if len(cur) <= cap]
@@ -83,14 +101,14 @@ def strip_groups(hm, d, sw, lt=0):
                 else:
                     i += 1
             return found
-        here = groups(thin)
-        if heavy > thin:
+        here = groups(thin(d))
+        if heavy > thin(d):
             # A line may show one row thicker than the page's lines are (a slight tilt inside the strip, the blur of
             # the straightened image): where the lines are heavy for their spacing that row decided whether the
             # staff was found. Such lines count only where the thin ones give no staff at that height, and never
             # one as thick as a beam.
             here += [g for g in groups(heavy) if all(g[4] < o[0] or g[0] > o[4] for o in here)]
-        out += [(x0 + sw / 2, g) for g in sorted(here)]
+        out += [(x, g) for g in sorted(here)]
     return out
 
 
@@ -195,7 +213,7 @@ def detect(gray):
     b = binarize(gray)
     lt, d = run_lengths(b)
     hm = line_mask(b, d)
-    sw = int(max(60, 7 * d))
+    sw = strip_width(d)
     groups = strip_groups(hm, d, sw, lt)
     chains = link(groups, d, sw)
     # a second look for staves printed smaller than the page's own (a rehearsal piano under the choir, an ossia):

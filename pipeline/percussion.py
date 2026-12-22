@@ -12,6 +12,8 @@ dots, but misses beams, and there is no second reading), so the lengths are work
 - a rest has its printed length; a note is at most as long as its head, flags and found beams allow, dotted if dotted;
 - a stroke stands under or over the voice notes sounding with it: the voice notes both engines agree on give places
   for times, and each stroke's time is the one, among the fillings of the bar, nearest to its place.
+A staff of two lines or more is not read: Audiveris gives its lines as one-line staves, each with some of the strokes.
+It is said, once for the staff (unsure_lines).
 A staff is named by the words printed at its start (Djembe, Hand claps); an unnamed one is the staff at the same
 place, counted from the bottom, of the system before. "continue ... until m. 113, beat 1" printed over a staff
 repeats the bar it stands over up to that bar; bars printed later stand as printed.
@@ -93,6 +95,60 @@ def same_bar_lines(a, b, sp):
         and len(b2) - len(b1) <= max(1, int(len(b1) * rules.value('join-groups', 'count_apart')))
 
 
+def inside(y, image_staves):
+    """a height is inside a five-line staff the image detector found: nearer its top or bottom line than `inside` spacings"""
+    out = rules.value('percussion-system', 'inside')
+    return any(st['lines'][0] - out * st['spacing'] < y < st['lines'][4] + out * st['spacing'] for st in image_staves)
+
+
+def stroke_reach():
+    """how far from its line a stroke may stand and still be the staff's own (in spacings)"""
+    return rules.value('several-lines', 'apart')
+
+
+def printed_staff(y, strips, d, sw, sp):
+    """the lines printed with the one at height y: every line within stroke_reach() spacings of one of them, over or under it, that
+    runs along beside it for as long as the staff detector asks of a staff (staves.link) -> [heights], itself included"""
+    from staves import link
+    found, todo = [y], [y]
+    while todo:
+        y0 = todo.pop()
+        for side in (-1, 1):
+            pairs = []
+            for x, ys in strips:
+                me = min((v for v in ys if abs(v - y0) <= 0.5 * sp), key=lambda v: abs(v - y0), default=None)
+                near = [v for v in ys if me is not None and 0 < side * (v - me) <= stroke_reach() * sp]
+                if near:
+                    pairs.append((x, [min(near, key=lambda v: abs(v - me)), me]))
+            chains = link(pairs, d, sw)
+            if chains:
+                new = float(sorted(o for _, (o, _) in max(chains, key=len))[len(max(chains, key=len)) // 2])
+                if all(abs(new - v) > 0.5 * sp for v in found):
+                    found.append(new); todo.append(new)
+    return sorted(found)
+
+
+def several_lines(lines, image_staves, img, sp=None):
+    """the one-line staves of a page that are lines of a percussion staff of two lines or more (several-lines), put
+    together by staff -> [dict(ys: the printed lines' heights, lines: [the lines (marks) on it])]. Those inside a
+    five-line staff are left to place(); sp is the systems' spacing, else the page's own"""
+    if not lines or img is None or not rules.on('several-lines'):
+        return []
+    from staves import thin_lines
+    strips, d, sw = thin_lines(img); sp = sp or d
+    out = []
+    for l in lines:
+        if inside(l['y'], image_staves):
+            continue
+        same = next((g for g in out if any(abs(l['y'] - y) <= 0.5 * sp for y in g['ys'])), None)
+        if same:
+            same['lines'].append(l); continue
+        ys = printed_staff(l['y'], strips, d, sw, sp)
+        if len(ys) > 1:
+            out.append(dict(ys=ys, lines=[l]))
+    return out
+
+
 def place(lines, systems, image_staves, img):
     """the system each one-line staff of a page belongs to (percussion-system): the system above it or the one
     under it, by what the print shows of one system, as for staves of five lines (fuse: group_systems,
@@ -118,9 +174,7 @@ def place(lines, systems, image_staves, img):
     bars = {}
     for l in lines:
         y = l['y']
-        # inside: nearer the top or bottom line of the staff than `inside` spacings
-        out = rules.value('percussion-system', 'inside')
-        if any(st['lines'][0] - out * st['spacing'] < y < st['lines'][4] + out * st['spacing'] for st in image_staves):
+        if inside(y, image_staves):
             why[id(l)] = 'not read: it lies inside a five-line staff the image detector found, so it is no staff of its own'
             continue
         up = max([k for k, s in enumerate(systems) if s['staves'][-1]['bottom'] < y], default=None)
@@ -155,30 +209,38 @@ def place(lines, systems, image_staves, img):
     return given, why, made
 
 
-def unsure_lines(lines, systems, placed, why_not=None):
+def system_near(y, systems):
+    """the system a height on the page is said to be near: the one it lies in, from its top line to its bottom line,
+    else the nearest above it, else None"""
+    within = [s for s in systems if s['staves'][0]['top'] <= y <= s['staves'][-1]['bottom']]
+    above = [s for s in systems if s['staves'][-1]['bottom'] < y]
+    return within[0]['system'] if within else above[-1]['system'] if above else None
+
+
+def unsure_lines(lines, systems, placed, why_not=None, several=()):
     """what is said about the one-line staves of a page that are not read as they stand (nothing here changes what is
     read): lines, the one-line staves of the page (marks); systems, the page's systems (fused); placed, the ids of the
-    lines given to a system -> [dict(y, strokes, rests, near: the system above it on the page or None, why: [...])]
+    lines given to a system; several, the staves of several lines (several_lines), whose lines are not among lines
+    -> [dict(y, strokes, rests, near: the system it lies in, else the one above it on the page, or None, why: [...])]
     - not placed: a staff is given to the system under it; one under the last system of the page is given to none
     - inside a five-line staff: it lies between the top and bottom lines of a staff of a system (a line of that
       staff taken for a one-line staff)
-    - next to another: within as far of another one-line staff as a stroke may stand from its own line (the 1.5
-      spacings of a second voice, main), so the two are one staff found twice"""
-    out = []
+    - next to another: within as far of another one-line staff as a stroke may stand from its own line (stroke_reach), so the two are one staff found twice"""
+    count = lambda ls: dict(strokes=sum(not i['rest'] for l in ls for i in l['items']), rests=sum(i['rest'] for l in ls for i in l['items']))
+    out = [dict(y=round(g['ys'][0]), printed_lines=len(g['ys']), **count(g['lines']), near=system_near(g['ys'][0], systems),
+                why=[f'a percussion staff of {len(g["ys"])} lines: such a staff is not read, so nothing of it is in the output']) for g in several]
     for k, l in enumerate(lines):
         y = l['y']
         sp = systems[0]['staves'][0]['spacing'] if systems else 0
-        above = [s for s in systems if s['staves'][-1]['bottom'] < y]
         why = []
         if id(l) not in placed:
             why.append((why_not or {}).get(id(l), 'not placed: no system is under it on the page, so no bar of it is read'))
         if any(st['top'] <= y <= st['bottom'] for s in systems for st in s['staves']):
             why.append('inside a five-line staff: it may be a line of that staff, not a staff of its own')
-        if any(abs(m['y'] - y) <= 1.5 * sp for j, m in enumerate(lines) if j != k):
+        if any(abs(m['y'] - y) <= stroke_reach() * sp for j, m in enumerate(lines) if j != k):
             why.append('next to another one-line staff: it may be the same staff found twice')
         if why:
-            out.append(dict(y=round(y), strokes=sum(not i['rest'] for i in l['items']), rests=sum(i['rest'] for i in l['items']),
-                            near=above[-1]['system'] if above else None, why=why))
+            out.append(dict(y=round(y), **count([l]), near=system_near(y, systems), why=why))
     return out
 
 
@@ -283,7 +345,7 @@ def main():
     work = wpath(load_job(a.job))
     fused = BAR.rules(work)
     by_page = {}; first_bar = 0; rows = []; unsolved = []; numbers = []; unread = {}; placed = set(); empty = []
-    why_not = {}; decided = []; given = {}
+    why_not = {}; decided = []; given = {}; several = {}
     sp_path = os.path.join(work, 'staves.json')
     image_staves = json.load(open(sp_path)) if os.path.exists(sp_path) else {}
     prev_page, prev_bottom, last = None, 0, []
@@ -295,7 +357,11 @@ def main():
             by_page[p] = (marks(books[0]) if books else ([], []),
                           cv2.imread(rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png'), 0))
             on_page = [x for x in fused['systems'] if x['page'] == p]
-            g, w, d = place(by_page[p][0][0], on_page, image_staves.get(str(p)) or [], by_page[p][1])
+            (found, heads), img = by_page[p]; on_image = image_staves.get(str(p)) or []
+            several[p] = several_lines(found, on_image, img, on_page[0]['staves'][0]['spacing'])
+            of_several = {id(l) for g in several[p] for l in g['lines']}
+            by_page[p] = (([l for l in found if id(l) not in of_several], heads), img)
+            g, w, d = place(by_page[p][0][0], on_page, on_image, img)
             given.update({id(on_page[k]): v for k, v in g.items()}); why_not.update(w); decided += d
         (lines, heads), gray = by_page[p]
         if p != prev_page:
@@ -325,7 +391,7 @@ def main():
                      for m in re.finditer(r'((?:continue|repeat|same)[^|]{0,40}?)?until\s+(?:m+|bar|measure)\.?\s*(\d+)(?:\s*,?\s*beat\s*(\d+))?', ' '.join(t.split()), re.I)]
             for col, (xa, xb) in enumerate(s['extents']):
                 its = [i for i in l['items'] if xa <= i['x'] < xb]
-                far = [i for i in its if abs(i['y'] - l['y']) > 1.5 * sp]
+                far = [i for i in its if abs(i['y'] - l['y']) > stroke_reach() * sp]
                 if far and len(far) < len(its):      # a second voice written away from the line: not read
                     its = [i for i in its if i not in far]
                     unread.setdefault(name, set()).add(p)
@@ -349,7 +415,7 @@ def main():
         prev_bottom = s['staves'][-1]['bottom']; first_bar += s['ncol']
     total = first_bar
     unsure = [dict(page=p, **u) for p, ((lines, _), _) in sorted(by_page.items())
-              for u in unsure_lines(lines, [s for s in fused['systems'] if s['page'] == p], placed, why_not)]
+              for u in unsure_lines(lines, [s for s in fused['systems'] if s['page'] == p], placed, why_not, several[p])]
     # a staff that is named only further on (its first bars are rests) has that name from its first bar
     later = {}
     for r in rows:

@@ -91,6 +91,13 @@ register('percussion-system',
                  'the rule off no one-line staff is given to a system: all are said, none is read (not the old way of '
                  'giving each to the system under it). Seen on 6 printings only (169 one-line staves; those that belong '
                  'to the system above nearly all from one source, 083); no printing where the rule should not hold was found')
+register('several-lines',
+         'one-line staves with another line printed beside them are the lines of a percussion staff of several lines: not read, and said',
+         thresholds=[('apart', 1.5, 'staff spacing', 'how far from its line a stroke may stand and still be of the staff (percussion.py, a second voice): '
+                      'a line nearer than that shares its strokes. On 001-121 every line of a staff of several has the next one at 1.0, no one-line staff has any')],
+         reads=['audiveris'], evidence=['image:staves'], makes='layout',
+         departs='how long two lines must run side by side is what the staff detector asks of a staff (staves.link: three strips of the page). '
+                 'With the rule off each line is read as a staff of its own. Seen in two printings only (083, 109)')
 register('bar-count',
          'engines count the bars of a system differently: three staves of homr, or the image, decide',
          thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves', 'staff'], makes='layout')
