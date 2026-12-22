@@ -1,0 +1,20 @@
+# 067/01 p-004
+Dewarping staff 5
+Dewarping staff 5 done
+An error occurred while processing p-004.png: OpenCV(4.14.0) /Users/xperience/GHA-OpenCV-Python/_work/opencv-python/opencv-python/opencv/modules/imgproc/src/resize.cpp:4017: error: (-215:Assertion failed) inv_scale_x > 0 in function 'resize'
+
+# 109/03 p-023
+Dewarping staff 5
+Dewarping staff 5 done
+An error occurred while processing p-023.png: OpenCV(4.14.0) /Users/xperience/GHA-OpenCV-Python/_work/opencv-python/opencv-python/opencv/modules/imgproc/src/resize.cpp:4017: error: (-215:Assertion failed) inv_scale_x > 0 in function 'resize'
+
+# 110/01 p-003
+Dewarping staff 9
+Dewarping staff 9 done
+An error occurred while processing p-003.png: OpenCV(4.14.0) /Users/xperience/GHA-OpenCV-Python/_work/opencv-python/opencv-python/opencv/modules/imgproc/src/resize.cpp:4017: error: (-215:Assertion failed) inv_scale_x > 0 in function 'resize'
+
+# 110/01 p-009
+Dewarping staff 13
+Dewarping staff 13 done
+An error occurred while processing p-009.png: OpenCV(4.14.0) /Users/xperience/GHA-OpenCV-Python/_work/opencv-python/opencv-python/opencv/modules/imgproc/src/resize.cpp:4017: error: (-215:Assertion failed) inv_scale_x > 0 in function 'resize'
+

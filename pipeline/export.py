@@ -805,6 +805,7 @@ def main():
                 rendered += 1
             if f in heard:
                 os.remove(src)
+    by_page = {p: [s for s in fused['systems'] if s['page'] == p] for p in sorted({s['page'] for s in fused['systems']})}
     rep = dict(tracks_share_a_channel=shared, bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
                first_endings=[i for i, b in enumerate(bars) if b['ending'] == 1],
                tempo=base, tempo_source=tempo_source, opening_tempo_assumed=tempo_source.startswith('default'), tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
@@ -812,7 +813,8 @@ def main():
                timbres={v: gm.NAMES[prog.get(v, prog[''])] for v in names},
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),
                audio_files=rendered, audio=dict(asked=not a.no_audio, made=rendered, of=0 if a.no_audio else len(files), lacks=lacks, failed=failed),
-               engines_missing=[dict(page=p, **m) for p in sorted({s['page'] for s in fused['systems']}) for m in readings.engines_missing(work, p)],
+               engines_missing=[dict(page=p, **m) for p, ss in by_page.items() for m in readings.engines_missing(work, p, ss)],
+               bars_read={str(p): readings.bars_read(ss) for p, ss in by_page.items()},
                soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
     # Every voice file that is not a section's or a divided voice's whole is one line of melody. Where one still holds

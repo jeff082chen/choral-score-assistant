@@ -141,12 +141,16 @@ def run_page(engine, exe, img, outdir, timeout, switches=(), staves=None):
 
 def why_unread(text, code):
     """why an engine left no reading of a page, from what it printed while it ran: 'refused: ...' (Audiveris found
-    the staff lines too close: its own message), 'timed out', 'crashed: <the exception it threw>', or 'unknown'"""
+    the staff lines too close: its own message), 'timed out', 'crashed: <the exception it threw>' (homr prints what its
+    exception says, not its name; of a message of OpenCV, what comes after the place in its source), or 'unknown'"""
     m = re.search(r'too low interline value of (\d+) pixels', text)
     if m:
         return f'refused: staff lines {m.group(1)} pixels apart, too close for it'
     if code == 'timeout':
         return 'timed out'
+    m = re.search(r'An error occurred while processing .*?\.png: (.+)', text)
+    if m:
+        return 'crashed: ' + m.group(1).split(' error: ')[-1].strip()
     ex = re.findall(r'\b(\w+(?:Exception|Error))\b', text.split('Caused by')[-1]) or re.findall(r'\b(\w+(?:Exception|Error))\b', text)
     return f'crashed: {ex[0]}' if ex else 'unknown'
 

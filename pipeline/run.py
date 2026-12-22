@@ -495,18 +495,13 @@ def whole(a):
     sys.exit(1 if failed else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang)))))
 
 
-def said_missing(m):
-    """an entry of export_report's engines_missing in words"""
-    return (f'read by one engine only, {m["engine"]} has no reading of it ({m["reading"]}: {m["why"]})' if m['one_engine'] else
-            f'{m["engine"]} did not read {m["reading"]} ({m["why"]}); its other reading of the page is used')
-
-
 def report(out, text=None):
     fused = BAR.fusion(os.path.join(out, 'work'))
     adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
     from export import audio_said
+    from readings import said_missing
     audio = audio_said(exp['audio'])
     st = collections.Counter(); unc = []
     bar0 = 0
@@ -542,6 +537,11 @@ def report(out, text=None):
         L += [f'- page {m["page"]}: {said_missing(m)}' for m in miss]
         for m in miss:
             print(f'page {m["page"]}: {said_missing(m)}')
+    part = {p: n for p, n in (exp.get('bars_read') or {}).items() if n['both'] < n['bars']}
+    if part:
+        L += ['', '## Bars both engines read, by page (pages where that is not every bar; the others have nothing to be checked against)', '',
+              '| page | bars | both engines | Audiveris | homr |', '|---|---|---|---|---|']
+        L += [f'| {p} | {n["bars"]} | {n["both"]} ({100 * n["both"] // n["bars"]}%) | {n["Audiveris"]} | {n["homr"]} |' for p, n in part.items()]
     L += ['', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
     gc = fused.get('grace_checks')

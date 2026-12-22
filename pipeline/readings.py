@@ -8,6 +8,7 @@ import collections, glob, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import bars as BAR
 import mxl
 from page_image import dot_seen
 
@@ -52,24 +53,45 @@ def aud_dir(job_work, page):
 READINGS = {'': 'the page as it is', '-rect': 'the straightened page', '-heads': 'the page read for cross noteheads'}
 
 
-def engines_missing(job_work, page):
-    """the readings an engine tried on a page and left none of: [dict(engine, reading, why, one_engine)], why as
-    omr.py wrote it in that reading's status.json when it ran the engine (omr.why_unread; 'unknown' where it wrote
-    none). Audiveris may read a page in several ways (READINGS, as fuse uses them); one_engine is true only when no
-    reading of that engine is there at all, so that the page is read by the other engine alone. A reading of a
-    straightened page that is gone was not tried on the page as it now is (see aud_dir)"""
+def engines_missing(job_work, page, systems):
+    """what an engine did not give of a page: [dict(engine, one_engine, readings=[dict(reading, why)])], an engine that
+    gave all it tried left out. systems: the page's systems as fused, for what counts is what reached the bars:
+    one_engine is true where no bar of the page holds a reading of that engine and some hold one of the other, so that
+    the bars have nothing to be checked against. readings: each way of reading the page that left none, why as omr.py
+    wrote it in that reading's status.json when it ran the engine (omr.why_unread; 'unknown' where it wrote none);
+    where no bar holds a reading of the engine, also each that left one of which nothing could be placed.
+    Audiveris may read a page in several ways (READINGS, as fuse uses them). A reading of a straightened page that is
+    gone was not tried on the page as it now is (see aud_dir)"""
     rect = os.path.exists(os.path.join(job_work, 'rect', f'p-{page:03d}.png'))
     def why(d):
         st = os.path.join(os.path.dirname(d), 'status.json')
         return ((json.load(open(st)).get(str(page)) or {}).get('why') if os.path.exists(st) else None) or 'unknown'
+    n = bars_read(systems)
     out = []
-    for engine, tried in (('Audiveris', [(READINGS[v], os.path.join(job_work, 'omr', 'audiveris' + v, f'p-{page:03d}'), '*.mxl')
-                                          for v in READINGS if v != '-rect' or rect]),
-                          ('homr', [('the page as it is', os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}'), '*.musicxml')])):
+    for engine, other, tried in (
+            ('Audiveris', 'homr', [(READINGS[v], os.path.join(job_work, 'omr', 'audiveris' + v, f'p-{page:03d}'), '*.mxl')
+                                   for v in READINGS if v != '-rect' or rect]),
+            ('homr', 'Audiveris', [(READINGS[''], os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}'), '*.musicxml')])):
         tried = [(r, d, pat) for r, d, pat in tried if os.path.isdir(d)] or tried[:1]
-        none = [(r, d) for r, d, pat in tried if not glob.glob(os.path.join(d, pat))]
-        out += [dict(engine=engine, reading=r, why=why(d), one_engine=len(none) == len(tried)) for r, d in none]
+        left = [(r, d, bool(glob.glob(os.path.join(d, pat)))) for r, d, pat in tried]
+        none = [dict(reading=r, why='it was read, but none of it could be placed in the bars of the page' if there else why(d))
+                for r, d, there in left if not there or not n[engine]]
+        if none:
+            out.append(dict(engine=engine, one_engine=not n[engine] and bool(n[other]), readings=none))
     return out
+
+
+def bars_read(systems):
+    """how many bars of these fused systems hold a reading of each engine, and of both"""
+    bars = [(BAR.reading(b, 'audiveris') is not None, BAR.reading(b, 'homr') is not None) for s in systems for st in s['staves'] for b in st['bars']]
+    return dict(bars=len(bars), Audiveris=sum(a for a, _ in bars), homr=sum(h for _, h in bars), both=sum(a and h for a, h in bars))
+
+
+def said_missing(m):
+    """an entry of engines_missing in words"""
+    each = '; '.join(f'{r["reading"]}: {r["why"]}' for r in m['readings'])
+    return (f'read by one engine only, no bar has a reading of {m["engine"]} ({each})' if m['one_engine'] else
+            f'{m["engine"]} did not read the page every way it tried ({each})')
 
 
 def movement_files(d):
