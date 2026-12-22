@@ -438,7 +438,7 @@ def past_end(bars, per_voice):
     for v, bar_events in per_voice.items():
         for i, ev in enumerate(bar_events[:len(bars)]):
             for e in ev:
-                if bars[i]['L'] and e['onset'] + e['dur'] > bars[i]['L']:
+                if e['onset'] + e['dur'] > bars[i]['L']:
                     vs, notes = out.setdefault(i, {}).setdefault(e['staff'], (set(), set()))
                     vs.add(v); notes.add((e['onset'], e['dur'], tuple(tuple(p) for _, p in sorted(e['spell'].items()))))
     return {i: {k: (sorted(vs), sorted(notes)) for k, (vs, notes) in by.items()} for i, by in out.items()}
