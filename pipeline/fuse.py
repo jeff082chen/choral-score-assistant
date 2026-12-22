@@ -183,7 +183,7 @@ def staff_taken(sx, sy, bar, was, origin):
             decisions.note(bar, 'second-reading', f, o, oy.get(f, 0), origin)
 
 
-def merge(main, alt, heads=False, variants=('', '')):
+def merge(main, alt, heads=False, variants=('', ''), twice=()):
     """Two fusions of the same pages that differ only in which Audiveris reading was used. Audiveris reads bent
     pages better when they are straightened and flat pages better as they are, and no measure of the bend
     separates the two cases reliably, so both readings are made and each bar takes the fusion in which it was
@@ -191,7 +191,9 @@ def merge(main, alt, heads=False, variants=('', '')):
     engine only; what counts as evidence there: better_evidence). The second Audiveris reading therefore counts only where it is confirmed by
     homr or by the bar's length; ties keep `main`.
     `heads`: the second reading looked for cross noteheads; in a bar of such notes it knows more and also wins a tie.
-    A page whose systems or bar columns differ between the two is taken whole from the fusion with more agreeing bars."""
+    A page whose systems or bar columns differ between the two is taken whole from the fusion with more agreeing bars.
+    `twice`: the pages each fusion had an Audiveris reading of its own for. Where the two take a bar of them to be of different
+    lengths, the system keeps the length not taken (length_other), for the review list (rule length-other)."""
     by_page = collections.defaultdict(lambda: ([], []))
     for k, f in enumerate((main, alt)):
         for s in f['systems']:
@@ -210,6 +212,8 @@ def merge(main, alt, heads=False, variants=('', '')):
             note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
             continue
         for x, y in zip(m, a):
+            if page in twice and x['lengths'] != y['lengths']:
+                x['length_other'] = [None if F(p) == F(q) else q for p, q in zip(x['lengths'], y['lengths'])]
             for sx, sy in zip(x['staves'], y['staves']):
                 for i, (bx, by, cr) in enumerate(zip(sx['bars'], sy['bars'], cross(sx))):
                     if better_evidence(by, bx, heads and cr):
@@ -1110,6 +1114,8 @@ def main():
         have = alone
     readings.AUD_VARIANT = have[0]
     res = run(a.job, a.pages, a.lang)
+    where = lambda: {p: readings.aud_dir(work, p) for p in res['pages']}
+    first_from = where()
     # the decisions of each fusion and of each merge, written as they are made (pipeline/decisions.py)
     fusions = [dict(reading='audiveris' + have[0], decisions=decisions.collect(res['systems'], to_json, mark=True))]
     merges = []
@@ -1117,7 +1123,9 @@ def main():
         readings.AUD_VARIANT = v
         alt = run(a.job, a.pages, a.lang)
         fusions.append(dict(reading='audiveris' + v, decisions=decisions.collect(alt['systems'], to_json, mark=True)))
-        res = merge(res, alt, v == '-heads', (have[0], v))
+        # (the reading made to look for cross noteheads is no second reading of the lengths)
+        twice = {p for p, d in where().items() if d != first_from[p]} if v != '-heads' else ()
+        res = merge(res, alt, v == '-heads', (have[0], v), twice)
         merges.append(dict(reading='audiveris' + v, decisions=decisions.collect(res['systems'], to_json, mark=True)))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     sy = res['systems']

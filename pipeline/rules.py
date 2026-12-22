@@ -242,6 +242,11 @@ register('past-end',
          'where a note of a voice ends after the end of its bar (export.past_end), the length of the bar and the notes kept do '
          'not go together: the bar is listed for review',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='prompt')
+register('length-other',
+         'where a page was read twice by Audiveris and the two fusions take a bar to be of different lengths, the bar is listed for review '
+         '(weak evidence: of 23 such bars of the development scores 8 had a wrong length, two fewer would be under the share of the '
+         'reason prior; the length not taken was right in 6 of the 8, but wrong in all of the other 15, so nothing is changed by it)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='prompt')
 
 
 
