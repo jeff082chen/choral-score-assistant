@@ -22,6 +22,9 @@ Reasons, strongest first:
                    and the last bar of the piece aside. On an instrument of two staves a line may go over to the other
                    staff: where the other staff fills the bar exactly the item says so and comes after the others
   drum-rest        a staff with a percussion clef, a bar only one engine read, and that one as silent
+  reading-gap      the length of the bar chose the reading taken, and inside it there is a time no note and no rest of any
+                   voice covers (reading_gap). Not listed where length-other names the whole bar. On an instrument of two
+                   staves, where the other staff sounds there, the item says so and comes after the others
   other-reading    the page was fused twice, the other fusion could not settle the bar and had taken other notes in it
                    (corrections.other_reading); not listed where length-other names the whole bar
   length-other     the page was read twice by Audiveris, and the two fusions take the bar to be of different lengths: one item
@@ -33,7 +36,7 @@ Reasons, strongest first:
                    nothing was read, or a whole staff not read as it stands (given to no system, lying inside a
                    five-line staff, or next to another one-line staff); the last also as a note on the system
 Bars decided by agreement or by a length or doubling rule are not listed, but for cut-short, past-end,
-not-filled and length-other; of the bars one engine read, only those under single-invalid and drum-rest.
+not-filled, reading-gap and length-other; of the bars one engine read, only those under single-invalid and drum-rest.
 """
 import argparse, collections, html, json, os
 from fractions import Fraction as F
@@ -53,6 +56,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'past-end': 'notes of a voice end after the end of the bar',      # and which notes, in main
        'not-filled': 'the notes and rests kept do not fill the bar exactly',      # and by how much: main
        'drum-rest': 'only one engine read this bar of a percussion staff, and read no note in it: strokes or a repeat sign may be printed there',
+       'reading-gap': 'the reading taken ends with the bar but has a gap in it that no note and no rest fills',      # and where: main
        'other-reading': 'another reading of the page left this bar in doubt, with other notes than those kept',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
        'single': 'only one engine read this bar',
@@ -118,6 +122,12 @@ def length_items(fused):
 OTHER_STAFF = 'this staff does not fill the bar and the other staff of the same instrument does: the notes may go over to that staff'
 
 
+def other_staff(k, roles):
+    """the other staff of the two-staff instrument staff k belongs to, as a list; empty for a staff that has none"""
+    keys = [j for j, r in enumerate(roles) if r == 'keyboard']
+    return [j for j in keys[keys.index(k) // 2 * 2:][:2] if j != k] if k in keys else []
+
+
 def not_filled(s, c, k, roles):
     """what staff k of system s keeps of bar c does not end where the bar ends -> dict(ends: the beats it lasts, length,
     other_staff_fills: it is too short, and the other staff of its two-staff instrument ends with the bar); None where
@@ -129,9 +139,28 @@ def not_filled(s, c, k, roles):
     ends = lambda j: max([F(e['onset']) + F(e['dur']) for e in BAR.adopted(s['staves'][j]['bars'][c]) or []] or [F(0)])
     if not any(not e['rest'] for e in BAR.adopted(b) or []) or ends(k) == L:
         return None
-    keys = [j for j, r in enumerate(roles) if r == 'keyboard']
-    pair = [j for j in keys[keys.index(k) // 2 * 2:][:2] if j != k] if k in keys else []
-    return dict(ends=str(ends(k)), length=str(L), other_staff_fills=ends(k) < L and any(ends(j) == L for j in pair))
+    return dict(ends=str(ends(k)), length=str(L), other_staff_fills=ends(k) < L and any(ends(j) == L for j in other_staff(k, roles)))
+
+
+def reading_gap(s, c, k, roles):
+    """the times of bar c that nothing kept of staff k of system s covers, where the bar's length chose the reading taken and
+    that reading ends with the bar -> dict(gaps: [[from, to]] in quarter notes from the start of the bar, other_staff_sounds:
+    the other staff of its two-staff instrument has a note in every one of them); None anywhere else.
+    All voices of the staff count together: a time is a gap when no note and no rest of any voice covers it, as the voice
+    numbers are each engine's own and a second voice may leave its rests out. The notes of a chord begin and end together
+    and count once. A gap may be at the start of the bar; at the end it is no gap but a bar not filled (not_filled)."""
+    b = s['staves'][k]['bars'][c]; L = F(s['lengths'][c]); kept = BAR.adopted(b) or []
+    if not rules.on('reading-gap') or b.get('status') != 'rule-length' or all(e['rest'] for e in kept):
+        return None
+    t, gaps = F(0), []
+    for on, off in sorted((F(e['onset']), F(e['onset']) + F(e['dur'])) for e in kept):
+        if on > t:
+            gaps.append((t, on))
+        t = max(t, off)
+    if t != L or not gaps:
+        return None
+    sounds = lambda j, g: any(not e['rest'] and F(e['onset']) < g[1] and F(e['onset']) + F(e['dur']) > g[0] for e in BAR.adopted(s['staves'][j]['bars'][c]) or [])
+    return dict(gaps=[[str(x), str(y)] for x, y in gaps], other_staff_sounds=any(all(sounds(j, g) for g in gaps) for j in other_staff(k, roles)))
 
 
 def drum_rest(st, b):
@@ -153,7 +182,7 @@ def main():
     import cv2
     work = os.path.join(a.job_dir, 'work')
     fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
-    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest', 'other-reading'} | set(filter(None, a.include.split(',')))
+    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest', 'reading-gap', 'other-reading'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
@@ -179,6 +208,9 @@ def main():
                 if x:
                     unfilled[id(st), c] = x
         n += s['ncol']
+    whole_bar = {(id(st), c) for _, s, c in length_items(fused) for st in s['staves']}
+    gaps = {(id(st), c): x for si, s in enumerate(fused['systems']) for k, st in enumerate(s['staves']) for c in range(s['ncol'])
+            if (id(st), c) not in whole_bar for x in [reading_gap(s, c, k, [r['role'] for r in vj['systems'][si]['staves']])] if x}
 
     def picture(it, s, c, staves):
         """the image of bar c over these staves of the system, cut out and named in the item"""
@@ -199,8 +231,6 @@ def main():
             it['image'] = f'images/{it["id"]}.png'
             cv2.imwrite(os.path.join(out, it['image']), crop)
 
-    whole_bar = {(id(st), c) for _, s, c in length_items(fused) for st in s['staves']}
-
     def own_status(st, c):
         b = st['bars'][c]
         if left_out(b):
@@ -211,6 +241,8 @@ def main():
             return 'not-filled'
         if drum_rest(st, b):
             return 'drum-rest'
+        if (id(st), c) in gaps:
+            return 'reading-gap'
         if (id(st), c) not in whole_bar and other_reading(b):
             return 'other-reading'
         return b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
@@ -262,6 +294,10 @@ def main():
                 if status == 'not-filled':
                     x = it['not_filled'] = unfilled[id(st), c]
                     it['why'] += f': they last {x["ends"]} quarter notes and the bar is taken to be {x["length"]}' + (f'. {OTHER_STAFF[0].upper()}{OTHER_STAFF[1:]}' if x['other_staff_fills'] else '')
+                if status == 'reading-gap':
+                    x = it['reading_gap'] = gaps[id(st), c]
+                    it['why'] += ': ' + ', '.join(f'from beat {float(F(g[0]) + 1):g} to beat {float(F(g[1]) + 1):g}' for g in x['gaps']) + (
+                        '. The other staff of the same instrument has notes there, so the line may go over to it' if x['other_staff_sounds'] else '')
                 if status == 'other-reading':
                     x = other_reading(b)
                     it['other_reading'] = dict(reason=x['reason'], notes=text(x['taken']))
@@ -294,7 +330,8 @@ def main():
         of_page.setdefault(s['page'], []).append(s)
     notes += [dict(page=p, system=ss[0]['system'] + 1, note=f'the whole page: {readings.said_missing(m)}')      # said once, on its first system
               for p, ss in of_page.items() for m in readings.engines_missing(work, p, ss)]
-    items.sort(key=lambda i: (ORDER.index(i['reason']), (i.get('not_filled') or {}).get('other_staff_fills', False), i['bar'] or 0, i['staff'] or 0))
+    items.sort(key=lambda i: (ORDER.index(i['reason']), (i.get('not_filled') or {}).get('other_staff_fills', False),
+                              (i.get('reading_gap') or {}).get('other_staff_sounds', False), i['bar'] or 0, i['staff'] or 0))
     total = sum(len(st['bars']) for s in fused['systems'] for st in s['staves'])
     whole = sum(i.get('unit') == 'bar' for i in items)       # counted apart: they are bars, the others bars of one staff
     dump_atomic(dict(bars_total=total, listed=len(items) - whole, whole_bars_listed=whole, system_notes=notes, items=items),
