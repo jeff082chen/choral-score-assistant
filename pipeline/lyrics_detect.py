@@ -39,13 +39,33 @@ def staves_from_notes(job, recs, parts):
     return out
 
 
+def clear_of_staff(b, st, down):
+    """the page (black and white) from the top line of the staff to row down, over its width, without the ink that
+    reaches into the staff: a stem, a flag, a beam or a note on ledger lines hangs from the staff, a word does not. The
+    staff under it hangs from it too, by the line down the left edge of the system
+    -> (row of the page it starts at, pixels)"""
+    x0, x1 = int(st['x0']), int(st['x1'])
+    xs, ends = np.arange(x0, x1), (x0, x1)
+    bot = np.interp(xs, ends, [st['bot'](x) for x in ends])
+    y0 = max(0, int(min(st['top'](x) for x in ends)))
+    win = b[y0:down, x0:x1]
+    lab, n = ndi.label(win)
+    ys = np.arange(y0, y0 + win.shape[0])[:, None]
+    hangs = np.zeros(n + 1, bool)
+    hangs[lab[ys <= bot]] = True
+    return y0, win & ~hangs[lab]
+
+
 def text_bands(b, st, next_top=None):
+    """the text lines under a staff, from the top down: [(top row, bottom row), ...]"""
     s = st['s']
     xm = (st['x0'] + st['x1']) / 2
     ya = int(st['bot'](xm) + 1.0 * s)
-    yb = int(min(st['bot'](xm) + 12 * s, (next_top - 0.6 * s) if next_top else 1e9, b.shape[0] - 1))
+    down = int(min(st['bot'](xm) + 12 * s, b.shape[0] - 1))
+    yb = int(min(down, (next_top - 0.6 * s) if next_top else 1e9))
     x0, x1 = int(st['x0']), int(st['x1'])
-    win = b[ya:yb, x0:x1]
+    y0, win = clear_of_staff(b, st, down + 1)         # past the next staff: what joins it to this one is there
+    win = win[ya - y0:yb - y0]
     lab, n = ndi.label(win)
     mask = np.zeros_like(win)
     for i, sl in enumerate(ndi.find_objects(lab)):
