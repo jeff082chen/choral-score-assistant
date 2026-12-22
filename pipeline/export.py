@@ -20,6 +20,7 @@ sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
+from corrections import cut_short  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 FERMATA_FACTOR = 2.0        # a held note lasts this many times its written length
@@ -829,7 +830,7 @@ def main():
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} holds two notes at once', file=sys.stderr)
     rep['systems_joined_by_hand'] = [dict(page=x['page'], system=x['system'] + 1, of=x['joined_by_hand']) for x in fused['systems'] if x.get('joined_by_hand')]
     rep['notes_by_hand'] = [dict(bar=i + 1, page=b['page'], voices=b['by_hand']) for i, b in enumerate(bars) if b.get('by_hand')]
-    rep['bar_lengths_to_check'] = sorted(odd_lengths(bars, per_voice) + doubtful_lengths(fused), key=lambda x: x['bar'])
+    rep['bar_lengths_to_check'] = sorted(odd_lengths(bars, per_voice) + doubtful_lengths(fused) + cut_short(fused['systems']), key=lambda x: x['bar'])
     for x in rep['bar_lengths_to_check']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
     dump_atomic(rep, os.path.join(out, 'export_report.json'), indent=1)

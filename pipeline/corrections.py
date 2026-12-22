@@ -7,10 +7,11 @@ what it is worth (dev/ablate.py)."""
 import collections, os
 from fractions import Fraction as F
 import bars as BAR
+from bar_text import text
 import decisions
 import rules
 from page_image import tie_arrives, ottava_marks, fermata_marks
-from readings import notes_of
+from readings import fill_of, notes_of
 
 
 def cross(staff):
@@ -194,6 +195,65 @@ def repeat_signs(systems):
                     n += 1
                 before_bar = b
     return n
+
+
+def left_out(bar):
+    """the events of the reading not taken, where the length of the bar chose the shorter of two readings and the
+    longer one begins with all of it (cut-short); [] anywhere else. What is compared:
+      - the notes, each by its onset counted from the start of the bar, its length and its pitch; rests are not compared;
+      - every note of the shorter reading is in the longer one (which may hold more notes under it too);
+      - a note of the longer one starts at or after the end of the shorter one, its rests counted in that end.
+    Both readings hold a note. One that differs from the shorter one in any note is not listed (measured: see the
+    development log)."""
+    if bar.get('status') != 'rule-length' or not rules.on('cut-short'):
+        return []
+    kept, other = [[dict(e, onset=F(e['onset']), dur=F(e['dur'])) for e in BAR.reading(bar, n) or []]
+                   for n in (('audiveris', 'homr') if bar.get('source') == 'audiveris' else ('homr', 'audiveris'))]
+    end, notes = fill_of(kept), notes_of(kept)
+    if not notes or not notes <= notes_of(other) or not any(e['onset'] >= end and not e['rest'] for e in other):
+        return []
+    return [e for e in other if not notes_of([e]) <= notes]
+
+
+def played(systems):
+    """-> {(id of the staff, bar): (staff, bar)}: the bar that a bar filled by the sign 'repeat the bar before'
+    (repeat_signs) plays"""
+    origin = {}
+    for s, came in zip(systems, before(systems)):
+        for st, prev in zip(s['staves'], came):
+            last = (prev[0], len(prev[0]['bars']) - 1) if len(prev) == 1 and prev[0]['bars'] else None
+            for c, b in enumerate(st['bars']):
+                if b.get('status') == 'repeat-sign' and last:
+                    origin[(id(st), c)] = origin.get((id(last[0]), last[1]), last)
+                last = (st, c)
+    return origin
+
+
+def said_left_out(bar):
+    """what is said of a bar whose longer reading was not taken (left_out)"""
+    other = 'homr' if bar.get('source') == 'audiveris' else 'Audiveris'
+    more = '; '.join(f'beat {float(e["onset"]) + 1:g}: {text([e])}' for e in left_out(bar))
+    return f'the shorter of two readings was taken and {other} read on after its end: notes may be missing from the output. {other} also read {more}'
+
+
+def cut_short(systems):
+    """the bars listed under cut-short, and the bars that play one of them by the sign 'repeat the bar before'
+    -> [dict(bar, page, system, staff, length, why)], counted from 1, bars through the piece"""
+    origin, out, n = played(systems), [], 0
+    number = {}
+    for s in systems:
+        for st in s['staves']:
+            number[id(st)] = n
+        n += len(s['staves'][0]['bars']) if s['staves'] else 0
+    for s in systems:
+        for k, st in enumerate(s['staves']):
+            for c, b in enumerate(st['bars']):
+                src, col = origin.get((id(st), c), (st, c))
+                if left_out(src['bars'][col]):
+                    of = f' (it plays bar {number[id(src)] + col + 1} by the repeat sign)' if (src, col) != (st, c) else ''
+                    out.append(dict(bar=number[id(st)] + c + 1, page=s['page'], system=s['system'] + 1, staff=k + 1, length=str(b['L']),
+                                    why=f'system {s["system"] + 1}, staff {k + 1}{of}: {said_left_out(src["bars"][col])}'))
+    return out
 
 
 def page_ties(job_work, systems):

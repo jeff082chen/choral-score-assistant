@@ -14,13 +14,15 @@ Reasons, strongest first:
   single-invalid   one engine read it and the reading does not fill the bar
   prior            the engines differ, no rule decided, the default engine (homr) was taken
   vote             the engines differ, a third engine decided
+  cut-short        the length of the bar chose the shorter of two readings, and the longer one holds all its notes and
+                   goes on after its end (corrections.left_out): notes may be missing from the output
   single           only one engine read the bar (listed with --include single)
   grace            a grace note stands on the word of homr and the local model (the bar itself may be settled)
   copied           the bar repeats the bar before by its sign, and that bar is listed: the copy is as unsure (which bar it plays is said)
   percussion       a one-line percussion staff (work/percussion.json): a bar whose strokes do not fill it, a bar where
                    nothing was read, or a whole staff not read as it stands (given to no system, lying inside a
                    five-line staff, or next to another one-line staff); the last also as a note on the system
-Bars decided by agreement or by a length or doubling rule are not listed.
+Bars decided by agreement or by a length or doubling rule are not listed, but for cut-short.
 """
 import argparse, collections, html, json, os
 from fractions import Fraction as F
@@ -30,12 +32,13 @@ from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
-from corrections import before  # noqa: E402
+from corrections import left_out, played, said_left_out  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
        'prior': 'the two engines differ and no rule decided; the default engine was kept',
        'vote': 'the two engines differ; a third engine decided',
+       'cut-short': 'the shorter of two readings was taken',      # and what the other holds: corrections.said_left_out
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
@@ -87,7 +90,7 @@ def main():
     import cv2
     work = os.path.join(a.job_dir, 'work')
     fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
-    want = {'missing', 'single-invalid', 'prior', 'vote'} | set(filter(None, a.include.split(',')))
+    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
@@ -99,17 +102,12 @@ def main():
     bar0 = 0
 
     def own_status(b):
+        if left_out(b):
+            return 'cut-short'
         return b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
     # a bar the sign 'repeat the bar before' filled (corrections.repeat_signs) plays what it copied, and so is as unsure
     # as the bar it copied: where that bar is listed, so is the copy, saying which bar it plays. Its content is unchanged
-    origin = {}
-    for s, came in zip(fused['systems'], before(fused['systems'])):
-        for k, (st, prev) in enumerate(zip(s['staves'], came)):
-            last = (prev[0], len(prev[0]['bars']) - 1) if len(prev) == 1 and prev[0]['bars'] else None
-            for c, b in enumerate(st['bars']):
-                if b.get('status') == 'repeat-sign' and last:
-                    origin[(id(st), c)] = origin.get((id(last[0]), last[1]), last)
-                last = (st, c)
+    origin = played(fused['systems'])
     for si, s in enumerate(fused['systems']):
         for k, st in enumerate(s['staves']):
             sv = vj['systems'][si]['staves'][k]
@@ -140,6 +138,9 @@ def main():
                           readings={'audiveris': text(BAR.reading(b, 'audiveris')) if BAR.reading(b, 'audiveris') is not None else None,
                                     'homr': text(BAR.reading(b, 'homr')) if BAR.reading(b, 'homr') is not None else None},
                           verdict=None, correction=None)
+                if status == 'cut-short':
+                    it['why'] = said_left_out(b)
+                    it['left_out'] = [dict(at_beat=str(F(e['onset']) + 1), reading=text([e])) for e in left_out(b)]
                 if copied:
                     sb = src[0]['bars'][src[1]]
                     it['copied_from'] = dict(bar=first[id(src[0])] + src[1], reason=own_status(sb))

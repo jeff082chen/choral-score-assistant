@@ -23,7 +23,8 @@ A rule is registered with
               sung staff, a keyboard, an instrument), page-text (the words the OCR of the whole page reads under a
               staff, voices.py), lyrics (the lyric text read under a sung staff, lyric_text.py: every text line on a
               page with a text layer, the first line only on a page of pixels).
-  makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
+  makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave; or prompt: it
+              decides nothing and records no decision, it lists a bar for review (what counts of it is the items listed)
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
               of them off it decides more (the decisions that then appear under its name are expected)
@@ -31,7 +32,7 @@ Where two readings of a bar differ and no rule decides between them (prefer-homr
 recorded under no-rule (pipeline/decisions.py): no registered rule, and nothing to switch off; the count of those
 bars is the count of disagreements nothing here can settle.
 A registration that lacks any of these, or names a kind not listed here, is refused when this module is loaded.
-A rule that changes no bar of any score we can check is a rule to take out."""
+A rule that changes no bar (a prompt: lists none) of any score we can check is a rule to take out."""
 import collections, os, re
 
 UNMEASURED = 'UNMEASURED'
@@ -40,7 +41,7 @@ READS = {'audiveris', 'homr', 'adopted'}
 WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else it looks
 FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
 EVIDENCE = WHERE | FIELDS | {'lyrics', 'page-text', 'time-signature', 'answers', 'model', 'voices'}     # and image:<detector>
-MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave'}
+MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave', 'prompt'}
 Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
 REGISTRY = {}
 
@@ -230,6 +231,10 @@ register('tied-pitch',
 register('prefer-homr',
          "where no rule decides between two readings of a bar, homr's stands (off: Audiveris' stands)",
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice', follows=['length', 'rest-or-notes', 'doubling'])
+register('cut-short',
+         'where the length of the bar chose the shorter of two readings and the longer one holds all its notes and goes on '
+         'after its end, notes may be missing from the output: the bar is listed for review',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['length', 'neighbour-bars', 'line'], makes='prompt')
 
 
 
