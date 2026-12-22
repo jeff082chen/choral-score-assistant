@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import readings  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 FERMATA_FACTOR = 2.0        # a held note lasts this many times its written length
@@ -811,6 +812,7 @@ def main():
                timbres={v: gm.NAMES[prog.get(v, prog[''])] for v in names},
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),
                audio_files=rendered, audio=dict(asked=not a.no_audio, made=rendered, of=0 if a.no_audio else len(files), lacks=lacks, failed=failed),
+               engines_missing=[dict(page=p, **m) for p in sorted({s['page'] for s in fused['systems']}) for m in readings.engines_missing(work, p)],
                soundfont=sf, minutes=round(sum(float(min(t1, total) - t0) / bpm for (t0, bpm), (t1, _) in
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
     # Every voice file that is not a section's or a divided voice's whole is one line of melody. Where one still holds

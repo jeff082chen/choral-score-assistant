@@ -530,6 +530,12 @@ def report(out, text=None):
     if adoption == 'stale':
         L += ['', "**The grace notes the local model confirmed are not used**: work/adopted.json was made from another "
               'fused.json or voices.json than the ones there now; the bars keep what the rules made of them.']
+    miss = exp.get('engines_missing') or []
+    if miss:
+        L += ['', '## Pages read by one engine only (its bars have nothing to be checked against)', '']
+        L += [f'- page {m["page"]}: {m["engine"]} has no reading of it ({m["why"]})' for m in miss]
+        for m in miss:
+            print(f'page {m["page"]}: read by one engine only, {m["engine"]} has no reading of it ({m["why"]})')
     L += ['', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
     gc = fused.get('grace_checks')

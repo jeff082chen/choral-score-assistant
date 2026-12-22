@@ -256,3 +256,19 @@
 - 從這一筆起，主線不再接受 pN.gM 格式的回答。舊回答要在「當時回答的那個提交」上，用 dev/joins_to_staves.py 轉換（--src 指定該提交的 checkout）。
 - 開發組唯一有人工 joins 的是 007（p5.g0、p5.g2）。2026-12-22 在 d5967a5 上轉換成 p5.st0-5、p5.st6-11。用 dd5dff8 重跑後，38 個產出檔和 d5967a5 加舊回答的結果逐位元相同。
 
+
+## 只有一個引擎的頁會寫明（2026-12-22）
+
+- 問題：某一頁 Audiveris 或 homr 沒有讀數時，omr.py 只在終端機印出失敗的頁碼，run.py 仍然算成功。報告裡只有全曲合計的一行，複查清單也只列出單引擎、而且長度不對的小節。使用者幾乎看不到這件事（保留組有 73 頁，開發組有 65 頁）。
+- 做法：
+  - omr.py 執行引擎時，從引擎自己印出的訊息分類原因，寫進 status.json 的 why 欄位。原因有四種：
+    - 拒讀（Audiveris 的「too low interline value」）；
+    - 逾時；
+    - 當掉（記下引擎丟出的例外名稱）；
+    - 分不出來時寫「未知」，不會省略。
+  - 引擎印出的內容照舊存進 run.log。流程裡沒有任何步驟去讀 log 檔。
+  - export_report.json 新增 engines_missing，逐頁列出缺的引擎和原因。
+  - report.md 新增一節「Pages read by one engine only」，run.log 也會逐頁印一行。
+  - 複查清單在那一頁的每個系統加一則系統說明。不逐小節列項目。
+- 音樂輸出不變。
+- 這一筆之前讀過的頁，status.json 裡沒有 why，會寫成 unknown。重跑時 omr.py 會重讀沒有讀數的頁，原因就會補上。

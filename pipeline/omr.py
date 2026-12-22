@@ -124,17 +124,31 @@ def run_page(engine, exe, img, outdir, timeout, switches=(), staves=None):
         local = os.path.join(outdir, os.path.basename(img))
         shutil.copy(img, local)
         cmd = [exe, local]
+    try:            # what the engine prints is kept in run.log, and read here for why it left no reading
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout, env=env)
+        code, said = r.returncode, r.stdout
+    except subprocess.TimeoutExpired as e:
+        code, said = 'timeout', e.stdout or b''
+    text = said.decode('utf-8', 'replace')
     with open(os.path.join(outdir, 'run.log'), 'w') as log:
-        try:
-            r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout, env=env)
-            code = r.returncode
-        except subprocess.TimeoutExpired:
-            code = 'timeout'
+        log.write(text)
     # Audiveris writes one file per movement it detects (p.mvt1.mxl, p.mvt2.mxl): keep them all, in order
     mx = sorted(glob.glob(os.path.join(outdir, '*.mxl')) + glob.glob(os.path.join(outdir, '*.musicxml')),
                 key=lambda f: [int(x) if x.isdigit() else x for x in re.split(r'(\d+)', f)])
-    return dict(code=code, musicxml=mx or None,
+    return dict(code=code, musicxml=mx or None, why=None if mx and code == 0 else why_unread(text, code),
                 omr=(glob.glob(os.path.join(outdir, '*.omr')) or [None])[0])
+
+
+def why_unread(text, code):
+    """why an engine left no reading of a page, from what it printed while it ran: 'refused: ...' (Audiveris found
+    the staff lines too close: its own message), 'timed out', 'crashed: <the exception it threw>', or 'unknown'"""
+    m = re.search(r'too low interline value of (\d+) pixels', text)
+    if m:
+        return f'refused: staff lines {m.group(1)} pixels apart, too close for it'
+    if code == 'timeout':
+        return 'timed out'
+    ex = re.findall(r'\b(\w+(?:Exception|Error))\b', text.split('Caused by')[-1]) or re.findall(r'\b(\w+(?:Exception|Error))\b', text)
+    return f'crashed: {ex[0]}' if ex else 'unknown'
 
 
 def cmd_run(a):
@@ -190,7 +204,7 @@ def cmd_run(a):
         if not ok:
             failed.append(p)
     for p, r in res:
-        st[str(p)] = dict(code=r['code'], musicxml=r['musicxml'], omr=r['omr'], source=src[p], switches=sw,
+        st[str(p)] = dict(code=r['code'], musicxml=r['musicxml'], omr=r['omr'], source=src[p], switches=sw, why=r['why'],
                           image_sha=file_hash(os.path.join(wpath(job, 'pages' if src[p] == 'orig' else 'rect'),
                                                            f'p-{p:03d}.png')))
     write_json_atomic(status_path, st, indent=1)

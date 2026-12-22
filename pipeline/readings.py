@@ -4,7 +4,7 @@
 - homr_bars, own_extents: homr's notes sorted into the bar columns of the system;
 - undot: a homr bar that overfills by the dots the image does not show;
 - notes_of, fill_of: what two readings of a bar are compared by."""
-import collections, glob, os, sys
+import collections, glob, json, os, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -47,6 +47,20 @@ def aud_dir(job_work, page):
         if glob.glob(os.path.join(d, '*.mxl')):         # only a reading of a straightened page that is gone: no reading
             d = os.path.join(job_work, 'omr', 'audiveris', f'p-{page:03d}')
     return d
+
+
+def engines_missing(job_work, page):
+    """the engines that left no reading of a page: [dict(engine, why)], why as omr.py wrote it when it ran the engine
+    (omr.why_unread; 'unknown' where it wrote none)"""
+    out = []
+    for engine, d, pat in (('Audiveris', aud_dir(job_work, page), '*.mxl'),
+                           ('homr', os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}'), '*.musicxml')):
+        if glob.glob(os.path.join(d, pat)):
+            continue
+        st = os.path.join(job_work, 'omr', engine.lower(), 'status.json')
+        why = (json.load(open(st)).get(str(page)) or {}).get('why') if os.path.exists(st) else None
+        out.append(dict(engine=engine, why=why or 'unknown'))
+    return out
 
 
 def read_audiveris(job_work, page, staves):
