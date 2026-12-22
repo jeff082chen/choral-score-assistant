@@ -69,3 +69,7 @@ def test_where_the_whole_bar_is_listed_for_its_length_it_is_not_listed_again(tmp
 
 def test_without_the_rule_it_is_not_listed(tmp_path):
     assert items(tmp_path, [bar(INNER, INNER, 'rule-length'), FULL], CSA_SKIP_RULES='reading-gap') == []
+
+
+def test_it_stands_after_every_reason_a_bar_of_a_voice_is_listed_for():
+    assert review.ORDER[-2:] == ['reading-gap', 'percussion']
