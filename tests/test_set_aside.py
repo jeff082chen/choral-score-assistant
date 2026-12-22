@@ -1,9 +1,12 @@
 """One staff alone over part of the line, in a piece whose systems have more staves: left out of the piece until the user
-says it is music of it, asked about and said on the review list (voices.assign, fuse.py, questions.py, answer.py). Made-up systems."""
-import os, sys
+says it is music of it, asked about and said on the review list (voices.assign, fuse.py, questions.py, answer.py); the
+first bar of a system begins where the system does, and notes that stand in no bar are said (fuse.py). Made-up systems."""
+import json, os, sys
+from fractions import Fraction as F
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
-import answer, fuse, questions, voices  # noqa: E402
+import answer, fuse, questions, readings, rules, voices  # noqa: E402
+from test_layout_rules import X0, X1, page, staff  # noqa: E402
 
 
 def system(n, k, x1=1000, y=1):
@@ -79,3 +82,45 @@ def test_the_merge_keeps_what_either_fusion_set_aside_unless_the_page_taken_has_
     both = dict(systems=[s(0), s(1)], set_aside=[])
     assert fuse.merge(both, a)['set_aside'] == []
 
+
+# the first bar
+
+def note(x, bar=0, rest=False):
+    return dict(bar=bar, pos=(x, 0), rest=rest, onset=F(0), dur=F(1), pitches=[('C', 0, 4)], ties=[False], voice=1)
+
+
+def columns(x, rest=False):
+    sts = [dict(staff(100), x0=200), dict(staff(160), x0=X0)]
+    A = {0: dict(extents=[(200, 550), (550, X1)], kind=None)}
+    H = {1: dict(events=[note(x, 0, rest), note(400, 0), note(700, 1)])}
+    made = []
+    return fuse.system_columns([0, 1], sts, A, H, page(sts, [550, X1 - 1]), made)[0], [m[:2] for m in made]
+
+
+def test_the_first_bar_begins_where_the_system_does_when_a_note_stands_before_it():
+    ext, made = columns(150)
+    assert ext == [(X0, 550), (550, X1)] and made == [('first-column', 'extents')]
+
+
+@pytest.mark.parametrize('x, rest', [(300, False), (150, True), (X0 - 20, False)])     # inside; a rest; left of the system
+def test_the_first_bar_stays_as_measured_otherwise(x, rest):
+    assert columns(x, rest) == ([(200, 550), (550, X1)], [])
+
+
+def test_first_column_off_leaves_it(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'first-column'})
+    assert columns(150) == ([(200, 550), (550, X1)], [])
+
+
+def test_notes_in_no_bar_are_said_and_rests_are_not():
+    ev = [note(90), note(95, rest=True), note(400), note(700, 1), note(800, 2)]
+    ext = [(100, 550), (550, 1000)]
+    said, = fuse.in_no_bar(ev, readings.homr_bars(ev, ext), ext, 1)
+    assert said.startswith('staff 2:') and '(1): C4 quarter' in said
+    assert fuse.in_no_bar(ev[1:], readings.homr_bars(ev[1:], ext), ext, 1) == []
+
+
+def test_a_note_homr_s_own_measure_puts_in_a_bar_is_not_lost():
+    ev = [note(90), note(400), note(700, 1)]                  # as many measures as bars: the place decides nothing
+    ext = [(100, 550), (550, 1000)]
+    assert sum(map(len, readings.homr_bars(ev, ext))) == 3 and fuse.in_no_bar(ev, readings.homr_bars(ev, ext), ext, 0) == []

@@ -486,6 +486,14 @@ def system_columns(idx, staves, A, H, binimg, made):
                 ext = new
             if said:
                 conflict = (conflict + '; ' if conflict else '') + '; '.join(said)
+    if ext and not own and rules.on('first-column'):
+        # the first bar begins where the system does. Audiveris measures it from one staff, and a staff that sets in
+        # later on the page (a bent or pale left edge) would leave the first notes of the others in no bar.
+        early = [e['pos'][0] for j in idx if j in H for e in H[j]['events'] if not e.get('rest') and span['x0'] <= e['pos'][0] < ext[0][0]]
+        if early:
+            new = [(span['x0'], ext[0][1])] + ext[1:]
+            made.append(('first-column', 'extents', [list(e) for e in ext], [list(e) for e in new], ('homr', 'image:staves')))
+            ext = new
     if lean:
         conflict = (conflict + '; ' if conflict else '') + lean[0]      # the first: both calls look at the same system
     if ext is not None and out_of_order(ext, sp):
@@ -499,6 +507,15 @@ def system_columns(idx, staves, A, H, binimg, made):
         # score has a system neither engine reads and the bar numbers after it go wrong.
         return None, own, conflict
     return ext, own, conflict
+
+
+def in_no_bar(events, bars, ext, pos):
+    """homr's notes of a staff (the pos-th of its system) that homr_bars could put in no bar, for the system's notes: said,
+    not dropped in silence. -> [the sentence] or []"""
+    lost = [e for e in events if not e['rest'] and not any(xa <= e['pos'][0] < xb for xa, xb in ext)]
+    if not lost or sum(map(len, bars)) == len(events):      # put by homr's own measures: every note is in a bar
+        return []
+    return [f'staff {pos + 1}: notes homr read outside every bar of the system are not in the output ({len(lost)}): {bar_text.text(lost)}']
 
 
 def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None):
@@ -522,11 +539,12 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         if ext is None:
             continue
         ncol = len(ext)
-        rows = []
+        rows = []; outside = []
         for pos, j in enumerate(idx):
             a = A.get(j); h = H.get(j)
             a_bars = a['bars'] if a and len(a['bars']) == ncol else None
             h_bars = homr_bars(h['events'], ext, own) if h else None
+            outside += in_no_bar(h['events'], h_bars, ext, pos) if h else []
             slot = (page, si, pos)
             # a bar the image shows to hold only the sign 'repeat the bar before' has no reading of its own: what the
             # engines make of the sign (nothing, a rest, made-up notes) is set aside, and the bar is filled from the
@@ -551,6 +569,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             sysrec['joined'] = joins[tuple(idx)]          # the sizes of the groups of staves this system was put together from
         if conflict:
             sysrec['conflicts'].append(conflict)
+        sysrec['conflicts'] += outside
         made += joins_held(joins, image_groups, idx, lambda j: number.get(id(staves[j])))
         made += [('staff-from-engine', 'staff', None, pos, ('audiveris', 'image:staves')) for pos, j in enumerate(idx) if id(staves[j]) in added]
         # What belongs to the whole system (the length of a bar, the key, a fermata) is decided by the staves

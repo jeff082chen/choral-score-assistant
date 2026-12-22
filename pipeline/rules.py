@@ -112,6 +112,9 @@ register('image-bar-lines',
 register('bar-line-gap',
          "homr's bars, where the image shows more or fewer bar lines than homr's count: each bar line goes onto the one image bar line standing between the notes of the two bars, if there is exactly one",
          thresholds=[], reads=['homr'], evidence=['image:barlines', 'staff'], makes='layout')
+register('first-column',
+         "the first bar of a system begins at the system's left edge where homr reads a note between that edge and the start of Audiveris's first bar",
+         thresholds=[], reads=['homr'], evidence=['image:staves'], makes='layout')
 register('repeat-sign',
          "a bar holding only the sign 'repeat the bar before' plays the bar before it (the sign as the image shows it, "
          "or as Audiveris read it; off: neither)",
