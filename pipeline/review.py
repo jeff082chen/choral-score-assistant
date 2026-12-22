@@ -17,9 +17,12 @@ Reasons, strongest first:
   single           only one engine read the bar (listed with --include single)
   grace            a grace note stands on the word of homr and the local model (the bar itself may be settled)
   copied           the bar repeats the bar before by its sign, and that bar is listed: the copy is as unsure (which bar it plays is said)
+  percussion       a one-line percussion staff (work/percussion.json): a bar whose strokes do not fill it, a bar where
+                   nothing was read, or a whole staff not read as it stands (given to no system, lying inside a
+                   five-line staff, or next to another one-line staff); the last also as a note on the system
 Bars decided by agreement or by a length or doubling rule are not listed.
 """
-import argparse, html, json, os
+import argparse, collections, html, json, os
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 from bar_text import text
@@ -36,8 +39,42 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
        'unseen': 'the local model was to look at this place but no picture of it could be cut from the page; the rules\' choice stands',
-       'copied': 'this bar holds the sign \'repeat the bar before\' and plays a bar that is itself listed for review'}
+       'copied': 'this bar holds the sign \'repeat the bar before\' and plays a bar that is itself listed for review',
+       'percussion': 'a one-line percussion staff (percussion.py) that was not read as it stands: see why'}
 ORDER = list(WHY)
+
+
+def percussion_items(work, fused):
+    """what percussion.py could not read as it stands -> (review items, notes on whole systems); bars counted from 1
+    as the review counts them (the index of percussion.json plus one)"""
+    path = os.path.join(work, 'percussion.json')
+    if not os.path.exists(path):
+        return [], []
+    pj = json.load(open(path))
+    systems = fused['systems']
+    items, notes = [], []
+
+    def item(iid, page, system, part, bar, why):
+        return dict(id=iid, page=page, system=system, staff=None, bar_in_system=None, bar=bar, role='percussion', part=part,
+                    reason='percussion', why=why, verdict=None, correction=None)
+    for u in pj.get('unsolved') or []:
+        items.append(item(f'perc.p{u["page"]}.b{u["bar"] + 1}', u['page'], systems[u['system']]['system'] + 1, u['staff'], u['bar'] + 1,
+                          'the strokes read do not fill the bar: ' + u['note']))
+    empty = collections.defaultdict(list)     # one item for a staff of a system, its empty bars named
+    for u in pj.get('empty_bars') or []:
+        empty[(u['system'], u['page'], u['staff'])].append(u['bar'] + 1)
+    for (si, page, staff), bars in empty.items():
+        system = systems[si]['system'] + 1
+        why = (f'nothing was read in bar{"s" if len(bars) > 1 else ""} {", ".join(map(str, bars))} of this staff, not even a rest: '
+               'silent in the output')
+        items.append(item(f'perc.p{page}.s{system}.{staff}.empty', page, system, staff, bars[0], why))
+        notes.append(dict(page=page, system=system, note=f'one-line staff {staff}: {why}'))
+    for u in pj.get('unsure_lines') or []:
+        system = None if u['near'] is None else u['near'] + 1
+        why = (f'a one-line staff at y {u["y"]} ({u["strokes"]} strokes, {u["rests"]} rests found on it): ' + '; '.join(u['why']))
+        items.append(item(f'perc.p{u["page"]}.y{u["y"]}', u['page'], system, 'one-line staff', None, why))
+        notes.append(dict(page=u['page'], system=system, note=why))
+    return items, notes
 
 
 def main():
@@ -137,13 +174,19 @@ def main():
                 items.append(it)
         bar0 += s['ncol']
     notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]
-    items.sort(key=lambda i: (ORDER.index(i['reason']), i['bar'], i['staff']))
+    pi, pn = percussion_items(work, fused)
+    items += pi; notes += pn
+    items.sort(key=lambda i: (ORDER.index(i['reason']), i['bar'] or 0, i['staff'] or 0))
     total = sum(len(st['bars']) for s in fused['systems'] for st in s['staves'])
     dump_atomic(dict(bars_total=total, listed=len(items), system_notes=notes, items=items),
                 os.path.join(out, 'review.json'), ensure_ascii=False, indent=1, default=str)
     e = html.escape
     rows = []
     for i in items:
+        if i['reason'] == 'percussion':
+            rows.append(f'<section><h3>percussion: page {i["page"]}, system {i["system"]}, {e(str(i["part"]))}'
+                        f'{", bar " + str(i["bar"]) if i["bar"] else ""}</h3><p>{e(i["why"])}</p></section>')
+            continue
         rows.append(f'<section><h3>{e(i["reason"])}: page {i["page"]}, system {i["system"]}, staff {i["staff"]}'
                     f'{" (" + e(i["part"]) + ")" if i["part"] else ""}, bar {i["bar"]}</h3><p>{e(i["why"])}</p>'
                     + (f'<img src="{e(i["image"])}">' if i.get('image') else '<p>(no page image)</p>')

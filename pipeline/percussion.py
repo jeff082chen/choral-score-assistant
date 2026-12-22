@@ -4,7 +4,7 @@
 usage: percussion.py JOB.json [--lang eng]
 needs: work/fused.json, the Audiveris books work/omr/audiveris/p-NNN/*.omr (run with one-line staves switched on)
 writes: work/percussion.json  {instruments: [{name, bars: {bar index: [[onset, length, place]]}, printed, continued}],
-                               unsolved: [...]}
+                               unsolved: [...], empty_bars: [...], unsure_lines: [...]}
 
 Neither engine gives the rhythm of such a staff reliably (Audiveris finds the line, the heads, the rests, flags and
 dots, but misses beams, and there is no second reading), so the lengths are worked out here from what is sure:
@@ -75,6 +75,33 @@ def marks(omr):
     one = {st.get('id') for st in r.iter('one-line-staff')}
     heads = [(b[0] + b[2] / 2, b[1] + b[3] / 2) for h in r.iter('head') if h.get('staff') not in one for b in [box(h)] if b]
     return sorted(out, key=lambda s: s['y']), heads
+
+
+def unsure_lines(lines, systems, placed):
+    """what is said about the one-line staves of a page that are not read as they stand (nothing here changes what is
+    read): lines, the one-line staves of the page (marks); systems, the page's systems (fused); placed, the ids of the
+    lines given to a system -> [dict(y, strokes, rests, near: the system above it on the page or None, why: [...])]
+    - not placed: a staff is given to the system under it; one under the last system of the page is given to none
+    - inside a five-line staff: it lies between the top and bottom lines of a staff of a system (a line of that
+      staff taken for a one-line staff)
+    - next to another: within as far of another one-line staff as a stroke may stand from its own line (the 1.5
+      spacings of a second voice, main), so the two are one staff found twice"""
+    out = []
+    for k, l in enumerate(lines):
+        y = l['y']
+        sp = systems[0]['staves'][0]['spacing'] if systems else 0
+        above = [s for s in systems if s['staves'][-1]['bottom'] < y]
+        why = []
+        if id(l) not in placed:
+            why.append('not placed: no system is under it on the page, so no bar of it is read')
+        if any(st['top'] <= y <= st['bottom'] for s in systems for st in s['staves']):
+            why.append('inside a five-line staff: it may be a line of that staff, not a staff of its own')
+        if any(abs(m['y'] - y) <= 1.5 * sp for j, m in enumerate(lines) if j != k):
+            why.append('next to another one-line staff: it may be the same staff found twice')
+        if why:
+            out.append(dict(y=round(y), strokes=sum(not i['rest'] for i in l['items']), rests=sum(i['rest'] for i in l['items']),
+                            near=above[-1]['system'] if above else None, why=why))
+    return out
 
 
 def anchors(system, col, heads):
@@ -177,7 +204,7 @@ def main():
     from common import load_job, wpath
     work = wpath(load_job(a.job))
     fused = BAR.rules(work)
-    by_page = {}; first_bar = 0; rows = []; unsolved = []; numbers = []; unread = {}
+    by_page = {}; first_bar = 0; rows = []; unsolved = []; numbers = []; unread = {}; placed = set(); empty = []
     prev_page, prev_bottom, last = None, 0, []
     for si, s in enumerate(fused['systems']):
         p = s['page']
@@ -191,6 +218,7 @@ def main():
             prev_page, prev_bottom = p, 0
         top = s['staves'][0]['top']; sp = s['staves'][0]['spacing']
         mine = [l for l in lines if prev_bottom < l['y'] < top]
+        placed |= {id(l) for l in mine}
         named = []
         for k, l in enumerate(mine):
             above = mine[k - 1]['y'] if k else prev_bottom
@@ -216,7 +244,8 @@ def main():
                 if far and len(far) < len(its):      # a second voice written away from the line: not read
                     its = [i for i in its if i not in far]
                     unread.setdefault(name, set()).add(p)
-                if not its:
+                if not its:         # nothing read in the bar, not even a rest: said, not passed over
+                    empty.append(dict(page=p, system=si, staff=name, bar=first_bar + col))
                     continue
                 A, L = anchors(s, col, heads)
                 r = solve(its, A, L)
@@ -234,6 +263,8 @@ def main():
             last = [(len(mine) - 1 - k, n) for k, (n, _) in enumerate(named)]
         prev_bottom = s['staves'][-1]['bottom']; first_bar += s['ncol']
     total = first_bar
+    unsure = [dict(page=p, **u) for p, ((lines, _), _) in sorted(by_page.items())
+              for u in unsure_lines(lines, [s for s in fused['systems'] if s['page'] == p], placed)]
     # a staff that is named only further on (its first bars are rests) has that name from its first bar
     later = {}
     for r in rows:
@@ -263,10 +294,11 @@ def main():
                 i['bars'].setdefault(stop, [x for x in i['bars'][src] if F(x[0]) < beat])
             i['continued'].append(dict(from_bar=src, to_bar=stop, printed_number=n, beat=beat, page=r['page'], system=r['system'], text=r['text']))
     out = dict(instruments=[dict(i, bars={str(k): v for k, v in sorted(i['bars'].items())}) for i in inst.values()],
-               unsolved=unsolved, first_bar_number=off, second_voice_not_read={spelled.get(k.lower(), k): sorted(v) for k, v in unread.items()})
+               unsolved=unsolved, empty_bars=empty, unsure_lines=unsure, first_bar_number=off, second_voice_not_read={spelled.get(k.lower(), k): sorted(v) for k, v in unread.items()})
     dump_atomic(out, os.path.join(work, 'percussion.json'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(staves={i['name']: dict(printed=len(i['printed']), bars=len(i['bars']), continued=[(c['from_bar'], c['to_bar']) for c in i['continued']])
-                                  for i in inst.values()}, unsolved=len(unsolved), first_bar_number=off), ensure_ascii=False))
+                                  for i in inst.values()}, unsolved=len(unsolved), empty_bars=len(empty), unsure_lines=len(unsure),
+                      first_bar_number=off), ensure_ascii=False))
 
 
 if __name__ == '__main__':
