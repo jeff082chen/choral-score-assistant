@@ -69,7 +69,7 @@ def test_a_page_of_pixels_reads_the_first_line_once_and_keeps_it(tmp_path, monke
 def test_a_page_with_a_text_layer_reads_every_line_from_it(tmp_path, monkeypatch):
     job = job_with_page(tmp_path, 'vector')
     monkeypatch.setattr(LD, 'text_bands', lambda b, st, next_top=None: [(150, 170), (180, 200)])
-    monkeypatch.setattr(LD, 'pdf_words', lambda job, p, info: [dict(x0=110, x1=130, y0=152, y1=168, text='la'),
+    monkeypatch.setattr(LD, 'pdf_words', lambda job, p, info, lang: [dict(x0=110, x1=130, y0=152, y1=168, text='la'),
                                                                dict(x0=110, x1=130, y0=182, y1=198, text='lo')])
     recs = [dict(sid='p1.s0.st0', page=1, x0=100, x1=380, s=10, segs=[[100, 100, 10], [380, 100, 10]])]
     got = lyric_text.read(job, recs, 'eng', ocr=lambda *a: 1 / 0)['p1.s0.st0']
