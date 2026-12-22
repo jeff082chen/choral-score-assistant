@@ -170,6 +170,22 @@ def test_a_bar_taken_by_two_merges_notes_in_the_second_the_fusion_the_first_took
                                                      ('h.octave', 1, 0, two)], key=str)
 
 
+def test_one_engine_alone_does_not_replace_a_bar_the_two_engines_differ_in():
+    # the second Audiveris reading has nothing in the bar, so its fusion holds homr alone: that settles nothing, and the
+    # bar stays disputed and uncertain (on the review list). The other way round the dispute is brought to light
+    def fusion(status):
+        bar = dict(status=status, L=F(4), events=[], uncertain=status == 'prior')
+        return dict(systems=[dict(page=1, system=0, ncol=1, staves=[dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single', bars=[bar])])])
+    bar = lambda f: f['systems'][0]['staves'][0]['bars'][0]
+    kept, got = merged(fusion('prior'), fusion('single'))
+    assert (bar(kept)['status'], bar(kept)['uncertain'], got) == ('prior', True, [])
+    shown, got = merged(fusion('single'), fusion('prior'))
+    assert (bar(shown)['status'], bar(shown)['uncertain'], [r['field'] for r in got]) == ('prior', True, ['a'])
+    assert merged(fusion('single'), fusion('single'))[1] == merged(fusion('prior'), fusion('prior'))[1] == []
+    # nor does a dispute replace what a rule decided, a bar of cross heads included (there a tie goes to the second reading)
+    assert not fuse.better_evidence(dict(status='prior', L=F(4)), dict(status='rule-doubling', L=F(4)), heads_win=True)
+
+
 def test_a_page_taken_whole_by_a_second_merge_notes_the_fusion_the_first_took_it_from():
     st = lambda status, n: dict(clef=('G', 2, 0), shift=0, a_oct=None, kind='single', bars=[dict(status=status, L=F(4), events=[]) for _ in range(n)])
     fusion = lambda n, status: dict(systems=[dict(page=1, system=0, ncol=n, staves=[st(status, n)])])

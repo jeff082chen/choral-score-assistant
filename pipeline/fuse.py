@@ -142,12 +142,14 @@ def bar_lengths(cols, usual, before=None):
     return out
 
 
-RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'single': 3, 'prior': 4, 'single-invalid': 5, 'missing': 6}
+RANK = {'repeat-sign': 1, 'agree': 0, 'rule-length': 1, 'rule-doubling': 2, 'prior': 3, 'single': 4, 'single-invalid': 5, 'missing': 6}
 
 
 def better_evidence(by, bx, heads_win=False):
     """second-reading: does the other fusion's bar `by` rest on better evidence than the bar `bx` it would replace (the
-    order of RANK; `heads_win`: a tie goes to `by`)? Two statuses of `by` are no evidence for taking it:
+    order of RANK; `heads_win`: a tie goes to `by`)? One engine alone (single) is no better evidence than two that differ
+    (prior): that the other reading has nothing in the bar settles no dispute, and the bar must stay on the review list.
+    Two statuses of `by` are no evidence for taking it:
     - rule-doubling: the doubling rule is no evidence in a merge, either way. It decides by the pitches another staff
       has, and a whole bar read in the wrong clef can share them by chance. So a bar of the other fusion that it decided
       replaces nothing, and one of this fusion that it decided gives way to a bar whose length, or both engines, decide.
@@ -184,8 +186,8 @@ def merge(main, alt, heads=False, variants=('', '')):
     """Two fusions of the same pages that differ only in which Audiveris reading was used. Audiveris reads bent
     pages better when they are straightened and flat pages better as they are, and no measure of the bend
     separates the two cases reliably, so both readings are made and each bar takes the fusion in which it was
-    decided on better evidence (both engines agree > a rule decided > one engine only > fixed preference; what counts
-    as evidence there: better_evidence). The second Audiveris reading therefore counts only where it is confirmed by
+    decided on better evidence (both engines agree > a rule decided > both read it and differ, fixed preference > one
+    engine only; what counts as evidence there: better_evidence). The second Audiveris reading therefore counts only where it is confirmed by
     homr or by the bar's length; ties keep `main`.
     `heads`: the second reading looked for cross noteheads; in a bar of such notes it knows more and also wins a tie.
     A page whose systems or bar columns differ between the two is taken whole from the fusion with more agreeing bars."""
