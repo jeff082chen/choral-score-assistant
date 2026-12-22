@@ -116,7 +116,8 @@ register('first-column',
          "the first bar of a system begins at the system's left edge where homr reads a note between that edge and the start of Audiveris's first bar",
          thresholds=[], reads=['homr'], evidence=['image:staves'], makes='layout',
          departs="where Audiveris took several bars at the head of the system for one, the first bar becomes as wide as all of them; it held none of "
-                 "their notes before, so it is left so until the count of bars is settled (seen once on the development scores, on a page taken from the other reading)")
+                 "their notes before, so it is left so until the count of bars is settled (seen once on the development scores, on a page taken from the other reading). UNVERIFIED: on scores "
+                 "not seen before it changed one bar, wrong before and after; no harm and no evidence")
 register('repeat-sign',
          "a bar holding only the sign 'repeat the bar before' plays the bar before it (the sign as the image shows it, "
          "or as Audiveris read it; off: neither)",
@@ -255,7 +256,8 @@ register('not-filled',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length', 'voices'], makes='prompt', follows=['past-end', 'cut-short'])
 register('drum-rest',
          'a bar of a percussion staff that only one engine read, and read as silent, is listed for review '
-         '(UNVERIFIED: of 25 such bars of the development scores 9 had something printed, all of them in one score; on other staves 2 of 36)',
+         '(UNVERIFIED: of 25 such bars of the development scores 9 had something printed, all of them in one score; on other staves 2 of 36; '
+         'no such bar in the scores not seen before: no harm and no evidence)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['clef'], makes='prompt')
 register('length-other',
          'where a page was read twice by Audiveris and the two fusions take a bar to be of different lengths, the bar is listed for review '

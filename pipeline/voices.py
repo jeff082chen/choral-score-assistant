@@ -425,6 +425,7 @@ def assign(fused, info):
     # is no part of the piece: a bar too many moves every bar number after it.
     # UNVERIFIED: NARROW was not set for this. Of the four one-staff systems of the development scores the two that are no
     # music of the piece are 0.28 and 0.59 of the usual width, so one lies right at the limit; the other two are over 0.9.
+    # The scores not seen before have no such system: no harm and no evidence.
     most = collections.Counter(len(s['staves']) for s in systems).most_common(1)[0][0] if systems else 0
     alone = lambda s: len(s['staves']) == 1 and most > 1 and usual and 0 < width(s) < NARROW * usual
     named = lambda r: bool(label_voices(r['label']) or solo_name(r['label']))
