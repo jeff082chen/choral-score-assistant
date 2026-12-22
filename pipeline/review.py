@@ -56,7 +56,6 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'past-end': 'notes of a voice end after the end of the bar',      # and which notes, in main
        'not-filled': 'the notes and rests kept do not fill the bar exactly',      # and by how much: main
        'drum-rest': 'only one engine read this bar of a percussion staff, and read no note in it: strokes or a repeat sign may be printed there',
-       'reading-gap': 'the reading taken ends with the bar but has a gap in it that no note and no rest fills',      # and where: main
        'other-reading': 'another reading of the page left this bar in doubt, with other notes than those kept',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
        'single': 'only one engine read this bar',
@@ -64,6 +63,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
        'unseen': 'the local model was to look at this place but no picture of it could be cut from the page; the rules\' choice stands',
        'copied': 'this bar holds the sign \'repeat the bar before\' and plays a bar that is itself listed for review',
+       'reading-gap': 'the reading taken ends with the bar but has a gap in it that no note and no rest fills',      # and where: main. After the reasons bars of voices have: nearly all are accompaniment
        'percussion': 'a one-line percussion staff (percussion.py) that was not read as it stands: see why'}
 ORDER = list(WHY)
 
