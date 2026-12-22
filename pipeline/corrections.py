@@ -243,6 +243,25 @@ def played(systems):
     return origin
 
 
+DOUBTED = ('missing', 'single-invalid', 'prior', 'vote')      # the statuses of a bar that good evidence did not settle
+
+
+def doubted(bar):
+    """why a bar is on the review list by its own readings: cut-short, one of DOUBTED, or None"""
+    return 'cut-short' if left_out(bar) else bar.get('status') if bar.get('status') in DOUBTED else None
+
+
+def other_reading(bar):
+    """a bar settled in the fusion it was taken from, while another fusion of the page could not settle it and had taken other
+    notes there -> dict(reason, taken) of the latest such fusion; None anywhere else. What is compared: the notes by onset,
+    length and pitch; rests are not compared. A bar a sign repeats is none."""
+    if not rules.on('other-reading') or bar.get('again') or doubted(bar):
+        return None
+    heads = lambda evs: sorted((F(e['onset']), F(e['dur']), *map(str, p)) for e in evs or [] if not e['rest'] for p in e['pitches'])
+    kept = heads(BAR.adopted(bar))
+    return next((x for x in reversed(bar.get('doubted_there') or []) if heads(x['taken']) != kept), None)
+
+
 def said_left_out(bar):
     """what is said of a bar whose longer reading was not taken (left_out)"""
     other = 'homr' if bar.get('source') == 'audiveris' else 'Audiveris'
