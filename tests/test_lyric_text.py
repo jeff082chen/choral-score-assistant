@@ -53,6 +53,12 @@ def job_with_page(tmp_path, kind):
     return dict(work=str(work), pdf='x.pdf')
 
 
+def test_the_lines_of_a_staff_end_at_the_next_sung_staff(monkeypatch):
+    monkeypatch.setattr(LD, 'text_bands', lambda b, st, next_top=None: next_top)
+    st = lambda y: dict(x0=100, x1=380, s=10, top=lambda x: y, bot=lambda x: y + 40)
+    assert [n for _, n in lyric_text.page_lines(None, [st(100), st(500), st(300)])] == [300, None, 500]
+
+
 def test_a_page_of_pixels_reads_the_first_line_once_and_keeps_it(tmp_path, monkeypatch):
     job = job_with_page(tmp_path, 'raster')
     monkeypatch.setattr(LD, 'text_bands', lambda b, st, next_top=None: [(150, 170), (180, 200)])

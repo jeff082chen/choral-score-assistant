@@ -48,6 +48,15 @@ def geometry(job, r):
                 bot=lambda x: conv(x, line_at(segs, x)[0] + 4 * line_at(segs, x)[1]))
 
 
+def page_lines(b, sts):
+    """the text lines under each of the sung staves of a page (sts, by geometry; b, the page in black and white):
+    (staff, its lines from the top down)"""
+    for st in sts:
+        xm = (st['x0'] + st['x1']) / 2
+        below = [o['top'](xm) for o in sts if o['top'](xm) > st['bot'](xm) + 2 * st['s']]
+        yield st, LD.text_bands(b, st, min(below) if below else None)
+
+
 def read(job, recs, lang='eng', source='auto', ocr=None):
     """-> {sid: dict(bands=[[top, bottom], ...], lines=[syllables of each line, or None where not read], lang)}.
     ocr(gray, x0, x1, top, bottom, s, lang) reads a line (lyrics_detect.ocr_band; a test passes its own)"""
@@ -67,10 +76,7 @@ def read(job, recs, lang='eng', source='auto', ocr=None):
         # readings by ocr.key of the line's pixels (and where they start: the syllables' x count from there)
         cache = {k: v for k, v in (json.load(open(cpath)) if os.path.exists(cpath) else {}).items() if len(k) == 64}
         n = len(cache)
-        for st in sts:
-            xm = (st['x0'] + st['x1']) / 2
-            below = [o['top'](xm) for o in sts if o['top'](xm) > st['bot'](xm) + 2 * st['s']]
-            bands = LD.text_bands(b, st, min(below) if below else None)
+        for st, bands in page_lines(b, sts):
             lines = []
             for i, band in enumerate(bands):
                 syl = LD.band_words(words, st, band) if vector else []

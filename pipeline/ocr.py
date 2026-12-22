@@ -134,9 +134,22 @@ def lacking(lang):
     return [x for x in (lang or '').split('+') if x and x not in have]
 
 
-def tesseract(args, who, data=None):
+def script_of(png, who):
+    """what tesseract takes the script of an image (PNG bytes) for (its osd: Latin, Han, Japanese, Cyrillic, ...) ->
+    (name, its confidence), (None, None) where it finds too few characters to say, or None where its osd file is not
+    installed (tesseract says so on stderr, as for a language)"""
+    got = tesseract(['stdin', '-', '-l', 'osd', '--psm', '0'], who, data=png, no_answer='Too few characters')
+    if got is None:
+        return None
+    said = dict(x.split(':', 1) for x in got.decode('utf-8', 'replace').splitlines() if ':' in x)
+    name = said.get('Script', '').strip() or None
+    return name, float(said['Script confidence']) if name else None
+
+
+def tesseract(args, who, data=None, no_answer=None):
     """tesseract's stdout (bytes) for tesseract ARGS (data on stdin where args read 'stdin'), or None where a language
-    pack asked for with -l is not installed"""
+    pack asked for with -l is not installed. no_answer: words on stderr with which tesseract fails for an image it can
+    say nothing of: b'', and no failure of the run"""
     if shutil.which('tesseract') is None:
         die(f'{who}: tesseract not found: install tesseract, then run again')
     if data_dir() and not os.path.isdir(data_dir()):
@@ -156,6 +169,8 @@ def tesseract(args, who, data=None):
         # a config (the output format: tsv) tesseract did not find: it writes plain text instead and ends with 0
         die(f'{who}: tesseract has no config {", ".join(gone)} in its folder ({data_dir() or "its own"})'
             + (f': python dev/tessdata.py configs --from TESSERACT_FOLDER --dir {data_dir()}' if data_dir() else ''))
+    if r.returncode and no_answer and no_answer in r.stderr.decode('utf-8', 'replace'):
+        return b''
     if r.returncode:
         last = r.stderr.decode('utf-8', 'replace').strip().splitlines()
         die(f'{who}: tesseract failed ({r.returncode})' + (f': {last[-1]}' if last else ''))
