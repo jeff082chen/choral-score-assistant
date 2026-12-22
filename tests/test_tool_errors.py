@@ -66,10 +66,12 @@ def test_pdftotext_gives_its_text(path):
     assert render.pdftotext(['score.pdf', '-'], 'render.py', 1) == 'Kyrie eleison'
 
 
-def test_the_text_layer_stops_where_pdftotext_is_not_there(path, capsys):
+def test_the_text_layer_stops_where_pdftotext_is_not_there(path, capsys, tmp_path):
+    from pypdf import PdfWriter
+    w = PdfWriter(); w.add_blank_page(600, 800); w.write(str(tmp_path / 'score.pdf'))
     info = dict(crop=[0, 0, 600, 800], rotate=0, img_w=1200)
     with pytest.raises(SystemExit):
-        lyrics_detect.pdf_words(dict(pdf='score.pdf'), 1, info)
+        lyrics_detect.pdf_words(dict(pdf=str(tmp_path / 'score.pdf')), 1, info, 'eng')
     assert 'the text layer: pdftotext not found' in capsys.readouterr().err
 
 

@@ -22,7 +22,10 @@ A rule is registered with
               And: image:<detector>, time-signature, answers, model, voices (the role voices.py gives a staff: a
               sung staff, a keyboard, an instrument), page-text (the words the OCR of the whole page reads under a
               staff, voices.py), lyrics (the lyric text read under a sung staff, lyric_text.py: every text line on a
-              page with a text layer, the first line only on a page of pixels).
+              page with a text layer, the first line only on a page of pixels. Which words of a text layer are text is
+              decided in text_layer.py with no number to set, by ISO 32000-1 9.10.2 (codes that lead to no character) and
+              9.3.6 (invisible text); its conditions were settled after its results on 001-121 had been seen, so that no
+              word is misjudged there is not evidence for it: that has to come from other scores).
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
