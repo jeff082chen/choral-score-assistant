@@ -5,7 +5,8 @@ syllables on the notes) go by the same text.
 A sung staff is a staff voices.py gives the role voice with a voice named (sung_staff); the text under any other
 staff (a keyboard's pedal marks, a cue, the words of the staff below) is not read here.
 The lines are found in the image of the page (lyrics_detect.text_bands). On a page with a text layer (vector) the
-words of every line are taken from it; on a page of pixels only the first line is read, by OCR (one tesseract
+words of every line are taken from it, those that are text (pipeline/text_layer.py; a first line without one is read
+by OCR); on a page of pixels only the first line is read, by OCR (one tesseract
 call a staff, as the lyrics step made before), and the other lines stay unread (None): reading them would cost one
 OCR call more a line. The OCR of a line is kept in work/ocr/lyrics-p-NNN.LANG.json under ocr.key: the
 line's pixels, where they start, the language, tesseract's parameters, language folder and version (as the page
@@ -62,7 +63,7 @@ def read(job, recs, lang='eng', source='auto', ocr=None):
         gray = np.array(Image.open(img).convert('L'))
         b = binarize(gray)
         vector = source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector'
-        words = LD.pdf_words(job, p, info[str(p)]) if vector else []
+        words = LD.pdf_words(job, p, info[str(p)], lang) if vector else []
         cpath = os.path.join(wpath(job, 'ocr'), f'lyrics-p-{p:03d}.{lang}.json')
         # readings by ocr.key of the line's pixels (and where they start: the syllables' x count from there)
         cache = {k: v for k, v in (json.load(open(cpath)) if os.path.exists(cpath) else {}).items() if len(k) == 64}
