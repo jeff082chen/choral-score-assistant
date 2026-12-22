@@ -1,6 +1,6 @@
 """The words of a text layer that are text (pipeline/text_layer.py), on small PDFs made here and read with the real
 pdftotext: judged by what the PDF records, never by whether a word looks like one."""
-import os, re, shutil, sys
+import json, os, re, shutil, sys
 import pytest
 from pypdf import PdfWriter
 from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject, TextStringObject)
@@ -163,3 +163,92 @@ def test_a_form_that_draws_itself_is_walked_once(tmp_path):
     x = page['/Resources']['/XObject'].raw_get('/X')
     x.get_object()['/Resources'][N('/XObject')] = DictionaryObject({N('/X'): x})
     assert text_layer.shown(page, r)[1] == {0: 4}
+
+
+# a page whose text layer cannot be taken apart is read as a page without one, and that is said
+
+def broken(tmp_path, how):
+    if how == 'font':
+        f = lambda w: DictionaryObject({k: v for k, v in font(w).items() if k != '/DescendantFonts'})
+        return pdf(tmp_path, at(150, [40]) + PLAIN, lambda w: dict(F=f(w), P=simple()))
+    return pdf(tmp_path, PLAIN + b'BT (sung', lambda w: dict(P=simple()))
+
+
+WHY = dict(font='its composite font /Test has no descendant font', content='pypdf: Stream has ended unexpectedly')
+
+
+@pytest.mark.parametrize('content, fonts, why', [
+    (at(150, [40]), lambda w: dict(F=NumberObject(3)), 'its font /F is not a dictionary'),
+    (b'BT Tf ET', lambda w: dict(P=simple()), 'the operator Tf of its content has no operand'),
+    (b'BT /P Tr ET', lambda w: dict(P=simple()), 'the operator Tr of its content has no number'),
+    (at(150, [40]), lambda w: dict(F=font(w, b'no map')), 'the ToUnicode map of one of its fonts has no end')])
+def test_what_lacks_a_part_is_unreadable_and_says_which(tmp_path, content, fonts, why):
+    with pytest.raises(text_layer.Unreadable, match=re.escape(why)):
+        read(pdf(tmp_path, content, fonts))
+
+
+def test_a_name_where_a_string_belongs_is_no_text(tmp_path):
+    assert read(pdf(tmp_path, PLAIN + b'BT /P 20 Tf /Name Tj [/Name] TJ ET', lambda w: dict(P=simple()))) == ['sung']
+
+
+@pytest.mark.parametrize('how', ['font', 'content'])
+def test_a_page_with_a_broken_text_layer_is_read_from_the_image_and_said(tmp_path, monkeypatch, how, capsys):
+    import lyric_text
+    from test_lyric_text import job_with_page, syl
+    monkeypatch.setattr(lyrics_detect, 'text_bands', lambda b, st, next_top=None: [(150, 170), (180, 200)])
+    job = dict(job_with_page(tmp_path, 'vector'), pdf=broken(tmp_path, how))
+    info = os.path.join(job['work'], 'page_info.json')
+    json.dump({'1': dict(kind='vector', crop=[0, 0, 400, 200], rotate=0, img_w=400)}, open(info, 'w'))
+    recs = [dict(sid='p1.s0.st0', page=1, x0=100, x1=380, s=10, segs=[[100, 100, 10], [380, 100, 10]])]
+    trouble = {}
+    got = lyric_text.read(job, recs, 'eng', ocr=lambda *a: [syl('la', 110, 130)], trouble=trouble)['p1.s0.st0']
+    assert got['lines'] == [[syl('la', 110, 130)], None] and trouble == {1: WHY[how]}         # as a page of pixels
+    assert f'could not be taken apart ({WHY[how]})' in capsys.readouterr().out
+
+
+def test_the_lyrics_step_reads_the_image_too_and_says_it_once(tmp_path, monkeypatch, capsys):
+    import argparse
+    from test_lyric_text import job_with_page, syl
+    path = broken(tmp_path, 'font')
+    job_with_page(tmp_path, 'vector')
+    json.dump(dict(pdf=path, work='work'), open(tmp_path / 'job.json', 'w'))
+    json.dump({'1': dict(kind='vector', crop=[0, 0, 400, 200], rotate=0, img_w=400)}, open(tmp_path / 'work' / 'page_info.json', 'w'))
+    recs = [dict(sid=f'p1.s{i}.st0', part='S', page=1, x0=100, x1=380, s=10, segs=[[100, 100, 10], [380, 100, 10]],
+                 notes=[dict(id=f'n{i}', x=120.0)]) for i in range(2)]
+    json.dump(recs, open(tmp_path / 'work' / 'notes.json', 'w'))
+    monkeypatch.setattr(lyrics_detect, 'text_bands', lambda *a, **k: [(150, 170)])
+    monkeypatch.setattr(lyrics_detect, 'ocr_band', lambda *a: [dict(syl('la', 110, 130), status='ocr')])
+    lyrics_detect.cmd_detect(argparse.Namespace(job=str(tmp_path / 'job.json'), notes='notes.json', parts='', pages='', lang='eng', verse=0,
+                                                source='auto', roman_band=None, roman_lang='vie', out='out.json'))
+    got = json.load(open(tmp_path / 'work' / 'out.json'))
+    assert [[t['text'] for t in got[f'p1.s{i}.st0']['syllables']] for i in range(2)] == [['la'], ['la']]
+    assert capsys.readouterr().out.count('could not be taken apart') == 1
+
+
+def test_it_is_said_on_the_first_system_of_the_page():
+    systems = [dict(page=p, conflicts=[]) for p in (1, 2, 2)]
+    text_layer.say_unreadable(systems, {2: 'why'})
+    assert [len(s['conflicts']) for s in systems] == [0, 1, 0] and '(why)' in systems[1]['conflicts'][0]
+
+
+def test_the_fusion_says_it_in_the_conflicts_the_lists_show(tmp_path, monkeypatch):
+    """fuse.run itself, with the steps before the lyric text left out"""
+    import fuse, voices
+    system = lambda p: dict(page=p, system=0, conflicts=[], staves=[dict(slot=[0, 0], clef=None, spacing=10, a_oct=None, bars=[])])
+    monkeypatch.setattr(fuse, 'fuse_page', lambda work, p, *a: [system(p)])
+    monkeypatch.setattr(voices, 'analyse', lambda job, d: [dict(staves=[{}]) for _ in d['systems']])
+    monkeypatch.setattr(voices, 'assign', lambda d, info: ([[dict(role='voice', voices=['S'])] for _ in info], ['S'], []))
+    for step in ('settle_clefs', 'lengths_from_later', 'decide', 'name_lines'):
+        monkeypatch.setattr(fuse, step, lambda *a: None)
+    import lyric_text
+    monkeypatch.setattr(lyric_text, 'staff_records', lambda systems, rows: [])
+
+    def read(job, recs, lang, trouble):
+        trouble[2] = 'why'
+        return {}
+    monkeypatch.setattr(lyric_text, 'read', read)
+    (tmp_path / 'work').mkdir()
+    (tmp_path / 'work' / 'staves.json').write_text(json.dumps({'1': [1], '2': [1]}))
+    (tmp_path / 'job.json').write_text(json.dumps(dict(pdf='x.pdf', work='work')))
+    got = fuse.run(str(tmp_path / 'job.json'))['systems']
+    assert [s['conflicts'] for s in got] == [[], [text_layer.said_unreadable('why')]]

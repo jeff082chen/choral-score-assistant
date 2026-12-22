@@ -268,7 +268,12 @@ def cmd_detect(a):
             syl = copy.deepcopy(read['lines'][a.verse])        # the text fuse.py read (pipeline/lyric_text.py)
         elif a.source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector':
             if p not in pdfw:
-                pdfw[p] = pdf_words(job, p, info[str(p)], a.lang)
+                import text_layer
+                try:
+                    pdfw[p] = pdf_words(job, p, info[str(p)], a.lang)
+                except text_layer.Unreadable as e:
+                    pdfw[p] = []
+                    print(f'page {p}: {text_layer.said_unreadable(e)}')
             syl = band_words(pdfw[p], st, band)
         if not syl and not have and a.source in ('auto', 'ocr'):
             syl = ocr_band(gray, st['x0'], st['x1'], band[0], band[1], st['s'], a.lang)
