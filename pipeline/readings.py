@@ -82,8 +82,10 @@ def engines_missing(job_work, page, systems):
 
 
 def bars_read(systems):
-    """how many bars of these fused systems hold a reading of each engine, and of both"""
-    bars = [(BAR.reading(b, 'audiveris') is not None, BAR.reading(b, 'homr') is not None) for s in systems for st in s['staves'] for b in st['bars']]
+    """how many bars of these fused systems hold a reading of each engine, and of both; a staff that is no part of the
+    piece (skip) is not counted: nothing of it is played"""
+    bars = [(BAR.reading(b, 'audiveris') is not None, BAR.reading(b, 'homr') is not None) for s in systems for st in s['staves']
+            if st.get('role') != 'skip' for b in st['bars']]
     return dict(bars=len(bars), Audiveris=sum(a for a, _ in bars), homr=sum(h for _, h in bars), both=sum(a and h for a, h in bars))
 
 

@@ -115,6 +115,8 @@ def test_the_bars_each_engine_read_are_counted_over_every_staff_and_system():
     a = fused(2, 1, 3) + fused(0, 2, 2)
     a[0]['staves'] += fused(1, 1, 1)[0]['staves']
     assert readings.bars_read(a) == dict(bars=6, Audiveris=3, homr=4, both=2)
+    a[0]['staves'].append(dict(fused(0, 3, 3)[0]['staves'][0], role='skip'))            # no part of the piece
+    assert readings.bars_read(a) == dict(bars=6, Audiveris=3, homr=4, both=2)
 
 
 def test_run_page_keeps_what_the_engine_printed_and_why(tmp_path, monkeypatch):
