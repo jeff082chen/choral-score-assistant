@@ -18,6 +18,9 @@ Reasons, strongest first:
                    goes on after its end (corrections.left_out): notes may be missing from the output
   past-end         a note of a voice ends after the end of the bar (export.past_end): the length of the bar and the notes
                    kept do not go together. A bar listed for another reason keeps that reason and is told this as well
+  not-filled       the engines agree or a rule decided, and what was kept does not end where the bar ends (not_filled), the first
+                   and the last bar of the piece aside. On an instrument of two staves a line may go over to the other
+                   staff: where the other staff fills the bar exactly the item says so and comes after the others
   length-other     the page was read twice by Audiveris, and the two fusions take the bar to be of different lengths: one item
                    for the bar, not one for each of its staves (unit "bar")
   single           only one engine read the bar (listed with --include single)
@@ -26,7 +29,8 @@ Reasons, strongest first:
   percussion       a one-line percussion staff (work/percussion.json): a bar whose strokes do not fill it, a bar where
                    nothing was read, or a whole staff not read as it stands (given to no system, lying inside a
                    five-line staff, or next to another one-line staff); the last also as a note on the system
-Bars decided by agreement or by a length or doubling rule are not listed, but for cut-short, past-end and length-other.
+Bars decided by agreement or by a length or doubling rule are not listed, but for cut-short, past-end,
+not-filled and length-other.
 """
 import argparse, collections, html, json, os
 from fractions import Fraction as F
@@ -44,6 +48,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'vote': 'the two engines differ; a third engine decided',
        'cut-short': 'the shorter of two readings was taken',      # and what the other holds: corrections.said_left_out
        'past-end': 'notes of a voice end after the end of the bar',      # and which notes, in main
+       'not-filled': 'the notes and rests kept do not fill the bar exactly',      # and by how much: main
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
@@ -105,6 +110,25 @@ def length_items(fused):
     return out
 
 
+OTHER_STAFF = 'this staff does not fill the bar and the other staff of the same instrument does: the notes may go over to that staff'
+
+
+def not_filled(s, c, k, roles):
+    """what staff k of system s keeps of bar c does not end where the bar ends -> dict(ends: the beats it lasts, length,
+    other_staff_fills: it is too short, and the other staff of its two-staff instrument ends with the bar); None where
+    it does, where it holds no note, where the engines differ and nothing decided (listed for that), and in a bar a
+    sign repeats. roles: what each staff of the system is (voices.json)"""
+    b = s['staves'][k]['bars'][c]; L = F(s['lengths'][c])
+    if not rules.on('not-filled') or b.get('again') or not (b.get('status') == 'agree' or str(b.get('status')).startswith('rule-')):
+        return None
+    ends = lambda j: max([F(e['onset']) + F(e['dur']) for e in BAR.adopted(s['staves'][j]['bars'][c]) or []] or [F(0)])
+    if not any(not e['rest'] for e in BAR.adopted(b) or []) or ends(k) == L:
+        return None
+    keys = [j for j, r in enumerate(roles) if r == 'keyboard']
+    pair = [j for j in keys[keys.index(k) // 2 * 2:][:2] if j != k] if k in keys else []
+    return dict(ends=str(ends(k)), length=str(L), other_staff_fills=ends(k) < L and any(ends(j) == L for j in pair))
+
+
 def past_end_notes(notes):
     """the notes that end after the end of a bar (export.past_end) -> [dict(at_beat, reading)]"""
     return [dict(at_beat=f'{float(on) + 1:g}', reading=text([dict(onset=on, dur=dur, rest=False, pitches=ps, ties=[False] * len(ps))]))
@@ -118,7 +142,7 @@ def main():
     import cv2
     work = os.path.join(a.job_dir, 'work')
     fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
-    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end'} | set(filter(None, a.include.split(',')))
+    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
@@ -127,7 +151,7 @@ def main():
         for k, st in enumerate(s['staves']):
             first[id(st)] = bar0 + 1
         bar0 += s['ncol']
-    bar0 = 0
+    bar0_end, bar0 = bar0, 0
 
     over = {}         # (staff, bar) -> its notes that end after the end of the bar, as the export plays them
     if rules.on('past-end'):
@@ -135,6 +159,15 @@ def main():
         at = [(s, c) for s in fused['systems'] for c in range(s['ncol'])]
         over = {(id(at[i][0]['staves'][k]), at[i][1]): (notes, gbars[i]['L'])
                 for i, by in export.past_end(gbars, per_voice).items() for k, (_, notes) in by.items()}
+
+    unfilled, n = {}, 0         # (staff, bar) -> what not_filled says of it
+    for si, s in enumerate(fused['systems']):
+        for c in range(s['ncol']):
+            for k, st in enumerate(s['staves']) if 0 < n + c < bar0_end - 1 else []:
+                x = not_filled(s, c, k, [r['role'] for r in vj['systems'][si]['staves']])
+                if x:
+                    unfilled[id(st), c] = x
+        n += s['ncol']
 
     def picture(it, s, c, staves):
         """the image of bar c over these staves of the system, cut out and named in the item"""
@@ -161,6 +194,8 @@ def main():
             return 'cut-short'
         if (id(st), c) in over and b.get('status') not in want:
             return 'past-end'
+        if (id(st), c) in unfilled:
+            return 'not-filled'
         return b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
     # a bar the sign 'repeat the bar before' filled (corrections.repeat_signs) plays what it copied, and so is as unsure
     # as the bar it copied: where that bar is listed, so is the copy, saying which bar it plays. Its content is unchanged
@@ -207,6 +242,9 @@ def main():
                     it['why'] = ((it['why'] + '; ') if status != 'past-end' else '') + (
                         f'the bar is taken to be {length} quarter notes long, and these notes end after that: '
                         + '; '.join(f'beat {x["at_beat"]}: {x["reading"]}' for x in it['past_end']))
+                if status == 'not-filled':
+                    x = it['not_filled'] = unfilled[id(st), c]
+                    it['why'] += f': they last {x["ends"]} quarter notes and the bar is taken to be {x["length"]}' + (f'. {OTHER_STAFF[0].upper()}{OTHER_STAFF[1:]}' if x['other_staff_fills'] else '')
                 if hand:        # what the user wrote: the kept reading above is the page's, before these
                     it['by_hand'] = [dict(op=x['op'], at_beat=str(F(x['onset']) + 1), notes=x.get('pitches'), length=x.get('dur')) for x in hand]
                 seen = [e for e in BAR.adopted(b) or [] if e.get('grace_mark') == 'seen']
@@ -235,7 +273,7 @@ def main():
         of_page.setdefault(s['page'], []).append(s)
     notes += [dict(page=p, system=ss[0]['system'] + 1, note=f'the whole page: {readings.said_missing(m)}')      # said once, on its first system
               for p, ss in of_page.items() for m in readings.engines_missing(work, p, ss)]
-    items.sort(key=lambda i: (ORDER.index(i['reason']), i['bar'] or 0, i['staff'] or 0))
+    items.sort(key=lambda i: (ORDER.index(i['reason']), (i.get('not_filled') or {}).get('other_staff_fills', False), i['bar'] or 0, i['staff'] or 0))
     total = sum(len(st['bars']) for s in fused['systems'] for st in s['staves'])
     whole = sum(i.get('unit') == 'bar' for i in items)       # counted apart: they are bars, the others bars of one staff
     dump_atomic(dict(bars_total=total, listed=len(items) - whole, whole_bars_listed=whole, system_notes=notes, items=items),
