@@ -231,3 +231,76 @@ def test_the_start_of_a_system_is_no_bar_line_of_it():
     line = one_line(800, bars=(300, 500, 700))
     given, why, made = percussion.place([line], fused_systems(tops), image_staves(tops), img)
     assert {round(l['y']): k for k, ls in given.items() for l in ls} == {800: 0}
+
+
+# --- several-lines: a percussion staff of two lines or more is not read, and said once ---
+def with_lines(*spans, tops=TOPS):
+    img = page(tops)
+    for y, x0, x1 in spans:
+        img[y - 1:y + 2, x0:x1] = 0
+    return img
+
+
+def several(lines, img, tops=TOPS):
+    return [([round(y) for y in g['ys']], [round(l['y']) for l in g['lines']])
+            for g in percussion.several_lines(lines, image_staves(tops), img, SP)]
+
+
+def test_the_lines_of_a_staff_of_three_are_one_staff_whichever_of_them_audiveris_found():
+    img = with_lines((700, 100, 900), (720, 100, 900), (740, 100, 900))
+    assert several([one_line(720)], img) == [([700, 720, 740], [720])]
+    assert several([one_line(700)], img) == [([700, 720, 740], [700])]             # the third is not beside it, but beside the second
+    assert several([one_line(700), one_line(740)], img) == [([700, 720, 740], [700, 740])]
+
+
+def test_a_line_alone_or_with_something_short_or_far_beside_it_is_no_staff_of_several():
+    assert several([one_line(700)], with_lines((700, 100, 900))) == []
+    assert several([one_line(700)], with_lines((700, 100, 900), (720, 300, 400))) == []          # a dash of two strips, not three
+    assert several([one_line(700)], with_lines((700, 100, 900), (700 + int(1.5 * SP) + 2, 100, 900))) == []      # out of a stroke's reach
+    assert several([one_line(700)], with_lines((700, 100, 900), (700 + int(1.5 * SP) - 1, 100, 900))) != []
+
+
+def test_where_the_line_itself_is_not_seen_no_other_line_stands_for_it():
+    assert several([one_line(700)], with_lines()) == []         # the nearest lines are those of a staff, and have neighbours
+
+
+def test_a_line_of_a_five_line_staff_is_left_to_place_and_the_rule_can_be_off(monkeypatch):
+    assert several([one_line(240)], with_lines()) == []
+    monkeypatch.setattr(percussion.rules, 'SKIP', {'several-lines'})
+    assert several([one_line(700)], with_lines((700, 100, 900), (720, 100, 900))) == []
+
+
+def test_a_staff_of_several_lines_is_said_once_with_all_that_was_found_on_it(tmp_path):
+    lines = [dict(line(700, 3, 1)), dict(line(740, 2))]
+    said = percussion.unsure_lines([], SYSTEMS, set(), {}, [dict(ys=[700.2, 720, 740], lines=lines)])
+    assert [(u['y'], u['printed_lines'], u['strokes'], u['rests'], u['near'], len(u['why'])) for u in said] == [(700, 3, 5, 1, 0, 1)]
+    work = tmp_path / 'work'; work.mkdir()
+    (work / 'percussion.json').write_text(json.dumps(dict(instruments=[], unsure_lines=[dict(page=1, **said[0])])))
+    items, notes = review.percussion_items(str(work), dict(systems=SYSTEMS))
+    assert [(i['system'], i['part']) for i in items] == [(1, 'staff of 3 lines')] and len(notes) == 1
+    assert items[0]['why'].startswith('a staff of 3 lines at y 700 (5 strokes, 1 rests found on it): a percussion staff of 3 lines')
+
+
+def test_a_line_between_the_staves_of_a_system_is_near_that_system():
+    assert percussion.system_near(1650, SYSTEMS) == 1           # between the two staves of system 1, which its bottom has not passed
+    assert percussion.system_near(1500, SYSTEMS) == 1 and percussion.system_near(1780, SYSTEMS) == 1       # its outer lines
+    assert percussion.system_near(1200, SYSTEMS) == 0 and percussion.system_near(100, SYSTEMS) is None
+    assert percussion.unsure_lines([line(1650)], SYSTEMS, set())[0]['near'] == 1
+
+
+def test_a_run_reads_no_stroke_of_a_staff_of_several_lines(tmp_path, monkeypatch):
+    import common, cv2
+    work = tmp_path / 'work'; (work / 'omr' / 'audiveris' / 'p-001').mkdir(parents=True)
+    (work / 'omr' / 'audiveris' / 'p-001' / 'p.omr').write_text('')
+    (work / 'pages').mkdir()
+    cv2.imwrite(str(work / 'pages' / 'p-001.png'), with_lines((700, 100, 900), (720, 100, 900)))
+    systems = [dict(s, ncol=1, extents=[(100, 900)]) for s in fused_systems(TOPS)]
+    found = [dict(y=y, left=100, items=[dict(x=200, y=y, rest=False, top=1, place=0, id='h', dot=False)]) for y in (700, 720)]
+    monkeypatch.setattr(common, 'load_job', lambda j: {}); monkeypatch.setattr(common, 'wpath', lambda j: str(work))
+    monkeypatch.setattr(percussion.BAR, 'rules', lambda w: dict(systems=systems))
+    monkeypatch.setattr(percussion, 'marks', lambda b: (found, []))
+    monkeypatch.setattr(sys, 'argv', ['percussion.py', 'job.json'])
+    percussion.main()
+    out = json.load(open(work / 'percussion.json'))
+    assert out['instruments'] == [] and out['empty_bars'] == [] and out['unsolved'] == []
+    assert [(u['printed_lines'], u['strokes'], len(u['why'])) for u in out['unsure_lines']] == [(2, 2, 1)]

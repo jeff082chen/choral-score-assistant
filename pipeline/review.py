@@ -72,8 +72,9 @@ def percussion_items(work, fused):
         notes.append(dict(page=page, system=system, note=f'one-line staff {staff}: {why}'))
     for u in pj.get('unsure_lines') or []:
         system = None if u['near'] is None else u['near'] + 1
-        why = (f'a one-line staff at y {u["y"]} ({u["strokes"]} strokes, {u["rests"]} rests found on it): ' + '; '.join(u['why']))
-        items.append(item(f'perc.p{u["page"]}.y{u["y"]}', u['page'], system, 'one-line staff', None, why))
+        kind = f'a staff of {u["printed_lines"]} lines' if u.get('printed_lines') else 'a one-line staff'
+        why = (f'{kind} at y {u["y"]} ({u["strokes"]} strokes, {u["rests"]} rests found on it): ' + '; '.join(u['why']))
+        items.append(item(f'perc.p{u["page"]}.y{u["y"]}', u['page'], system, kind[2:], None, why))
         notes.append(dict(page=u['page'], system=system, note=why))
     return items, notes
 
