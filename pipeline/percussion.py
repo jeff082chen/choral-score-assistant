@@ -102,8 +102,8 @@ def place(lines, systems, image_staves, img):
       same_bar_lines).
     Each that shows one side only names that side; where they name different sides, or neither names one, the staff
     is read with no system. A line lying between the top and bottom lines of a staff the image detector found is
-    no staff of its own and is not read (lying nearer one of its lines than half a spacing, where the next place
-    for a line outside the staff would be). Nearness to a system is no evidence: it is not looked at.
+    no staff of its own and is not read (also lying less than `inside` spacings over its top or under its bottom
+    line). Nearness to a system is no evidence: it is not looked at.
     lines (marks), systems (the page's, fused), image_staves (staves.json of the page), img (the page, grey)
     -> ({index of the system among systems: [lines]}, {id of a line read with none: why}, [decisions])"""
     import cv2
@@ -118,8 +118,9 @@ def place(lines, systems, image_staves, img):
     bars = {}
     for l in lines:
         y = l['y']
-        # inside: nearer a line of the staff than the next place a line could stand outside it (half a spacing)
-        if any(st['lines'][0] - st['spacing'] / 2 < y < st['lines'][4] + st['spacing'] / 2 for st in image_staves):
+        # inside: nearer the top or bottom line of the staff than `inside` spacings
+        out = rules.value('percussion-system', 'inside')
+        if any(st['lines'][0] - out * st['spacing'] < y < st['lines'][4] + out * st['spacing'] for st in image_staves):
             why[id(l)] = 'not read: it lies inside a five-line staff the image detector found, so it is no staff of its own'
             continue
         up = max([k for k, s in enumerate(systems) if s['staves'][-1]['bottom'] < y], default=None)
