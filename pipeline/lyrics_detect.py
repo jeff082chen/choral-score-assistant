@@ -133,10 +133,17 @@ def ocr_band(gray, x0, x1, yt, ybot, s, lang):
     return sorted(toks, key=lambda t: t['x'])
 
 
-def pdf_words(job, page, info):
-    """exact words of a vector text layer, in pixels of the displayed (rotated) page"""
+def pdf_words(job, page, info, lang):
+    """the words of a vector text layer that can be used as text (text_layer.py), in pixels of the displayed (rotated)
+    page"""
+    import text_layer
+    return text_layer.words(job['pdf'], page, lang, lambda pdf, at: layer_words(pdf, at, page, info))
+
+
+def layer_words(pdf, at, page, info):
+    """every word pdftotext finds on page at of pdf; page: the page of the score it is"""
     from render import pdftotext
-    out = pdftotext(['-f', str(page), '-l', str(page), '-bbox', '-cropbox', job['pdf'], '-'], 'the text layer', page)
+    out = pdftotext(['-f', str(at), '-l', str(at), '-bbox', '-cropbox', pdf, '-'], 'the text layer', page)
     l, b_, r, t = info['crop']
     rot = info['rotate']
     Wd = info['img_w']
@@ -146,6 +153,8 @@ def pdf_words(job, page, info):
         x0, y0, x1, y1 = (float(m.group(i)) for i in range(1, 5))     # pdftotext: already the displayed orientation
         words.append(dict(x0=x0 * k, x1=x1 * k, y0=y0 * k, y1=y1 * k, text=html.unescape(m.group(5))))
     return words
+
+
 def band_words(words, st, band):
     """the words of a page's text layer (pdf_words) on a text line under the staff, as syllables"""
     out = []
@@ -259,7 +268,7 @@ def cmd_detect(a):
             syl = copy.deepcopy(read['lines'][a.verse])        # the text fuse.py read (pipeline/lyric_text.py)
         elif a.source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector':
             if p not in pdfw:
-                pdfw[p] = pdf_words(job, p, info[str(p)])
+                pdfw[p] = pdf_words(job, p, info[str(p)], a.lang)
             syl = band_words(pdfw[p], st, band)
         if not syl and not have and a.source in ('auto', 'ocr'):
             syl = ocr_band(gray, st['x0'], st['x1'], band[0], band[1], st['s'], a.lang)
