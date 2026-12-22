@@ -49,17 +49,26 @@ def aud_dir(job_work, page):
     return d
 
 
+READINGS = {'': 'the page as it is', '-rect': 'the straightened page', '-heads': 'the page read for cross noteheads'}
+
+
 def engines_missing(job_work, page):
-    """the engines that left no reading of a page: [dict(engine, why)], why as omr.py wrote it when it ran the engine
-    (omr.why_unread; 'unknown' where it wrote none)"""
+    """the readings an engine tried on a page and left none of: [dict(engine, reading, why, one_engine)], why as
+    omr.py wrote it in that reading's status.json when it ran the engine (omr.why_unread; 'unknown' where it wrote
+    none). Audiveris may read a page in several ways (READINGS, as fuse uses them); one_engine is true only when no
+    reading of that engine is there at all, so that the page is read by the other engine alone. A reading of a
+    straightened page that is gone was not tried on the page as it now is (see aud_dir)"""
+    rect = os.path.exists(os.path.join(job_work, 'rect', f'p-{page:03d}.png'))
+    def why(d):
+        st = os.path.join(os.path.dirname(d), 'status.json')
+        return ((json.load(open(st)).get(str(page)) or {}).get('why') if os.path.exists(st) else None) or 'unknown'
     out = []
-    for engine, d, pat in (('Audiveris', aud_dir(job_work, page), '*.mxl'),
-                           ('homr', os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}'), '*.musicxml')):
-        if glob.glob(os.path.join(d, pat)):
-            continue
-        st = os.path.join(job_work, 'omr', engine.lower(), 'status.json')
-        why = (json.load(open(st)).get(str(page)) or {}).get('why') if os.path.exists(st) else None
-        out.append(dict(engine=engine, why=why or 'unknown'))
+    for engine, tried in (('Audiveris', [(READINGS[v], os.path.join(job_work, 'omr', 'audiveris' + v, f'p-{page:03d}'), '*.mxl')
+                                          for v in READINGS if v != '-rect' or rect]),
+                          ('homr', [('the page as it is', os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}'), '*.musicxml')])):
+        tried = [(r, d, pat) for r, d, pat in tried if os.path.isdir(d)] or tried[:1]
+        none = [(r, d) for r, d, pat in tried if not glob.glob(os.path.join(d, pat))]
+        out += [dict(engine=engine, reading=r, why=why(d), one_engine=len(none) == len(tried)) for r, d in none]
     return out
 
 

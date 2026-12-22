@@ -291,8 +291,13 @@
     - 當掉（記下引擎丟出的例外名稱）；
     - 分不出來時寫「未知」，不會省略。
   - 引擎印出的內容照舊存進 run.log。流程裡沒有任何步驟去讀 log 檔。
-  - export_report.json 新增 engines_missing，逐頁列出缺的引擎和原因。
-  - report.md 新增一節「Pages read by one engine only」，run.log 也會逐頁印一行。
+  - Audiveris 對同一頁可能有三種讀法：原圖、拉直、找叉形符頭。每種讀法各看自己的資料夾和 status.json。
+    - 三種都沒有讀數，才說這一頁只有一個引擎。
+    - 只有部分讀法沒有讀數時，說是哪一種讀法、什麼原因，並說明用的是另一種讀法。
+    - 拉直的頁圖已經不在時，那一種讀法不算數，和融合的選法（aud_dir）一致。
+  - export_report.json 新增 engines_missing，逐頁列出引擎、讀法、原因，以及是否只剩一個引擎。
+  - report.md 新增一節「Pages an engine did not read」，run.log 也會逐頁印一行。
   - 複查清單在那一頁的每個系統加一則系統說明。不逐小節列項目。
+- 驗證：把 omr.why_unread 套在開發組 65 頁沒有 Audiveris 讀數的現存 log 上，和先前人工分類逐頁比對，65 頁全部一致（NegativeArraySize 26、NullPointer 22、拒讀 8、IllegalArgument 6、ConcurrentModification 2、IndexOutOfBounds 1）。
 - 音樂輸出不變。
 - 這一筆之前讀過的頁，status.json 裡沒有 why，會寫成 unknown。重跑時 omr.py 會重讀沒有讀數的頁，原因就會補上。
