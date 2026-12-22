@@ -1090,8 +1090,10 @@ def run(job_path, pages=None, lang='eng'):
     # where the words under the staff begin (slur-new-word): the word starts of the page OCR (voices.py) at which
     # the lyric text has a syllable; the lyric text is read once, under the sung staves only, and kept for the
     # lyrics (pipeline/lyric_text.py)
-    import lyric_text
-    read = lyric_text.read(job, lyric_text.staff_records(systems, rows), lang)
+    import lyric_text, text_layer
+    trouble = {}
+    read = lyric_text.read(job, lyric_text.staff_records(systems, rows), lang, trouble=trouble)
+    text_layer.say_unreadable(systems, trouble)
     for s, inf in zip(systems, info):
         for k, (st, rec) in enumerate(zip(s['staves'], inf['staves'])):
             text = read.get(f'p{s["page"]}.s{s["system"]}.st{k}')

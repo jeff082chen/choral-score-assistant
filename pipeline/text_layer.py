@@ -15,16 +15,39 @@ A page whose characters are all shown in text rendering mode 3 (invisible, ISO 3
 OCR was laid over: one reading of the page, not what was typeset. It is left out where not one of its characters is of
 a script the language of the lyrics is written in (SCRIPTS); a language not listed there is not checked.
 
+A page whose text layer cannot be taken apart (Unreadable: pypdf cannot parse it, or a font or an operator lacks a part it
+must have) is read as a page without one, and that is said (lyric_text.read, fuse.py). Any other error stops the step.
+
 Known limit: a music font whose map gives letters (a notehead as the ligature oe) cannot be told by any of this."""
 import collections, os, re, tempfile, unicodedata
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import ContentStream, DecodedStreamObject, NameObject
+from pypdf.errors import PyPdfError
+from pypdf.generic import ContentStream, DecodedStreamObject, DictionaryObject, NameObject, TextStringObject
 
 COLLECTIONS = {'GB1', 'CNS1', 'Japan1', 'Korea1'}        # Adobe-GB1 and so on (ISO 32000-1 9.10.2)
 INVISIBLE = 3                                             # text rendering mode (ISO 32000-1 table 106)
 HAN, LATIN = {'CJK'}, {'LATIN'}
 SCRIPTS = dict({'chi_tra': HAN, 'chi_sim': HAN, 'jpn': HAN | {'HIRAGANA', 'KATAKANA'}, 'kor': HAN | {'HANGUL'}},
                **{k: LATIN for k in ('eng', 'deu', 'fra', 'ita', 'spa', 'por', 'lat', 'nld', 'est', 'fin', 'vie')})
+
+
+class Unreadable(Exception):
+    """the text layer of a page cannot be taken apart; what it says is why"""
+
+
+def said_unreadable(why):
+    return f'the text layer of the page could not be taken apart ({why}): not used, the lyrics are read from the image'
+
+
+def say_unreadable(systems, trouble):
+    """trouble ({page: why}) said once a page, in the conflicts of its first system: the review list and the report show them"""
+    for page, why in trouble.items():
+        next(s for s in systems if s['page'] == page)['conflicts'].append(said_unreadable(why))
+
+
+def need(ok, what):
+    if not ok:
+        raise Unreadable(what)
 
 
 def obj(x):
@@ -35,6 +58,9 @@ def raw(x):
     return x if isinstance(x, bytes) else x.original_bytes
 
 
+NEEDS = (b'Tr', b'Tf', b'Tj', b'TJ', b"'", b'"', b'Do')              # the operators read here, each with an operand
+
+
 def shown(page, reader):
     """what a page shows as text -> ({id of the font: (font, [strings as bytes])}, {rendering mode: characters})"""
     fonts, modes = {}, collections.Counter()
@@ -42,16 +68,19 @@ def shown(page, reader):
     def walk(resources, stream, font, mode, inside):
         saved = []
         for args, op in ContentStream(stream, reader).operations:
+            need(args or op not in NEEDS, f'the operator {op.decode("latin-1")} of its content has no operand')
             if op == b'q':
                 saved.append((font, mode))
             elif op == b'Q' and saved:
                 font, mode = saved.pop()
             elif op == b'Tr':
+                need(isinstance(args[0], (int, float)), 'the operator Tr of its content has no number')
                 mode = int(args[0])
             elif op == b'Tf':
                 font = obj((obj(resources.get('/Font')) or {}).get(args[0]))
+                need(font is None or isinstance(font, DictionaryObject), f'its font {args[0]} is not a dictionary')
             elif op in (b'Tj', b'TJ', b"'", b'"'):
-                texts = [raw(x) for x in (args[0] if op == b'TJ' else args[-1:]) if isinstance(x, (str, bytes))]
+                texts = [raw(x) for x in (args[0] if op == b'TJ' else args[-1:]) if isinstance(x, (TextStringObject, bytes))]
                 modes[mode] += sum(map(len, texts))
                 if font is not None:
                     fonts.setdefault(id(font), (font, []))[1].extend(texts)
@@ -89,7 +118,10 @@ def without_text(font, strings):
     given = obj(font.get('/ToUnicode'))
     if given is not None and not hasattr(given, 'get_data'):                 # a map only named is one
         return set()
-    info = obj(obj(obj(font['/DescendantFonts'])[0]).get('/CIDSystemInfo')) or {}
+    below = obj(font.get('/DescendantFonts'))
+    need(isinstance(below, list) and below and isinstance(obj(below[0]), DictionaryObject),
+         f'its composite font {font.get("/BaseFont")} has no descendant font')
+    info = obj(obj(below[0]).get('/CIDSystemInfo')) or {}
     order = obj(info.get('/Ordering'))
     if (order.decode('latin-1') if isinstance(order, bytes) else order) in COLLECTIONS:
         return set()
@@ -106,7 +138,8 @@ def said(given, missing):
     rows = [b'<%04X> <FFFD>' % c for c in sorted(missing)]
     groups = [rows[i:i + 100] for i in range(0, len(rows), 100)]           # at most 100 to a group (the CMap format)
     add = b''.join(b'%d beginbfchar\n' % len(g) + b'\n'.join(g) + b'\nendbfchar\n' for g in groups)
-    at = data.rindex(b'endcmap')
+    at = data.rfind(b'endcmap')
+    need(at >= 0, 'the ToUnicode map of one of its fonts has no end')
     s = DecodedStreamObject()
     s.set_data(data[:at] + add + data[at:])
     return s
@@ -130,8 +163,16 @@ def of_language(text, lang):
 
 def words(pdf, page, lang, get):
     """the words of a page's text layer that are text; get(pdf, page) reads all of them ([{text, ...}]). The codes that
-    lead to no character are given U+FFFD in a copy of the page, so that pdftotext itself says which words they are in"""
+    lead to no character are given U+FFFD in a copy of the page, so that pdftotext itself says which words they are in.
+    Unreadable where the text layer cannot be taken apart"""
     reader = PdfReader(pdf)
+    try:
+        return read_words(reader, pdf, page, lang, get)
+    except PyPdfError as e:
+        raise Unreadable(f'pypdf: {str(e)[:120]}') from e
+
+
+def read_words(reader, pdf, page, lang, get):
     fonts, modes = shown(reader.pages[page - 1], reader)
     if any(without_text(f, s) for f, s in fonts.values()):
         copy = PdfWriter()
@@ -139,6 +180,7 @@ def words(pdf, page, lang, get):
         for f, s in shown(copy.pages[0], copy)[0].values():
             missing = without_text(f, s)
             if missing:
+                # _add_object is private to pypdf: on another version of it, run tests/test_text_layer.py first
                 f[NameObject('/ToUnicode')] = copy._add_object(said(obj(f.get('/ToUnicode')), missing))
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, 'page.pdf')
