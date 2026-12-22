@@ -100,6 +100,7 @@ IO = {
     'render': (['score.pdf', 'job.json'], ['work/page_info.json', 'work/pages']),
     'staves': (['work/pages', 'work/page_info.json', 'job.json'], ['work/staves.json', 'work/rect']),
     'audiveris': (['work/pages', 'work/staves.json', 'work/page_info.json', 'job.json'], ['work/omr/audiveris']),
+    'audiveris-lines': (['work/pages', 'work/staves.json', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-lines']),
     'audiveris-rect': (['work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-rect']),
     'audiveris-heads': (['work/pages', 'work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-heads']),
     'homr': (['work/pages', 'work/page_info.json', 'job.json'], ['work/omr/homr'], ('CSA_HOMR',)),
@@ -116,7 +117,7 @@ IO = {
                ['out/review']),
 }
 ARGS_AS_SUCH = ('--jobs',)
-FORCE = ('audiveris', 'audiveris-rect', 'audiveris-heads', 'homr')
+FORCE = ('audiveris', 'audiveris-lines', 'audiveris-rect', 'audiveris-heads', 'homr')
 RECORD = True       # keep work/steps.json (the tests of the step lists turn it off); main reads it, never sets it
 OUT = None          # set anew by every main(): the output folder of the piece (None for a whole PDF)
 KEEP = True         # set anew by every main(): RECORD, and not --dry-run
@@ -341,6 +342,10 @@ def main():
         if any(f.endswith('.png') for f in os.listdir(os.path.join(a.out, 'work', 'rect'))) if os.path.isdir(os.path.join(a.out, 'work', 'rect')) else False:
             step('3b audiveris on the straightened pages', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris',
                  '--source', 'rect', '--jobs', str(a.jobs)] + sw + pg, env, ok_codes=(0, 1), key='audiveris-rect')
+        # pages with a one-line (percussion) staff, once more with such staves switched on: only percussion.py reads it.
+        # Before fuse.py, which would else run again for the change under work/omr
+        step('3c audiveris on the one-line staves', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris', '--one-line',
+             '--jobs', str(a.jobs)] + sw + pg, env, ok_codes=(0, 1), key='audiveris-lines')
         step('4 homr', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1), key='homr')
         step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
         # Noteheads drawn as crosses (spoken rhythm, claps, percussion on a five-line staff): fuse.py sees them in

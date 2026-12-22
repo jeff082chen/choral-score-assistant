@@ -4,6 +4,9 @@ usage:
   omr.py run job.json [--pages 3-12] [--engine audiveris|homr] [--jobs 2] [--force]
       -> work/omr/p-NNN/  (engine output: .mxl and, for Audiveris, the .omr book with symbol geometry; run.log)
          one page per engine call, so one crashing page does not lose the others; exit 1 if any page failed
+  omr.py run job.json --one-line [--pages 3-12]
+      -> work/omr/audiveris-lines/p-NNN/  the pages that have a one-line (percussion) staff, read once more by
+         Audiveris with those staves switched on: for percussion.py alone, which takes the .omr book
 (moved from the old skill's scripts/omr.py with only the run command, which the pipeline uses; the old skill was
 removed, see tag skill-v3.0.1)
 
@@ -24,6 +27,9 @@ AUDIVERIS_CANDIDATES = ['audiveris', 'Audiveris', '/opt/audiveris/bin/Audiveris'
 def variant_dir(engine, source):
     """work/omr/audiveris (original page images) | work/omr/audiveris-rect (straightened, staves.py)"""
     return engine if source == 'orig' else f'{engine}-{source}'
+
+
+LINES = 'audiveris-lines'      # the reading with one-line staves switched on, for percussion.py alone
 
 
 def find_audiveris():
@@ -96,7 +102,7 @@ def image_pixels(img):
         return im.size[0] * im.size[1]
 
 
-def run_page(engine, exe, img, outdir, timeout, switches=(), staves=None):
+def run_page(engine, exe, img, outdir, timeout, switches=(), one_line=False):
     os.makedirs(outdir, exist_ok=True)
     env = dict(os.environ)
     td = tessdata()
@@ -107,9 +113,10 @@ def run_page(engine, exe, img, outdir, timeout, switches=(), staves=None):
         # it back for the export on some pages (UnmarshalException, "this.sequences" is null; seen on a real scan).
         # The .omr book is still written by this form.
         cmd = [exe, '-batch', '-transcribe', '-export', '-output', outdir]
-        # one-line percussion staves (drum, shaker, claps over the voices) are passed over unless switched on. The
-        # switch is given only for a page that has such a line, so that every other page is read exactly as before.
-        if lone_lines(img, staves):
+        # one-line percussion staves (drum, shaker, claps over the voices) are passed over unless switched on. It is
+        # on only in a reading of its own (--one-line): with it on, Audiveris leaves some pages unread that it reads
+        # without it, and reads the five-line staves of others less well.
+        if one_line:
             cmd += ['-constant', 'org.audiveris.omr.sheet.ProcessingSwitches.oneLineStaves=true']
         for w in switches:
             cmd += ['-constant', f'org.audiveris.omr.sheet.ProcessingSwitches.{w}=true']
@@ -166,7 +173,8 @@ def cmd_run(a):
     todo = []
     # --tag NAME: one more reading of every page (straightened where staves.py made such an image), kept beside
     # the usual ones in work/omr/<engine>-NAME; fuse.py weighs it against them bar by bar
-    vdir = f'{a.engine}-{a.tag}' if a.tag else variant_dir(a.engine, a.source)
+    # --one-line: only the pages with a line that is no line of a five-line staff, as they are (LINES)
+    vdir = LINES if a.one_line else f'{a.engine}-{a.tag}' if a.tag else variant_dir(a.engine, a.source)
     sw = sorted(w for w in a.switches.split(',') if w) if a.engine == 'audiveris' else []
     if set(sw) - set(SWITCHES):
         die(f'unknown reading option {sorted(set(sw) - set(SWITCHES))}: known are {", ".join(SWITCHES)}')
@@ -184,15 +192,24 @@ def cmd_run(a):
                 continue
             die(f'{img} missing: run render.py first')
         out = wpath(job, 'omr', vdir, f'p-{p:03d}')
+        # until 2026-12-22 the reading of a page as it is was made with the one-line staves switched on where it has
+        # such a line; its status does not say so (no one_line): that page is read again
+        lone = src[p] == 'orig' and a.engine == 'audiveris' and (a.one_line or str(p) in st and 'one_line' not in st[str(p)]) \
+            and lone_lines(img, staves.get(str(p)))
+        if a.one_line and not lone:
+            shutil.rmtree(out, ignore_errors=True)       # a reading from when the page had such a line
+            st.pop(str(p), None)
+            continue
+        old = lone and not a.one_line
         # a page read with other reading options than asked for now is read again
-        if not a.force and st.get(str(p), {}).get('switches', []) == sw and glob.glob(os.path.join(out, '*.mxl')) + glob.glob(os.path.join(out, '*.musicxml')):
+        if not a.force and not old and st.get(str(p), {}).get('switches', []) == sw and glob.glob(os.path.join(out, '*.mxl')) + glob.glob(os.path.join(out, '*.musicxml')):
             print(f'page {p}: done before (use --force to redo)')
             continue
         if os.path.isdir(out):
             shutil.rmtree(out)
-        todo.append((p, img, out, staves.get(str(p)) if src[p] == 'orig' else None))
+        todo.append((p, img, out))
     with ThreadPoolExecutor(max_workers=a.jobs) as ex:
-        res = list(ex.map(lambda t: (t[0], run_page(a.engine, exe, t[1], t[2], a.timeout, sw, t[3])), todo))
+        res = list(ex.map(lambda t: (t[0], run_page(a.engine, exe, t[1], t[2], a.timeout, sw, a.one_line)), todo))
     # v2.2: failed pages are retried one at a time (seen on a real run: Audiveris instances in parallel threw
     # FileSystemAlreadyExistsException on one page; alone it went through)
     for k, (p, r) in enumerate(res):
@@ -200,7 +217,7 @@ def cmd_run(a):
             t = next(t for t in todo if t[0] == p)
             shutil.rmtree(t[2], ignore_errors=True)
             print(f'page {p}: failed ({r["code"]}), retrying alone')
-            res[k] = (p, run_page(a.engine, exe, t[1], t[2], a.timeout, sw, t[3]))
+            res[k] = (p, run_page(a.engine, exe, t[1], t[2], a.timeout, sw, a.one_line))
     failed = []
     for p, r in res:
         ok = r['code'] == 0 and r['musicxml']
@@ -209,9 +226,11 @@ def cmd_run(a):
             failed.append(p)
     for p, r in res:
         st[str(p)] = dict(code=r['code'], musicxml=r['musicxml'], omr=r['omr'], source=src[p], switches=sw, why=r['why'],
+                          **(dict(one_line=a.one_line) if a.engine == 'audiveris' else {}),
                           image_sha=file_hash(os.path.join(wpath(job, 'pages' if src[p] == 'orig' else 'rect'),
                                                            f'p-{p:03d}.png')))
-    write_json_atomic(status_path, st, indent=1)
+    if st or os.path.exists(status_path):        # no page has a one-line staff: nothing is written
+        write_json_atomic(status_path, st, indent=1)
     if failed:
         print(f'{len(failed)} page(s) failed: {failed} - see work/omr/{vdir}/p-NNN/run.log; '
               'these pages need the CV route or manual entry')
@@ -287,7 +306,11 @@ def main():
     p.add_argument('--tag', default='', help='keep this reading beside the usual ones, as work/omr/<engine>-TAG')
     p.add_argument('--source', default='orig', choices=['orig', 'rect'],
                    help='rect = the straightened page from staves.py (photos, skewed scans); boxes are mapped back')
+    p.add_argument('--one-line', action='store_true', help='read the pages that have a one-line staff once more, with such staves '
+                   'switched on, as work/omr/' + LINES)
     a = ap.parse_args()
+    if a.one_line and (a.engine != 'audiveris' or a.tag or a.source != 'orig'):
+        ap.error('--one-line is a reading of its own: Audiveris, the pages as they are, no --tag')
     cmd_run(a)
 
 

@@ -2,9 +2,11 @@
 """One-line percussion staves (drum, shaker, hand claps): when each stroke falls.
 
 usage: percussion.py JOB.json [--lang eng]
-needs: work/fused.json, the Audiveris books work/omr/audiveris/p-NNN/*.omr (run with one-line staves switched on)
+needs: work/fused.json, the Audiveris books work/omr/audiveris-lines/p-NNN/*.omr (omr.py run --one-line: the pages with a
+       one-line staff, read with such staves switched on)
 writes: work/percussion.json  {instruments: [{name, bars: {bar index: [[onset, length, place]]}, printed, continued}],
-                               unsolved: [...], empty_bars: [...], unsure_lines: [...]}
+                               unsolved: [...], empty_bars: [...], unsure_lines: [...],
+                               lines_not_read: [{page, why}], only where there is such a page}
 
 Neither engine gives the rhythm of such a staff reliably (Audiveris finds the line, the heads, the rests, flags and
 dots, but misses beams, and there is no second reading), so the lengths are worked out here from what is sure:
@@ -342,17 +344,22 @@ def main():
     a = ap.parse_args()
     import cv2, glob
     from common import load_job, wpath
+    from omr import LINES
     work = wpath(load_job(a.job))
     fused = BAR.rules(work)
     by_page = {}; first_bar = 0; rows = []; unsolved = []; numbers = []; unread = {}; placed = set(); empty = []
     why_not = {}; decided = []; given = {}; several = {}
     sp_path = os.path.join(work, 'staves.json')
     image_staves = json.load(open(sp_path)) if os.path.exists(sp_path) else {}
+    tried_path = os.path.join(work, 'omr', LINES, 'status.json')
+    tried = json.load(open(tried_path)) if os.path.exists(tried_path) else {}; not_read = []
     prev_page, prev_bottom, last = None, 0, []
     for si, s in enumerate(fused['systems']):
         p = s['page']
         if p not in by_page:
-            books = glob.glob(os.path.join(work, 'omr', 'audiveris', f'p-{p:03d}', '*.omr'))
+            books = glob.glob(os.path.join(work, 'omr', LINES, f'p-{p:03d}', '*.omr'))
+            if not books and str(p) in tried:       # it has a one-line staff, and Audiveris gave nothing of it
+                not_read.append(dict(page=p, why=tried[str(p)].get('why') or 'unknown'))
             rect = os.path.join(work, 'rect', f'p-{p:03d}.png')
             by_page[p] = (marks(books[0]) if books else ([], []),
                           cv2.imread(rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png'), 0))
@@ -446,9 +453,11 @@ def main():
             i['continued'].append(dict(from_bar=src, to_bar=stop, printed_number=n, beat=beat, page=r['page'], system=r['system'], text=r['text']))
     out = dict(instruments=[dict(i, bars={str(k): v for k, v in sorted(i['bars'].items())}) for i in inst.values()],
                unsolved=unsolved, empty_bars=empty, unsure_lines=unsure, decisions=decided, first_bar_number=off, second_voice_not_read={spelled.get(k.lower(), k): sorted(v) for k, v in unread.items()})
+    if not_read:
+        out['lines_not_read'] = not_read
     dump_atomic(out, os.path.join(work, 'percussion.json'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(staves={i['name']: dict(printed=len(i['printed']), bars=len(i['bars']), continued=[(c['from_bar'], c['to_bar']) for c in i['continued']])
-                                  for i in inst.values()}, unsolved=len(unsolved), empty_bars=len(empty), unsure_lines=len(unsure),
+                                  for i in inst.values()}, unsolved=len(unsolved), empty_bars=len(empty), unsure_lines=len(unsure), lines_not_read=[x['page'] for x in not_read],
                       first_bar_number=off), ensure_ascii=False))
 
 

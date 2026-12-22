@@ -53,6 +53,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -142,6 +165,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "smallHeads",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -298,6 +344,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -387,6 +456,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "smallHeads",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -626,6 +718,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -940,6 +1055,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -1214,6 +1352,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -1413,6 +1574,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -1642,6 +1826,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -1841,6 +2048,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -2108,6 +2338,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "crossHeads",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -2321,6 +2574,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -2462,6 +2738,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -2695,6 +2994,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -2837,6 +3159,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -2916,6 +3261,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -3066,6 +3434,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -3312,6 +3703,34 @@
     ]
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HOMR",
+      "/env/homr"
+     ]
+    ]
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -3535,6 +3954,34 @@
     ]
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HOMR",
+      "/opt/homr/bin/homr"
+     ]
+    ]
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -3739,6 +4186,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -3981,6 +4451,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -4209,6 +4702,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -4380,6 +4896,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -4608,6 +5147,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -4807,6 +5369,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "4",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "4",
      "--switches",
@@ -5060,6 +5645,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -5273,6 +5881,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "crossHeads,smallHeads",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -5472,6 +6103,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -5739,6 +6393,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -5964,6 +6641,34 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_TWBLG",
+      "/d/twblg"
+     ]
+    ]
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -6246,6 +6951,34 @@
     ]
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     [
+      "CSA_HAKKA",
+      "/d/hakka"
+     ]
+    ]
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -6504,6 +7237,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -6743,6 +7499,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -7020,6 +7799,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -7219,6 +8021,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -7434,6 +8259,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",
@@ -8193,6 +9041,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -8432,6 +9303,29 @@
     []
    ],
    [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
     "4 homr",
     [
      "PY",
@@ -8631,6 +9525,29 @@
      "OUT/job.json",
      "--engine",
      "audiveris",
+     "--jobs",
+     "2",
+     "--switches",
+     "",
+     "--pages",
+     "1-3"
+    ],
+    [
+     0,
+     1
+    ],
+    []
+   ],
+   [
+    "3c audiveris on the one-line staves",
+    [
+     "PY",
+     "PIPE/omr.py",
+     "run",
+     "OUT/job.json",
+     "--engine",
+     "audiveris",
+     "--one-line",
      "--jobs",
      "2",
      "--switches",

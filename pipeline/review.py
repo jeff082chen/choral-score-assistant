@@ -19,7 +19,8 @@ Reasons, strongest first:
   copied           the bar repeats the bar before by its sign, and that bar is listed: the copy is as unsure (which bar it plays is said)
   percussion       a one-line percussion staff (work/percussion.json): a bar whose strokes do not fill it, a bar where
                    nothing was read, or a whole staff not read as it stands (given to no system, lying inside a
-                   five-line staff, or next to another one-line staff); the last also as a note on the system
+                   five-line staff, or next to another one-line staff), or the one-line staves of a page Audiveris
+                   left no reading of; the last two also as a note on the system
 Bars decided by agreement or by a length or doubling rule are not listed.
 """
 import argparse, collections, html, json, os
@@ -76,6 +77,11 @@ def percussion_items(work, fused):
         why = (f'{kind} at y {u["y"]} ({u["strokes"]} strokes, {u["rests"]} rests found on it): ' + '; '.join(u['why']))
         items.append(item(f'perc.p{u["page"]}.y{u["y"]}', u['page'], system, kind[2:], None, why))
         notes.append(dict(page=u['page'], system=system, note=why))
+    for u in pj.get('lines_not_read') or []:
+        system = next(s['system'] for s in systems if s['page'] == u['page']) + 1
+        why = f'the one-line staves of this page were not read ({u["why"]}): nothing of them is in the output'
+        items.append(item(f'perc.p{u["page"]}.lines', u['page'], system, 'one-line staves', None, why))
+        notes.append(dict(page=u['page'], system=system, note=f'the whole page: {why}'))
     return items, notes
 
 

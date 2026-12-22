@@ -67,8 +67,8 @@ def test_a_run_records_empty_bars_and_the_line_under_the_last_system(tmp_path, m
     """percussion.main on a page of two systems: a line between them (given to system 1) with strokes in its first
     bar only, and a line under system 1 (given to none)"""
     import common
-    work = tmp_path / 'work'; (work / 'omr' / 'audiveris' / 'p-001').mkdir(parents=True)
-    (work / 'omr' / 'audiveris' / 'p-001' / 'p.omr').write_text('')
+    work = tmp_path / 'work'; (work / 'omr' / 'audiveris-lines' / 'p-001').mkdir(parents=True)
+    (work / 'omr' / 'audiveris-lines' / 'p-001' / 'p.omr').write_text('')
     import cv2
     (work / 'pages').mkdir(); cv2.imwrite(str(work / 'pages' / 'p-001.png'), np.full((2500, 1000), 255, np.uint8))
     systems = [dict(page=1, system=k, ncol=2, extents=[(100, 500), (500, 900)],
@@ -290,8 +290,8 @@ def test_a_line_between_the_staves_of_a_system_is_near_that_system():
 
 def test_a_run_reads_no_stroke_of_a_staff_of_several_lines(tmp_path, monkeypatch):
     import common, cv2
-    work = tmp_path / 'work'; (work / 'omr' / 'audiveris' / 'p-001').mkdir(parents=True)
-    (work / 'omr' / 'audiveris' / 'p-001' / 'p.omr').write_text('')
+    work = tmp_path / 'work'; (work / 'omr' / 'audiveris-lines' / 'p-001').mkdir(parents=True)
+    (work / 'omr' / 'audiveris-lines' / 'p-001' / 'p.omr').write_text('')
     (work / 'pages').mkdir()
     cv2.imwrite(str(work / 'pages' / 'p-001.png'), with_lines((700, 100, 900), (720, 100, 900)))
     systems = [dict(s, ncol=1, extents=[(100, 900)]) for s in fused_systems(TOPS)]
