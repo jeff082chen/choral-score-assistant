@@ -29,6 +29,7 @@ from bar_text import text
 from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import readings  # noqa: E402
 from corrections import before  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
@@ -176,6 +177,13 @@ def main():
     notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]
     pi, pn = percussion_items(work, fused)
     items += pi; notes += pn
+    missing = {}
+    for s in fused['systems']:
+        if s['page'] not in missing:
+            missing[s['page']] = readings.engines_missing(work, s['page'])
+        notes += [dict(page=s['page'], system=s['system'] + 1,
+                       note=f'this page has one engine only: {m["engine"]} has no reading of it ({m["why"]})')
+                  for m in missing[s['page']]]
     items.sort(key=lambda i: (ORDER.index(i['reason']), i['bar'] or 0, i['staff'] or 0))
     total = sum(len(st['bars']) for s in fused['systems'] for st in s['staves'])
     dump_atomic(dict(bars_total=total, listed=len(items), system_notes=notes, items=items),
