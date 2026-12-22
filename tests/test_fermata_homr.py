@@ -48,3 +48,9 @@ def test_it_counts_in_the_vote_for_the_fermatas_already_there():
 def test_without_the_rule_nothing_is_carried_over(monkeypatch):
     monkeypatch.setattr(rules, 'SKIP', {'fermata-homr'})
     assert kept(staff([e(0), e(2, True)], PLAIN)) == [[False, False]]
+
+
+def test_only_what_it_adds_is_counted():
+    # the note that has its fermata already is not counted again
+    s = dict(page=1, system=0, ncol=1, staves=[staff([e(0, True), e(2, True)], [e(0, True), e(2)])])
+    assert corrections.tidy(s)['fermata from homr'] == 1
