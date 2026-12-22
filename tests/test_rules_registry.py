@@ -5,7 +5,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules  # noqa: E402
 
-NAMES = {'staff-from-engine', 'join-groups', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'repeat-sign', 'usual-carried',
+NAMES = {'staff-from-engine', 'join-groups', 'percussion-system', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'repeat-sign', 'usual-carried',
          'both-read-length', 'cut-to-metre', 'single-reading-length', 'keyboard-no-cross', 'usual-length', 'homr-silent',
          'undot', 'tenor-octave', 'octave-clef-image', 'clef-vote', 'second-reading', 'length', 'rest-or-notes', 'doubling',
          'fermata-vote', 'silent-bar', 'tie-union', 'slur-new-word', 'chord-tie', 'page-tie', 'voice-lines', 'ottava',
