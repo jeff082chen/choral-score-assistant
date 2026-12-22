@@ -21,6 +21,7 @@ Reasons, strongest first:
   not-filled       the engines agree or a rule decided, and what was kept does not end where the bar ends (not_filled), the first
                    and the last bar of the piece aside. On an instrument of two staves a line may go over to the other
                    staff: where the other staff fills the bar exactly the item says so and comes after the others
+  drum-rest        a staff with a percussion clef, a bar only one engine read, and that one as silent
   length-other     the page was read twice by Audiveris, and the two fusions take the bar to be of different lengths: one item
                    for the bar, not one for each of its staves (unit "bar")
   single           only one engine read the bar (listed with --include single)
@@ -30,7 +31,7 @@ Reasons, strongest first:
                    nothing was read, or a whole staff not read as it stands (given to no system, lying inside a
                    five-line staff, or next to another one-line staff); the last also as a note on the system
 Bars decided by agreement or by a length or doubling rule are not listed, but for cut-short, past-end,
-not-filled and length-other.
+not-filled and length-other; of the bars one engine read, only those under single-invalid and drum-rest.
 """
 import argparse, collections, html, json, os
 from fractions import Fraction as F
@@ -49,6 +50,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'cut-short': 'the shorter of two readings was taken',      # and what the other holds: corrections.said_left_out
        'past-end': 'notes of a voice end after the end of the bar',      # and which notes, in main
        'not-filled': 'the notes and rests kept do not fill the bar exactly',      # and by how much: main
+       'drum-rest': 'only one engine read this bar of a percussion staff, and read no note in it: strokes or a repeat sign may be printed there',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
@@ -129,6 +131,12 @@ def not_filled(s, c, k, roles):
     return dict(ends=str(ends(k)), length=str(L), other_staff_fills=ends(k) < L and any(ends(j) == L for j in pair))
 
 
+def drum_rest(st, b):
+    """a bar of a staff with a percussion clef that one engine read, as rests only"""
+    return rules.on('drum-rest') and (st.get('clef') or ['?'])[0] == 'percussion' and b.get('status') == 'single' \
+        and not b.get('again') and all(e['rest'] for e in BAR.adopted(b) or [])
+
+
 def past_end_notes(notes):
     """the notes that end after the end of a bar (export.past_end) -> [dict(at_beat, reading)]"""
     return [dict(at_beat=f'{float(on) + 1:g}', reading=text([dict(onset=on, dur=dur, rest=False, pitches=ps, ties=[False] * len(ps))]))
@@ -142,7 +150,7 @@ def main():
     import cv2
     work = os.path.join(a.job_dir, 'work')
     fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
-    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled'} | set(filter(None, a.include.split(',')))
+    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
@@ -196,6 +204,8 @@ def main():
             return 'past-end'
         if (id(st), c) in unfilled:
             return 'not-filled'
+        if drum_rest(st, b):
+            return 'drum-rest'
         return b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
     # a bar the sign 'repeat the bar before' filled (corrections.repeat_signs) plays what it copied, and so is as unsure
     # as the bar it copied: where that bar is listed, so is the copy, saying which bar it plays. Its content is unchanged

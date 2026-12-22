@@ -247,6 +247,10 @@ register('not-filled',
          'or a note is likely wrong: the bar is listed for review, those last where the other staff of the same instrument fills the bar '
          '(of 40 such bars of the development scores 31 were wrong; on keyboards 14 of 21, the right ones being lines that go over to the other staff)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length', 'voices'], makes='prompt', follows=['past-end', 'cut-short'])
+register('drum-rest',
+         'a bar of a percussion staff that only one engine read, and read as silent, is listed for review '
+         '(UNVERIFIED: of 25 such bars of the development scores 9 had something printed, all of them in one score; on other staves 2 of 36)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['clef'], makes='prompt')
 register('length-other',
          'where a page was read twice by Audiveris and the two fusions take a bar to be of different lengths, the bar is listed for review '
          '(weak evidence: of 23 such bars of the development scores 8 had a wrong length, two fewer would be under the share of the '
