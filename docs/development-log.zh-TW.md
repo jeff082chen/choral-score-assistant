@@ -253,4 +253,6 @@
 - 提問（one staff 的 joins 欄位）、answer.py 存下的回答、decisions.json 的 join-groups 紀錄（before 改為各組的譜表起訖），都用同一種定位。
 - 驗證：111 第 1 頁先在 d5967a5 用舊格式回答（p1.g3），再用 dev/joins_to_staves.py 轉成 p1.st8-12，用新程式重跑。兩邊的 fused.json 和 decisions.json 逐位元相同。
 - 已知限制：範圍邊緣如果另有一個只含引擎補上譜表的組，也會被併進來。
+- 從這一筆起，主線不再接受 pN.gM 格式的回答。舊回答要在「當時回答的那個提交」上，用 dev/joins_to_staves.py 轉換（--src 指定該提交的 checkout）。
+- 開發組唯一有人工 joins 的是 007（p5.g0、p5.g2）。2026-12-22 在 d5967a5 上轉換成 p5.st0-5、p5.st6-11。用 dd5dff8 重跑後，38 個產出檔和 d5967a5 加舊回答的結果逐位元相同。
 
