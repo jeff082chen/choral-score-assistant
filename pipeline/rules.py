@@ -77,6 +77,14 @@ register('staff-from-engine',
 register('join-groups',
          'two groups of staves with bar lines at the same places are one system',
          thresholds=[('same_x', 0.6, 'staff spacing', UNMEASURED), ('bar_lines', 3, 'bar lines in a group', UNMEASURED), ('count_apart', 0.5, 'bar lines of the smaller group (at least 1)', UNMEASURED), ('gap', 1.3, 'widest gap between staves inside a system', UNMEASURED)], reads=[], evidence=['image:barlines', 'image:staves'], makes='layout')
+register('percussion-system',
+         'a one-line staff belongs to the system that a line down the left edge joins it to, or whose bar lines its own '
+         'stand at (as two groups of staves are one system); where the two name different systems, or neither names one, '
+         'it is read with no system and said; a line inside a five-line staff is no staff of its own',
+         thresholds=[], reads=['audiveris'], evidence=['image:systems', 'image:barlines', 'image:staves'], makes='layout',
+         departs="the numbers are join-groups' own (same_x, bar_lines, count_apart) and the systems detector's; nearness "
+                 'is not looked at. Seen on 6 printings only (169 one-line staves; those that belong to the system above '
+                 'nearly all from one source, 083); no printing where the rule should not hold was found')
 register('bar-count',
          'engines count the bars of a system differently: three staves of homr, or the image, decide',
          thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves', 'staff'], makes='layout')
