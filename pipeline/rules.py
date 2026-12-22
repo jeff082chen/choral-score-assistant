@@ -114,7 +114,9 @@ register('bar-line-gap',
          thresholds=[], reads=['homr'], evidence=['image:barlines', 'staff'], makes='layout')
 register('first-column',
          "the first bar of a system begins at the system's left edge where homr reads a note between that edge and the start of Audiveris's first bar",
-         thresholds=[], reads=['homr'], evidence=['image:staves'], makes='layout')
+         thresholds=[], reads=['homr'], evidence=['image:staves'], makes='layout',
+         departs="where Audiveris took several bars at the head of the system for one, the first bar becomes as wide as all of them; it held none of "
+                 "their notes before, so it is left so until the count of bars is settled (seen once on the development scores, on a page taken from the other reading)")
 register('repeat-sign',
          "a bar holding only the sign 'repeat the bar before' plays the bar before it (the sign as the image shows it, "
          "or as Audiveris read it; off: neither)",
