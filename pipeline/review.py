@@ -33,7 +33,7 @@ from bar_text import text
 from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import export, readings, rules  # noqa: E402
+import export, questions, readings, rules  # noqa: E402
 from corrections import left_out, played, said_left_out  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
@@ -202,6 +202,7 @@ def main():
                 items.append(it)
         bar0 += s['ncol']
     notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]
+    notes += [dict(page=x['page'], system=x['system'] + 1, note=questions.said_aside(x)) for x in fused.get('set_aside') or []]
     pi, pn = percussion_items(work, fused)
     items += pi; notes += pn
     of_page = {}

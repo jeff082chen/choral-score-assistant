@@ -56,6 +56,7 @@ from page_image import group_systems, image_barlines, cross_head, repeat_glyph, 
 from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_bars, own_extents, out_of_order, audiveris_staves,
                       undot)
 import decisions  # noqa: E402
+import bar_text  # noqa: E402
 import bars as BAR  # noqa: E402
 from corrections import settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
 from jsonio import dump_atomic  # noqa: E402
@@ -220,7 +221,13 @@ def merge(main, alt, heads=False, variants=('', '')):
                             decisions.note(sx['bars'][i], 'second-reading', 'L', bx['L'], by['L'], origin)
                         staff_taken(sx, sy, sx['bars'][i], bx, origin)
             out.append(x)
-    return dict(main, systems=out, merge=dict(note))
+    # a system one fusion left out of the piece and the other did not is in the piece where the page taken has it
+    there = {(s['page'], s['system']) for s in out}; aside = {}
+    for f in (main, alt):
+        for x in f.get('set_aside') or []:
+            if (x['page'], x['system']) not in there:
+                aside.setdefault((x['page'], x['system']), x)
+    return dict(main, systems=out, merge=dict(note), set_aside=[aside[k] for k in sorted(aside)])
 
 
 class JoinAnswer(SystemExit):
@@ -989,6 +996,7 @@ def run(job_path, pages=None, lang='eng'):
     # a system the user called no music (every staff "skip": an ossia set apart, a table of ranges) is not part of
     # the piece: it is left out here, so that no later step counts its bars
     out_of_piece = {(s['page'], s['system']) for s, r in zip(first, rows) if r and all(x['role'] == 'skip' for x in r)}
+    by_user = {(s['page'], s['system']) for s, r in zip(first, rows) if any(x.get('answered') for x in r)}
     keep = [i for i, s in enumerate(first) if (s['page'], s['system']) not in out_of_piece]
     first, rows, info = ([x[i] for i in keep] for x in (first, rows, info))
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
@@ -1027,11 +1035,10 @@ def run(job_path, pages=None, lang='eng'):
                 shifts[tuple(st['slot'])] = -1; shift_by[tuple(st['slot'])] = 'tenor-octave'
             elif len({voice_shift.get(v, 0) for v in sung}) == 1 and (voice_by.get(sung[0]) != 'octave-vote' or rules.on('octave-vote')):
                 shifts[tuple(st['slot'])] = voice_shift.get(sung[0], 0); shift_by[tuple(st['slot'])] = voice_by.get(sung[0], 'octave-vote')
-    systems = []; carry = {}
+    systems = []; carry = {}; left = []
     for p in plist:
         for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by):
-            if (s['page'], s['system']) not in out_of_piece:
-                systems.append(s)
+            (left if (s['page'], s['system']) in out_of_piece else systems).append(s)
     # the role voices.py gave each staff (voice, keyboard, instrument, ...), for the rules that read it (system-key)
     for s, r in zip(systems, rows):
         for st, role in zip(s['staves'], r):
@@ -1054,7 +1061,16 @@ def run(job_path, pages=None, lang='eng'):
                 st['lyric_text'] = text
             st['lyric_x'] = lyric_text.starts_read([t for line in text['lines'] if line for t in line],
                                                    rec.get('lyric_x', []), st['spacing']) if text else []
-    return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems)
+    return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems,
+                set_aside=[aside_record(s) for s in left if (s['page'], s['system']) not in by_user])
+
+
+def aside_record(s):
+    """what is told of a system the program itself left out of the piece (voices.assign), for the question about it and
+    the review list: where it is, and what was read in it"""
+    lengths_from_later([s]); decide(s)
+    return dict(page=s['page'], system=s['system'], ncol=s['ncol'],
+                staves=[dict({k: st[k] for k in ('top', 'bottom', 'spacing')}, holds=[bar_text.text(b['events']) for b in st['bars']]) for st in s['staves']])
 
 
 def main():

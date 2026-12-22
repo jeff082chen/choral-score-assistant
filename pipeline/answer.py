@@ -179,6 +179,24 @@ def written_out(said, voices):
     return found, rest
 
 
+def set_aside(said, fused, out):
+    """what the user wrote about a system left out of the piece (questions.py, 'set aside'), in the form the question
+    gives: 'p4.s1: S' -> (what was done, what could not be, the answer without it). The names go to answers.json
+    "staves", one for each staff; fuse.py then takes the system in, or leaves it out without asking again."""
+    told, bad = [], []; there = {questions.slot_of(x): x for x in fused.get('set_aside') or []}
+
+    def take(m):
+        slot = m.group(1).lower(); names = [staff_name(t) for t in re.split(r'[,，、]', m.group(2)) if t.strip()]
+        if slot not in there:
+            bad.append(f'{slot}: no system with that name is left out of the piece'); return ' '
+        if len(names) != len(there[slot]['staves']):
+            bad.append(f'{slot} has {len(there[slot]["staves"])} staves, {len(names)} names were given'); return ' '
+        out.setdefault('staves', {}).update({f'{slot}.st{k}': n for k, n in enumerate(names)})
+        told.append(f'{slot}: ' + (f'part of the piece, as {", ".join(names)}' if set(names) != {'skip'} else 'stays out of the piece')); return ' '
+    rest = re.sub(r'(?i)(?<![A-Za-z0-9])(p\d+\.s\d+)\s*[:：=]\s*([^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)', take, said)
+    return told, bad, rest
+
+
 def joined_systems(said, fused, out, tops):
     """Two systems of a page that are one system (the line that joins their staves was not seen), written out:
         page 5 systems 1+2 are one system       (also p5 s1+2: one system; 第 5 頁第 1、2 系統是同一個系統)
@@ -416,9 +434,10 @@ def main():
     out['reading_options'] = sorted(out.get('reading_options') or [])
     state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of()
-    join_told, join_bad, said = joined_systems(a.said, fused, out, questions.image_tops(work))
+    aside_told, aside_bad, said = set_aside(a.said, fused, out)
+    join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
-    bar_told, bar_bad = join_told + bar_told, join_bad + bar_bad
+    bar_told, bar_bad = aside_told + join_told + bar_told, aside_bad + join_bad + bar_bad
     written, rest = written_out(said, voices)
     if (written or bar_told or bar_bad) and not re.search(r'\w', rest):
         # all of the answer is corrections written out: nothing is left for the model to read

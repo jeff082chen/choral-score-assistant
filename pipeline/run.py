@@ -43,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import questions  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -572,6 +573,7 @@ def report(out, text=None):
     L += ['', '## Questions (out/questions.md shows each with its system)', ''] + [f'- page {q["page"]}: {q["note"]}' for q in qs] or ['- none']
     L += ['', '## Layout notes', ''] + [f'- page {f["page"]}: {f["note"]}' for f in voices['flags']] or ['- none']
     L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' for s in fused['systems'] for c in s['conflicts']]
+    L += [f'- page {x["page"]} system {x["system"] + 1}: {questions.said_aside(x)}' for x in fused.get('set_aside') or []]
     open(os.path.join(out, 'out', 'report.md'), 'w').write('\n'.join(L) + '\n')
     print('report:', os.path.join(out, 'out', 'report.md'))
     return audio

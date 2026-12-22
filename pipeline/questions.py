@@ -261,6 +261,9 @@ def find(fused, voices, answers, tops=None):
                            note=f'System {k} of page {s["page"]} is one staff alone, right under system {k - 1}'))
             if tops is not None:        # what answers.json "joins" keeps when the answer says they are one
                 qs[-1]['joins'] = staves_joined(systems[si - 1], s, tops)
+    for x in fused.get('set_aside') or []:
+        qs.append(dict(kind='set aside', page=x['page'], slot=slot_of(x), aside=x,
+                       note=f'{said_aside(x)}. Is it music of the piece?'))
     # No tempo number was read over the first system: the practice files begin at the default tempo. The score may
     # print none there (a word alone, or nothing), or the number was missed: the picture shows which.
     first = (systems[0]['page'], systems[0]['system']) if systems else None
@@ -271,6 +274,18 @@ def find(fused, voices, answers, tops=None):
                             + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
                             + '. If the score prints a tempo here, or you want another, answer "tempo 72"; otherwise no answer is needed.'))
     return qs
+
+
+def slot_of(x):
+    return f'p{x["page"]}.s{x["system"]}'
+
+
+def said_aside(x):
+    """a system the program left out of the piece (fuse.py, set_aside), in words: for the question and the review list"""
+    n = len(x['staves'])
+    read = ' | '.join(f'staff {k + 1}: ' * (n > 1) + ' / '.join(st['holds']) for k, st in enumerate(x['staves']))
+    return (f'{"One staff" if n == 1 else f"{n} staves"} over part of the line ({slot_of(x)}), left out of the piece: '
+            f'{x["ncol"]} bar{"s" * (x["ncol"] != 1)} not in the output and not counted. Read there: {read}')
 
 
 def percussion_questions(work, systems):
@@ -302,6 +317,12 @@ def advice(q, s, ids):
     layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
     if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
         return ['If this is right, no answer is needed.', '']
+    if q['kind'] == 'set aside':
+        n = len(q['aside']['staves'])
+        names = ', '.join(['S', 'A', 'T', 'B', 'piano', 'piano'][:n]) if n <= 6 else 'S, A, ...'
+        return [f'If it is (a line sung alone, for example), answer "{q["slot"]}: {names}", with what each staff is, top to bottom: it is then '
+                f'part of the piece, and the bars after it are counted anew. If it is not (an ossia, a text in a box), answer "{q["slot"]}: '
+                f'{", ".join(["skip"] * n)}", or nothing: it stays out.', '']
     if q['kind'] == 'one staff':
         return [f'If it belongs to the system above it (a staff of the same system that was cut off), answer '
                 f'"page {q["page"]} systems {q["count"][0]}+{q["count"][1]} are one system". The staves of the system put together are '
@@ -354,7 +375,7 @@ def main():
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):
-        s = fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
+        s = q['aside'] if 'aside' in q else fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
         img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
         crop = img[max(0, int(s['staves'][0]['top'] - (34 if q.get('above') else 4) * sp)):int(s['staves'][-1 if not q.get('above') else 0]['bottom'] + 5 * sp)]
         k = min(1.0, 1600 / crop.shape[1])

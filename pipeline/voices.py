@@ -420,10 +420,15 @@ def assign(fused, info):
     usual = statistics.median([width(s) for s in systems] or [0])
     aside = lambda s, inf: size and usual and s['staves'] and all(st.get('spacing') and st['spacing'] < SMALL * size for st in s['staves']) \
         and 0 < width(s) < NARROW * usual and all(r['lyrics'] < 2 for r in inf['staves'])
+    # One staff alone over part of the width, in a piece whose systems have more: an ossia, a boxed text read as a
+    # staff, or a line sung alone. Nothing here tells these apart, so the user is asked (questions.py) and until then it
+    # is no part of the piece: a bar too many moves every bar number after it.
+    most = collections.Counter(len(s['staves']) for s in systems).most_common(1)[0][0] if systems else 0
+    alone = lambda s: len(s['staves']) == 1 and most > 1 and usual and 0 < width(s) < NARROW * usual
     named = lambda r: bool(label_voices(r['label']) or solo_name(r['label']))
     role = {}
     for si, inf in enumerate(info):
-        if aside(systems[si], inf):
+        if aside(systems[si], inf) or alone(systems[si]):
             for k in range(len(inf['staves'])):
                 role[(si, k)] = 'skip'
             continue
