@@ -73,6 +73,34 @@ def test_note_doubled_on_another_staff_supports_its_reading():
     assert (b['status'], b['source'], b['uncertain']) == ('rule-doubling', 'homr', True)
 
 
+def doubled(a, h, other):
+    s = system([staff([two_readings(a, h)]), staff([two_readings(other, [dict(e) for e in other])], top=300)])
+    fuse.decide(s)
+    b = s['staves'][0]['bars'][0]
+    return b['status'], b['source'], b['uncertain']
+
+
+def test_audiveris_stands_when_another_staff_has_every_note_it_alone_has():
+    got = doubled([note(0, 2, 'E4'), note(2, 2, 'G4')], [note(0, 2, 'D4'), note(2, 2, 'F4')], [note(0, 2, 'E4'), note(2, 2, 'G4')])
+    assert got == ('rule-doubling', 'audiveris', True)
+
+
+def test_audiveris_does_not_stand_on_some_of_its_notes():
+    # one of its two notes is on the other staff, none of homr's: the other one has nothing to say for it
+    got = doubled([note(0, 2, 'E4'), note(2, 2, 'G4')], [note(0, 2, 'D4'), note(2, 2, 'F4')], [note(0, 2, 'E4'), note(2, 2, 'A4')])
+    assert got == ('prior', 'homr', True)
+
+
+def test_homr_stands_on_some_of_its_notes():
+    got = doubled([note(0, 2, 'D4'), note(2, 2, 'F4')], [note(0, 2, 'E4'), note(2, 2, 'G4')], [note(0, 2, 'E4'), note(2, 2, 'A4')])
+    assert got == ('rule-doubling', 'homr', True)
+
+
+def test_notes_both_readings_have_ask_for_no_support():
+    got = doubled([note(0, 2, 'C4'), note(2, 2, 'G4')], [note(0, 2, 'C4'), note(2, 2, 'F4')], [note(0, 2, 'A4'), note(2, 2, 'G4')])
+    assert got == ('rule-doubling', 'audiveris', True)
+
+
 def test_no_evidence_either_way_is_marked_unsure():
     s = system([staff([two_readings([note(0, 4, 'C4')], [note(0, 4, 'D4')])])])
     fuse.decide(s)

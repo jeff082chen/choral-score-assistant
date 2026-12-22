@@ -149,7 +149,7 @@ register('rest-or-notes',
          'neither fills the bar: a whole-bar rest stands against notes that do not add up',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['length'], makes='choice', follows=['length'])
 register('doubling',
-         'the reading whose notes another staff has at the same moment stands',
+         "the reading with more notes of its own that another staff has at the same moment stands; Audiveris's only if another staff has every one of them",
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='choice', follows=['length', 'rest-or-notes'])
 register('fermata-vote',
          'a fermata fewer than half the staves show is dropped',

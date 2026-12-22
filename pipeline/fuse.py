@@ -14,7 +14,8 @@ What is decided by rule:
 - every staff of a system has the same bars, and every staff of a bar has the same length: the bar length is the
   most common length among all readings of that bar, and a reading whose length differs is invalid;
 - where the engines agree the reading is accepted; where they differ and exactly one is valid, that one is taken;
-  what is left is settled by which engine the other staves' notes support (doubling), then by a fixed preference,
+  what is left is settled by which engine the other staves' notes support (doubling; Audiveris only with
+  every note that is its own), then by a fixed preference,
   and is marked 'uncertain' for an optional later check.
 
 Each staff of work/fused.json also carries what the words under it are, for slur-new-word: lyric_x, the places
@@ -750,7 +751,10 @@ def decide(system):
                 others.add((t, s_, al))
         sa = sum((t, s_, al) in others for t, d, s_, al, o in na - nh)
         sh = sum((t, s_, al) in others for t, d, s_, al, o in nh - na)
-        if sa != sh and rules.on('doubling'):
+        # Audiveris stands against homr only where every note it alone has is supported: one of them on another staff
+        # says nothing of the others. The gain is in the bars this leaves to homr (holdout: 17 put right, 6 put wrong);
+        # where every note is supported Audiveris is right little more often than not there (16 to 13): still open
+        if (sh > sa or sa > sh and sa == len(na - nh)) and rules.on('doubling'):
             b.update(events=copied(ea if sa > sh else eh), status='rule-doubling', source='audiveris' if sa > sh else 'homr',
                      uncertain=True)
             decisions.note(b, 'doubling', 'source', None, b['source'], ['audiveris', 'homr'] + [f'staff:{k}' for k, o in enumerate(system['staves']) if o is not st])
