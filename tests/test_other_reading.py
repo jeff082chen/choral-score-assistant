@@ -3,7 +3,7 @@ stay as they are (fuse.merge, corrections.other_reading)."""
 import json, os, subprocess, sys
 from fractions import Fraction as F
 import pytest
-from test_cut_short import HALVES, bar, n, rest
+from test_cut_short import HALVES, MORE, bar, n, rest
 from test_review_copied import HERE, job
 sys.path.insert(0, HERE)
 import corrections, fuse, rules
@@ -48,10 +48,17 @@ def test_a_bar_still_in_doubt_and_one_a_sign_repeats_are_not_named():
     assert corrections.other_reading(dict(b, again=True)) is None
 
 
-def test_a_later_merge_does_not_lose_it():
-    once = merged(fusion(PRIOR), fusion(AGREE))
-    b = only(merged(once, fusion(AGREE), heads=True))
-    assert corrections.other_reading(b)['reason'] == 'prior'
+def test_a_later_merge_that_replaces_the_bar_does_not_lose_it():
+    ruled = bar(HALVES, OTHER, 'rule-length')
+    once = merged(fusion(PRIOR), fusion(ruled))
+    assert only(once)['status'] == 'rule-length'
+    b = only(merged(once, fusion(AGREE)))
+    assert b['status'] == 'agree' and corrections.other_reading(b)['reason'] == 'prior'
+
+
+def test_a_bar_listed_as_cut_short_in_the_other_fusion_is_a_doubt_too():
+    b = only(merged(fusion(bar(HALVES, MORE)), fusion(bar(OTHER, OTHER, 'agree'))))
+    assert b['status'] == 'agree' and corrections.other_reading(b)['reason'] == 'cut-short'
 
 
 def listed(tmp, whole=None, **env):
