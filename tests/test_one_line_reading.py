@@ -144,8 +144,8 @@ def test_a_page_whose_one_line_staves_could_not_be_read_is_said_and_not_as_a_pag
     assert out['lines_not_read'] == [dict(page=2, why='timed out')]
     items, notes = review.percussion_items(str(tmp_path), fused)
     assert [(i['id'], i['page'], i['system'], i['reason']) for i in items] == [('perc.p2.lines', 2, 1, 'percussion')]
-    assert [n['note'] for n in notes] == ['the whole page: the one-line staves of this page were not read (timed out): '
-                                          'nothing of them is in the output']
+    assert [n['note'] for n in notes] == ['the whole page: the program found lines on this page that may be one-line staves, '
+                                          'and Audiveris left no reading of them (timed out): nothing of them is in the output']
     assert 'audiveris-lines' not in ['audiveris' + v for v in readings.READINGS]
 
 

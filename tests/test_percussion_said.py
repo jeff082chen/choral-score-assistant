@@ -33,11 +33,11 @@ def test_a_line_inside_a_five_line_staff_and_one_found_twice_are_said():
     lines = [line(740), line(1200, 2), line(1200 + 1.5 * SP, 1), line(1300)]
     said = percussion.unsure_lines(lines, SYSTEMS, {id(x) for x in lines})
     assert [(u['y'], [w.split(':')[0] for w in u['why']]) for u in said] == [
-        (740, ['inside a five-line staff']), (1200, ['next to another one-line staff']), (1230, ['next to another one-line staff'])]
+        (740, ['inside a five-line staff the program found']), (1200, ['next to another line read as a one-line staff']), (1230, ['next to another line read as a one-line staff'])]
     # a line on the top or the bottom line of a staff (a line of that staff taken for a one-line staff) is inside it
     for y in (500, 500 + 4 * SP):
         lines = [line(y)]
-        assert [w.split(':')[0] for u in percussion.unsure_lines(lines, SYSTEMS, {id(lines[0])}) for w in u['why']] == ['inside a five-line staff']
+        assert [w.split(':')[0] for u in percussion.unsure_lines(lines, SYSTEMS, {id(lines[0])}) for w in u['why']] == ['inside a five-line staff the program found']
     # lines further apart than 1.5 spacings, outside every staff and placed: nothing said
     lines = [line(1200), line(1200 + 1.5 * SP + 1)]
     assert percussion.unsure_lines(lines, SYSTEMS, {id(x) for x in lines}) == []
@@ -54,9 +54,9 @@ def test_the_review_lists_unsolved_empty_and_unsure(tmp_path):
     assert [(i['system'], i['bar'], i['part'], i['why'].split(':')[0]) for i in items] == [
         (2, 7, 'Drum', 'the strokes read do not fill the bar'),
         (1, 2, 'Drum', 'nothing was read in bars 2, 3 of this staff, not even a rest'),
-        (2, None, 'one-line staff', 'a one-line staff at y 900 (4 strokes, 0 rests found on it)')]
+        (2, None, 'one-line staff', 'a line read as a one-line staff at y 900 (4 strokes, 0 rests found on it)')]
     assert all(i['reason'] == 'percussion' for i in items)
-    assert [(n['system'], n['note'].split(':')[0]) for n in notes] == [(1, 'one-line staff Drum'), (2, 'a one-line staff at y 900 (4 strokes, 0 rests found on it)')]
+    assert [(n['system'], n['note'].split(':')[0]) for n in notes] == [(1, 'one-line staff Drum'), (2, 'a line read as a one-line staff at y 900 (4 strokes, 0 rests found on it)')]
 
 
 def test_no_percussion_file_no_items(tmp_path):
@@ -186,7 +186,7 @@ def test_where_the_line_and_the_bar_lines_name_different_systems_the_staff_is_re
     assert made[0]['from'] == ['image:systems', 'image:barlines', 'audiveris']
     line = one_line(800, bars=(300, 500, 700))                           # where system 1's do
     given, why, made = percussion.place([line], fused_systems(tops), image_staves(tops), img)
-    assert given == {} and made == [] and why[id(line)].startswith('not placed: the line down the left edge and the bar lines name different')
+    assert given == {} and made == [] and why[id(line)].startswith('not placed: the line the program found down the left edge joins it to one system, the bar lines read on it to another')
 
 
 def test_a_line_inside_a_five_line_staff_is_not_read():
@@ -277,8 +277,11 @@ def test_a_staff_of_several_lines_is_said_once_with_all_that_was_found_on_it(tmp
     work = tmp_path / 'work'; work.mkdir()
     (work / 'percussion.json').write_text(json.dumps(dict(instruments=[], unsure_lines=[dict(page=1, **said[0])])))
     items, notes = review.percussion_items(str(work), dict(systems=SYSTEMS))
-    assert [(i['system'], i['part']) for i in items] == [(1, 'staff of 3 lines')] and len(notes) == 1
-    assert items[0]['why'].startswith('a staff of 3 lines at y 700 (5 strokes, 1 rests found on it): a percussion staff of 3 lines')
+    assert [(i['system'], i['part']) for i in items] == [(1, '3 lines')] and len(notes) == 1
+    assert items[0]['why'].startswith(
+        '3 lines close together at y 700 (5 strokes, 1 rests found on it): the program found 3 lines close together, took them for one')
+    # what the program found and did: it does not say that they are a staff
+    assert items[0]['why'].endswith('if they are a staff, nothing of it is in the output; if they are not, nothing is missing')
 
 
 def test_a_line_between_the_staves_of_a_system_is_near_that_system():

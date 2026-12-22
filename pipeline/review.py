@@ -73,13 +73,15 @@ def percussion_items(work, fused):
         notes.append(dict(page=page, system=system, note=f'one-line staff {staff}: {why}'))
     for u in pj.get('unsure_lines') or []:
         system = None if u['near'] is None else u['near'] + 1
-        kind = f'a staff of {u["printed_lines"]} lines' if u.get('printed_lines') else 'a one-line staff'
+        n = u.get('printed_lines')
+        kind = f'{n} lines close together' if n else 'a line read as a one-line staff'
         why = (f'{kind} at y {u["y"]} ({u["strokes"]} strokes, {u["rests"]} rests found on it): ' + '; '.join(u['why']))
-        items.append(item(f'perc.p{u["page"]}.y{u["y"]}', u['page'], system, kind[2:], None, why))
+        items.append(item(f'perc.p{u["page"]}.y{u["y"]}', u['page'], system, f'{n} lines' if n else 'one-line staff', None, why))
         notes.append(dict(page=u['page'], system=system, note=why))
     for u in pj.get('lines_not_read') or []:
         system = next(s['system'] for s in systems if s['page'] == u['page']) + 1
-        why = f'the one-line staves of this page were not read ({u["why"]}): nothing of them is in the output'
+        why = (f'the program found lines on this page that may be one-line staves, and Audiveris left no reading of them ({u["why"]}): '
+               'nothing of them is in the output')
         items.append(item(f'perc.p{u["page"]}.lines', u['page'], system, 'one-line staves', None, why))
         notes.append(dict(page=u['page'], system=system, note=f'the whole page: {why}'))
     return items, notes

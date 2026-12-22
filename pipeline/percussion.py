@@ -168,7 +168,7 @@ def place(lines, systems, image_staves, img):
     from page_image import group_systems, image_barlines
     given, why, made = collections.defaultdict(list), {}, []
     if not systems or img is None:
-        return given, {id(l): 'not placed: no system on the page, or no page image' for l in lines}, made
+        return given, {id(l): 'not placed: the program found no system on the page, or had no image of it' for l in lines}, made
     _, binimg = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
     def own(s):     # the staves of a system as the image detector found them
@@ -177,7 +177,7 @@ def place(lines, systems, image_staves, img):
     for l in lines:
         y = l['y']
         if inside(y, image_staves):
-            why[id(l)] = 'not read: it lies inside a five-line staff the image detector found, so it is no staff of its own'
+            why[id(l)] = 'not read: it lies inside a five-line staff the program found, so the program takes it for a line of that staff'
             continue
         up = max([k for k, s in enumerate(systems) if s['staves'][-1]['bottom'] < y], default=None)
         dn = min([k for k, s in enumerate(systems) if s['staves'][0]['top'] > y], default=None)
@@ -200,8 +200,9 @@ def place(lines, systems, image_staves, img):
         by_bars = {s for s, (_, b) in sides.items() if b}
         named = [x for x in (by_line, by_bars) if len(x) == 1]
         if not named or len({next(iter(x)) for x in named}) > 1:
-            why[id(l)] = ('not placed: the line down the left edge and the bar lines name different systems' if len(named) > 1 else
-                          'not placed: neither a line down the left edge nor its bar lines join it to the system above or the one under it')
+            why[id(l)] = ('not placed: the line the program found down the left edge joins it to one system, the bar lines read on it to another' if len(named) > 1 else
+                          'not placed: the program found neither a line down the left edge nor bar lines at the same places that join it to '
+                          'the system above or the one under it')
             continue
         side = next(iter(named[0])); k = up if side == 'above' else dn
         given[k].append(l)
@@ -221,7 +222,7 @@ def system_near(y, systems):
 
 def unsure_lines(lines, systems, placed, why_not=None, several=()):
     """what is said about the one-line staves of a page that are not read as they stand (nothing here changes what is
-    read): lines, the one-line staves of the page (marks); systems, the page's systems (fused); placed, the ids of the
+    read): what the program found and did, never what the page has. lines, the one-line staves of the page (marks); systems, the page's systems (fused); placed, the ids of the
     lines given to a system; several, the staves of several lines (several_lines), whose lines are not among lines
     -> [dict(y, strokes, rests, near: the system it lies in, else the one above it on the page, or None, why: [...])]
     - not placed: a staff is given to the system under it; one under the last system of the page is given to none
@@ -230,17 +231,18 @@ def unsure_lines(lines, systems, placed, why_not=None, several=()):
     - next to another: within as far of another one-line staff as a stroke may stand from its own line (stroke_reach), so the two are one staff found twice"""
     count = lambda ls: dict(strokes=sum(not i['rest'] for l in ls for i in l['items']), rests=sum(i['rest'] for l in ls for i in l['items']))
     out = [dict(y=round(g['ys'][0]), printed_lines=len(g['ys']), **count(g['lines']), near=system_near(g['ys'][0], systems),
-                why=[f'a percussion staff of {len(g["ys"])} lines: such a staff is not read, so nothing of it is in the output']) for g in several]
+                why=[f'the program found {len(g["ys"])} lines close together, took them for one percussion staff and did not read it: '
+                     'if they are a staff, nothing of it is in the output; if they are not, nothing is missing']) for g in several]
     for k, l in enumerate(lines):
         y = l['y']
         sp = systems[0]['staves'][0]['spacing'] if systems else 0
         why = []
         if id(l) not in placed:
-            why.append((why_not or {}).get(id(l), 'not placed: no system is under it on the page, so no bar of it is read'))
+            why.append((why_not or {}).get(id(l), 'not placed: the program found no system under it on the page, so no bar of it is read'))
         if any(st['top'] <= y <= st['bottom'] for s in systems for st in s['staves']):
-            why.append('inside a five-line staff: it may be a line of that staff, not a staff of its own')
+            why.append('inside a five-line staff the program found: it may be a line of that staff, not a staff of its own')
         if any(abs(m['y'] - y) <= stroke_reach() * sp for j, m in enumerate(lines) if j != k):
-            why.append('next to another one-line staff: it may be the same staff found twice')
+            why.append('next to another line read as a one-line staff: it may be the same staff found twice')
         if why:
             out.append(dict(y=round(y), **count([l]), near=system_near(y, systems), why=why))
     return out
