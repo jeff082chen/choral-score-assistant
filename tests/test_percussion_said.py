@@ -212,3 +212,22 @@ def test_the_bar_lines_of_a_one_line_staff_are_those_inside_it(tmp_path):
         z.writestr('sheet#1/sheet#1.xml', xml)
     lines, heads = percussion.marks(str(tmp_path / 'p.omr'))
     assert [(l['y'], l['bars']) for l in lines] == [(800.0, [300.0, 500.0])]
+
+
+def test_bar_lines_stand_together_only_with_counts_near_enough():
+    # all three of the fewer stand among the others, but six against three: count_apart allows max(1, 1)
+    assert percussion.same_bar_lines([300, 500, 700], [300, 500, 700], SP)
+    assert percussion.same_bar_lines([300, 500, 700], [300, 400, 500, 700], SP)
+    assert not percussion.same_bar_lines([300, 500, 700], [300, 400, 500, 600, 700], SP)
+    assert not percussion.same_bar_lines([300, 500], [300, 500], SP)            # fewer than bar_lines
+    assert not percussion.same_bar_lines([300, 520 + SP, 700], [300, 500, 700], SP)
+
+
+def test_the_start_of_a_system_is_no_bar_line_of_it():
+    """the system's bar lines are those image_barlines finds after its start: with its start counted, system 0
+    (300 500 700 800 and the start at 100) would stand five against the line's three"""
+    tops = [[200, 400], [1000, 1200]]
+    img = page(tops); img[200:500, 799:802] = 0; img[1000:1300, 499:502] = 255
+    line = one_line(800, bars=(300, 500, 700))
+    given, why, made = percussion.place([line], fused_systems(tops), image_staves(tops), img)
+    assert {round(l['y']): k for k, ls in given.items() for l in ls} == {800: 0}

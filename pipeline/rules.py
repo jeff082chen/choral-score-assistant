@@ -81,10 +81,16 @@ register('percussion-system',
          'a one-line staff belongs to the system that a line down the left edge joins it to, or whose bar lines its own '
          'stand at (as two groups of staves are one system); where the two name different systems, or neither names one, '
          'it is read with no system and said; a line inside a five-line staff is no staff of its own',
-         thresholds=[], reads=['audiveris'], evidence=['image:systems', 'image:barlines', 'image:staves'], makes='layout',
-         departs="the numbers are join-groups' own (same_x, bar_lines, count_apart) and the systems detector's; nearness "
-                 'is not looked at. Seen on 6 printings only (169 one-line staves; those that belong to the system above '
-                 'nearly all from one source, 083); no printing where the rule should not hold was found')
+         thresholds=[('inside', 0.5, 'staff spacing, past the top and the bottom line of a five-line staff',
+                      'two detectors measuring one line differ, and a place less than a spacing from a staff is a ledger '
+                      'line place of that staff, never another staff: half a spacing is under that bound. Widened after '
+                      'the development set was seen (with the lines alone, 5 of 18 such lines were not stopped)')],
+         reads=['audiveris'], evidence=['image:systems', 'image:barlines', 'image:staves'], makes='layout',
+         departs="the bar lines are compared with join-groups' own numbers (same_x, bar_lines, count_apart) and the left "
+                 "edge with the systems detector's; its one number of its own is inside. Nearness is not looked at. With "
+                 'the rule off no one-line staff is given to a system: all are said, none is read (not the old way of '
+                 'giving each to the system under it). Seen on 6 printings only (169 one-line staves; those that belong '
+                 'to the system above nearly all from one source, 083); no printing where the rule should not hold was found')
 register('bar-count',
          'engines count the bars of a system differently: three staves of homr, or the image, decide',
          thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves', 'staff'], makes='layout')
