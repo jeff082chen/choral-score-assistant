@@ -121,7 +121,7 @@ def not_filled(s, c, k, roles):
     it does, where it holds no note, where the engines differ and nothing decided (listed for that), and in a bar a
     sign repeats. roles: what each staff of the system is (voices.json)"""
     b = s['staves'][k]['bars'][c]; L = F(s['lengths'][c])
-    if not rules.on('not-filled') or b.get('again') or not (b.get('status') == 'agree' or str(b.get('status')).startswith('rule-')):
+    if not rules.on('not-filled') or not (b.get('status') == 'agree' or str(b.get('status')).startswith('rule-')):
         return None
     ends = lambda j: max([F(e['onset']) + F(e['dur']) for e in BAR.adopted(s['staves'][j]['bars'][c]) or []] or [F(0)])
     if not any(not e['rest'] for e in BAR.adopted(b) or []) or ends(k) == L:

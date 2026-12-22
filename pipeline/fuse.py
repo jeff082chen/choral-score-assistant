@@ -234,6 +234,12 @@ def merge(main, alt, heads=False, variants=('', ''), twice=()):
     return dict(main, systems=out, merge=dict(note), set_aside=[aside[k] for k in sorted(aside)])
 
 
+def read_twice(first, second, variant):
+    """the pages the second fusion has another Audiveris reading of than the first (page -> folder of the reading). The
+    reading that looks for cross noteheads (-heads) is no second reading of the lengths: none"""
+    return {p for p, d in second.items() if d != first.get(p)} if variant != '-heads' else set()
+
+
 class JoinAnswer(SystemExit):
     """an answer of answers.json "joins" that cannot be done as it is written: the run stops, naming it"""
 
@@ -1123,9 +1129,7 @@ def main():
         readings.AUD_VARIANT = v
         alt = run(a.job, a.pages, a.lang)
         fusions.append(dict(reading='audiveris' + v, decisions=decisions.collect(alt['systems'], to_json, mark=True)))
-        # (the reading made to look for cross noteheads is no second reading of the lengths)
-        twice = {p for p, d in where().items() if d != first_from[p]} if v != '-heads' else ()
-        res = merge(res, alt, v == '-heads', (have[0], v), twice)
+        res = merge(res, alt, v == '-heads', (have[0], v), read_twice(first_from, where(), v))
         merges.append(dict(reading='audiveris' + v, decisions=decisions.collect(res['systems'], to_json, mark=True)))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     sy = res['systems']

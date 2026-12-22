@@ -73,3 +73,9 @@ def test_a_bar_filled_by_a_repeat_sign_is_listed_as_the_copy_it_is(tmp_path):
 
 def test_without_the_rule_it_is_not_listed(tmp_path):
     assert items(tmp_path, [bar(SHORT, SHORT, 'agree'), FULL], CSA_SKIP_RULES='not-filled') == []
+
+
+def test_with_two_instruments_only_the_other_staff_of_the_same_one_counts():
+    s = dict(ncol=1, lengths=['4'], staves=[dict(bars=[json.loads(json.dumps(b, default=str))]) for b in
+                                           (bar(SHORT, SHORT, 'agree'), bar(SHORT, SHORT, 'agree'), FULL, bar(SHORT, SHORT, 'agree'))])
+    assert [review.not_filled(s, 0, k, ['keyboard'] * 4)['other_staff_fills'] for k in (0, 1, 3)] == [False, False, True]

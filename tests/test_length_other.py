@@ -53,3 +53,8 @@ def test_without_the_rule_it_is_not_listed(tmp_path):
 def test_the_bar_number_counts_the_systems_before():
     s = lambda other: dict(page=1, system=0, ncol=2, lengths=['4', '4'], length_other=other)
     assert [i['bar'] for i, _, _ in review.length_items(dict(systems=[s([None, None]), s([None, '3'])]))] == [4]
+
+
+def test_a_page_counts_as_read_twice_only_where_the_second_reading_is_another():
+    first, second = {1: 'rect/1', 2: 'plain/2'}, {1: 'plain/1', 2: 'plain/2'}
+    assert fuse.read_twice(first, second, '') == {1} and fuse.read_twice(first, second, '-heads') == set()
