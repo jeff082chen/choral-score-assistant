@@ -27,6 +27,8 @@ Reasons, strongest first:
                    staves, where the other staff sounds there, the item says so and comes after the others
   other-reading    the page was fused twice, the other fusion could not settle the bar and had taken other notes in it
                    (corrections.other_reading); not listed where length-other names the whole bar
+  ending-longer    another bracket numbered 1 was read inside a repeat, before the bar its first ending is taken to begin at
+                   (playing_order.longer_endings): one item for the bar of that bracket, all staves (unit "bar")
   length-other     the page was read twice by Audiveris, and the two fusions take the bar to be of different lengths: one item
                    for the bar, not one for each of its staves (unit "bar")
   single           only one engine read the bar (listed with --include single)
@@ -58,6 +60,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'drum-rest': 'only one engine read this bar of a percussion staff, and read no note in it: strokes or a repeat sign may be printed there',
        'other-reading': 'another reading of the page left this bar in doubt, with other notes than those kept',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
+       'ending-longer': 'the first ending of a repeat may begin at this bar',      # and what is taken: ending_items
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
@@ -116,6 +119,19 @@ def length_items(fused):
                                  bar=no[c], unit='bar', role=None, part=None, reason='length-other',
                                  why=f'{WHY["length-other"]}: {L} quarter notes was taken, the other reading gives {F(other)}',
                                  length=str(L), length_other=str(F(other)), verdict=None, correction=None), s, c))
+    return out
+
+
+def ending_items(fused, bars, said):
+    """the brackets that may be the beginning of a first ending taken to be shorter (playing_order.longer_endings), one item for
+    each repeat, at the bracket nearest to the bar taken -> [(item, system, column)]"""
+    at = {no - 1: (s, c) for s, row in zip(fused['systems'], playing_order.numbers(fused['systems'])) for c, no in enumerate(row)}
+    out = []
+    for x in playing_order.longer_endings(bars, said):
+        s, c = at[x['others'][0]]
+        out.append((dict(id=f'ending.p{s["page"]}.s{s["system"]}.b{c}', page=s['page'], system=s['system'] + 1, staff=None, bar_in_system=c + 1,
+                         bar=x['others'][0] + 1, unit='bar', role=None, part=None, reason='ending-longer',
+                         why=f'{WHY["ending-longer"]}: {playing_order.said_longer(x)}', verdict=None, correction=None), s, c))
     return out
 
 
@@ -194,8 +210,9 @@ def main():
     bar0_end = bar0
 
     over = {}         # (staff, bar) -> its notes that end after the end of the bar, as the export plays them
+    said = playing_order.said_order((questions.load_answers(os.path.join(a.job_dir, 'job.json')) or {}).get('order'), fused['systems'])[0]
+    gbars, per_voice, _, _ = export.build(fused, vj, None, said)
     if rules.on('past-end'):
-        gbars, per_voice, _, _ = export.build(fused, vj, None)
         at = {no[si][c] - 1: (s, c) for si, s in enumerate(fused['systems']) for c in range(s['ncol'])}
         over = {(id(at[i][0]['staves'][k]), at[i][1]): (notes, gbars[i]['L'])
                 for i, by in export.past_end(gbars, per_voice).items() for k, (_, notes) in by.items()}
@@ -320,7 +337,7 @@ def main():
                 items.append(it)
     notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]
     notes += [dict(page=x['page'], system=x['system'] + 1, note=questions.said_aside(x)) for x in fused.get('set_aside') or []]
-    for it, s, c in length_items(fused):
+    for it, s, c in length_items(fused) + ending_items(fused, gbars, said):
         picture(it, s, c, s['staves']); items.append(it)
     pi, pn = percussion_items(work, fused)
     items += pi; notes += pn

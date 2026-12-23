@@ -4,7 +4,8 @@ about (questions.py); nothing is done on their account alone, because the sign a
 
 What the user says is kept in answers.json "order", by places of the pages, which stay the same however bars are counted:
   {"times": [{"from": "p20.s0.b1", "to": "p20.s1.b2", "times": 3}],
-   "jumps": [{"after": "p11.s0.b2", "to": "p4.s0.b0", "stop": "p8.s0.b0", "coda_from": null, "coda_to": null, "repeats": false}]}
+   "jumps": [{"after": "p11.s0.b2", "to": "p4.s0.b0", "stop": "p8.s0.b0", "coda_from": null, "coda_to": null, "repeats": false}],
+   "endings": [{"from": "p5.s0.b3", "to": "p6.s1.b1"}]}          the first ending of the repeat that ends with bar "to"; "from" null: it has none
 
 Also here: the bars of rest the user puts in where one sign stands for several bars (a thick line with a number), and with
 them the number every bar is counted by (numbers). answers.json "rests", by the place of a bar read from the page:
@@ -35,6 +36,9 @@ _JUMP = [re.compile(r'(?i)(?<![A-Za-z])after\s+(' + _BAR + r')\s*,?\s*go\s+back\
                     r'(' + _THEN + r'照反覆)?')]
 _NO_JUMP = [re.compile(r'(?i)(?<![A-Za-z])after\s+(' + _BAR + r')\s*,?\s*(?:no|do\s+not)\s+jump(?![A-Za-z])'),
             re.compile(r'(' + _BAR + r')\s*[之以]?後\s*不跳')]
+
+_ENDING = [re.compile(r'(?i)(?<![A-Za-z])(?P<first>' + _BAR + r')(?:\s*(?:-|–|to)\s*(?P<last>' + _BAR + r'))?\s+(?:is|are)\s+(?P<no>not\s+(?:the\s+|a\s+)?|no\s+)?(?:the\s+|a\s+)?(?:first|1st)\s+ending(?![A-Za-z])'),
+           re.compile(r'(?:第\s*(?P<first>\d+)\s*[-–到至]\s*(?P<last>\d+)\s*小節|(?P<one>' + _BAR + r')(?:\s*[-–到至]\s*(?P<to>' + _BAR + r'))?)\s*(?P<no>不)?是\s*第\s*[一1]\s*(?:個)?\s*結尾')]
 
 
 def with_rests(fused, answers):
@@ -111,7 +115,9 @@ def take(said, systems, out):
         after bar 72 go back to bar 10, stop at bar 49               (第 72 小節後回到第 10 小節，停在第 49 小節)
         after bar 40 go back to bar 1, after bar 20 go to bar 41     (第 40 小節後回到第 1 小節，第 20 小節後跳到第 41 小節)
     'with repeats' (照反覆) behind a jump: the repeats are taken again after it. 'after bar 72 no jump' (第 72 小節後不跳)
-    takes a jump back. A bar is a number as counted here, or 'page 2 system 3 bar 1' (第 2 頁第 3 系統第 1 小節).
+    takes a jump back.
+        bars 36-45 are the first ending                              (第 36-45 小節是第一結尾)
+    'bars 36-45 are no first ending' (不是第一結尾): the repeat that ends there has none. A bar is a number as counted here, or 'page 2 system 3 bar 1' (第 2 頁第 3 系統第 1 小節).
     -> ([understood], [what could not be placed], the answer without them)"""
     told, bad, at = [], [], slots(systems)
     number = lambda key: at.index(key) + 1
@@ -169,7 +175,21 @@ def take(said, systems, out):
             bad.append(f'{what}: no jump was given there'); return ' '
         order['jumps'] = left; told.append(f'no jump after bar {number(got[0])}')
         return ' '
-    for pats, do in ((_NO_JUMP, no_jump), (_JUMP, jump), (_TIMES, times)):
+
+    def ending(m):
+        what = ' '.join(m.group(0).split()); g = m.groupdict(); a = g['first'] or g.get('one'); b = g['last'] or g.get('to') or a
+        got = bars_of(what, a, b)
+        if got is None:
+            return ' '
+        a, b = got
+        if number(a) > number(b):
+            bad.append(f'{what}: bar {number(b)} comes before bar {number(a)}'); return ' '
+        order = out.setdefault('order', {})
+        order['endings'] = [x for x in order.get('endings') or [] if x['to'] != b] + [{'from': None if g['no'] else a, 'to': b}]
+        told.append(f'the repeat that ends with bar {number(b)} has no first ending' if g['no'] else
+                    (f'bars {number(a)}-{number(b)} are' if a != b else f'bar {number(b)} is') + ' the first ending, left out the last time')
+        return ' '
+    for pats, do in ((_NO_JUMP, no_jump), (_JUMP, jump), (_TIMES, times), (_ENDING, ending)):
         for pat in pats:
             said = pat.sub(do, said)
     return told, bad, said
@@ -277,19 +297,19 @@ def rests_asked(voices, systems, rests):
 
 
 def said_order(order, systems):
-    """answers.json "order" as indices of the bars -> (dict(times=[(first, last, times)], jumps=[...]), [what no longer
-    fits the bars as they are read now])"""
-    at = {k: i for i, k in enumerate(slots(systems))}; bad = []; said = dict(times=[], jumps=[])
+    """answers.json "order" as indices of the bars -> (dict(times=[(first, last, times)], jumps=[...], endings=[(first or None, last)]),
+    [what no longer fits the bars as they are read now])"""
+    at = {k: i for i, k in enumerate(slots(systems))}; bad = []; said = dict(times=[], jumps=[], endings=[])
     signs = {}          # the bar that is the sign of a rest -> the last bar of that rest
     for s in systems:
         for c in s.get('rests') or {}:
             sign = put_in(s, c)[2]; place = f'p{s["page"]}.s{s["system"]}.b{c}'
             if sign:
                 signs[place] = f'{place}>{sign - 1}' if sign > 1 else place
-    for kind in ('times', 'jumps'):
+    for kind in ('times', 'jumps', 'endings'):
         for x in (order or {}).get(kind) or []:
             keys = {k: v for k, v in x.items() if k not in ('times', 'repeats') and v}
-            for k in ('to' if kind == 'times' else 'after', 'stop', 'coda_from'):      # what ends with the sign of a rest ends with its last bar
+            for k in ('after' if kind == 'jumps' else 'to', 'stop', 'coda_from'):      # what ends with the sign of a rest ends with its last bar
                 if keys.get(k) in signs:
                     keys[k] = signs[keys[k]]
             gone = [v for v in keys.values() if v not in at]
@@ -297,6 +317,8 @@ def said_order(order, systems):
                 bad.append(f'the answer about the playing order at {", ".join(gone)} is not applied: there is no such bar as the pages are read now')
             elif kind == 'times':
                 said['times'].append((at[keys['from']], at[keys['to']], x['times']))
+            elif kind == 'endings':
+                said['endings'].append((at[keys['from']] if 'from' in keys else None, at[keys['to']]))
             else:
                 said['jumps'].append(dict({k: at[v] for k, v in keys.items()}, repeats=x.get('repeats', False)))
     return said, bad
@@ -307,6 +329,63 @@ def repeats_set(bars, said):
     for a, b, n in (said or {}).get('times') or []:
         bars[a]['repeat_start'] = bars[a]['repeat_start'] or n > 1
         bars[b].update(repeat_end=n > 1, times=n, back=a)
+
+
+def goes_back_to(bars, i):
+    """the bar the repeat that ends with bar i goes back to: the one the user named, or the last sign before it, or the
+    beginning of the piece"""
+    return bars[i].get('back', max([k for k in range(i + 1) if bars[k]['repeat_start']] or [0]))
+
+
+def no_ending(bars, a, b):
+    """why bars a to b cannot be the first ending the user says they are; None where they can"""
+    if not bars[b]['repeat_end']:
+        return f'no repeat ends with bar {b + 1} ("repeat A-{b + 1} x2" says so, with A its first bar)'
+    if any(x['repeat_end'] for x in bars[a:b]):
+        return 'another repeat ends inside them'
+    if a <= goes_back_to(bars, b):
+        return f'the repeat goes back to bar {goes_back_to(bars, b) + 1}, and nothing of it would be left to be repeated'
+    return None
+
+
+def endings_not_done(bars, said):
+    """the first endings of the user's answer that do not fit the bars, said for the report"""
+    return [f'bars {a + 1}-{b + 1} are not taken as a first ending: {why}' if a is not None else f'bar {b + 1}: {why}'
+            for a, b in (said or {}).get('endings') or []
+            for why in [no_ending(bars, a, b) if a is not None else None if bars[b]['repeat_end'] else f'no repeat ends with bar {b + 1}, so it has no first ending to leave out'] if why]
+
+
+def longer_endings(bars, said=None):
+    """The first endings that may begin earlier than the program takes them to: inside the same repeat, before the bar taken, another
+    bracket numbered 1 was read, and not at the first bar of a system, where the engines see many that are not there (rules:
+    ending-longer). Not where the user has said what the ending is. -> [dict(first, last: the bars taken, from 0; others: the
+    bars of the other brackets, the nearest first)]"""
+    out = []; told = {b for _, b in (said or {}).get('endings') or []}
+    for i, b in enumerate(bars if rules.on('ending-longer') else []):
+        if not b['repeat_end'] or b.get('ending') != 1 or i in told:
+            continue
+        j = i
+        while j and bars[j - 1].get('ending') == 1 and not bars[j - 1]['repeat_end']:
+            j -= 1
+        others = []
+        for k in range(j - 1, goes_back_to(bars, i), -1):
+            if bars[k]['repeat_end']:
+                break
+            in_system = any((x['page'], x['system']) == (bars[k]['page'], bars[k]['system']) and not x.get('put_in') for x in bars[:k])
+            if '1' in bars[k]['ending_starts'] and in_system:
+                others.append(k)
+        if others:
+            out.append(dict(first=j, last=i, others=others))
+    return out
+
+
+def said_longer(x):
+    """a first ending that may be longer, for the review list and the report"""
+    first, last, others = x['first'] + 1, x['last'] + 1, [k + 1 for k in x['others']]
+    taken = f'bars {first}-{last} are' if last > first else f'bar {last} is'
+    return (f'{taken} taken as the first ending; another bracket numbered 1 was read at bar {" and at bar ".join(map(str, others))}, inside the same repeat. '
+            f'If the first ending begins there, the bars from there to bar {first - 1} are played once too often. Then answer '
+            + ' or '.join(f'"bars {k}-{last} are the first ending"' for k in others) + '; if it does not, no answer is needed')
 
 
 def most_steps(bars, said=None):

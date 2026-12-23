@@ -604,6 +604,8 @@ def report(out, text=None):
         L += [f'- NOT FINISHED: {order_stopped(x["stopped_at"])}'] if x.get('stopped_at') else []
         L += [f'- NOT APPLIED: {n}' for n in x['not_applied']]
         L += [f'- page {d["page"]}: "{d["text"]}" is printed and not followed' for d in x['printed_not_followed']]
+    if exp.get('first_endings_unsure'):
+        L += ['', '## First endings that may be longer', ''] + [f'- page {x["page"]}: {x["why"]}' for x in exp['first_endings_unsure']]
     if exp.get('rests_missing'):
         L += ['', '## Bars of rest that are missing', '',
               'A thick line with a number stands for several bars of rest. How many was not said, so they are not in the files and everything behind them comes too early:', '']

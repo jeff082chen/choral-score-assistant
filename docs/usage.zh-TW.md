@@ -65,6 +65,7 @@ python pipeline/run.py SCORE.pdf OUT_DIR --pages 3-12    # 指定頁碼，當成
    - `after bar 72 go back to bar 10, stop at bar 49`（D.S. 或 D.C. al Fine）。中文：「第 72 小節後回到第 10 小節，停在第 49 小節」。
    - `after bar 40 go back to bar 1, after bar 20 go to bar 41`（al Coda）。中文：「第 40 小節後回到第 1 小節，第 20 小節後跳到第 41 小節」。
    - 跳回去之後，反覆不再做、直接走最後一次的結尾，這是慣例。要照反覆就在後面加 `with repeats`（「照反覆」）。取消跳躍寫 `after bar 72 no jump`（「第 72 小節後不跳」）。
+   - `bars 36-45 are the first ending`（第 36 到 45 小節是第一結尾，最後一次不奏）。中文：「第 36-45 小節是第一結尾」。那個反覆沒有第一結尾時寫 `bars 36-45 are no first ending`（「不是第一結尾」）。那裡必須有反覆結尾；沒讀到的話，同一次回答再寫 `repeat 1-45 x2`。
    - `before bar 20 rest 16 bars`（在第 20 小節前補 16 小節休止）。曲尾用 `after bar 20 rest 16 bars`；那個記號本身已經被算成第 20 小節時，寫 `bar 20 is 16 bars of rest`。中文：「第 20 小節前休 16 小節」「第 20 小節是 16 小節休止」。寫 0 就取消。
    - 小節可以寫編號，也可以寫 `page 2 system 3 bar 1`（「第 2 頁第 3 系統第 1 小節」）。編號是本程式數的，可能和譜上印的不同。
    - 補了休止之後，後面的小節會重新編號。同一次回答裡的編號，一律指回答當時 `questions.md` 列的編號；要指到補進去的小節，等下一次回答再寫。

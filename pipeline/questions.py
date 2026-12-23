@@ -13,7 +13,7 @@ A question is raised where the evidence on the page does not settle who plays a 
             percussive lines carry no pitch; or an instrument that was taken for a voice); not for a voice that
             has words in a good part of its other systems (a held vowel, a vocalise)
 The answers go into answers.json next to JOB.json (voices.py and export.py read it):
-  {"order":    {"times": [...], "jumps": [...]},                   how often repeats are played, D.S. / D.C. (playing_order.py)
+  {"order":    {"times": [...], "jumps": [...], "endings": [...]}, how often repeats are played, D.S. / D.C., first endings (playing_order.py)
    "staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A", "Tenor Solo"), "piano",
                                                                    "instrument", "skip" (no music to be played: role_of)
    "layouts":  {"v:S v:A v:T v:B k: k:": ["S", "A", "T", "B", "piano", "piano"]},   every system the program read with this layout
@@ -423,6 +423,7 @@ def main():
           'Where bars are not played in the order they are printed: `repeat 113-120 x3` (these bars are played three times in all), '
           '`after bar 72 go back to bar 10, stop at bar 49` (D.S. or D.C. al Fine), `after bar 40 go back to bar 1, after bar 20 go to bar 41` '
           '(al Coda), with `with repeats` behind it if the repeats are taken again after the jump; `after bar 72 no jump` takes one back. '
+          '`bars 36-45 are the first ending` says which bars are left out the last time a repeat is played (`bars 36-45 are no first ending`: none are). '
           'Bars are counted as above, or named as `page 2 system 3 bar 1`.', '',
           'Where one sign stands for several bars of rest (a thick line with a number over it): `before bar 20 rest 16 bars`, `after bar 20 rest 16 bars` '
           'at the end of the piece, or `bar 20 is 16 bars of rest` if the sign itself was counted as bar 20. The bars after it are counted anew '

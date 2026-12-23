@@ -252,19 +252,24 @@ def build(fused, voices, default_tempo, said=None):
     if any(s.get('rests') for s in systems):
         put_rests_in(systems, bars, [*per_voice.values(), *accomp.values()], tempo_marks)
     playing_order.repeats_set(bars, said)
-    first_endings(bars)
+    first_endings(bars, said)
     return bars, per_voice, tempo_marks, accomp
 
 
-def first_endings(bars):
+def first_endings(bars, said=None):
     """mark the bars of the first endings (rules: first-ending). A first ending is the bar or bars under a bracket numbered 1 that
     close with a repeat sign; a bracket seen anywhere else is not one (the engines take other lines for brackets). It never
-    begins where the repeat begins, at its sign or at the first bar of the piece: nothing would be left to be repeated"""
+    begins where the repeat begins, at its sign or at the first bar of the piece: nothing would be left to be repeated.
+    What the user says about the ending of a repeat stands (said: playing_order.said_order), where it fits the bars"""
+    told = {b: a for a, b in (said or {}).get('endings') or [] if a is None or not playing_order.no_ending(bars, a, b)}
+    for b, a in told.items():
+        for x in bars[a:b + 1] if a is not None else []:
+            x['ending'] = 1
     if not rules.on('first-ending'):
         return
     whole = lambda j: j == 0 or bars[j]['repeat_start']
     for i, b in enumerate(bars):
-        if b['repeat_end']:
+        if b['repeat_end'] and i not in told:
             near = itertools.takewhile(lambda j: sum(not x.get('put_in') for x in bars[j:i + 1]) <= rules.value('first-ending', 'longest'), range(i, -1, -1))
             for j in near:
                 if j < i and (bars[j]['repeat_end'] or bars[j + 1]['repeat_start']):
@@ -876,10 +881,16 @@ def main():
     # the playing order, where the user set it or the pages print words about it: how it is played, what is not followed
     left = playing_order.unanswered(voices.get('directions'), answers.get('order'))
     if left or any(said_order.values()) or order_notes or order_cut:
-        rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.not_done(order, said_order),
+        rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.endings_not_done(bars, said_order) + playing_order.not_done(order, said_order),
                                     repeats_after_a_jump=sorted({'taken' if j['repeats'] else 'not taken (the convention)' for j in said_order['jumps']}),
                                     printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left],
                                     **({'stopped_at': dict(bar=order_cut[0] + 1, page=bars[order_cut[0]]['page'])} if order_cut else {}))
+    longer = playing_order.longer_endings(bars, said_order)
+    if longer:
+        rep['first_endings_unsure'] = [dict(bar=x['first'] + 1, last=x['last'] + 1, others=[k + 1 for k in x['others']], page=bars[x['others'][0]]['page'],
+                                            why=playing_order.said_longer(x)) for x in longer]
+        for x in rep['first_endings_unsure']:
+            print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
     if order_cut:
         print(f'CHECK bar {order_cut[0] + 1} (page {bars[order_cut[0]]["page"]}): the playing order goes round in a circle and was stopped there', file=sys.stderr)
     missing = playing_order.rests_open(voices, fused['systems'], answers.get('rests'))

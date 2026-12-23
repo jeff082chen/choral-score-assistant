@@ -298,6 +298,12 @@ register('first-ending',
                       'one, where a printed ending of 10 bars has a 1 read nearer to the sign as well; without a limit that one stays wrong and two more '
                       'become wrong (18 and 26 bars). Ends that were not read are not counted')],
          reads=['audiveris', 'homr'], evidence=['answers'], makes='mark')
+register('ending-longer',
+         'where another bracket numbered 1 was read inside a repeat before the bar its first ending is taken to begin at, and not at the first bar of a '
+         'system, the ending may be longer than taken (a bracket printed in two pieces is read as two): listed for review and in the report, and '
+         'the playing order is not changed (UNVERIFIED: thought of after the one such ending of the development scores was seen, where it is right; there '
+         'it lists nothing else. Without the condition on the first bar of a system two more brackets would be named, and neither is an ending)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['answers'], makes='prompt', follows=['first-ending'])
 
 
 
