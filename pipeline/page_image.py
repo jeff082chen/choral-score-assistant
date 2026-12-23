@@ -227,6 +227,9 @@ def dot_seen(gray, x, y, sp):
                for bx, by, bw, bh, area in stats[1:])
 
 
+SIGN_DOT_OUT, SIGN_DOT_UP = 1, 0.5      # how far from the middle of its stroke a dot of the sign stands at most: widths of the stroke, heights
+
+
 def repeat_glyph(gray, top, bottom, xa, xb, sp):
     """True when the bar holds nothing but the sign 'repeat the bar before': one slanted stroke with a dot on
     either side, in the middle of the staff"""
@@ -266,7 +269,7 @@ def repeat_glyph(gray, top, bottom, xa, xb, sp):
     # a dot of the sign stands beside the stroke: above its left half or below its right half, no further out than the
     # stroke is wide, and within its height (the dot of a held note, of a fermata or of another bar's note does not)
     by = [((c[1][0] - sc[0]) / w, (c[1][1] - sc[1]) / h) for c in dots]
-    return any(dx * dy > 0 and abs(dx) <= 1 and abs(dy) <= 0.5 for dx, dy in by)
+    return any(dx * dy > 0 and abs(dx) <= SIGN_DOT_OUT and abs(dy) <= SIGN_DOT_UP for dx, dy in by)
 
 
 def tie_arrives(gray, x, y, sp, x_from, onward=False, reach=0):
