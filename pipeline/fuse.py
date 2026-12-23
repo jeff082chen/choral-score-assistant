@@ -58,6 +58,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
 import decisions  # noqa: E402
 import bar_text  # noqa: E402
 import bars as BAR  # noqa: E402
+import places  # noqa: E402
 from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew, tied_without_a_curve, other_side
 from jsonio import dump_atomic  # noqa: E402
 
@@ -1029,7 +1030,8 @@ def run(job_path, pages=None, lang='eng'):
     info, _ = V.analyse(job_path, dict(systems=first))
     rows, names, flags = V.assign(dict(systems=first), info)
     import questions                # what the user answered about the staves counts here as it does in voices.py
-    questions.apply_answers(rows, first, questions.load_answers(job_path))
+    here = {places.slot(s): places.shape(s, questions.layout_key(r)) for s, r in zip(first, rows)}
+    questions.apply_answers(rows, first, places.in_force(answers, work, here)[0])
     names = list(dict.fromkeys(names + [v for r in rows for x in r for v in x['voices']]))
     # a system the user called no music (every staff "skip": an ossia set apart, a table of ranges) is not part of
     # the piece: it is left out here, so that no later step counts its bars
@@ -1100,7 +1102,7 @@ def run(job_path, pages=None, lang='eng'):
             st['lyric_x'] = lyric_text.starts_read([t for line in text['lines'] if line for t in line],
                                                    rec.get('lyric_x', []), st['spacing']) if text else []
     return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems,
-                set_aside=[aside_record(s) for s in not_answered(left, by_user)])
+                set_aside=[aside_record(s) for s in not_answered(left, by_user)]), here
 
 
 def not_answered(left, by_user):
@@ -1128,7 +1130,7 @@ def main():
     if not rules.on('second-reading'):
         have = alone
     readings.AUD_VARIANT = have[0]
-    res = run(a.job, a.pages, a.lang)
+    res, here = run(a.job, a.pages, a.lang)
     where = lambda: {p: readings.aud_dir(work, p) for p in res['pages']}
     first_from = where()
     # the decisions of each fusion and of each merge, written as they are made (pipeline/decisions.py)
@@ -1136,9 +1138,11 @@ def main():
     merges = []
     for v in have[1:]:
         readings.AUD_VARIANT = v
-        alt = run(a.job, a.pages, a.lang)
+        alt, there = run(a.job, a.pages, a.lang)
         fusions.append(dict(reading='audiveris' + v, decisions=decisions.collect(alt['systems'], to_json, mark=True)))
         res = merge(res, alt, v == '-heads', (have[0], v), read_twice(first_from, where(), v))
+        # the systems of the page as it was taken, and those left out of the piece as the first fusion has them
+        here = {**there, **here}; here.update({places.slot(s): places.shape(s, (here.get(places.slot(s)) or {}).get('read', '')) for s in res['systems']})
         merges.append(dict(reading='audiveris' + v, decisions=decisions.collect(res['systems'], to_json, mark=True)))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     sy = res['systems']
@@ -1175,6 +1179,8 @@ def main():
     made = decisions.collect(res['systems'], to_json)
     dump_atomic(dict(fusions=fusions, merges=merges, decisions=made), decisions.path_beside(out, a.out is None), ensure_ascii=False)
     dump_atomic(res, out, default=to_json, ensure_ascii=False)
+    if a.out is None:
+        dump_atomic(places.numbered(here, res['systems']), os.path.join(work, places.FILE), ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '
           f'{dict(collections.Counter(len(s["staves"]) for s in res["systems"]))}; bars by status: {dict(st)}')

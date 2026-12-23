@@ -214,7 +214,7 @@ def main():
     a = ap.parse_args()
     import cv2
     work = os.path.join(a.job_dir, 'work')
-    fused = playing_order.with_rests(BAR.fusion(work), questions.load_answers(os.path.join(a.job_dir, 'job.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
+    fused = playing_order.with_rests(BAR.fusion(work), questions.answers_in_force(os.path.join(a.job_dir, 'job.json'), work)); vj = json.load(open(os.path.join(work, 'voices.json')))
     want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest', 'reading-gap', 'other-reading'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
@@ -227,7 +227,7 @@ def main():
     bar0_end = bar0
 
     over = {}         # (staff, bar) -> its notes that end after the end of the bar, as the export plays them
-    said = playing_order.said_order((questions.load_answers(os.path.join(a.job_dir, 'job.json')) or {}).get('order'), fused['systems'])[0]
+    said = playing_order.said_order(questions.answers_in_force(os.path.join(a.job_dir, 'job.json'), work).get('order'), fused['systems'])[0]
     gbars, per_voice, _, _ = export.build(fused, vj, None, said)
     order = playing_order.bar_order(gbars, said)
     parts = {v: export.sung(gbars, order, by)[0] for v, by in per_voice.items()}

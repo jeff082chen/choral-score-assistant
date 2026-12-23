@@ -874,10 +874,10 @@ def main():
     fused = json.load(open(a.fused)) if a.fused else BAR.rules(work)
     info, directions = analyse(a.job, fused, a.lang)       # directions: words about the playing order
     rows, names, flags = assign(fused, info)
-    import questions                # what the user answered about staves and layouts replaces what was found
-    raw = [questions.layout_key(r) for r in rows]      # the layouts as read: what answers.json "layouts" is keyed by
-    problems = []
-    if questions.apply_answers(rows, fused['systems'], questions.load_answers(a.job), problems):
+    import places, questions        # what the user answered about the staves replaces what was found
+    raw = [questions.layout_key(r) for r in rows]      # the layouts as read: what "every" in answers.json "systems" speaks of
+    answers, left_out = places.in_force(questions.load_answers(a.job), work)
+    if questions.apply_answers(rows, fused['systems'], answers):
         every = lambda x: [x] + (x.get('changes') or [])        # a staff as its system says and as it changes inside it
         names = list(dict.fromkeys(names + [v for r in rows for x in r for y in every(x) for v in y['voices']]))
         names = [v for v in names if any(v in y['voices'] for r in rows for x in r for y in every(x))]
@@ -891,7 +891,7 @@ def main():
                                                          for x in r) for r in rows)))
     for f in flags:
         print('  flag:', f)
-    for note in problems:
+    for note in left_out.values():
         print('  ANSWER NOT APPLIED:', note)
 
 

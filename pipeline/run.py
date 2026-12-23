@@ -48,7 +48,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import playing_order, questions  # noqa: E402
+import places, playing_order, questions  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -111,7 +111,7 @@ IO = {
     'audiveris-heads': (['work/pages', 'work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-heads']),
     'homr': (['work/pages', 'work/page_info.json', 'job.json'], ['work/omr/homr'], ('CSA_HOMR',)),
     'fuse': (['work/omr', 'work/staves.json', 'work/page_info.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
-             ['work/fused.json', 'work/decisions.json'], ('CSA_TESSDATA',)),
+             ['work/fused.json', 'work/decisions.json', 'work/systems.json'], ('CSA_TESSDATA',)),
     'percussion': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'answers.json', 'job.json'], ['work/percussion.json'], ('CSA_TESSDATA',)),
     'voices': (['work/fused.json', 'work/pages', 'work/rect', 'work/page_info.json', 'answers.json', 'job.json'],
                ['work/voices.json'], ('CSA_TESSDATA',)),
@@ -246,6 +246,10 @@ def engine_now(key, env, before):
     return v
 
 
+def left_out():
+    return places.in_force(questions.load_answers(os.path.join(OUT, 'job.json')), os.path.join(OUT, 'work'))[1]
+
+
 def step(name, cmd, env=None, ok_codes=(0,), key=None):
     if key and OUT:
         ins, outs, names = (IO[key] + ((),))[:3]
@@ -260,6 +264,8 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
             miss = ocr.lacking(cmd[cmd.index('--lang') + 1])
             if miss:
                 now['lacking_language_packs'] = miss
+        if 'answers.json' in ins:       # an answer whose place is no longer the same is not used: which those are follows from what was shown too
+            now['answers_left_out'] = left_out()
         same = bool(before) and {k: before.get(k) for k in now} == now
         # a step that read no text for want of a language pack runs again once the pack is there
         same = same and before.get('lacking_language_packs') == now.get('lacking_language_packs')
@@ -288,6 +294,8 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
         sys.exit(f'step failed ({code}): {name}')
     if key and OUT and KEEP:
         rec = records()
+        if 'answers_left_out' in now:   # as the step itself has seen it: fuse.py finds the systems anew
+            now['answers_left_out'] = left_out()
         rec[key] = dict(now, output=digest(outs), code=code, **({'files': files_under(outs)} if key in FORCE else {}))
         dump_atomic(rec, os.path.join(OUT, 'work', 'steps.json'), indent=1)
     return code
@@ -630,7 +638,8 @@ def whole(a):
 
 
 def report(out, text=None):
-    fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), questions.load_answers(os.path.join(out, 'job.json')))
+    answers, left_out = places.in_force(questions.load_answers(os.path.join(out, 'job.json')), os.path.join(out, 'work'))
+    fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), answers)
     no = playing_order.numbers(fused['systems'])
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
@@ -648,7 +657,8 @@ def report(out, text=None):
                 if b['status'] in ('prior', 'single-invalid', 'missing'):
                     unc.append((no[si][c], '+'.join(role['voices']), s['page'], b['status']))
     n = sum(st.values())
-    L = ['# Run report', '',
+    L = ['# Run report', ''] + (['## ANSWERS OF YOURS THAT WERE NOT USED', '', 'The systems they were given for are not the same now. Give them again if they still hold:', '']
+                                + [f'- {x}' for x in left_out.values()] + ['', '## The run', ''] if left_out else []) + [
          f'- Voices: {", ".join(voices["voices"])}', f'- Bars: {exp["bars"]} written, {exp["bars_played"]} played with repeats',
          f'- Tempo: {exp["tempo"]} ({exp["tempo_source"]}); marks at bars {exp["tempo_marks"]}',
          f'- Fermatas: {exp["fermatas"]}; repeat ends at bars {[i + 1 for i in exp["repeats"]]}',

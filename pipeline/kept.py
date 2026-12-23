@@ -10,11 +10,13 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
   confirmed what answers.json said then; passed: whether the run went on
   slots     every bar by its place, in the order it was counted (playing_order.slots)
   ranges    the ranges of bars kept by number, each with the places of the bars it was written for; stopped: those the run stopped for
+  shown     the systems as fuse.py found them (places.py): how many bars, where the staves are, how they were read
+  places    every answer kept by its place, with the systems it was given for; passed_over: those not used that the user has let go
 
 No record means it is not known what was confirmed, which is taken as not confirmed."""
 import hashlib, json, os, re
 import bars as BAR
-import playing_order
+import places, playing_order
 from jsonio import dump_atomic
 
 FILE = 'kept.json'
@@ -63,7 +65,7 @@ def unlike(was, now, only_pages=False):
     return out
 
 
-def places(text, slots):
+def bars_at(text, slots):
     """the bars a range names, by their places; None for a number no bar has"""
     return [slots[n - 1] if 1 <= n <= len(slots) else None for n in map(int, re.findall(r'\d+', text))]
 
@@ -90,25 +92,46 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True):
     named, stop = {}, {}
     for about, text in ranges(answers).items():
         old = (was or {}).get('ranges', {}).get(about)
-        at = None if was is None else old['at'] if old and old['bars'] == text else places(text, list_of)
-        if at != places(text, slots):
+        at = None if was is None else old['at'] if old and old['bars'] == text else bars_at(text, list_of)
+        if at != bars_at(text, slots):
             if go and was and about in was['stopped'] and was['slots'] == slots:
-                at = places(text, slots)
+                at = bars_at(text, slots)
             else:
                 stop[about] = moved(about, text, at, slots)
         named[about] = dict(bars=text, at=at)
+    # the answers kept by place. One whose place is not the same is not used, also with --go: the run stops once to say so, and --go goes on
+    # without it. Where it is not known which systems it was given for it is used where it can be, and the user is asked to look
+    now_there = places.found(os.path.join(out_dir, 'work')) or {}; at_place, lost, unknown, out = {}, {}, {}, []
+    for name, (value, where) in places.entries(answers).items() if now_there else ():
+        at = places.given_for(was or {}, name, value, where)
+        why = places.misfit(value, where, now_there, at); seen = was and was.get('shown') == now_there
+        known = why or all(places.system_of(p) in at for p in where)
+        if not known and go and seen and name in was['stopped']:
+            known, at = True, {s: now_there[s] for s in map(places.system_of, where)}
+        if why and not (seen and (name in was.get('passed_over', ()) or go and name in was['stopped'])):
+            lost[name] = places.told(name, value, where, why, at)
+        elif not known:
+            unknown[name] = places.told(name, value, where, 'it is not known which reading of the pages this was given for', now_there)
+        at_place[name] = dict(said=value, at=at)
+        out += [name] if why and name not in lost else []
     # the reading. An answer changed since then may have changed the reading: then only the pages are compared
     confirmed = bool(answers.get('confirmed')); same = bool(was) and was['answers'] == mine
     other = unlike(was['reading'], now, only_pages=not same) if was else []
     since = bool(was) and (was['passed'] or answered or not was['confirmed'])         # confirmed since the run last stopped
     right = go or confirmed and since and not other
-    yes = right and not stop
+    yes = right and not (stop or lost or unknown)
     if keep:
-        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted(stop)), path, ensure_ascii=False, indent=1)
+        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown]), shown=now_there, places=at_place,
+                         passed_over=sorted(out)), path, ensure_ascii=False, indent=1)
     said = []
     if stop:
         said += ['Your answers name these bars by number, and the numbers may not be right any more:'] + [f'- {x}' for x in stop.values()] + [
             'Correct them in answers.json, or leave them if they are right as they stand; then run with --go.', '']
+    if lost:
+        said += ['These answers of yours are NOT used, because the systems they were given for are not the same now:'] + [f'- {x}' for x in lost.values()] + [
+            'Give them again for the systems as they are now, or run with --go to go on without them.', '']
+    if unknown:
+        said += ['Please check that these answers stand where you meant them:'] + [f'- {x}' for x in unknown.values()] + ['Correct them, or run with --go if they are right.', '']
     if confirmed and not right:
         said += (['The reading you confirmed is not the one that is there now:'] + [f'- {x}' for x in other] if other else
                  ['It is not known which reading was confirmed: please look at it once more.'] if was is None else ['This reading is not confirmed yet.']) + [AGAIN, '']

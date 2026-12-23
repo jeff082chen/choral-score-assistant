@@ -14,9 +14,11 @@ A question is raised where the evidence on the page does not settle who plays a 
             has words in a good part of its other systems (a held vowel, a vocalise)
 The answers go into answers.json next to JOB.json (voices.py and export.py read it):
   {"order":    {"times": [...], "jumps": [...], "endings": [...]}, how often repeats are played, D.S. / D.C., first endings (playing_order.py)
-   "staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A", "Tenor Solo"), "piano",
-                                                                   "instrument", "skip" (no music to be played: role_of)
-   "layouts":  {"v:S v:A v:T v:B k: k:": ["S", "A", "T", "B", "piano", "piano"]},   every system the program read with this layout
+   "systems":  {"p3.s1": {"staves": ["S", "A", null, "piano", "piano"],    who is on each staff of a system, top to bottom: voices ("S", "S+A",
+                                                                   "Tenor Solo"), "piano", "instrument", "skip" (no music to be played: role_of); null: as read
+                          "every": "v:S v:A v:T k: k:",            said of every system read like this one: asked about where another one turns up
+                          "changes": [{"staff": 0, "from": "b2@3/2", "to": "b4", "voices": "S Solo"}]}},   from a moment of a bar to the end of a bar ("to"
+                                                                   left out: of the system). Places are counted from 0; whether they are still the same: places.py
    "unpitched": "T2:9-40,B2:1-8",                                   voices without pitch, with written bars
    "settings": {"lyrics_language": "客語", "hakka_accent": "hailu"},  SETTINGS below; questions.md lists them with their values
    "confirmed": true}                                               the reading is right as it now stands: run.py goes on
@@ -28,7 +30,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import playing_order  # noqa: E402
+import places, playing_order  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
@@ -82,9 +84,9 @@ def load_answers(job_path):
     return json.load(open(p)) if os.path.exists(p) else {}
 
 
-def names_of(v):
-    """the names an answer gives the staves of a layout: a list, or (written by hand) one string with spaces between"""
-    return [str(x) for x in v] if isinstance(v, (list, tuple)) else str(v).split()
+def answers_in_force(job_path, work):
+    """the user's answers whose place in the score is still the same (places.py): what the steps after the fusion go by"""
+    return places.in_force(load_answers(job_path), work)[0]
 
 
 def role_of(text):
@@ -101,31 +103,18 @@ def role_of(text):
     return dict(role='voice', voices=[v.strip() for v in t.split('+') if v.strip()])
 
 
-def apply_answers(rows, systems, answers, problems=None):
-    """the user's assignments replace the ones found; -> number of staves changed. An answer that does not fit
-    the staves it names (another number of names) is not applied and is told in `problems`."""
+def apply_answers(rows, systems, answers):
+    """the user's assignments replace the ones found (those in force: places.in_force); -> number of staves changed"""
     n = 0
     for s, row in zip(systems, rows):
-        key = layout_key(row)
-        new = (answers.get('layouts') or {}).get(key)
-        if new and len(names_of(new)) == len(row):
-            for x, t in zip(row, names_of(new)):
-                x.update(role_of(t), answered=True); n += 1
-        elif new and problems is not None:
-            note = f'the answer for layout "{key}" gives {len(names_of(new))} names for {len(row)} staves: not applied'
-            if note not in problems:
-                problems.append(note)
-        for k, x in enumerate(row):
-            t = (answers.get('staves') or {}).get(f'p{s["page"]}.s{s["system"]}.st{k}')
+        given = (answers.get('systems') or {}).get(places.slot(s)) or {}
+        for x, t in zip(row, given.get('staves') or []):
             if t:
                 x.update(role_of(t), answered=True); n += 1
-        # what the staves are from one bar of the system on (voices change staff inside a line of music)
-        # (the slot is p3.s0.b2 for the whole of the system's third bar on, p3.s0.b2@3/2 from that moment of the bar)
-        here = [(place(slot), v) for slot, v in (answers.get('bars') or {}).items() if place(slot)[0] == f'p{s["page"]}.s{s["system"]}']
-        for (_, col, onset), names in sorted(here, key=lambda x: x[0][1:]):
-            if len(names_of(names)) == len(row):
-                for x, t in zip(row, names_of(names)):
-                    x.setdefault('changes', []).append(dict(col=col, onset=str(onset), **role_of(t))); x['answered'] = True; n += 1
+        for k, x in enumerate(row):
+            made = changes_of([c for c in given.get('changes') or [] if c['staff'] == k], x, s['ncol'])
+            if made:
+                x.update(changes=made, answered=True); n += 1
         # bars in which the notes of a divided voice go to its lines the other way round (the lines cross)
         for slot, vs_ in (answers.get('swaps') or {}).items():
             head, col, onset = place(slot)
@@ -140,6 +129,21 @@ def apply_answers(rows, systems, answers, problems=None):
                     if e['staff'] < len(row):
                         row[e['staff']].setdefault('edits', []).append(dict(e, col=col, onset=str(onset))); n += 1
     return n
+
+
+def changes_of(said, role, ncol):
+    """what the answers about parts of a system make of one staff: [dict(col, onset, role, voices)], each from its moment on (role_at).
+    Where two of them speak of the same moment the one that begins later holds; where one ends, what held around it does"""
+    from fractions import Fraction
+    end = (ncol, Fraction(0))
+    spans = sorted(((*place('.' + c['from'])[1:],), (place('.' + c['to'])[1] + 1, Fraction(0)) if c.get('to') else end, c['voices']) for c in said)
+    out, now = [], None
+    for at in sorted({t for a, b, _ in spans for t in (a, b)} - {end}):
+        k = max((i for i, (a, b, _) in enumerate(spans) if a <= at < b), default=None)
+        if k != now:
+            new = role_of(spans[k][2]) if k is not None else dict(role=role['role'], voices=list(role['voices']))
+            out.append(dict(col=at[0], onset=str(at[1]), **new)); now = k
+    return out
 
 
 def place(slot):
@@ -219,6 +223,20 @@ def find(fused, voices, answers, tops=None):
         qs.append(asked[key])
     for q in qs:
         q['note'] += f' (the same in {q["systems"]} systems)' if q['systems'] > 1 else ''
+    # What the user said of every system read like one, and a system read like it that was not there then: the answer is kept by
+    # the places of the systems and does not reach it. It is asked about, with that answer to copy
+    given = answers.get('systems') or {}; new = collections.OrderedDict(); number = numbers_down(systems)
+    for si, s in enumerate(systems):
+        like = next((g for g in given.values() if g.get('every') and g['every'] == vs[si].get('layout_read')), None)
+        if like and places.slot(s) not in given:
+            new.setdefault(like['every'], (like, []))[1].append(si)
+    ids = layout_ids(voices)[0] if new else {}
+    for like, at in new.values():
+        names = ', '.join(like['staves'])
+        qs.append(dict(kind='layout', system=at[0], page=systems[at[0]]['page'], layout=layout_key(vs[at[0]]['staves']), systems=len(at),
+                       note=f'You said of the systems read like this one: {names}. ' + ('This one was' if len(at) == 1 else 'These were')
+                            + ' not among them then, and that answer is not used here. If it holds here too, answer '
+                            + '; '.join(f'"{ids[layout_key(vs[si]["staves"])]} p{systems[si]["page"]} s{number[si]}: {names}"' for si in at)))
     # a voice the user has spoken about (answer.py: sung, imitating an instrument, without pitch) is not asked about
     unp = {i.partition(':')[0] for i in (answers.get('unpitched') or '').split(',') if i} | {n for n, v in (answers.get('voices') or {}).items() if v.get('kind') != 'as read'}
     # A voice that has words under it in a good part of its systems sings: a stretch without words is then a held
@@ -253,7 +271,7 @@ def find(fused, voices, answers, tops=None):
                 else:
                     r.append([bar0, ends, si, k])
     for v, r in spans.items():
-        qs.append(dict(kind='no words', voice=v, system=r[0][2], page=systems[r[0][2]]['page'], staff=r[0][3],
+        qs.append(dict(kind='no words', voice=v, system=r[0][2], page=systems[r[0][2]]['page'], staff=r[0][3], number=numbers_down(systems)[r[0][2]],
                        bars=[[a + 1, b] for a, b, _, _ in r],
                        note=f'{v} has notes but no words in bars {", ".join(f"{a + 1}-{b}" for a, b, _, _ in r)}'))
     # A system of one staff right under another system of its page, in a piece whose systems have more staves: the
@@ -312,6 +330,14 @@ def repeats_read(systems):
         if ends:
             i += max(0, playing_order.put_in(s, c)[2] - 1)        # the sign of a rest: its last bar
             out.append((start, i)); start = i + 1
+    return out
+
+
+def numbers_down(systems):
+    """the number of each system on its page as the user counts them, from 1: those of the piece"""
+    out, seen = [], collections.Counter()
+    for s in systems:
+        seen[s['page']] += 1; out.append(seen[s['page']])
     return out
 
 
@@ -374,7 +400,7 @@ def advice(q, s, ids):
     if q['kind'] == 'no words':
         spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
         return [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
-                f'"staves": {{"p{s["page"]}.s{s["system"]}.st{q["staff"]}": "instrument"}}. If it is sung on pitch without words, '
+                f'answer "page {s["page"]} system {q["number"]} staff {q["staff"] + 1} is an instrument". If it is sung on pitch without words, '
                 'no answer is needed.', '']
     if 'layout' in q:
         return [f'Taken as: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
@@ -389,12 +415,12 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    fused = playing_order.with_rests(BAR.rules(work), load_answers(a.job)); voices = json.load(open(os.path.join(work, 'voices.json')))
+    fused = playing_order.with_rests(BAR.rules(work), answers_in_force(a.job, work)); voices = json.load(open(os.path.join(work, 'voices.json')))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
     for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions
         os.remove(old)
-    qs = find(fused, voices, load_answers(a.job), image_tops(work))
+    qs = find(fused, voices, answers_in_force(a.job, work), image_tops(work))
     pq, plines = percussion_questions(work, fused['systems'])
     qs += [] if load_answers(a.job).get('confirmed') and not a.not_confirmed else pq
     ids, where = layout_ids(voices)

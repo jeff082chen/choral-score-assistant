@@ -152,7 +152,7 @@ def test_every_count_of_bars_goes_by_the_rests():
 def test_corrections_written_for_a_bar_find_it_behind_a_rest():
     f, v = TWO(); out = dict(rests={'p2.s0.b1': dict(before=3)}); P.with_rests(f, out)
     told, bad, _ = answer.bar_changes('bar 8: T', f, v, out)                      # the bar read as 5
-    assert not bad and out['bars'] == {'p2.s0.b1': ['T']} and 'bars 4-10' in told[0]
+    assert not bad and out['systems'] == {'p2.s0': dict(changes=[{'staff': 0, 'from': 'b1', 'voices': 'T'}])} and 'bars 4-10' in told[0]
     for said, why in (('bar 6: T', 'a bar of rest an answer put in'), ('bar 11: T', 'it has 10 bars')):
         _, bad, _ = answer.bar_changes(said, f, v, out); assert why in bad[0]
 

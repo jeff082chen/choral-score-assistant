@@ -53,16 +53,16 @@ def test_the_user_is_asked_and_told_what_was_read_there():
 def test_the_answer_goes_to_the_staves_of_that_system():
     out = {}
     told, bad, rest = answer.set_aside('p4.s1: Soprano; go on', dict(set_aside=[ASIDE]), out)
-    assert out == {'staves': {'p4.s1.st0': 'S'}} and told and not bad and 'go on' in rest and 'p4' not in rest
+    assert out == {'systems': {'p4.s1': {'staves': ['S']}}} and told and not bad and 'go on' in rest and 'p4' not in rest
     rows = [[dict(role='skip', voices=[])]]
-    questions.apply_answers(rows, [dict(page=4, system=1)], out)
+    questions.apply_answers(rows, [dict(page=4, system=1, ncol=1)], out)
     assert rows[0][0]['role'] == 'voice' and rows[0][0]['answered']
 
 
 def test_skip_said_by_the_user_is_kept_as_an_answer():
     out = {}
     answer.set_aside('p4.s1: skip', dict(set_aside=[ASIDE]), out)
-    assert out['staves'] == {'p4.s1.st0': 'skip'}
+    assert out['systems'] == {'p4.s1': {'staves': ['skip']}}
 
 
 @pytest.mark.parametrize('said', ['p4.s2: S', 'p4.s1: S, A'])
@@ -162,7 +162,7 @@ def test_the_answer_step_takes_the_written_form_without_the_model_and_says_what_
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert 'p4.s1: part of the piece, as S' in r.stdout and 'settings changed' in r.stdout
-    assert json.load(open(tmp_path / 'answers.json'))['staves'] == {'p4.s1.st0': 'S'}
+    assert json.load(open(tmp_path / 'answers.json'))['systems'] == {'p4.s1': {'staves': ['S']}}
 
 
 def test_a_note_in_no_bar_reaches_the_notes_of_its_system(tmp_path, monkeypatch):

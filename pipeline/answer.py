@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import gm, guide, omr, playing_order, questions
+import gm, guide, omr, places, playing_order, questions
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 
@@ -98,7 +98,7 @@ Return JSON:
 FORMS_SCHEMA = dict(type='object', required=['forms'], properties=dict(forms=dict(type='array', items=dict(
     type='object', required=['part', 'form'], properties=dict(part=dict(type='integer'), form=dict(type='string'))))))
 FORMS = '''A user answers questions about a score in their own words. Some parts of the answer may say in which order the bars
-are played, or that bars of rest are missing. Write each such part in one of these forms, with bar numbers for the capitals:
+are played, that bars of rest are missing, or who is on one staff of one system. Write each such part in one of these forms, with bar numbers for the capitals:
   repeat A-B xN                              bars A to B are played N times in all ("twice" is x2, "once more" is x2)
   after bar A go back to bar B               and then on to the end
   after bar A go back to bar B, stop at bar C                       (D.S. or D.C. al Fine: C is the bar of the Fine)
@@ -109,10 +109,12 @@ are played, or that bars of rest are missing. Write each such part in one of the
   before bar A rest N bars                   N bars of rest stand before bar A
   after bar A rest N bars
   bar A is N bars of rest                    the bar read as bar A is the sign for N bars of rest itself
+  page P system S staff K is NAME            who is on one staff of one system, all counted from the top. NAME: a voice by its
+                                             short name (S, A, T1, B2, S Solo; S+A for two on one staff), piano, an instrument, or skip
 Add ", with repeats" behind a jump only if the user says the repeats are taken again after it. A bar may also be named as
 "page 2 system 3 bar 1" if the user does so. Bar numbers come from the user's words, or from the questions below where the
 user plainly answers one of them. Never work out or guess a number: if one is missing, or the part speaks of something else
-(who sings, names, notes, tempo, words, whether a bar is sung only on one of the times), its form is "".
+(who sings without saying which page, system and staff, notes, tempo, words, whether a bar is sung only on one of the times), its form is "".
 
 The questions the user was asked:
 {questions}
@@ -143,7 +145,7 @@ def number_words(text):
 
 def in_forms(parts, said, qs, systems, out, ask):
     """the parts of an answer the settings have no place for, read once more as sentences about the playing order and bars of
-    rest: the model writes them in the forms the user could have written, and those are read as if the user had. A form that is
+    rest and who is on a staff: the model writes them in the forms the user could have written, and those are read as if the user had. A form that is
     not one, or that names a bar neither the user nor a question named, is not used.
     -> ([what was understood], [the parts still not understood])"""
     notes = [q['note'].replace(playing_order.COUNTED, '').strip() for q in qs if q['kind'] in ('playing order', 'bars of rest')]
@@ -155,9 +157,10 @@ def in_forms(parts, said, qs, systems, out, ask):
         form = forms.get(i, ''); trial = copy.deepcopy(out)
         a, bad, rest = playing_order.take_rests(form, systems, trial)
         b, bad2, rest = playing_order.take(rest, systems, trial)
+        c, bad3, rest = one_staff(rest, dict(systems=systems), trial)
         named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
-        if (a or b) and not bad and not bad2 and not re.search(r'\w', rest) and named <= known:
-            out.clear(); out.update(trial); told += [f'"{p}" -> {t}' for t in a + b]
+        if (a or b or c) and not (bad or bad2 or bad3) and not re.search(r'\w', rest) and named <= known:
+            out.clear(); out.update(trial); told += [f'"{p}" -> {t}' for t in a + b + c]
         else:
             left.append(p)
     return told, left
@@ -250,7 +253,7 @@ def written_out(said, voices):
 def set_aside(said, fused, out):
     """what the user wrote about a system left out of the piece (questions.py, 'set aside'), in the form the question
     gives: 'p4.s1: S' -> (what was done, what could not be, the answer without it). The names go to answers.json
-    "staves", one for each staff; fuse.py then takes the system in, or leaves it out without asking again."""
+    "systems"; fuse.py then takes the system in, or leaves it out without asking again."""
     told, bad = [], []; there = {questions.slot_of(x): x for x in fused.get('set_aside') or []}
 
     def take(m):
@@ -259,7 +262,7 @@ def set_aside(said, fused, out):
             bad.append(f'{slot}: no system with that name is left out of the piece'); return ' '
         if len(names) != len(there[slot]['staves']):
             bad.append(f'{slot} has {len(there[slot]["staves"])} staves, {len(names)} names were given'); return ' '
-        out.setdefault('staves', {}).update({f'{slot}.st{k}': n for k, n in enumerate(names)})
+        out.setdefault('systems', {})[slot] = dict(staves=names)
         told.append(f'{slot}: ' + (f'part of the piece, as {", ".join(names)}' if set(names) != {'skip'} else 'stays out of the piece')); return ' '
     rest = re.sub(r'(?i)(?<![A-Za-z0-9])(p\d+\.s\d+)\s*[:：=]\s*([^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)', take, said)
     return told, bad, rest
@@ -268,7 +271,7 @@ def set_aside(said, fused, out):
 def still_open(fused, out):
     """the systems left out of the piece that no answer has settled yet, each with the form that settles it: an answer in
     other words is not read as one about them, and must not look as if it had been"""
-    done = {k.rsplit('.', 1)[0] for k in out.get('staves') or {}}
+    done = out.get('systems') or {}
     return [f'page {x["page"]} system {x["system"] + 1} is still left out of the piece, and this answer does not settle it. '
             f'If it is music of the piece, answer "{s}: " and what each staff is (as "{s}: S"); if not, "{s}: skip"'
             for x in fused.get('set_aside') or [] for s in [questions.slot_of(x)] if s not in done]
@@ -296,7 +299,7 @@ def joined_systems(said, fused, out, tops):
             return ' '
         out['joins'] = sorted(set(out.get('joins') or []) | {joins})
         # what was said before about a place on this page counted its systems as they were: it is taken back
-        gone = [(kind, k) for kind in ('staves', 'bars', 'swaps', 'notes', 'rests') for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
+        gone = [(kind, k) for kind in ('systems', 'swaps', 'notes', 'rests') for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
         for kind, k in gone:
             del out[kind][k]
         for kind, given in (out.get('order') or {}).items():       # the playing order: an entry that names a bar of this page
@@ -332,15 +335,9 @@ def bar_changes(said, fused, voices, out):
 
     def standing(si, col):
         """the voices of every staff of a system in bar col, with what this answer and the ones before it changed"""
-        s = fused['systems'][si]; row = [list(r['voices']) for r in voices['systems'][si]['staves']]
-        for k in range(len(row)):
-            t = (out.get('staves') or {}).get(f'p{s["page"]}.s{s["system"]}.st{k}')
-            row[k] = questions.role_of(t)['voices'] if t else row[k]
-        here = [(questions.place(slot), names) for slot, names in (out.get('bars') or {}).items()]
-        for (head, c, _), names in sorted(here, key=lambda x: x[0][1:]):
-            if head == f'p{s["page"]}.s{s["system"]}' and c <= col and len(names) == len(row):
-                row = [questions.role_of(t)['voices'] for t in names]
-        return row
+        s = fused['systems'][si]; row = [dict(role=r['role'], voices=r['voices']) for r in voices['systems'][si]['staves']]
+        questions.apply_answers([row], [s], out)
+        return [questions.role_at(x, col, s['lengths'][col])['voices'] for x in row]
 
     def moment(s, k, col, nth, n):
         """when the nth note of staff k begins in bar col (rests are not counted) -> the onset, or None"""
@@ -397,7 +394,8 @@ def bar_changes(said, fused, voices, out):
             if on is None:
                 return ' '
             where = f' note {nth} of staff {k + 1} (beat {on + 1})'
-        out.setdefault('bars', {})[f'p{s["page"]}.s{s["system"]}.b{col}' + (f'@{on}' if on else '')] = names
+        at = f'b{col}' + (f'@{on}' if on else ''); here = out.setdefault('systems', {}).setdefault(places.slot(s), {})
+        here['changes'] = [c for c in here.get('changes') or [] if c['from'] != at] + [{'staff': k, 'from': at, 'voices': t} for k, t in enumerate(names)]
         told.append(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{(fb + [len(every) + 1])[si + 1] - 1}) -> {" | ".join(names)}')
         return ' '
     def pitches(text):
@@ -451,6 +449,35 @@ def bar_changes(said, fused, voices, out):
     return told, bad, rest
 
 
+NAME = re.compile(r'[A-Z]|piano$|instrument|skip$')         # a name of a voice begins with a capital letter: "is wrong" names none
+_STAFF = [re.compile(r'(?i)(?<![A-Za-z])p(?:age)?\.?\s*(?P<page>\d+)[\s,，]*s(?:ystem)?\.?\s*(?P<system>\d+)[\s,，]*staff\s*(?P<staff>\d+)\s*(?:is|[:：=]|->|→)\s*(?:an?\s+)?(?P<name>[^\n,，;；。]+?)(?=\.(?:\s|$)|[\n,，;；。]|$)'),
+          re.compile(r'第?\s*(?P<page>\d+)\s*頁[\s,，的]*第?\s*(?P<system>\d+)\s*個?系統[\s,，的]*第?\s*(?P<staff>\d+)\s*行(?:譜表?)?\s*(?:是|唱|[:：=])\s*(?P<name>[^\n,，;；。]+?)(?=[\n,，;；。]|$)')]
+
+
+def one_staff(said, fused, out):
+    """who is on one staff of one system, written out:
+        page 8 system 2 staff 3 is T        (第 8 頁第 2 系統第 3 行是 T)
+    systems and staves are counted from 1, down the page and down the system. The other staves stay as they are.
+    -> ([what was understood], [what could not be placed], the answer without them)"""
+    told, bad = [], []
+
+    def take(m):
+        page, system, staff = (int(m.group(k)) for k in ('page', 'system', 'staff')); name = staff_name(m.group('name'))
+        if not NAME.match(name):                # in other words (男高音): left to the model, which writes the name in the short form
+            return m.group(0)
+        slot, why = playing_order.named(f'page {page} system {system} bar 1', fused['systems'], ())
+        s = next((s for s in fused['systems'] if slot and places.slot(s) == slot.rpartition('.b')[0]), None)
+        if s is None or not 1 <= staff <= len(s['staves']):
+            bad.append(why or f'system {system} of page {page} has {len(s["staves"])} staves, not {staff}'); return ' '
+        here = out.setdefault('systems', {}).setdefault(places.slot(s), {}); here.pop('every', None)
+        row = here.get('staves') or [None] * len(s['staves'])
+        here['staves'] = row[:staff - 1] + [name] + row[staff:]
+        told.append(f'page {page} system {system} staff {staff} -> {name}'); return ' '
+    for pat in _STAFF:
+        said = pat.sub(take, said)
+    return told, bad, said
+
+
 class _Both:
     """a match whose number is in either of two groups"""
     def __init__(self, m):
@@ -462,8 +489,8 @@ class _Both:
 
 
 def place_rename(r, voices, out):
-    """one correction of what the staves of a layout are -> answers.json: for every system the program read with
-    one layout, under "layouts"; for single pages or systems, staff by staff under "staves".
+    """one correction of what the staves of a layout are -> answers.json "systems", system by system. Said of every system the
+    program read alike, it is kept with that reading ("every"): questions.py asks about one that turns up later.
     -> (what was understood, None) or (None, why it could not be placed)"""
     ids, where = questions.layout_ids(voices)
     key = next((k for k, i in ids.items() if i == r['layout'].strip() or k == r['layout'].strip()), None)
@@ -479,19 +506,11 @@ def place_rename(r, voices, out):
     if not hit:
         return None, f'no system with layout {ids[key]} "{key}" on page(s) {r.get("pages") or "any"}, system(s) {r.get("systems") or "any"}'
     vs = voices['systems']
-    staves = out.setdefault('staves', {})
-    whole = []          # layouts as read of which every system is meant: one entry for the layout
-    for raw in dict.fromkeys(vs[si].get('layout_read') for si in hit):
-        if raw and pages is None and nums is None and all(si in hit for si, v in enumerate(vs) if v.get('layout_read') == raw):
-            out.setdefault('layouts', {})[raw] = names; whole.append(raw)
+    reads = lambda v: v.get('layout_read')
+    whole = {reads(vs[si]) for si in hit if pages is None and nums is None and all(sj in hit for sj, v in enumerate(vs) if reads(v) == reads(vs[si]))}
     for si in hit:
-        v = vs[si]
-        for k, name in enumerate(names):
-            slot = f'p{v["page"]}.s{v["system"]}.st{k}'
-            if v.get('layout_read') in whole:
-                staves.pop(slot, None)              # what an earlier answer said of this one system no longer holds
-            else:
-                staves[slot] = name
+        here = out.setdefault('systems', {}).setdefault(places.slot(vs[si]), {}); here.pop('every', None)
+        here.update(staves=names, **(dict(every=reads(vs[si])) if reads(vs[si]) in whole and reads(vs[si]) else {}))
     scope = 'every system' if pages is None and nums is None else \
         ', '.join(f'page {vs[si]["page"]} system {next(n for n, sj, _ in where[vs[si]["page"]] if sj == si)}' for si in hit)
     return f'layout {ids[key]} "{key}" ({scope}) -> {" | ".join(names)}', None
@@ -504,28 +523,30 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    fused = playing_order.with_rests(BAR.rules(work), questions.load_answers(a.job)); voices = json.load(open(os.path.join(work, 'voices.json')))
+    fused = playing_order.with_rests(BAR.rules(work), questions.answers_in_force(a.job, work)); voices = json.load(open(os.path.join(work, 'voices.json')))
     qp = os.path.join(work, 'questions.json')
     pp = os.path.join(work, 'percussion.json')
     percussion = [i['name'] for i in json.load(open(pp)).get('instruments', [])] if os.path.exists(pp) else []
     qs = json.load(open(qp)) if os.path.exists(qp) else []
     text = reading(fused, voices, qs, percussion)
     known = set(voices['voices'])
-    out = questions.load_answers(a.job)
+    # an answer whose place is not the same now (places.py) is held apart: what the user says now is not laid over it
+    out, lost = places.in_force(questions.load_answers(a.job), work); held = questions.load_answers(a.job)
     state = '\n'.join(f'- {n}: kind "{v["kind"]}", group "{v.get("group", "")}", bars "{v.get("bars", "")}", timbre "{v.get("timbre", "")}"'
                       for n, v in (out.get('voices') or {}).items()) or '(none)'
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
-    before = state_of()
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    before = state_of(); was = places.entries(out)
     aside_told, aside_bad, said = set_aside(a.said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
     order_told, order_bad = rest_told + order_told, rest_bad + order_bad
+    staff_told, staff_bad, said = one_staff(said, fused, out)
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
-    bar_told, bar_bad = aside_told + join_told + order_told + bar_told, aside_bad + join_bad + order_bad + bar_bad
+    bar_told, bar_bad = aside_told + join_told + order_told + staff_told + bar_told, aside_bad + join_bad + order_bad + staff_bad + bar_bad
     written, rest = written_out(said, voices)
     if (written or bar_told or bar_bad) and not re.search(r'\w', rest):
         # all of the answer is corrections written out: nothing is left for the model to read
@@ -586,10 +607,13 @@ def main():
     ans['unclear'] += [f'setting {b}' for b in questions.take_settings(out, ans.get('settings'))]
     anew = playing_order.rests_done(fused, out)          # the last thing done: every number above is one of the old count
     placed += [anew] if anew else []
+    now = places.entries(out)
+    places.given_again(work, [k for k in now if k not in was or now[k][0] != was[k][0]])
     # an answer that changes settings is shown back before the run goes on: only a bare "yes" confirms
     changed = state_of() != before
     out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed
     out['unclear'] = ans['unclear']
+    places.with_these(out, held, lost)
     dump_atomic(out, os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
     print('Understood from your answer:')
     for name in voices['voices']:

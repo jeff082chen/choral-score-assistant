@@ -872,7 +872,7 @@ def main():
     fused = BAR.fusion(work); voices = json.load(open(os.path.join(work, 'voices.json')))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     import gm, questions
-    answers = questions.load_answers(a.job)        # what the user answered (pipeline/questions.py, answer.py)
+    answers = questions.answers_in_force(a.job, work)        # what the user answered (pipeline/questions.py, answer.py)
     playing_order.with_rests(fused, answers)
     said_order, order_notes = playing_order.said_order(answers.get('order'), fused['systems'])
     bars, per_voice, marks, accomp = build(fused, voices, a.tempo, said_order)
