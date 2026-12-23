@@ -504,7 +504,7 @@ detector('ottava', 'page_image.ottava_marks', "the 8 of an '8va' / '8vb' outside
                      ('near', 3, 'staff spacing after the mark where its first dash stands', OTTAVA_SET),
                      ('blank', 2.5, 'staff spacing of nothing that ends the line', OTTAVA_SET)],
          reads=['gray', 'staves'], used_by=['ottava'])
-BEFORE = 'set before the outcomes on 001-121 were looked at; there 7 signs of 7 found and nothing else; on scores not seen before 2 found, 5 other things taken for one'
+BEFORE = 'written from how the sign is printed, but after 148 thick lines of 001-121 had been looked at, the 7 signs among them; then run once, and once more with the strip made wider: 7 signs of 7 found and nothing else; on scores not seen before 2 found, 5 other things taken for one'
 detector('rest-sign', 'page_image.rest_signs', 'the signs for several bars of rest: a thick line along the middle of a staff with a short '
          'upright stroke at both ends, joined to nothing else',
          thresholds=[GREY,
