@@ -6,6 +6,7 @@
 - Fermatas: 1; repeat ends at bars [3]
 - Files: 6 MIDI, 0 mp3
 - Audio: not made: fluidsynth not found
+- Lyrics read as: English (eng), the default: nobody has said which language it is
 
 ## How each voice bar was decided
 

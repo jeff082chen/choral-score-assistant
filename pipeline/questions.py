@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the run is not sure of about voices and instruments, put to the user before the long steps.
 
-usage: questions.py JOB.json [--out OUT_DIR]
+usage: questions.py JOB.json [--out OUT_DIR] [--lang eng]      (--lang: only where the user gave it to run.py)
 needs: work/fused.json, work/voices.json
 writes: OUT/questions.md, OUT/questions/qN.png (the system each question is about), work/questions.json
 exit code 0: nothing to ask; 3: there are questions.
@@ -12,6 +12,7 @@ A question is raised where the evidence on the page does not settle who plays a 
   no words  a voice staff with notes but no words while other voices have words (cross noteheads: spoken or
             percussive lines carry no pitch; or an instrument that was taken for a voice); not for a voice that
             has words in a good part of its other systems (a held vowel, a vocalise)
+  language  the words under a voice are to be read, and nobody has said in which language (language.py)
 The answers go into answers.json next to JOB.json (voices.py and export.py read it):
   {"staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A", "Tenor Solo"), "piano",
                                                                    "instrument", "skip" (no music to be played: role_of)
@@ -24,15 +25,17 @@ An answered question is not asked again.
 import argparse, glob, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import lexicon, omr
+import language, lexicon, omr
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
 SETTINGS = collections.OrderedDict(
-    lyrics_language=dict(about='the language of the lyrics, when the program is not to decide it itself ("auto": it decides again)', values=None, default='',
-                         shown='decided from the words (Taiwanese and Hakka are told apart by the dictionary words in the text)'),
+    lyrics_language=dict(about='the language of the topmost line of words under the voices: the words are read in it, and the lyric guide takes '
+                               'it as said. One language ("auto": as if nothing had been said)', values=None, default='',
+                         shown='not said (the words are read in --lang, or English; for the lyric guide it is decided from the words, '
+                               'Taiwanese and Hakka by the dictionary words in the text)'),
     hakka_accent=dict(about='the accent Hakka lyrics are romanised in: ' + ', '.join(f'{k} {v}' for k, v in lexicon.ACCENT_NAMES.items()),
                       values=list(lexicon.ACCENTS), default='sixian'),
     romanise=dict(about='romanisation printed under lyrics in Han characters. auto: where the score prints none and a dictionary '
@@ -196,7 +199,8 @@ def staves_joined(upper, lower, tops):
     return f'p{upper["page"]}.st{k[0]}-{k[-1]}' if k else None
 
 
-def find(fused, voices, answers, tops=None):
+def find(fused, voices, answers, tops=None, lang=None):
+    """the questions; tops: image_tops; lang: --lang where the user gave it"""
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
     asked = {}
@@ -264,6 +268,19 @@ def find(fused, voices, answers, tops=None):
     for x in fused.get('set_aside') or []:
         qs.append(dict(kind='set aside', page=x['page'], slot=slot_of(x), aside=x,
                        note=f'{said_aside(x)}. Is it music of the piece?'))
+    # The words are read in one language and nobody has said which: asked once, at the first sung staff with words (or
+    # a row of letter-sized marks: words in a script the reading does not know). Nothing to ask where no staff has any.
+    c = language.chosen(answers, lang)
+    if c['by'] == 'default':
+        for si, s in enumerate(systems):
+            ev = (vs[si].get('evidence') or {}).get('staves') or []
+            k = next((k for k, (r, e) in enumerate(zip(vs[si]['staves'], ev))
+                      if r['role'] == 'voice' and (e.get('lyrics', 0) >= 2 or e.get('ink', 0) >= 3)), None)
+            if k is not None:
+                qs.append(dict(kind='language', system=si, page=s['page'], staff=k,
+                               note=(f'The answer "{c["said"]}" names no single language the program can read. ' if c['said'] else '')
+                                    + 'Which language is the topmost line of words under the voices? They are read as English until you say'))
+                break
     # No tempo number was read over the first system: the practice files begin at the default tempo. The score may
     # print none there (a word alone, or nothing), or the number was missed: the picture shows which.
     first = (systems[0]['page'], systems[0]['system']) if systems else None
@@ -317,6 +334,12 @@ def advice(q, s, ids):
     layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
     if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
         return ['If this is right, no answer is needed.', '']
+    if q['kind'] == 'language':
+        return [f'Answer with one language, for example "the lyrics are Hakka". It can be: {language.SUPPORTED}. '
+                'Characters with a romanisation under them: the language of the characters. Two languages one under the other: that of '
+                'the upper line. Some words of another language in between (Ah, Woo): the main one. If the language changes in the '
+                'course of the piece, only one can be read: name the one with the most words. A romanisation alone, or a language that is '
+                'not in the list, cannot be answered here: run.py --lang PACK reads with the tesseract pack you name.', '']
     if q['kind'] == 'set aside':
         n = len(q['aside']['staves'])
         names = ', '.join(['S', 'A', 'T', 'B', 'piano', 'piano'][:n]) if n <= 6 else 'S, A, ...'
@@ -342,6 +365,7 @@ def advice(q, s, ids):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('--out')
+    ap.add_argument('--lang', help='the language given on the command line of run.py, if any')
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
@@ -350,12 +374,13 @@ def main():
     os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
     for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions
         os.remove(old)
-    qs = find(fused, voices, load_answers(a.job), image_tops(work))
+    qs = find(fused, voices, load_answers(a.job), image_tops(work), a.lang)
     pq, plines = percussion_questions(work, fused['systems'])
     qs += [] if load_answers(a.job).get('confirmed') else pq
     ids, where = layout_ids(voices)
     count = collections.Counter(i for ss in where.values() for _, _, i in ss)
     L = ['# Questions before the run goes on', '', f'Voices found: {", ".join(voices["voices"])}', '',
+         f'The words under the voices are read as: {language.told(language.chosen(load_answers(a.job), a.lang))}', '',
          '| layout | staves top to bottom (v: voice, k: keyboard, i: instrument, s: skipped) | systems |', '|---|---|---|']
     L += [f'| {i} | {k} | {count[i]} |' for k, i in ids.items()] + ['']
     fb = first_bars(fused)

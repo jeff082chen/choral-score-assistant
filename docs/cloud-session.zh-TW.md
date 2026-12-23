@@ -28,7 +28,7 @@ python pipeline/run.py SCORE.pdf OUT --pages 3-12 --lang eng \
     --host http://127.0.0.1:11434 --model session > OUT/run.log 2>&1 &
 ```
 
-`--lang` 是讀聲部名稱與歌詞草稿用的 tesseract 語言（英文 `eng`，漢字歌詞 `chi_tra`），不影響讀譜。不加 `--pages` 時會處理整份 PDF 並自動分曲。一次只跑一份樂譜：讀譜引擎已經用滿處理器，同時跑兩份會慢好幾倍。
+`--lang` 是讀文字用的 tesseract 語言包，沒寫就是英文。使用者沒說過歌詞語言時不要寫：流程會在 `questions.md` 問，答案只用在歌詞，聲部名稱照舊用 `--lang`。不加 `--pages` 時會處理整份 PDF 並自動分曲。一次只跑一份樂譜：讀譜引擎已經用滿處理器，同時跑兩份會慢好幾倍。
 
 流程會停兩種地方，要分清楚：
 

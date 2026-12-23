@@ -297,11 +297,11 @@ def test_export_that_made_no_audio_it_was_asked_for_runs_again_the_next_time(tmp
 
 def test_the_run_ends_with_no_audio_where_export_made_none_and_run_log_says_why(tmp_path, monkeypatch, capsys):
     import pytest, run
-    monkeypatch.setattr(run, 'report', lambda out, text=None: 'not made: fluidsynth not found')
+    monkeypatch.setattr(run, 'report', lambda out, text=None, lang=None: 'not made: fluidsynth not found')
     with pytest.raises(SystemExit) as e:
         run.finish(str(tmp_path), run.NO_AUDIO)
     assert e.value.code == run.NO_AUDIO and 'AUDIO NOT MADE: not made: fluidsynth not found' in capsys.readouterr().err
-    monkeypatch.setattr(run, 'report', lambda out, text=None: 'not asked for (--no-audio)')
+    monkeypatch.setattr(run, 'report', lambda out, text=None, lang=None: 'not asked for (--no-audio)')
     run.finish(str(tmp_path), 0)                                            # no exit: the run ends as usual
     assert (tmp_path / 'run.log').read_text() == ('audio: not made: fluidsynth not found\ntext: read\n'
                                                   'audio: not asked for (--no-audio)\ntext: read\n')
@@ -315,7 +315,7 @@ def test_run_and_export_give_no_audio_the_same_code():
 def test_the_run_ends_with_no_text_or_with_neither_where_a_language_pack_is_missing(tmp_path, monkeypatch, capsys):
     import pytest, run
     seen = []
-    monkeypatch.setattr(run, 'report', lambda out, text=None: seen.append(text) or 'not asked for (--no-audio)')
+    monkeypatch.setattr(run, 'report', lambda out, text=None, lang=None: seen.append(text) or 'not asked for (--no-audio)')
     with pytest.raises(SystemExit) as e:
         run.finish(str(tmp_path), 0, 'not read: tesseract has no language pack chi_tra')
     assert e.value.code == run.NO_TEXT and seen == ['not read: tesseract has no language pack chi_tra']

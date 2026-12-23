@@ -167,6 +167,10 @@ def make(a):
                 args = [x.format(out=os.path.join(root, 'out'), root=root) for x in args]
                 if step == 'export' and said(root).get('tempo'):        # as run.py does: the tempo the user set
                     args += ['--tempo', str(said(root)['tempo'])]
+                if step in ('fuse', 'lyrics') and said(root).get('lyrics_language'):        # as run.py does: the language they answered
+                    sys.path.insert(0, PIPE)
+                    import language
+                    args += ['--lang', language.chosen(dict(settings=said(root)))['pack']]
                 r = subprocess.run([sys.executable, os.path.join(PIPE, script)] + ([] if script == 'review.py' else [j]) + args,
                                    capture_output=True, text=True)
                 log.append(dict(step=step, code=r.returncode,

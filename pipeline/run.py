@@ -43,14 +43,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import language  # noqa: E402
 import questions  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
 NO_AUDIO = 4     # exit code (export.NO_AUDIO, and the run's): all is written but the audio asked for (out/report.md says why)
-NO_TEXT = 5      # exit code: all is written, but tesseract lacks the language pack of --lang: no text was read (ocr.py)
+NO_TEXT = 5      # exit code: all is written, but tesseract lacks a language pack: some or no text was read (ocr.py)
 NO_AUDIO_NO_TEXT = 6
-OCR_KEYS = ('fuse', 'percussion', 'voices')      # the steps of the table that read text with tesseract in --lang
+OCR_KEYS = ('fuse', 'percussion', 'voices')      # the steps of the table that read text with tesseract
 
 
 def partial(no_audio, no_text):
@@ -58,15 +59,19 @@ def partial(no_audio, no_text):
     return NO_AUDIO_NO_TEXT if no_audio and no_text else NO_AUDIO if no_audio else NO_TEXT if no_text else 0
 
 
-def text_said(lang):
-    """the text tesseract reads in lang, in words: read, or which language pack it lacks and what is lost"""
+def text_said(lang, words=None):
+    """the text tesseract reads in lang (the words under the voices in `words`, where that is another language), in
+    words: None where all is read, or which language pack it lacks and what is lost"""
     import ocr
-    miss = ocr.lacking(lang)
-    if not miss:
+    names = 'voice names, tempo marks, percussion staff names, piece titles'; lyrics = 'the lyrics of pages without a text layer'
+    miss = ocr.lacking(lang); gone = ocr.lacking(words or lang)
+    if not miss and not gone:
         return None
-    return (f'not read: tesseract has no language pack {", ".join(miss)} (installed: {", ".join(ocr.installed()) or "none"}); '
-            'voice names, tempo marks, percussion staff names, piece titles and the lyrics of pages without a text layer '
-            'were not read')
+    lost = f'{names} and {lyrics}' if miss and gone else lyrics if gone else names
+    return (f'not read: tesseract has no language pack {", ".join(dict.fromkeys(miss + gone))} (installed: {", ".join(ocr.installed()) or "none"}); '
+            f'{lost} were not read')
+
+
 # tesseract starts one thread per core for every small crop and the threads then wait on each other: on a machine
 # with few cores, or with two runs side by side, a step of seconds took minutes. One thread per call is never slower.
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')
@@ -277,7 +282,8 @@ def main():
     ap.add_argument('pdf'); ap.add_argument('out'); ap.add_argument('--pages', default='')
     ap.add_argument('--model', default='qwen3.8:27b-q4_K_M'); ap.add_argument('--no-model', action='store_true')
     ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--tempo', type=float)
-    ap.add_argument('--homr'); ap.add_argument('--lang', default='eng'); ap.add_argument('--program', default='0')
+    ap.add_argument('--homr'); ap.add_argument('--program', default='0')
+    ap.add_argument('--lang', help='tesseract language pack the text is read in (eng); your answer about the language of the lyrics stands over it for the lyrics')
     ap.add_argument('--programs', help='timbre of single voices: T2=cello,S=52 (see export.py)')
     ap.add_argument('--jobs', type=int, default=2); ap.add_argument('--soundfont')
     ap.add_argument('--romanise', action='store_true'); ap.add_argument('--go', action='store_true')
@@ -331,6 +337,11 @@ def main():
     def settings():     # what the user set in their answer: answers.json "settings" (questions.py SETTINGS)
         return (json.load(open(apath)) if os.path.exists(apath) else {}).get('settings') or {}
 
+    names_in = a.lang or language.DEFAULT       # voice names, tempo marks, percussion staves
+
+    def words():        # the language the words under the voices are read in, and who said so (language.py)
+        return language.chosen(json.load(open(apath)) if os.path.exists(apath) else {}, a.lang)
+
     def read():
         sw = ['--switches', ','.join(options())]
         # a page an engine cannot read is reported by exit code 1; the other engine still covers it.
@@ -343,7 +354,7 @@ def main():
             step('3b audiveris on the straightened pages', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris',
                  '--source', 'rect', '--jobs', str(a.jobs)] + sw + pg, env, ok_codes=(0, 1), key='audiveris-rect')
         step('4 homr', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'homr', '--jobs', '1'] + pg, env, ok_codes=(0, 1), key='homr')
-        step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
+        step('5 fuse', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', words()['pack']] + pg, key='fuse')
         # Noteheads drawn as crosses (spoken rhythm, claps, percussion on a five-line staff): fuse.py sees them in
         # the image. Audiveris reads the rhythm of such bars far better when told to look for crosses, but that
         # changes a few bars of ordinary pages, so only the pages that have them are read once more that way and
@@ -354,9 +365,9 @@ def main():
             step('5a audiveris looking for cross noteheads', [py, os.path.join(HERE, 'omr.py'), 'run', job, '--engine', 'audiveris',
                  '--tag', 'heads', '--jobs', str(a.jobs), '--switches', ','.join(options() + ['crossHeads']),
                  '--pages', ','.join(map(str, crosses))], env, ok_codes=(0, 1), key='audiveris-heads')
-            step('5 fuse again', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
-        step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
-        step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
+            step('5 fuse again', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', words()['pack']] + pg, key='fuse')
+        step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', names_in], key='percussion')
+        step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', names_in], key='voices')
 
     read()
     # The reading of the score (voices, layouts, what is not settled) is shown and the run waits: scores have many
@@ -368,10 +379,11 @@ def main():
         if options() != before:     # the answer names notation that was not looked for: the pages are read again
             read()
         else:                       # the lines of music follow the staves as the user names them (corrections.name_lines)
-            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
-            step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
-            step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
-    step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3), key='questions')
+            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', words()['pack']] + pg, key='fuse')
+            step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', names_in], key='percussion')
+            step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', names_in], key='voices')
+    step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')]
+         + (['--lang', a.lang] if a.lang else []), ok_codes=(0, 3), key='questions')
     if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):
         if DRY:
             DRY('waits for the user', [], None, ())
@@ -405,7 +417,7 @@ def main():
     step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out], key='review')
     # the words: read under every voice staff (OCR draft), then the guide (text, romanisation, translation, notes)
     # by the local model; neither may stop the run, the music is already written
-    step('9 lyrics', [py, os.path.join(HERE, 'lyrics.py'), job, '--lang', a.lang], ok_codes=range(256))
+    step('9 lyrics', [py, os.path.join(HERE, 'lyrics.py'), job, '--lang', words()['pack']], ok_codes=range(256))
     if used_model or os.path.exists(os.path.join(a.out, 'work', 'lyrics.json')):
         step('10 lyric guide', [py, os.path.join(HERE, 'guide.py'), job, '--model', a.model, '--host', a.host]
              + ([] if used_model else ['--no-model']), ok_codes=range(256))
@@ -427,13 +439,13 @@ def main():
     if DRY:
         DRY('report', [], None, ())
         return
-    finish(a.out, exported, text_said(a.lang))
+    finish(a.out, exported, text_said(names_in, words()['pack']), a.lang)
 
 
-def finish(out, exported, text=None):
+def finish(out, exported, text=None, lang=None):
     """the report, the lines of the audio and the text in run.log, and the exit code where export made no audio it was
     asked for (NO_AUDIO), tesseract read no text (text: what it lacks; NO_TEXT), or both"""
-    audio = report(out, text)
+    audio = report(out, text, lang)
     with open(os.path.join(out, 'run.log'), 'a') as log:
         log.write(f'audio: {audio}\n' + f'text: {text or "read"}\n')
     if exported == NO_AUDIO:
@@ -459,7 +471,7 @@ def whole(a):
         dump_atomic(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages='', dpi=150), job)
     step('0a render every page (150 dpi)', [py, os.path.join(HERE, 'render.py'), job])
     step('0b staves on every page', [py, os.path.join(HERE, 'staves.py'), job, '--no-overview'])
-    step('0c find the pieces', [py, os.path.join(HERE, 'segment.py'), job, '--lang', a.lang])
+    step('0c find the pieces', [py, os.path.join(HERE, 'segment.py'), job, '--lang', a.lang or language.DEFAULT])
     seg = json.load(open(os.path.join(scan, 'work', 'pieces.json')))
     if not seg['pieces']:
         sys.exit('no music found in this PDF')
@@ -468,12 +480,12 @@ def whole(a):
     for pc in seg['pieces']:
         out = os.path.join(a.out, pc['slug'])
         cmd = [py, os.path.abspath(__file__), a.pdf, out, '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
-               '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs)] + (['--names', a.names] if a.names else [])
+               '--host', a.host, '--program', str(a.program), '--jobs', str(a.jobs)] + (['--names', a.names] if a.names else [])
         if a.romanise:
             cmd.append('--romanise')
         if a.go:
             cmd.append('--go')
-        for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched), ('--programs', a.programs)):
+        for flag, val in (('--lang', a.lang), ('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched), ('--programs', a.programs)):
             if val:
                 cmd += [flag, str(val)]
         if a.no_model:
@@ -493,10 +505,13 @@ def whole(a):
         open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
         print('pieces:', os.path.join(a.out, 'pieces.md'))
     # the titles of the pieces are read with tesseract too (segment.py)
-    sys.exit(1 if failed else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang)))))
+    sys.exit(1 if failed else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang or language.DEFAULT)))))
 
 
-def report(out, text=None):
+def report(out, text=None, lang=None):
+    """out/report.md; text: what tesseract could not read (text_said); lang: --lang where the user gave it"""
+    ap = os.path.join(out, 'answers.json')
+    words = language.told(language.chosen(json.load(open(ap)) if os.path.exists(ap) else {}, lang))
     fused = BAR.fusion(os.path.join(out, 'work'))
     adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
@@ -521,7 +536,8 @@ def report(out, text=None):
          f'- Voices: {", ".join(voices["voices"])}', f'- Bars: {exp["bars"]} written, {exp["bars_played"]} played with repeats',
          f'- Tempo: {exp["tempo"]} ({exp["tempo_source"]}); marks at bars {exp["tempo_marks"]}',
          f'- Fermatas: {exp["fermatas"]}; repeat ends at bars {[i + 1 for i in exp["repeats"]]}',
-         f'- Files: {exp["midi_files"]} MIDI, {exp["audio_files"]} mp3', f'- Audio: {audio}'] + ([f'- Text: {text}'] if text else []) + ['',
+         f'- Files: {exp["midi_files"]} MIDI, {exp["audio_files"]} mp3', f'- Audio: {audio}',
+         f'- Lyrics read as: {words}'] + ([f'- Text: {text}'] if text else []) + ['',
          '## How each voice bar was decided', '',
          '| decision | bars | share |', '|---|---|---|']
     names = dict(agree='both engines agree', **{'rule-length': 'bar length rule', 'rule-doubling': 'doubling rule',
