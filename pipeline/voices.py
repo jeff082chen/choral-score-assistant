@@ -154,56 +154,113 @@ def metronome_marks(gray, x0, x1, y0, y1, sp, lang='eng'):
     _, bw = cv2.threshold(roi, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     n, lab, stats, cent = cv2.connectedComponentsWithStats(bw, 8)
     comps = [dict(i=i, x=s[0], y=s[1], w=s[2], h=s[3], a=s[4]) for i, s in enumerate(stats) if i and s[4] >= 12]
-    bars = [c for c in comps if c['w'] >= 2.2 * c['h'] and 14 <= c['w'] <= 80 and c['h'] <= 16]
     out = []
-    for a in bars:
-        for b in bars:
-            if not (a is not b and a['y'] < b['y'] and abs(a['x'] - b['x']) <= 6 and abs(a['w'] - b['w']) <= 8
-                    and b['y'] - a['y'] <= 30):
-                continue
-            ex = a['x']; ey = (a['y'] + b['y'] + b['h']) / 2
-            # the note: the tall component nearest to the left of the equals sign
-            notes = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and c['h'] >= 40
-                     and c['y'] - 20 <= ey <= c['y'] + c['h'] + 20]
-            if not notes:
-                # a note printed at text size: its thin stem falls away when the whole region is made black and
-                # white at once. The head left of the sign is looked at again by itself, with its own threshold.
-                small = small_note(roi, comps, ex, ey, lab)
-                if not small:
-                    continue
+    for ex, wide, ey, kind in equals_signs(roi, comps):
+        # the note: the tall component nearest to the left of the equals sign
+        notes = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and c['h'] >= 40
+                 and c['y'] - 20 <= ey <= c['y'] + c['h'] + 20]
+        if not notes:
+            # a note printed at text size: its thin stem falls away when the whole region is made black and
+            # white at once. The head left of the sign is looked at again by itself, with its own threshold.
+            small = small_note(roi, comps, ex, ey, lab)
+            whole = bool(small) and small[1] is not lab           # with its stem; a head alone only before a plain sign
+            if small and (whole or kind == 'bars'):
                 notes, lab = [small[0]], small[1]
-            nt = max(notes, key=lambda c: c['x'])
-            # the number: read alone, on the line of the equals sign
-            xa = a['x'] + a['w'] + 2
-            crop = roi[max(0, int(ey - 45)):int(ey + 45), xa:xa + 260]
-            if crop.size == 0:
-                continue
-            crop = cv2.copyMakeBorder(crop, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
-            got = ocr.tesseract(['stdin', 'stdout', '-l', lang, '--psm', '7'], 'voices.py (a metronome mark)',
-                                cv2.imencode('.png', crop)[1].tobytes())
-            if got is None:
-                return []
-            m = re.match(r'\s*\(?(?:c\.?|ca\.?|circa)?\s*(\d{2,3})(?!\d)', got.decode('utf-8', 'replace'))
-            if not m or not 30 <= int(m.group(1)) <= 240:
-                continue
-            # the indication starts where its line of text starts ('Adagio, note = 56' belongs to the bar under the A)
-            left = nt['x']
-            for c in sorted(comps, key=lambda c: -(c['x'] + c['w'])):
-                if c['x'] < left and 0 <= left - (c['x'] + c['w']) <= 70 and c['h'] <= 110 \
-                        and c['y'] + c['h'] >= ey - 40 and c['y'] <= ey + 40:
-                    left = c['x']
-            out.append((X0 + left / k, int(m.group(1)), *note_value(nt, comps, lab, ex)))
+        if not notes:
+            continue
+        nt = max(notes, key=lambda c: c['x'])
+        value, sure = note_value(nt, comps, lab, ex)
+        # before one block (which may be a thick dash): only a head beside it with its stem alone above, since a digit
+        # can pass for a note with a flag ('20 - 30')
+        if kind == 'block' and not (sure and value >= 1 and nt['y'] + nt['h'] / 2 < ey < nt['y'] + nt['h']):
+            continue
+        number = read_number(roi, comps, lab, ex + wide + 2, ey, lang)
+        if number is None:
+            continue
+        # the indication starts where its line of text starts ('Adagio, note = 56' belongs to the bar under the A)
+        left = nt['x']
+        for c in sorted(comps, key=lambda c: -(c['x'] + c['w'])):
+            if c['x'] < left and 0 <= left - (c['x'] + c['w']) <= 70 and c['h'] <= 110 \
+                    and c['y'] + c['h'] >= ey - 40 and c['y'] <= ey + 40:
+                left = c['x']
+        out.append((X0 + left / k, number, value, sure))
     return sorted(set(out))
+
+
+def marks_over(gray, top, right, over, lang='eng'):
+    """the metronome marks over a system: in the 9 staff spaces over its first staff, as metronome_marks gives them.
+    When there is none, higher: a line for a reciter or a percussion player may stand between, or the mark stands at the
+    edge of that strip. right = where the system ends, over = where the system before it on the page ends (0: none)"""
+    sp = top['spacing']; x0 = top['x0'] - 6 * sp
+    marks = metronome_marks(gray, x0, right, top['top'] - 9 * sp, top['top'] - sp, sp, lang)
+    if not marks and top['top'] - 9 * sp > over:
+        marks = metronome_marks(gray, x0, right, max(over, top['top'] - HIGHER * sp), top['top'] - 7 * sp, sp, lang)
+    return marks
+
+
+HIGHER = 22         # how far over the first staff a metronome mark is looked for, in staff spaces
+
+
+def equals_signs(roi, comps):
+    """the equals signs of a region (scaled to a staff space of 27 px) -> [(left edge, width, height of its middle,
+    kind)]. Kinds: 'bars' two flat bars one over the other; 'dotted' the same with the dots of 'about equal' joined to
+    them; 'block' printed so small that the two bars ran together: one full block, too high for a dash. The last two
+    are common shapes: what stands before them has to be a note."""
+    bars = [c for c in comps if c['w'] >= 1.6 * c['h'] and 14 <= c['w'] <= 80 and c['h'] <= 16]
+    flat = lambda c: c['w'] >= 2.2 * c['h']
+    out = [(a['x'], a['w'], (a['y'] + b['y'] + b['h']) / 2, 'bars' if flat(a) and flat(b) else 'dotted') for a in bars for b in bars
+           if a is not b and a['y'] < b['y'] and abs(a['x'] - b['x']) <= 6 and abs(a['w'] - b['w']) <= 8 and b['y'] - a['y'] <= 30
+           # a third bar over or under them: the character for 'three', not a sign
+           and not any(c is not a and c is not b and flat(c) and abs(c['x'] + c['w'] / 2 - a['x'] - a['w'] / 2) <= 6
+                       and a['y'] - 30 <= c['y'] <= b['y'] + 30 for c in bars)]
+    return out + [(c['x'], c['w'], c['y'] + c['h'] / 2, 'block') for c in comps
+                  if 14 <= c['w'] <= 40 and 9 <= c['h'] <= 24 and c['w'] >= 1.2 * c['h'] and c['a'] >= 0.75 * c['w'] * c['h']]
+
+
+def in_row(roi, comps, lab, xa, ey):
+    """the things that stand behind the equals sign on its line, one after another, everything else blanked, or None"""
+    keep, end = [], xa
+    for c in sorted((c for c in comps if c['x'] >= xa - 2 and c['y'] < ey + 14 and c['y'] + c['h'] > ey - 14 and c['h'] <= 60), key=lambda c: c['x']):
+        if c['x'] - end > 45:
+            break
+        keep.append(c); end = max(end, c['x'] + c['w'])
+    if not keep:
+        return None
+    y0, y1 = min(c['y'] for c in keep), max(c['y'] + c['h'] for c in keep)
+    ink = cv2.dilate(np.isin(lab, [c['i'] for c in keep]).astype(np.uint8), np.ones((5, 5), np.uint8))
+    return np.where(ink > 0, roi, 255).astype(np.uint8)[max(0, y0 - 3):y1 + 3, max(xa, keep[0]['x'] - 3):end + 3]
+
+
+def read_number(roi, comps, lab, xa, ey, lang):
+    """the number of a metronome mark: behind the equals sign (xa) on its line (ey). Read three times, at three
+    sizes, from the row alone; the number read most often, of as many the one at the size it has. Where none is
+    read, once more from the whole strip."""
+    def read(crop, border):
+        got = ocr.tesseract(['stdin', 'stdout', '-l', lang, '--psm', '7'], 'voices.py (a metronome mark)',
+                            cv2.imencode('.png', cv2.copyMakeBorder(crop, *[border] * 4, cv2.BORDER_CONSTANT, value=255))[1].tobytes())
+        m = got and re.match(r'\s*\(?(?:c\.?|cc?a\.?|circa)?\s*(\d{2,3})(?!\d)', got.decode('utf-8', 'replace'))
+        return int(m.group(1)) if m and 30 <= int(m.group(1)) <= 240 else None
+    row = in_row(roi, comps, lab, xa, ey)
+    if row is not None:
+        read_as = [read(row, 20), read(cv2.resize(row, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC), 40),
+                   read(cv2.resize(row, None, fx=0.7, fy=0.7, interpolation=cv2.INTER_AREA), 20)]
+        numbers = [n for n in read_as if n is not None]
+        if numbers:
+            return max(numbers, key=numbers.count)          # the first of as many
+    strip = roi[max(0, int(ey - 45)):int(ey + 45), xa:xa + 260]
+    return read(strip, 20) if strip.size else None
 
 
 def small_note(roi, comps, ex, ey, lab):
     """a small note left of the equals sign at x = ex whose stem is not joined to its head in the black and white
-    picture -> (the whole note as a component, the labels with it drawn in) or None. The picture is the one
+    picture -> (the whole note as a component, the labels with it drawn in), (the head, the labels as they are) where
+    no stem is seen, or None. The picture is the one
     metronome_marks scaled to a staff space of 27 px, so the sizes in pixels here are shares of a staff space
     (head 0.4 to 1 space high, stem and head 1.4 spaces or more, at most 2.2 spaces left of the sign)."""
-    heads = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and 10 <= c['h'] <= 26
-             and 0.9 <= c['w'] / c['h'] <= 2.0 and c['a'] >= 0.5 * c['w'] * c['h'] and ey - 8 <= c['y'] + c['h'] / 2 <= ey + 30]
-    for hd in sorted(heads, key=lambda c: -c['x']):
+    heads = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and 10 <= c['h'] <= 30
+             and 0.8 <= c['w'] / c['h'] <= 2.0 and c['a'] >= 0.45 * c['w'] * c['h'] and ey - 8 <= c['y'] + c['h'] / 2 <= ey + 30]
+    heads.sort(key=lambda c: -c['x'])
+    for hd in heads:
         x0, y0 = max(0, hd['x'] - 6), max(0, hd['y'] - 60)
         win = roi[y0:hd['y'] + hd['h'] + 3, x0:hd['x'] + hd['w'] + 14]
         if win.size == 0:
@@ -219,7 +276,7 @@ def small_note(roi, comps, ex, ey, lab):
         new = lab.copy(); me = int(lab.max()) + 1
         new[y0:y0 + lb.shape[0], x0:x0 + lb.shape[1]][lb == i] = me
         return dict(i=me, x=x0 + st[i][0], y=y0 + st[i][1], w=st[i][2], h=st[i][3], a=st[i][4]), new
-    return None
+    return (heads[0], lab) if heads else None
 
 
 def longest_run(row):
@@ -363,7 +420,8 @@ def analyse(job_path, fused, lang='eng'):
         marks = []
         if gray_by_page[p] is not None:
             right = s['extents'][-1][1] if s.get('extents') else gray_by_page[p].shape[1]
-            marks = metronome_marks(gray_by_page[p], top['x0'] - 6 * sp, right, top['top'] - 9 * sp, top['top'] - 1 * sp, sp, lang)
+            over = max([sp + o['staves'][-1]['bottom'] for o in systems if o['page'] == p and o['staves'][-1]['bottom'] < top['top']], default=0)
+            marks = marks_over(gray_by_page[p], top, right, over, lang)
         events = tempo_events(above, marks, s.get('extents') or [(top['x0'], top['x1'])], sp)
         info.append(dict(staves=rec, tempo=events,
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
