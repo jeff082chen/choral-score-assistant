@@ -196,6 +196,10 @@ def staves_joined(upper, lower, tops):
     return f'p{upper["page"]}.st{k[0]}-{k[-1]}' if k else None
 
 
+# the notes a metronome mark may count, in quarters: for the question where the note was not made out
+NOTES_COUNTED = (('an eighth note', 0.5), ('a quarter note', 1), ('a dotted quarter note', 1.5), ('a half note', 2))
+
+
 def find(fused, voices, answers, tops=None):
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
@@ -279,7 +283,8 @@ def find(fused, voices, answers, tops=None):
         qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
                        note=f'The tempo number {opening[0]["printed"]} was read at the beginning, but not which note it counts: the files begin at '
                             f'{opening[0]["bpm"]:g} quarter notes a minute. If the score prints another note, answer with the quarter notes a '
-                            f'minute (an eighth note = {opening[0]["printed"]} is "tempo {opening[0]["printed"] / 2:g}"); otherwise no answer is needed.'))
+                            f'minute, for {opening[0]["printed"]}: '
+                            + ', '.join(f'{note} "tempo {opening[0]["printed"] * q:g}"' for note, q in NOTES_COUNTED) + '; otherwise no answer is needed.'))
     return qs
 
 

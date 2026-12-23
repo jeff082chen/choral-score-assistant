@@ -230,6 +230,19 @@ def longest_run(row):
     return int(best[0]), int(best[-1])
 
 
+def flags_on(mask, stem_up):
+    """how many flags leave the stem of a note glyph: the most separate pieces of ink one above another in the four
+    columns that begin two to the right of the stem, in the half away from the head"""
+    h, w = mask.shape
+    far = mask[:int(0.55 * h)] if stem_up else mask[-int(0.55 * h):]
+    ink = far.sum(0)
+    stem = int(np.argmax(ink >= 0.8 * ink.max()))
+    while stem + 1 < w and ink[stem + 1] >= 0.8 * ink.max():
+        stem += 1
+    beside = far[:, stem + 2:stem + 6].astype(int)
+    return int((np.diff(beside, axis=0, prepend=0) == 1).sum(0).max(initial=0))
+
+
 # shares of the width of the head, for the note of a metronome mark: a flag reaches at least FLAG_REACH past it (seen:
 # notes with a flag 0.46 to 0.73, without at most 0.09); a stem alone is at most STEM_ONLY wide
 FLAG_REACH, STEM_ONLY = 0.25, 0.5
@@ -239,7 +252,7 @@ def note_value(nt, comps, lab, ex):
     """the value in quarters of a printed note glyph (component nt) standing left of x = ex, and whether it was made
     out: a note without a flag has only its stem in the half away from the head, a flag reaches past the head to the
     right. A glyph that shows neither (a flag under a stem that hangs down, a head cut off from its stem, no note at
-    all) is taken as without a flag, and is not sure."""
+    all) is taken as without a flag, and is not sure. A note with more than one flag is taken as an eighth, not sure."""
     mask = (lab[nt['y']:nt['y'] + nt['h'], nt['x']:nt['x'] + nt['w']] == nt['i']).astype(np.uint8)
     rows = mask.sum(1)
     stem_up = rows[:len(rows) // 2].mean() < rows[len(rows) // 2:].mean()
@@ -255,7 +268,7 @@ def note_value(nt, comps, lab, ex):
     left, right = min(r[0] for r in runs), max(r[1] for r in runs)
     wide = right - left + 1
     flag = far[-1] - right >= FLAG_REACH * wide and not hollow
-    sure = bool(flag or far[-1] - far[0] + 1 <= STEM_ONLY * wide)
+    sure = flags_on(mask, stem_up) == 1 if flag else bool(far[-1] - far[0] + 1 <= STEM_ONLY * wide)
     # dot: a small round component between the note and the equals sign, at the height of the head
     hy0 = nt['y'] + (nt['h'] * 0.5 if stem_up else 0); hy1 = hy0 + nt['h'] * 0.5 + 6
     dot = any(c for c in comps if c is not nt and nt['x'] + nt['w'] - 4 <= c['x'] and c['x'] + c['w'] <= ex

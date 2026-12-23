@@ -42,6 +42,15 @@ def eighth_with_a_long_flag(im):
     quarter(im); flag(im, 98)          # down beside the head: 049-03
 
 
+def sixteenth(im):
+    quarter(im); cv2.line(im, (57, 28), (74, 45), 1, 4); cv2.line(im, (57, 46), (74, 63), 1, 4)
+
+
+def eighth_stem_down(im):
+    head(im, 40); cv2.rectangle(im, (30, 40), (33, 115), 1, -1)          # the stem on the left: the flag stays under the head
+    cv2.line(im, (32, 112), (50, 88), 1, 6); cv2.line(im, (50, 88), (50, 75), 1, 4)
+
+
 def test_notes_without_a_flag():
     assert unit(quarter) == (1, True) and unit(half) == (2, True)
     assert unit(quarter, dot=True) == (F(3, 2), True)
@@ -50,6 +59,16 @@ def test_notes_without_a_flag():
 def test_a_flag_makes_an_eighth_also_where_it_hangs_down_beside_the_head():
     assert unit(eighth) == (F(1, 2), True)
     assert unit(eighth_with_a_long_flag) == (F(1, 2), True)
+
+
+def test_a_flag_under_a_hanging_stem_is_not_sure():
+    assert unit(eighth_stem_down) == (1, False)
+    down = lambda im: (head(im, 40), cv2.rectangle(im, (30, 40), (33, 115), 1, -1))
+    assert unit(down) == (1, True)
+
+
+def test_a_note_with_two_flags_is_not_sure():
+    assert unit(sixteenth) == (F(1, 2), False)
 
 
 def test_a_glyph_that_shows_neither_a_stem_alone_nor_a_flag_is_not_sure():
@@ -76,7 +95,7 @@ def test_the_question_at_the_opening(tmp_path, monkeypatch):
     mark = lambda **k: dict(x=1, kind='mark', bpm=68.0, printed=68, unit='1', col=0, **k)
     code, md, qs = ask('unsure', [mark(unit_unsure=True)])
     assert code == 3 and [q['kind'] for q in qs] == ['tempo']
-    assert 'The tempo number 68 was read' in md and '"tempo 34"' in md and 'No tempo number was read' not in md
+    assert 'The tempo number 68 was read' in md and all(f'"tempo {n}"' in md for n in (34, 68, 102, 136)) and 'No tempo number was read' not in md
     assert ask('sure', [mark()])[0] == 0
     assert ask('later one unsure', [mark(), mark(unit_unsure=True)])[0] == 0          # said in the report, not asked
     assert ask('answered', [mark(unit_unsure=True)], dict(settings=dict(tempo=34)))[0] == 0
