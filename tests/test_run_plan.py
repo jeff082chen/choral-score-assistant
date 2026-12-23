@@ -75,6 +75,10 @@ CASES = {
     'whole PDF, a piece waits and one fails': case([], pages=None, codes={'piece 1': 3, 'piece 2': 1}),
     'whole PDF, a piece without its audio': case([], pages=None, codes={'piece 2': 4}),
     'whole PDF, a piece without its audio and one fails': case([], pages=None, codes={'piece 1': 1, 'piece 2': 4}),
+    'whole PDF, a piece waits': case([], pages=None, codes={'piece 2': 3}),
+    'whole PDF, a piece waits and one has no audio': case([], pages=None, codes={'piece 1': 3, 'piece 2': 4}),
+    'whole PDF, an answer for several pieces': case(['--answer', 'tempo 72'], pages=None),
+    'whole PDF, an answer for the only piece': case(['--answer', 'tempo 72'], pages=None, has={'one_piece': True}),
     'whole PDF, no music': case([], pages=None, has={'no_pieces': True}),
 }
 
@@ -118,7 +122,7 @@ def plan(tmp, c, monkeypatch):
             json.dump(c['answer'], open(out / 'answers.json', 'w'))
         if name == '0c find the pieces':
             os.makedirs(out / '_scan' / 'work', exist_ok=True)
-            json.dump(dict(pieces=[], notes=[]) if c['has'].get('no_pieces') else TWO_PIECES,
+            json.dump(dict(pieces=[], notes=[]) if c['has'].get('no_pieces') else dict(TWO_PIECES, pieces=TWO_PIECES['pieces'][:1]) if c['has'].get('one_piece') else TWO_PIECES,
                       open(out / '_scan' / 'work' / 'pieces.json', 'w'))
         code = c['codes'].get(name, 0)
         if isinstance(code, Exception):

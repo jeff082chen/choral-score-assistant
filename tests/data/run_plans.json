@@ -7609,6 +7609,101 @@
    "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
   ]
  },
+ "whole PDF, a piece waits": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ]
+  ],
+  "exit": 3,
+  "output": [
+   "waiting for you, the reading is in out/questions.md of each folder:",
+   "  piece 2: run.py TMP/score.pdf OUT/02-b --pages 3-5 --model qwen3.8:27b-q4_K_M --host http://localhost:11434 --lang eng --program 0 --jobs 2",
+   "To correct one, run its line with --answer \"...\" added. When all are right, run the whole PDF again with --go."
+  ]
+ },
  "whole PDF, a piece waits and one fails": {
   "steps": [
    [
@@ -7698,7 +7793,106 @@
    ]
   ],
   "exit": 1,
-  "output": []
+  "output": [
+   "waiting for you, the reading is in out/questions.md of each folder:",
+   "  piece 1: run.py TMP/score.pdf OUT/01-a --pages 1-2 --model qwen3.8:27b-q4_K_M --host http://localhost:11434 --lang eng --program 0 --jobs 2",
+   "To correct one, run its line with --answer \"...\" added. When all are right, run the whole PDF again with --go."
+  ]
+ },
+ "whole PDF, a piece waits and one has no audio": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ]
+  ],
+  "exit": 3,
+  "output": [
+   "waiting for you, the reading is in out/questions.md of each folder:",
+   "  piece 1: run.py TMP/score.pdf OUT/01-a --pages 1-2 --model qwen3.8:27b-q4_K_M --host http://localhost:11434 --lang eng --program 0 --jobs 2",
+   "To correct one, run its line with --answer \"...\" added. When all are right, run the whole PDF again with --go."
+  ]
  },
  "whole PDF, a piece without its audio": {
   "steps": [
@@ -7880,6 +8074,121 @@
    ]
   ],
   "exit": 1,
+  "output": []
+ },
+ "whole PDF, an answer for several pieces": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ]
+  ],
+  "exit": "--answer was not used and no piece was run: this PDF holds 2 pieces and an answer belongs to one of them. Give it to that piece, with its folder and its pages:\n  piece 1: run.py TMP/score.pdf OUT/01-a --pages 1-2 --model qwen3.8:27b-q4_K_M --host http://localhost:11434 --lang eng --program 0 --jobs 2 --answer \"...\"\n  piece 2: run.py TMP/score.pdf OUT/02-b --pages 3-5 --model qwen3.8:27b-q4_K_M --host http://localhost:11434 --lang eng --program 0 --jobs 2 --answer \"...\"",
+  "output": []
+ },
+ "whole PDF, an answer for the only piece": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "eng",
+     "--program",
+     "0",
+     "--jobs",
+     "2",
+     "--answer",
+     "tempo 72"
+    ],
+    "any",
+    []
+   ]
+  ],
+  "exit": 0,
   "output": []
  },
  "whole PDF, no music": {

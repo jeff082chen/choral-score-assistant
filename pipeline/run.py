@@ -7,7 +7,9 @@ usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --n
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
 the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
-OUT_DIR/pieces.md lists them. With --pages exactly those pages are processed as one piece into OUT_DIR.
+OUT_DIR/pieces.md lists them. An answer belongs to one piece: where the PDF holds several, --answer is taken only by
+the run of a piece (its folder and its --pages), and the run of the whole PDF stops and says so. With --pages exactly
+those pages are processed as one piece into OUT_DIR.
 Nothing has to be supplied by hand: voices are found and named from the score, note names are printed for every
 voice (one PDF each), the soundfont is searched in the usual places, homr is taken from PATH or CSA_HOMR.
 
@@ -38,7 +40,7 @@ work/omr there or run anew):
  11 print note names on the pages         pipeline/annotate.py      (one PDF per voice, the guide at the end)
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
 """
-import argparse, collections, json, os, shutil, subprocess, sys, urllib.request
+import argparse, collections, json, os, shlex, shutil, subprocess, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
@@ -445,6 +447,22 @@ def finish(out, exported, text=None):
         sys.exit(code)
 
 
+def of_piece(a, pc):
+    """the arguments of the run of one piece of a whole PDF: its folder, its pages and the options of this run"""
+    args = [a.pdf, os.path.join(a.out, pc['slug']), '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
+            '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs)] + (['--names', a.names] if a.names else [])
+    if a.romanise:
+        args.append('--romanise')
+    if a.go:
+        args.append('--go')
+    for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched), ('--programs', a.programs)):
+        if val:
+            args += [flag, str(val)]
+    if a.no_model:
+        args.append('--no-model')
+    return args
+
+
 def whole(a):
     """the whole PDF: find the pieces by rule, then one run per piece"""
     py = sys.executable
@@ -463,26 +481,24 @@ def whole(a):
     seg = json.load(open(os.path.join(scan, 'work', 'pieces.json')))
     if not seg['pieces']:
         sys.exit('no music found in this PDF')
+    if a.answer and len(seg['pieces']) > 1:     # whose answer it is, is not known: no piece hears it, so nothing runs
+        sys.exit('\n'.join([f'--answer was not used and no piece was run: this PDF holds {len(seg["pieces"])} pieces and an answer belongs to '
+                            'one of them. Give it to that piece, with its folder and its pages:']
+                           + [f'  piece {pc["index"]}: run.py {shlex.join(of_piece(a, pc))} --answer "..."' for pc in seg['pieces']]))
     L = ['# Pieces found', '', '| # | pages | title read | folder | result |', '|---|---|---|---|---|']
     failed = no_audio = no_text = 0
+    waiting = []
     for pc in seg['pieces']:
         out = os.path.join(a.out, pc['slug'])
-        cmd = [py, os.path.abspath(__file__), a.pdf, out, '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
-               '--host', a.host, '--lang', a.lang, '--program', str(a.program), '--jobs', str(a.jobs)] + (['--names', a.names] if a.names else [])
-        if a.romanise:
-            cmd.append('--romanise')
-        if a.go:
-            cmd.append('--go')
-        for flag, val in (('--tempo', a.tempo), ('--homr', a.homr), ('--soundfont', a.soundfont), ('--unpitched', a.unpitched), ('--programs', a.programs)):
-            if val:
-                cmd += [flag, str(val)]
-        if a.no_model:
-            cmd.append('--no-model')
+        cmd = [py, os.path.abspath(__file__)] + of_piece(a, pc)
+        if a.answer:
+            cmd += ['--answer', a.answer]
         if DRY:
             rc = DRY(f'piece {pc["index"]}', cmd, None, range(256))
         else:
             print(f'#### piece {pc["index"]}: pages {pc["first"]}-{pc["last"]} -> {out}', flush=True)
             rc = subprocess.run(cmd).returncode
+        waiting += [pc] if rc == WAITING else []
         failed += rc not in (0, WAITING, NO_AUDIO, NO_TEXT, NO_AUDIO_NO_TEXT)
         no_audio += rc in (NO_AUDIO, NO_AUDIO_NO_TEXT)
         no_text += rc in (NO_TEXT, NO_AUDIO_NO_TEXT)
@@ -492,8 +508,13 @@ def whole(a):
         L += [''] + [f'- {n}' for n in seg['notes']]
         open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
         print('pieces:', os.path.join(a.out, 'pieces.md'))
+    if waiting:
+        print('waiting for you, the reading is in out/questions.md of each folder:')
+        for pc in waiting:
+            print(f'  piece {pc["index"]}: run.py {shlex.join(of_piece(a, pc))}')
+        print('To correct one, run its line with --answer "..." added. When all are right, run the whole PDF again with --go.')
     # the titles of the pieces are read with tesseract too (segment.py)
-    sys.exit(1 if failed else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang)))))
+    sys.exit(1 if failed else WAITING if waiting else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang)))))
 
 
 def report(out, text=None):
