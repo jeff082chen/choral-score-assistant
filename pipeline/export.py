@@ -21,7 +21,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
-import playing_order  # noqa: E402
+import playing_order, rules  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 FERMATA_FACTOR = 2.0        # a held note lasts this many times its written length
@@ -35,7 +35,6 @@ def midi_pitch(p):
 
 RAMP = {'slower': 0.75, 'faster': 1.25}         # where a rit. / accel. arrives, as a share of the tempo it leaves
 STEP_CHANGE = {'meno mosso': 0.88, 'piu mosso': 1.12}
-ENDING_BARS = 4                                 # a first ending is at most this many bars long
 RAMP_BARS = 2                                   # a rit. / accel. with nothing after it is spread over this many bars
 
 
@@ -253,24 +252,32 @@ def build(fused, voices, default_tempo, said=None):
     if any(s.get('rests') for s in systems):
         put_rests_in(systems, bars, [*per_voice.values(), *accomp.values()], tempo_marks)
     playing_order.repeats_set(bars, said)
-    # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
-    # anywhere else is not one (the engines take other lines for brackets).
+    first_endings(bars)
+    return bars, per_voice, tempo_marks, accomp
+
+
+def first_endings(bars):
+    """mark the bars of the first endings (rules: first-ending). A first ending is the bar or bars under a bracket numbered 1 that
+    close with a repeat sign; a bracket seen anywhere else is not one (the engines take other lines for brackets). It never
+    begins where the repeat begins, at its sign or at the first bar of the piece: nothing would be left to be repeated"""
+    if not rules.on('first-ending'):
+        return
+    whole = lambda j: j == 0 or bars[j]['repeat_start']
     for i, b in enumerate(bars):
         if b['repeat_end']:
-            near = itertools.takewhile(lambda j: sum(not x.get('put_in') for x in bars[j:i + 1]) <= ENDING_BARS, range(i, -1, -1))
+            near = itertools.takewhile(lambda j: sum(not x.get('put_in') for x in bars[j:i + 1]) <= rules.value('first-ending', 'longest'), range(i, -1, -1))
             for j in near:
                 if j < i and (bars[j]['repeat_end'] or bars[j + 1]['repeat_start']):
                     break
-                if '1' in bars[j]['ending_starts']:
+                if '1' in bars[j]['ending_starts'] and not whole(j):
                     for x in bars[j:i + 1]:
                         x['ending'] = 1
                     break
             else:
                 # no bracket 1 was read, but a bracket 2 begins right after the repeat sign: there is no second ending
                 # without a first, and the first ends at the sign. Its beginning is not known: the one bar is taken.
-                if i + 1 < len(bars) and '2' in bars[i + 1]['ending_starts']:
+                if i + 1 < len(bars) and '2' in bars[i + 1]['ending_starts'] and not whole(i):
                     b['ending'] = 1
-    return bars, per_voice, tempo_marks, accomp
 
 
 def flatten(bars, order, bar_events):

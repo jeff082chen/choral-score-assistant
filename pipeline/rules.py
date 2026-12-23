@@ -290,6 +290,14 @@ register('order-bound',
          'more goes round in a circle: it is stopped there and said. No reading of a page changes it, and it cannot be switched off',
          thresholds=[('steps', 1, 'the most steps the bars, their repeats and the jumps of the answer can need',
                       'an upper bound derived from the input, not measured')], reads=['adopted'], evidence=['answers'], makes='prompt')
+register('first-ending',
+         'the bars from a bracket numbered 1 to the sign that ends the repeat are its first ending, left out the last time; the bracket nearest to the '
+         'sign counts. A first ending never begins where the repeat begins: nothing would be left to be repeated, so a 1 read there is none',
+         thresholds=[('longest', 4, 'bars read from the page',
+                      'set without a measurement (UNMEASURED), and left as it is after one: of the 34 repeat ends read on 001-121 it goes against the page at '
+                      'one, where a printed ending of 10 bars has a 1 read nearer to the sign as well; without a limit that one stays wrong and two more '
+                      'become wrong (18 and 26 bars). Ends that were not read are not counted')],
+         reads=['audiveris', 'homr'], evidence=['answers'], makes='mark')
 
 
 
