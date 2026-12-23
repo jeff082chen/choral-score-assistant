@@ -273,9 +273,11 @@ def find(fused, voices, answers, tops=None):
     first = (systems[0]['page'], systems[0]['system']) if systems else None
     numbers = [t for t in voices.get('tempos') or [] if isinstance(t[3], (int, float))]
     if systems and not (answers.get('settings') or {}).get('tempo') and not any((t[0], t[1]) == first for t in numbers):
+        term = ((voices.get('systems') or [{}])[0].get('evidence') or {}).get('tempo_term')
         qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
                        note='No tempo number was read at the beginning: the files begin at 90 beats per minute'
                             + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
+                            + (f'. The words "{term}" were read there; they do not change it' if term else '')
                             + '. If the score prints a tempo here, or you want another, answer "tempo 72"; otherwise no answer is needed.'))
     # a number was read there, but not the note it counts: the tempo may be half or twice what is printed
     opening = [e for e in ((voices.get('systems') or [{}])[0].get('evidence') or {}).get('tempo') or [] if e['kind'] == 'mark']
