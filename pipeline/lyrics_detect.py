@@ -87,11 +87,18 @@ def text_bands(b, st, next_top=None):
     return [(int(ya + g[0]), int(ya + g[-1])) for g in bands if g[-1] - g[0] >= 0.8 * s]
 
 
-def lyric_lines(bands, s):
-    """the lines to read as lyrics, from the lines found under a staff (rule low-line)
+def with_letter(syllables):
+    """the syllables with a letter in them (not a dash, a dot, a digit, or the private glyph a text layer draws an extender with)"""
+    return [t for t in syllables if re.search(r'[^\W\d_]', t.get('text') or '')]
+
+
+def lyric_lines(bands, st, words):
+    """the lines to read as lyrics, from the lines found under a staff (rule low-line); words: those of the page's text
+    layer ([]: it has none): a first line they have a letter on is read however low it is
     -> (lines, the first line where it is passed over, or None)"""
     import rules
-    if rules.on('low-line') and len(bands) > 1 and bands[0][1] - bands[0][0] < rules.value('low-line', 'height') * s:
+    if rules.on('low-line') and len(bands) > 1 and bands[0][1] - bands[0][0] < rules.value('low-line', 'height') * st['s'] \
+            and not with_letter(band_words(words, st, bands[0])):
         return bands[1:], bands[0]
     return bands, None
 
@@ -257,8 +264,11 @@ def cmd_detect(a):
         xm = (st['x0'] + st['x1']) / 2
         below = [o['top'](xm) for o in allst[p] if o['top'](xm) > st['bot'](xm) + 2 * st['s']]
         read = st.get('read') if a.source == 'auto' and (st.get('read') or {}).get('lang') == a.lang else None
+        vector = a.source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector'
+        if read is None and vector and p not in pdfw:
+            pdfw[p] = pdf_words(job, p, info[str(p)])
         bands = [tuple(x) for x in read['bands']] if read is not None else \
-            lyric_lines(text_bands(b, st, min(below) if below else None), st['s'])[0]
+            lyric_lines(text_bands(b, st, min(below) if below else None), st, pdfw.get(p, []))[0]
         if a.verse >= len(bands):
             problems.append(f'{st["sid"]}: verse {a.verse} requested, only {len(bands)} text line(s) found')
             continue
@@ -267,7 +277,7 @@ def cmd_detect(a):
         have = read is not None and a.verse < len(read['lines']) and read['lines'][a.verse] is not None
         if have:
             syl = copy.deepcopy(read['lines'][a.verse])        # the text fuse.py read (pipeline/lyric_text.py)
-        elif a.source in ('auto', 'pdftext') and info[str(p)].get('kind') == 'vector':
+        elif vector:
             if p not in pdfw:
                 pdfw[p] = pdf_words(job, p, info[str(p)])
             syl = band_words(pdfw[p], st, band)

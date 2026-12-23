@@ -10,7 +10,7 @@ call a staff, as the lyrics step made before), and the other lines stay unread (
 OCR call more a line. The OCR of a line is kept in work/ocr/lyrics-p-NNN.LANG.json under ocr.key: the
 line's pixels, where they start, the language, tesseract's parameters, language folder and version (as the page
 and margin OCR of voices.py in work/ocr): a staff that moves reads its line again."""
-import json, os, re
+import json, os
 import numpy as np
 from PIL import Image
 from common import binarize, line_at, rect_to_orig, wpath
@@ -71,7 +71,7 @@ def read(job, recs, lang='eng', source='auto', ocr=None):
         for st in sts:
             xm = (st['x0'] + st['x1']) / 2
             below = [o['top'](xm) for o in sts if o['top'](xm) > st['bot'](xm) + 2 * st['s']]
-            bands, passed = LD.lyric_lines(LD.text_bands(b, st, min(below) if below else None), st['s'])
+            bands, passed = LD.lyric_lines(LD.text_bands(b, st, min(below) if below else None), st, words)
             lines = []
             for i, band in enumerate(bands):
                 syl = LD.band_words(words, st, band) if vector else []
@@ -106,9 +106,9 @@ def said_passed_over(fused, voices):
 
 def starts_read(syllables, words, sp):
     """the word starts (x, words) of the page OCR that the lyric text has a syllable at: a syllable with a letter
-    in it (not a dash, a dot, or the private glyph a text layer draws an extender with) from a staff spacing before
+    in it (lyrics_detect.with_letter) from a staff spacing before
     the word start to half a staff spacing past its end"""
     import rules
     lo, hi = rules.value('slur-new-word', 'syllable_before'), rules.value('slur-new-word', 'syllable_after')
-    syl = [t for t in syllables if re.search(r'[^\W\d_]', t.get('text') or '')]
+    syl = LD.with_letter(syllables)
     return [w for w in words if any(t['x0'] - lo * sp <= w <= t['x1'] + hi * sp for t in syl)]
