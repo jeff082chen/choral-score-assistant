@@ -316,6 +316,18 @@ register('rest-asked',
          'Without it those bars are missing and everything behind them comes too early. What the user says about such a sign is done in any case',
          thresholds=[], reads=[], evidence=['image:rest-sign'], makes='prompt',
          off='on scores not seen before the detector found 2 signs, missed none and took 5 other things for one: too many questions about nothing')
+register('note-between',
+         'on a staff shared by several voices, a note between their outer ones belongs to the voice whose own note is on the same stem, that is in the '
+         'same chord as read: stems up and down tell the voices of a staff apart. Where all are on one stem or have none the page does not say it; '
+         'both voices next to the note get it: a note too many can be heard and left out, a missing one is not noticed. All of them are listed, one item for a staff of a system, those told by their stem too: where the first voice stands under the whole chord of the other they go to the wrong one, with the outer note. Where both get them on many systems of the same voices they are listed as one item: such a staff may be no staff of voices at all, but a keyboard. '
+         '(On the development scores the chord told it at 75 of the 81 places where the page says it, all 75 right; at 15 the page does not say it, 6 are misreadings)',
+         thresholds=[('many', 10, 'systems of the piece with such a note, for the same voices: from here on one item for all',
+                      'set without a measurement (UNMEASURED), after the development scores had been seen: there no staff has more than 6. It changes how much is listed, never a note')], reads=['adopted'], evidence=['voices'], makes='mark')
+register('own-note-first',
+         'where a voice that is not divided has two notes at once and a single line has to leave one out (a track of all.mid), its own note stays '
+         'and a note it has besides from the chord of a shared staff (note-between) goes: the outer note is the line of that voice, the one between was '
+         'added to it. The file of the voice keeps both, and they are listed. Of two notes that are both its own the lowest stays, as before',
+         thresholds=[], reads=['adopted'], evidence=['voices'], makes='mark')
 
 
 # The detectors: what the page image shows, measured where the engines do not tell or do not agree (pipeline/page_image.py,

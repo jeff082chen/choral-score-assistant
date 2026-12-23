@@ -30,6 +30,8 @@ Reasons, strongest first:
   ending-longer    another bracket numbered 1 was read inside a repeat, before the bar its first ending is taken to begin at
                    (playing_order.longer_endings): one item for the bar of that bracket, all staves (unit "bar"). Where
                    it is the only other one the ending is played from it
+  note-between     a staff shared by several voices has more notes at once than voices: which of the ones between went to one voice by
+                   their stem, and which to both (export.between_listed). One item for a staff of a system
   length-other     the page was read twice by Audiveris, and the two fusions take the bar to be of different lengths: one item
                    for the bar, not one for each of its staves (unit "bar")
   single           only one engine read the bar (listed with --include single)
@@ -62,6 +64,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'other-reading': 'another reading of the page left this bar in doubt, with other notes than those kept',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
        'ending-longer': 'the first ending of a repeat is played from this bar, or may begin at it',      # which of the two: ending_items
+       'note-between': 'notes stand between the voices of one staff',      # and which: between_items
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
@@ -133,6 +136,19 @@ def ending_items(fused, bars, said):
         out.append((dict(id=f'ending.p{s["page"]}.s{s["system"]}.b{c}', page=s['page'], system=s['system'] + 1, staff=None, bar_in_system=c + 1,
                          bar=x['others'][0] + 1, unit='bar', role=None, part=None, reason='ending-longer',
                          why=f'{WHY["ending-longer"]}: {playing_order.said_longer(x)}', verdict=None, correction=None), s, c))
+    return out
+
+
+def between_items(fused, bars):
+    """the notes between the voices of a shared staff (export.between_listed), one item for a staff of a system
+    -> [(item, system, column, staff)]"""
+    at = {no - 1: (s, c) for s, row in zip(fused['systems'], playing_order.numbers(fused['systems'])) for c, no in enumerate(row)}
+    out = []
+    for x in export.between_listed(bars):
+        s, c = at[x['first']]; k = x['staff']
+        out.append((dict(id=f'between.p{s["page"]}.s{s["system"]}.k{k}', page=s['page'], system=s['system'] + 1, staff=k + 1, bar_in_system=c + 1,
+                         bar=x['first'] + 1, unit='bar', role='voice', part='+'.join(x['voices']), reason='note-between',
+                         why=f'{WHY["note-between"]}: {x["why"]}', verdict=None, correction=None), s, c, s['staves'][k]))
     return out
 
 
@@ -340,6 +356,8 @@ def main():
     notes += [dict(page=x['page'], system=x['system'] + 1, note=questions.said_aside(x)) for x in fused.get('set_aside') or []]
     for it, s, c in length_items(fused) + ending_items(fused, gbars, said):
         picture(it, s, c, s['staves']); items.append(it)
+    for it, s, c, st in between_items(fused, gbars):
+        picture(it, s, c, [st]); items.append(it)
     pi, pn = percussion_items(work, fused)
     items += pi; notes += pn
     of_page = {}
@@ -361,7 +379,7 @@ def main():
                         f'{", bar " + str(i["bar"]) if i["bar"] else ""}</h3><p>{e(i["why"])}</p></section>')
             continue
         if i.get('unit') == 'bar':
-            rows.append(f'<section><h3>{e(i["reason"])}: page {i["page"]}, system {i["system"]}, bar {i["bar"]} (all staves)</h3><p>{e(i["why"])}</p>'
+            rows.append(f'<section><h3>{e(i["reason"])}: page {i["page"]}, system {i["system"]}, bar {i["bar"]} ({"staff " + str(i["staff"]) if i["staff"] else "all staves"})</h3><p>{e(i["why"])}</p>'
                         + (f'<img src="{e(i["image"])}">' if i.get('image') else '<p>(no page image)</p>') + '</section>')
             continue
         rows.append(f'<section><h3>{e(i["reason"])}: page {i["page"]}, system {i["system"]}, staff {i["staff"]}'
