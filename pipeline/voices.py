@@ -244,7 +244,8 @@ def flags_on(mask, stem_up):
 
 
 # shares of the width of the head, for the note of a metronome mark: a flag reaches at least FLAG_REACH past it (seen:
-# notes with a flag 0.46 to 0.73, without at most 0.09); a stem alone is at most STEM_ONLY wide
+# notes with a flag 0.46 to 0.73, without at most 0.09); a stem alone is at most STEM_ONLY wide. Both were set after
+# looking at the 193 marks of 001-121: what they do there describes them and does not prove them
 FLAG_REACH, STEM_ONLY = 0.25, 0.5
 
 
