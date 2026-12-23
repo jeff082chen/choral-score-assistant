@@ -263,7 +263,10 @@ def repeat_glyph(gray, top, bottom, xa, xb, sp):
     along = np.abs((xs - x) / w + (ys - y) / h - 1) < 0.35
     if area > 0.5 * w * h or along.mean() < 0.65:
         return False
-    return any(c[1][0] < sc[0] and c[1][1] < sc[1] for c in dots) or any(c[1][0] > sc[0] and c[1][1] > sc[1] for c in dots)
+    # a dot of the sign stands beside the stroke: above its left half or below its right half, no further out than the
+    # stroke is wide, and within its height (the dot of a held note, of a fermata or of another bar's note does not)
+    by = [((c[1][0] - sc[0]) / w, (c[1][1] - sc[1]) / h) for c in dots]
+    return any(dx * dy > 0 and abs(dx) <= 1 and abs(dy) <= 0.5 for dx, dy in by)
 
 
 def tie_arrives(gray, x, y, sp, x_from, onward=False, reach=0):

@@ -417,7 +417,8 @@ detector('repeat-sign', 'page_image.repeat_glyph', "whether a bar holds nothing 
                      ('bar_line', 0.4, 'staff spacing: the widest bar line', UNMEASURED),
                      ('stroke_h', 1.2, 'staff spacing: the least height of the stroke', UNMEASURED), ('stroke_h_max', 3.2, 'staff spacing', UNMEASURED),
                      ('stroke_w', 0.8, 'staff spacing: the least width of the stroke; the widest dot', UNMEASURED),
-                     ('fill', 0.5, 'the box of the stroke', UNMEASURED), ('along', 0.35, 'the box: off the diagonal', UNMEASURED),
+                     ('fill', 0.5, 'the box of the stroke; its height: how far from its middle a dot of the sign stands at most (and the width of the stroke, to either side)', UNMEASURED),
+                     ('along', 0.35, 'the box: off the diagonal', UNMEASURED),
                      ('diagonal', 0.65, 'ink of the stroke along its diagonal', UNMEASURED),
                      ('neighbours', 8, 'pixels around one', CONVENTION)],
          reads=['gray'], used_by=['repeat-sign'])
