@@ -67,6 +67,11 @@ def test_a_flag_under_a_hanging_stem_is_not_sure():
     assert unit(down) == (1, True)
 
 
+def test_the_head_beside_a_hanging_stem_is_not_counted_as_a_flag():
+    wide = lambda im: (head(im, 40), cv2.rectangle(im, (30, 40), (33, 115), 1, -1), cv2.line(im, (32, 112), (76, 90), 1, 4))
+    assert unit(wide) == (F(1, 2), True)
+
+
 def test_a_note_with_two_flags_is_not_sure():
     assert unit(sixteenth) == (F(1, 2), False)
 
