@@ -123,6 +123,28 @@ def tempo_words(words):
     return out
 
 
+TEMPO_TERMS = {'grave', 'largo', 'larghetto', 'lento', 'adagio', 'adagietto', 'andante', 'andantino', 'moderato', 'allegretto', 'allegro',
+               'vivace', 'vivo', 'presto', 'prestissimo'}
+
+
+def tempo_term(words, ext, sp):
+    """the tempo in words at the beginning of a system ('Andante espressivo'), as read, or None: from the first tempo
+    term over the first bar on, the words that follow it on its line. No tempo is worked out from it."""
+    ws = sorted((w for w in words if w[1] >= 50), key=lambda w: w[2])
+    for i, w in enumerate(ws):
+        if clean(w[0]).rstrip('.') not in TEMPO_TERMS or tempo_col(ext, w[2], w[4], sp) != 0:
+            continue
+        said, h = [w], max(1.0, w[5] - w[3])
+        for v in ws[i + 1:]:
+            if abs((v[3] + v[5]) / 2 - (w[3] + w[5]) / 2) >= h / 2:
+                continue            # on another line
+            if v[2] - said[-1][4] >= 1.5 * h or not re.fullmatch(r'[^\W\d_]+[.,;:]?', v[0]):
+                break               # far from it, or no word: a note, a number, a bracket
+            said.append(v)
+        return ' '.join(v[0] for v in said).rstrip('.,;:')
+    return None
+
+
 def tempo_col(ext, x, x1, sp):
     """the bar column of a tempo direction. Words belong to the bar their middle stands over: they are often
     printed a little before the note they begin at, so that the left edge lies before the bar line. A metronome mark
@@ -423,7 +445,8 @@ def analyse(job_path, fused, lang='eng'):
             over = max([sp + o['staves'][-1]['bottom'] for o in systems if o['page'] == p and o['staves'][-1]['bottom'] < top['top']], default=0)
             marks = marks_over(gray_by_page[p], top, right, over, lang)
         events = tempo_events(above, marks, s.get('extents') or [(top['x0'], top['x1'])], sp)
-        info.append(dict(staves=rec, tempo=events,
+        term = None if info else tempo_term(above, s.get('extents') or [(top['x0'], top['x1'])], sp)       # of the piece's first system: questions.py shows it
+        info.append(dict(staves=rec, tempo=events, **(dict(tempo_term=term) if term else {}),
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     os.makedirs(os.path.dirname(mpath), exist_ok=True)
     dump_atomic(margins, mpath, ensure_ascii=False)
