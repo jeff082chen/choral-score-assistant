@@ -49,7 +49,8 @@ def geometry(job, r):
 
 
 def read(job, recs, lang='eng', source='auto', ocr=None):
-    """-> {sid: dict(bands=[[top, bottom], ...], lines=[syllables of each line, or None where not read], lang)}.
+    """-> {sid: dict(bands=[[top, bottom], ...], lines=[syllables of each line, or None where not read], lang)}, and
+    passed_over=[top, bottom] where the first line found was too low to be read as lyrics (rule low-line).
     ocr(gray, x0, x1, top, bottom, s, lang) reads a line (lyrics_detect.ocr_band; a test passes its own)"""
     ocr = ocr or LD.ocr_band
     info = json.load(open(wpath(job, 'page_info.json')))
@@ -70,7 +71,7 @@ def read(job, recs, lang='eng', source='auto', ocr=None):
         for st in sts:
             xm = (st['x0'] + st['x1']) / 2
             below = [o['top'](xm) for o in sts if o['top'](xm) > st['bot'](xm) + 2 * st['s']]
-            bands = LD.text_bands(b, st, min(below) if below else None)
+            bands, passed = LD.lyric_lines(LD.text_bands(b, st, min(below) if below else None), st['s'])
             lines = []
             for i, band in enumerate(bands):
                 syl = LD.band_words(words, st, band) if vector else []
@@ -81,9 +82,25 @@ def read(job, recs, lang='eng', source='auto', ocr=None):
                     syl = cache[key]
                 lines.append(syl if syl or vector or i == 0 else None)
             out[st['sid']] = dict(bands=[list(x) for x in bands], lines=lines, lang=lang)
+            if passed:
+                out[st['sid']]['passed_over'] = list(passed)
         if len(cache) > n:
             os.makedirs(os.path.dirname(cpath), exist_ok=True)
             dump_atomic(cache, cpath, ensure_ascii=False)
+    return out
+
+
+def said_passed_over(fused, voices):
+    """what the report says of the staves whose first text line was passed over (rule low-line), one line a staff"""
+    out = []; bar0 = 0
+    for s, v in zip(fused['systems'], voices['systems']):
+        for st, role in zip(s['staves'], v['staves']):
+            line = (st.get('lyric_text') or {}).get('passed_over')
+            if line:
+                out.append(f'- bars {bar0 + 1}-{bar0 + s["ncol"]} {"+".join(role["voices"])} (page {s["page"]}, system {s["system"] + 1}): the first '
+                           f'text line under the staff is lower than a line of lyrics usually is ({(line[1] - line[0]) / st["spacing"]:.2f} staff '
+                           'spacings); the line under it was read as the lyrics')
+        bar0 += s['ncol']
     return out
 
 

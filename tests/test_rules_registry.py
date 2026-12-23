@@ -8,7 +8,7 @@ import rules  # noqa: E402
 NAMES = {'reading-gap', 'other-reading', 'fermata-homr', 'cut-short', 'past-end', 'length-other', 'not-filled', 'drum-rest', 'staff-from-engine', 'join-groups', 'percussion-system', 'several-lines', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'first-column', 'repeat-sign', 'usual-carried',
          'both-read-length', 'cut-to-metre', 'single-reading-length', 'keyboard-no-cross', 'usual-length', 'homr-silent',
          'undot', 'tenor-octave', 'octave-clef-image', 'clef-vote', 'second-reading', 'length', 'rest-or-notes', 'doubling',
-         'fermata-vote', 'silent-bar', 'tie-union', 'slur-new-word', 'chord-tie', 'page-tie', 'voice-lines', 'ottava',
+         'fermata-vote', 'silent-bar', 'tie-union', 'low-line', 'slur-new-word', 'chord-tie', 'page-tie', 'voice-lines', 'ottava',
          'line-tie', 'fermata-image', 'grace-both', 'rest-length', 'breve', 'grace-seen', 'system-key', 'tied-pitch', 'prefer-homr', 'cross-heads', 'octave-vote'}
 
 

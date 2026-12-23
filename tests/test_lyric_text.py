@@ -66,6 +66,58 @@ def test_a_page_of_pixels_reads_the_first_line_once_and_keeps_it(tmp_path, monke
     assert len(calls) == 1                                     # the second reading comes from work/ocr
 
 
+def lines_found(monkeypatch, *bands):
+    monkeypatch.setattr(LD, 'text_bands', lambda b, st, next_top=None: list(bands))
+    return [dict(sid='p1.s0.st0', page=1, x0=100, x1=380, s=20, segs=[[100, 100, 20], [380, 100, 20]])]
+
+
+def test_a_low_line_over_another_is_passed_over_and_said(tmp_path, monkeypatch):
+    """notes on ledger lines or a curve between the staff and the lyrics: the lyrics are read, on the line under it"""
+    job = job_with_page(tmp_path, 'raster')
+    recs = lines_found(monkeypatch, (190, 207), (220, 250))                 # 0.85 spacings, and a line of words
+    got = lyric_text.read(job, recs, 'eng', ocr=lambda g, x0, x1, yt, yb, s, lang: [syl(f'at {yt}', 110, 130)])['p1.s0.st0']
+    assert got['bands'] == [[220, 250]] and got['lines'] == [[syl('at 220', 110, 130)]] and got['passed_over'] == [190, 207]
+    fused = dict(systems=[dict(page=1, system=0, ncol=4, staves=[dict(spacing=20)]),
+                          dict(page=1, system=1, ncol=3, staves=[dict(spacing=20, lyric_text=got)])])
+    voices = dict(systems=[dict(staves=[dict(role='voice', voices=['S'])])] * 2)
+    said, = lyric_text.said_passed_over(fused, voices)
+    assert said.startswith('- bars 5-7 S (page 1, system 2): ') and '(0.85 staff spacings)' in said
+
+
+def test_a_low_line_with_none_under_it_is_read(tmp_path, monkeypatch):
+    """a small word, a hum: however low the only line is, it is not thrown away"""
+    job = job_with_page(tmp_path, 'raster')
+    recs = lines_found(monkeypatch, (190, 207))
+    got = lyric_text.read(job, recs, 'eng', ocr=lambda *a: [syl('m', 110, 130)])['p1.s0.st0']
+    assert got == dict(bands=[[190, 207]], lines=[[syl('m', 110, 130)]], lang='eng')
+
+
+def test_known_a_low_line_of_one_real_word_over_another_line_is_passed_over_too(tmp_path, monkeypatch):
+    """KNOWN, not wanted: a line of one small character, its romanisation on the line under it. The character is lost,
+    the romanisation is read as the lyrics, and all that is left of it is what the report says"""
+    job = job_with_page(tmp_path, 'raster')
+    recs = lines_found(monkeypatch, (190, 207), (220, 237))
+    words = {190: '山', 220: 'san'}
+    got = lyric_text.read(job, recs, 'eng', ocr=lambda g, x0, x1, yt, yb, s, lang: [syl(words[yt], 110, 130)])['p1.s0.st0']
+    assert [t['text'] for t in got['lines'][0]] == ['san'] and got['passed_over'] == [190, 207]
+    fused = dict(systems=[dict(page=1, system=0, ncol=4, staves=[dict(spacing=20, lyric_text=got)])])
+    said, = lyric_text.said_passed_over(fused, dict(systems=[dict(staves=[dict(role='voice', voices=['S'])])]))
+    assert 'the first text line under the staff is lower than a line of lyrics usually is' in said and 'the line under it was read' in said
+
+
+def test_only_the_first_line_is_passed_over_and_only_under_the_height():
+    s = 18
+    assert LD.lyric_lines([(0, 15), (40, 55), (80, 120)], s) == ([(40, 55), (80, 120)], (0, 15))
+    assert LD.lyric_lines([(0, 16), (40, 80)], s) == ([(0, 16), (40, 80)], None)          # as low as the measured lines are, not lower
+    assert LD.lyric_lines([], s) == ([], None)
+
+
+def test_with_the_rule_off_the_first_line_is_read_as_before(monkeypatch):
+    import rules
+    monkeypatch.setattr(rules, 'SKIP', {'low-line'})
+    assert LD.lyric_lines([(0, 15), (40, 80)], 18) == ([(0, 15), (40, 80)], None)
+
+
 def test_a_page_with_a_text_layer_reads_every_line_from_it(tmp_path, monkeypatch):
     job = job_with_page(tmp_path, 'vector')
     monkeypatch.setattr(LD, 'text_bands', lambda b, st, next_top=None: [(150, 170), (180, 200)])
@@ -97,3 +149,6 @@ def test_the_lyrics_step_takes_the_text_fuse_read(tmp_path, monkeypatch):
     monkeypatch.setattr(LD, 'ocr_band', lambda *a: [dict(syl('啦', 110, 130), status='ocr')])
     LD.cmd_detect(a)
     assert [t['text'] for t in json.load(open(tmp_path / 'work' / 'out.json'))['p1.s0.st0']['syllables']] == ['啦']
+    monkeypatch.setattr(LD, 'text_bands', lambda *a, **k: [(150, 158), (170, 190)])       # and by the same choice of line
+    LD.cmd_detect(a)
+    assert json.load(open(tmp_path / 'work' / 'out.json'))['p1.s0.st0']['band'] == [170, 190]

@@ -26,6 +26,10 @@
 - bar 3 A (page 1): missing
 - bar 5 S (page 2): single-invalid
 
+## Lyrics read from the second text line under the staff (look whether words stand on the first)
+
+- bars 4-5 S (page 2, system 1): the first text line under the staff is lower than a line of lyrics usually is (0.85 staff spacings); the line under it was read as the lyrics
+
 ## Grace notes
 
 - homr read a grace note at 4 places of the sung staves; the local model (m:2) saw one at 3 and none at 1. Those that stand are listed in review/ (reason: grace). The model could not be asked for the rest.
