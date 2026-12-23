@@ -13,7 +13,7 @@ romanisation, note names, tempo), the group it belongs to if the user named grou
 place ("unclear"). Only what the schema can express is taken over; the rest is listed back to the user, as is the
 whole interpretation, so that a wrong reading of the answer is seen before the run goes on.
 """
-import argparse, collections, json, os, re, sys
+import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -93,6 +93,74 @@ Return JSON:
 - "confirmed": true if the user says the reading is right or tells you to go on.
 - "unclear": every part of the answer you could not turn into one of the settings above, quoted. What a reading
   option fully expresses is not unclear.'''
+
+
+FORMS_SCHEMA = dict(type='object', required=['forms'], properties=dict(forms=dict(type='array', items=dict(
+    type='object', required=['part', 'form'], properties=dict(part=dict(type='integer'), form=dict(type='string'))))))
+FORMS = '''A user answers questions about a score in their own words. Some parts of the answer may say in which order the bars
+are played, or that bars of rest are missing. Write each such part in one of these forms, with bar numbers for the capitals:
+  repeat A-B xN                              bars A to B are played N times in all ("twice" is x2, "once more" is x2)
+  after bar A go back to bar B               and then on to the end
+  after bar A go back to bar B, stop at bar C                       (D.S. or D.C. al Fine: C is the bar of the Fine)
+  after bar A go back to bar B, after bar C go to bar D             (al Coda: C is the last bar before the coda, D its first bar)
+  after bar A no jump
+  bars A-B are the first ending             the bars under the bracket 1., left out the last time
+  bars A-B are no first ending
+  before bar A rest N bars                   N bars of rest stand before bar A
+  after bar A rest N bars
+  bar A is N bars of rest                    the bar read as bar A is the sign for N bars of rest itself
+Add ", with repeats" behind a jump only if the user says the repeats are taken again after it. A bar may also be named as
+"page 2 system 3 bar 1" if the user does so. Bar numbers come from the user's words, or from the questions below where the
+user plainly answers one of them. Never work out or guess a number: if one is missing, or the part speaks of something else
+(who sings, names, notes, tempo, words, whether a bar is sung only on one of the times), its form is "".
+
+The questions the user was asked:
+{questions}
+
+The whole answer: "{said}"
+
+Its parts:
+{parts}
+
+Return JSON "forms": for every part its number and its form.'''
+_WORD_NUMBERS = dict(zip('one two three four five six seven eight nine ten eleven twelve'.split(), range(1, 13)))
+
+
+def number_words(text):
+    """every number a text names, in figures or in words (thirteen and more in figures or Chinese only)"""
+    out = {int(x) for x in re.findall(r'\d+', text)} | {n for w, n in _WORD_NUMBERS.items() if re.search(rf'(?i)\b{w}\b', text)}
+    digit = {c: i for i, c in enumerate('零一二三四五六七八九')} | {'兩': 2, '〇': 0}
+    for x in re.findall('[零〇一二兩三四五六七八九十百]+', text):
+        n = part = 0
+        for c in x:
+            if c in '十百':
+                n += (part or 1) * (10 if c == '十' else 100); part = 0
+            else:
+                part = digit[c]
+        out.add(n + part)
+    return out
+
+
+def in_forms(parts, said, qs, systems, out, ask):
+    """the parts of an answer the settings have no place for, read once more as sentences about the playing order and bars of
+    rest: the model writes them in the forms the user could have written, and those are read as if the user had. A form that is
+    not one, or that names a bar neither the user nor a question named, is not used.
+    -> ([what was understood], [the parts still not understood])"""
+    notes = [q['note'].replace(playing_order.COUNTED, '').strip() for q in qs if q['kind'] in ('playing order', 'bars of rest')]
+    known = number_words(said) | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)', n) for x in ab if x}
+    got = ask(FORMS.replace('{questions}', '\n'.join('- ' + n for n in notes) or '(none)').replace('{said}', said)
+              .replace('{parts}', '\n'.join(f'{i}. {p}' for i, p in enumerate(parts, 1))), FORMS_SCHEMA)
+    forms = {f['part']: f['form'].strip() for f in got['forms']}; told, left = [], []
+    for i, p in enumerate(parts, 1):
+        form = forms.get(i, ''); trial = copy.deepcopy(out)
+        a, bad, rest = playing_order.take_rests(form, systems, trial)
+        b, bad2, rest = playing_order.take(rest, systems, trial)
+        named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
+        if (a or b) and not bad and not bad2 and not re.search(r'\w', rest) and named <= known:
+            out.clear(); out.update(trial); told += [f'"{p}" -> {t}' for t in a + b]
+        else:
+            left.append(p)
+    return told, left
 
 
 def reading(fused, voices, qs, percussion=()):
@@ -440,7 +508,8 @@ def main():
     qp = os.path.join(work, 'questions.json')
     pp = os.path.join(work, 'percussion.json')
     percussion = [i['name'] for i in json.load(open(pp)).get('instruments', [])] if os.path.exists(pp) else []
-    text = reading(fused, voices, json.load(open(qp)) if os.path.exists(qp) else [], percussion)
+    qs = json.load(open(qp)) if os.path.exists(qp) else []
+    text = reading(fused, voices, qs, percussion)
     known = set(voices['voices'])
     out = questions.load_answers(a.job)
     state = '\n'.join(f'- {n}: kind "{v["kind"]}", group "{v.get("group", "")}", bars "{v.get("bars", "")}", timbre "{v.get("timbre", "")}"'
@@ -468,6 +537,10 @@ def main():
                                                           + (f'. One of: {", ".join(d["values"])}' if d['values'] else '') for k, d in questions.SETTINGS.items()))
                         .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
                         a.timeout, SCHEMA, None, 3000)
+        if ans['unclear']:
+            told, ans['unclear'] = in_forms(ans['unclear'], rest.strip(), qs, fused['systems'], out,
+                                            lambda prompt, schema: guide.ask(a.host, a.model, prompt, a.timeout, schema, None, 1000))
+            bar_told += told
     # what the user wrote out stands; the model's reading of the rest does not touch those layouts
     ans['renames'] = written + [r for r in ans['renames'] if r['layout'] not in {w['layout'] for w in written}]
     if os.environ.get('CSA_DEBUG'):
