@@ -15,7 +15,7 @@ def _piece(out):
                                staves=[dict(bars=bars('agree', 'prior', 'prior')), dict(bars=bars('agree', 'agree', 'missing')),
                                        dict(bars=bars('agree', 'agree', 'agree'))]),
                           dict(page=2, system=0, ncol=2, conflicts=[],
-                               staves=[dict(bars=bars('rule-length', 'single-invalid')), dict(bars=bars('single', 'rule-doubling')),
+                               staves=[dict(bars=bars('rule-length', 'single-invalid'), spacing=20.0, lyric_text=dict(bands=[[200, 240]], passed_over=[150, 167])), dict(bars=bars('single', 'rule-doubling')),
                                        dict(bars=bars('agree', 'agree'))])],
                  grace_checks=dict(asked=4, seen=3, model='m:2', stopped=True),
                  not_arbitrated=[dict(page=2, system=1, staff=2, bar=5, what='grace note', why='no place on the page')])

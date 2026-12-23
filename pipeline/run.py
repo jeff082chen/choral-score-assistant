@@ -545,6 +545,10 @@ def report(out, text=None):
         L += [f'| {p} | {n["bars"]} | {n["both"]} ({100 * n["both"] // n["bars"]}%) | {n["Audiveris"]} | {n["homr"]} |' for p, n in part.items()]
     L += ['', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
+    from lyric_text import said_passed_over
+    low = said_passed_over(fused, voices)
+    if low:
+        L += ['', '## Lyrics read from the second text line under the staff (look whether words stand on the first)', ''] + low
     gc = fused.get('grace_checks')
     if gc:
         L += ['', '## Grace notes', '', f'- homr read a grace note at {gc["asked"]} places of the sung staves; the local model ({gc["model"]}) '

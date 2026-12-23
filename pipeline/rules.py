@@ -21,9 +21,11 @@ A rule is registered with
               carries, voice-lines'), staff (a staff added to the system, staff-from-engine).
               And: image:<detector>, time-signature, answers, model, voices (the role voices.py gives a staff: a
               sung staff, a keyboard, an instrument), page-text (the words the OCR of the whole page reads under a
-              staff, voices.py), lyrics (the lyric text read under a sung staff, lyric_text.py: every text line on a
+              staff, voices.py), lyrics (the text lines found under a sung staff and what is read on them, lyric_text.py: every text line on a
               page with a text layer, the first line only on a page of pixels).
-  makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave; or prompt: it
+  makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave; or text: which
+              printed line is read as the lyrics (kept with the text in fused.json, said by staff in report.md; no
+              decision of a bar is recorded); or prompt: it
               decides nothing and records no decision, it lists a bar for review (what counts of it is the items listed)
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
@@ -41,7 +43,7 @@ READS = {'audiveris', 'homr', 'adopted'}
 WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else it looks
 FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
 EVIDENCE = WHERE | FIELDS | {'lyrics', 'page-text', 'time-signature', 'answers', 'model', 'voices'}     # and image:<detector>
-MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave', 'prompt'}
+MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave', 'text', 'prompt'}
 Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
 REGISTRY = {}
 
@@ -192,6 +194,14 @@ register('silent-bar',
 register('tie-union',
          'where both engines read the same notes, a tie either saw is kept (the same notes: onset, length, letter and octave; the accidental is not compared, system-key and tied-pitch settle it, and tied-pitch needs the tie first)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['unpitched'], makes='tie')
+register('low-line',
+         'where the first text line under a sung staff is lower than lines of lyrics are, and there is another under it, the other is read as the lyrics, and the report says so; a line with none under it is read however low it is',
+         thresholds=[('height', 8 / 9, 'staff spacing', 'the first percentile, not rounded (16 pixels at a spacing of 18), of the heights of 2,291 lines whose words the text layer of the page gives '
+                      '(001-121, without the scores whose text layer is garbled): of the lines known to be words, one in a hundred is lower. The percentile was written '
+                      'down before the heights were measured, as a small share of true lines to give up; no other was tried as the threshold. Checked on the 42 staves it changes that '
+                      'had not been looked at: 34 now read the lyrics, 1 no longer does (a line of one character), on 7 neither line is lyrics')],
+         reads=[], evidence=['lyrics'], makes='text',
+         departs='it finds a small part of the first lines that are no lyrics: most are as high as a line of words (notes on ledger lines, curves, accents), and neither their height nor how many pieces they have tells them apart')
 register('slur-new-word',
          'a tie leading to a note with a new word under it is a slur; a word is taken only where two readings agree: a word the OCR of the whole page begins (page-text) where the lyric text read under a sung staff has a syllable with a letter (lyrics), from syllable_before before the syllable to syllable_after after its end; a tie both engines read is kept whatever the words are',
          thresholds=[('centre', 0.5, 'staff spacing', UNMEASURED), ('before', 1.5, 'staff spacing', UNMEASURED), ('after', 2.5, 'staff spacing', UNMEASURED),

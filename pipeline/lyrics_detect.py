@@ -87,6 +87,15 @@ def text_bands(b, st, next_top=None):
     return [(int(ya + g[0]), int(ya + g[-1])) for g in bands if g[-1] - g[0] >= 0.8 * s]
 
 
+def lyric_lines(bands, s):
+    """the lines to read as lyrics, from the lines found under a staff (rule low-line)
+    -> (lines, the first line where it is passed over, or None)"""
+    import rules
+    if rules.on('low-line') and len(bands) > 1 and bands[0][1] - bands[0][0] < rules.value('low-line', 'height') * s:
+        return bands[1:], bands[0]
+    return bands, None
+
+
 def band_crop(gray, x0, x1, yt, ybot, s):
     """the pixels ocr_band reads for a text line"""
     pad = int(0.45 * s)
@@ -248,7 +257,8 @@ def cmd_detect(a):
         xm = (st['x0'] + st['x1']) / 2
         below = [o['top'](xm) for o in allst[p] if o['top'](xm) > st['bot'](xm) + 2 * st['s']]
         read = st.get('read') if a.source == 'auto' and (st.get('read') or {}).get('lang') == a.lang else None
-        bands = [tuple(x) for x in read['bands']] if read is not None else text_bands(b, st, min(below) if below else None)
+        bands = [tuple(x) for x in read['bands']] if read is not None else \
+            lyric_lines(text_bands(b, st, min(below) if below else None), st['s'])[0]
         if a.verse >= len(bands):
             problems.append(f'{st["sid"]}: verse {a.verse} requested, only {len(bands)} text line(s) found')
             continue

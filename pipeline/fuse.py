@@ -24,7 +24,7 @@ letter ([] where there is no lyric text); and, on a sung staff whose text was re
 (pipeline/lyric_text.py): {"bands": the text lines found under the staff, [top, bottom] in pixels; "lines": for each
 line its syllables ({"text", "x0", "x1", "x": its centre, "hy": a hyphen follows, "status": pdftext or ocr; an OCR
 syllable also "conf"}), or null for a line not read (a page of pixels reads its first line only); "lang": the OCR
-language}.
+language; "passed_over": [top, bottom] of the first line found, where it was too low to be read as lyrics (low-line)}.
 
 The lyrics step (lyrics.py) takes the syllables from it instead of reading the text again.
 
