@@ -45,6 +45,10 @@ def test_the_first_ending_is_played_every_time_but_the_last():
     assert played(bars(7, [2], [5], [5]), 'repeat 2-5 x3')[0] == '1-5, 2-5, 2-4, 6-7'
 
 
+def test_a_repeat_the_user_names_goes_back_to_the_bar_named_and_not_to_a_sign_read_inside_it():
+    assert played(bars(6, starts=[3]), 'repeat 2-5 x2')[0] == '1-5, 2-6'
+
+
 def test_a_repeat_played_once_is_none():
     assert played(bars(6, [3], [5]), 'repeat 3-5 x1')[0] == '1-6'
 
