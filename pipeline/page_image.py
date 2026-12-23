@@ -268,7 +268,9 @@ def repeat_glyph(gray, top, bottom, xa, xb, sp):
 
 def repeat_dots(gray, top, bottom, x, sp):
     """The dots of a repeat sign at the line at x: two round dots over each other about the middle of the staff, with
-    a bar line close beside them. -> (dots left of a line, dots right of a line)"""
+    the bar line close beside them. The dots of a dotted third in the middle of the staff stand the same way: after
+    the line they are further from it, its heads being between; before the line its heads stand left of them.
+    -> (dots left of the line, dots right of the line)"""
     import cv2, numpy as np
     y0, x0 = max(0, int(top - 1.5 * sp)), max(0, int(x - 9 * sp))
     ink = (gray[y0:int(bottom + 1.5 * sp), x0:int(x + 9 * sp)] < 140).astype(np.uint8)
@@ -285,12 +287,11 @@ def repeat_dots(gray, top, bottom, x, sp):
     for a in dots:
         for b in dots:
             at, mid = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - ((top + bottom) / 2 - y0)
-            if not 0.75 * sp < b[1] - a[1] < 1.25 * sp or abs(a[0] - b[0]) >= 0.2 * sp or abs(mid) >= 0.45 * sp or abs(at + x0 - x) >= 5 * sp:
+            if not 0.75 * sp < b[1] - a[1] < 1.25 * sp or abs(a[0] - b[0]) >= 0.2 * sp or abs(mid) >= 0.45 * sp or abs(at + x0 - x) >= 2 * sp:
                 continue
-            line_left = upright[max(0, int(at - 1.6 * sp)):max(0, int(at - 0.3 * sp))].any()
-            line_right = upright[int(at + 0.3 * sp):int(at + 1.6 * sp)].any()
-            left |= bool(line_right and not line_left)
-            right |= bool(line_left and not line_right)
+            heads = blobs[int(a[1] - 0.3 * sp):int(b[1] + 0.3 * sp), max(0, int(at - sp)):max(0, int(at - 0.45 * sp))].any()
+            left |= bool(upright[int(at + 0.3 * sp):int(at + sp)].any() and not heads)
+            right |= bool(upright[max(0, int(at - sp)):max(0, int(at - 0.3 * sp))].any())
     return left, right
 
 
