@@ -37,6 +37,7 @@ import collections, os, re
 
 UNMEASURED = 'UNMEASURED'
 OTTAVA_SET = 'set on 001-121 against the 8va lines printed there, each checked on the page (one tuning on one set of scores; to be checked on others)'
+DOTS_SET = 'set on 001-121 from how the dots of the repeat signs read there stand (all within 1.8 of the line as read); to be checked on others'
 READS = {'audiveris', 'homr', 'adopted'}
 WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else it looks
 FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
@@ -434,8 +435,8 @@ detector('repeat-dots', 'page_image.repeat_dots', 'the two dots of a repeat sign
                      ('dot', 0.22, 'staff spacing: the least side of a dot', UNMEASURED), ('dot_max', 0.75, 'staff spacing: its largest side; and the least distance of the two', UNMEASURED),
                      ('fill', 0.55, 'the box of a dot', UNMEASURED), ('bar_line', 3.2, 'staff spacing: the least height of a bar line', UNMEASURED),
                      ('apart', 1.25, 'staff spacing: the largest distance of the two dots', UNMEASURED), ('over', 0.2, 'staff spacing sideways', UNMEASURED),
-                     ('middle', 0.45, 'staff spacing off the middle of the staff', UNMEASURED), ('near', 5, 'staff spacing from where the line was read', UNMEASURED),
-                     ('beside', 0.3, 'staff spacing from the dots to their line', UNMEASURED), ('beside_max', 1.6, 'staff spacing', UNMEASURED),
+                     ('middle', 0.45, 'staff spacing off the middle of the staff; and left of the dots, from where no head may stand (to one spacing)', UNMEASURED), ('near', 2, 'staff spacing from where the line was read', DOTS_SET),
+                     ('beside', 0.3, 'staff spacing from the dots to their line (one at most); and above and below them, where a head is looked for', UNMEASURED),
                      ('neighbours', 8, 'pixels around one', CONVENTION)],
          reads=['gray'], used_by=['repeat-other-side'])
 detector('tie-arrives', 'page_image.tie_arrives', 'whether a curve arrives at a notehead from the left and ends there',
