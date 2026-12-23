@@ -233,21 +233,32 @@ def build(fused, voices, default_tempo, said=None):
                         # A staff shared by several voices, or a section's staff that divides into its parts: of the
                         # notes that sound together (also one held while the other line moves: lines of different
                         # rhythm), the top one to the first, the bottom one to the last; a single note is sung by
-                        # all of them. Where the user says the lines cross, the other way round.
+                        # all of them. Where the user says the lines cross, the other way round. More notes than
+                        # voices: the ones between go by the chord they stand in (between).
+                        added = set()                  # pitches of this event the voice has besides its own
                         which, tag = ((k, of), f'staff:{sk}') if of > 1 else (part, f'voice:{role["voices"][k]}')
                         if which:
                             stack = sorted((x for x in flat if x[0] <= on < x[0] + x[1]), key=lambda x: (-x[2], x[3]))
                             if questions.swapped(role0, c, e['onset'], tag):
                                 stack = stack[::-1]
                             if len(stack) > 1:
-                                mine = pick(stack, *which)
-                                ps = [(mine[2], mine[4])] if mine[3] == j else []
+                                mine = [pick(stack, *which)]
+                                if of > 1:
+                                    more = between(stack, of)
+                                    mine += [n for n, lines, _ in more if k in lines]
+                                    for n, lines, sure in more if v == role['voices'][0] else []:       # noted once for the staff
+                                        if n[3] == j:
+                                            bars[-1].setdefault('between', []).append(
+                                                dict(staff=sk, voices=list(role['voices']), onset=on, note=n[2], to=[role['voices'][i] for i in lines],
+                                                     by='chord' if sure else 'both', name=name_of(next(p for p in pitches if midi_pitch(p) == n[2]))))
+                                ps = [(n[2], n[4]) for n in mine if n[3] == j]
+                                added = {n[2] for n in mine[1:] if n[3] == j}
                         if not ps:
                             continue
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(UNPITCHED, any(t for _, t in ps))]
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
-                                                     spell={midi_pitch(p): p for p in pitches}, staff=sk, grace=pitches is not e['pitches'],
+                                                     spell={midi_pitch(p): p for p in pitches}, staff=sk, added=added, grace=pitches is not e['pitches'],
                                                      sure=st['bars'][c].get('status') == 'agree' or written is not BAR.adopted(st['bars'][c])))
     if any(s.get('rests') for s in systems):
         put_rests_in(systems, bars, [*per_voice.values(), *accomp.values()], tempo_marks)
@@ -333,6 +344,84 @@ def pick(stack, i, k):
     """the note of a stack for line i of k: from the top, the last line the lowest; fewer notes than lines: the lines
     take them from the top"""
     return stack[min(i, len(stack) - 1) if i < k - 1 else len(stack) - 1]
+
+
+def between(stack, k):
+    """The notes of a stack that none of the k voices on a shared staff has by its place (pick): the stack holds more notes than
+    voices (rules: note-between). Notes on one stem are read as one chord, so such a note belongs to the voice whose own note
+    stands in the same chord. Where that is so of none or of several (all on one stem; whole notes, which have none), the page as
+    read does not say whose it is: both voices next to it get it. A pitch one of the voices has already is no further note.
+    -> [(note, the lines that get it, whether its chord said so)]"""
+    if not rules.on('note-between'):
+        return []
+    own = [pick(stack, i, k) for i in range(k)]
+    out = []
+    for n in stack:
+        if n[2] in {x[2] for x in own}:
+            continue
+        lines = [i for i in range(k) if own[i][3] == n[3]]
+        sure = len(lines) == 1
+        lines = lines if sure else [k - 2, k - 1]                   # pick: only between the last two
+        if not any(x[2] == n[2] and set(lines) <= set(to) for x, to, _ in out):       # a pitch two chords have goes to the voice of each
+            out.append((n, lines, sure))
+    return out
+
+
+def name_of(p):
+    """['B', -1, 3] -> Bb3"""
+    return p[0] + ('#' * p[1] if p[1] > 0 else 'b' * -p[1]) + str(p[2])
+
+
+def between_listed(bars):
+    """the notes between the voices of a shared staff, one entry for each staff of a system (for the report and the review list): which
+    went to one voice by their stem and which to both. Where the same voices have notes that both got on many systems (rules:
+    note-between, many), one entry for all of theirs, at the first
+    -> [dict(page, system, staff, voices, first: the first bar, from 0; systems: how many it speaks for; stem, both: how many notes; why)]"""
+    by = {}
+    for i, b in enumerate(bars):
+        for x in b.get('between') or []:
+            by.setdefault((b['page'], b['system'], x['staff'], tuple(x['voices'])), []).append((i, x))
+    out = []; many = collections.Counter(key[3] for key, xs in by.items() if any(x['by'] == 'both' for _, x in xs))
+    for (page, system, staff, voices), xs in by.items():
+        n = many[voices]; count = lambda ys: {k: sum(x['by'] == by_ for _, x in ys) for k, by_ in (('stem', 'chord'), ('both', 'both'))}
+        entry = dict(page=page, system=system, staff=staff, voices=list(voices), first=xs[0][0])
+        if n >= rules.value('note-between', 'many') and count(xs)['both']:
+            if not any(x['voices'] == list(voices) and x['systems'] > 1 for x in out):
+                all_ = [y for k, ys in by.items() if k[3] == voices and count(ys)['both'] for y in ys]; c = count(all_)
+                out.append(dict(entry, systems=n, **c,
+                                why=f'on {n} systems of the piece the staff of {", ".join(voices)} has more notes at once than voices: '
+                                    + (f'{c["stem"]} of the notes between went to the voice whose stem they are on, ' if c['stem'] else '')
+                                    + f'{c["both"]} are not on a stem with one voice only, and two voices both have them in the files (bars {", ".join(map(str, sorted({i + 1 for i, _ in all_})))}). With so many of them the staff may be no '
+                                    'staff of voices but a keyboard or another instrument: see which voices questions.md gives this staff, and say so in the answer if they are wrong'))
+            continue
+        def places(by_):
+            at = collections.defaultdict(list)
+            for i, x in xs:
+                if x['by'] == by_:
+                    at[(i, x['onset'])].append(x['name'] + (f' to {x["to"][0]}' if by_ == 'chord' else ''))
+            return '; '.join(f'bar {i + 1} beat {on + 1}: {", ".join(names)}' for (i, on), names in at.items())
+        c = count(xs); said = []
+        if c['stem']:
+            said.append(f'{c["stem"]} went to the voice whose stem {"it is" if c["stem"] == 1 else "they are"} on ({places("chord")})')
+        if c['both']:
+            two = sorted({tuple(x['to']) for _, x in xs if x['by'] == 'both'}, key=lambda t: [voices.index(v) for v in t])
+            said.append(f'{c["both"]} {"is" if c["both"] == 1 else "are"} not on a stem with one voice only, and {" / ".join(" and ".join(t) for t in two)} both have {"it" if c["both"] == 1 else "them"} ({places("both")})')
+        out.append(dict(entry, systems=1, **c, why=f'more notes at once than the voices of this staff ({", ".join(voices)}). Of the notes between the outer ones ' + '; '.join(said)
+                        + f'. The outer notes are given from the top down: if the voices cross in one of these bars, answer "bar {xs[0][0] + 1} swap {voices[0]}" with the number of that bar'))
+    return out
+
+
+def one_line(notes, bars, order, events):
+    """the one line a voice that is not divided has in all.mid, where a track never holds two notes at a time. Where it has to leave
+    one of several out, the voice's own note stays and one it has besides from the chord of a shared staff goes (rules: own-note-first);
+    of several that are all its own the lowest stays. Which of those is right the pages of 001-121 do not tell: of 12 places
+    both notes are the voice's at 6, neither at 4, the highest at 1 and the lowest at 1.
+    notes: all the voice sings, as played; events: the same bar by bar, as build gives them"""
+    if not overlaps(notes):
+        return notes
+    if events and rules.on('own-note-first') and any(e.get('added') for b in events for e in b):
+        notes = flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if n[0] not in (e.get('added') or ())]) for e in b] for b in events])[0]
+    return lines_of(notes, 1)[0]
 
 
 def split_divisi(notes, crossed=(), sure=()):
@@ -767,8 +856,8 @@ def main():
     # each of its lines (a notation program shows a track of chords on two staves, split by pitch, where the lower
     # staff looks like a lower part that rests whenever the voice sings in unison).
     # ...and a voice that is not divided but holds two notes somewhere (a chord one engine read once) is in this file
-    # by its upper line: a track here never sounds two notes. The voice's own file keeps both, and the report lists them.
-    leaves = [(x, lines_of(tracks[x], 1)[0] if overlaps(tracks[x]) else tracks[x]) for x in single_lines(names, numbered, voice_of)]
+    # by one line (one_line): a track here never sounds two notes. The voice's own file keeps both, and the report lists them.
+    leaves = [(x, one_line(tracks[x], bars, order, per_voice.get(x))) for x in single_lines(names, numbered, voice_of)]
     write_midi(os.path.join(out, 'midi', 'all.mid'), [(x, n, 90) for x, n in leaves], tempo_map, total, metre, keys, prog)
     # The sound is made from one track for every voice, as before: with a track for every line, what a divided voice
     # sings in unison would sound twice, louder than where it divides.
@@ -891,6 +980,12 @@ def main():
         rep['first_endings_unsure'] = [dict(bar=x['first'] + 1, last=x['last'] + 1, others=[k + 1 for k in x['others']], page=bars[x['others'][0]]['page'],
                                             **({'taken': x['taken'] + 1} if 'taken' in x else {}), why=playing_order.said_longer(x)) for x in longer]
         for x in rep['first_endings_unsure']:
+            print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
+    noted = [dict(bar=i + 1, page=b['page'], **{k: str(v) if k == 'onset' else v for k, v in x.items()}) for i, b in enumerate(bars) for x in b.get('between') or []]
+    if noted:       # every such note and what decided whose it is; only those both voices got are listed for a person
+        rep['notes_between'] = noted
+        rep['notes_between_listed'] = [dict(page=x['page'], system=x['system'] + 1, bar=x['first'] + 1, stem=x['stem'], both=x['both'], why=x['why']) for x in between_listed(bars)]
+        for x in rep['notes_between_listed']:
             print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
     if order_cut:
         print(f'CHECK bar {order_cut[0] + 1} (page {bars[order_cut[0]]["page"]}): the playing order goes round in a circle and was stopped there', file=sys.stderr)
