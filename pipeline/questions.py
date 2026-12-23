@@ -273,6 +273,13 @@ def find(fused, voices, answers, tops=None):
                        note='No tempo number was read at the beginning: the files begin at 90 beats per minute'
                             + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
                             + '. If the score prints a tempo here, or you want another, answer "tempo 72"; otherwise no answer is needed.'))
+    # a number was read there, but not the note it counts: the tempo may be half or twice what is printed
+    opening = [e for e in ((voices.get('systems') or [{}])[0].get('evidence') or {}).get('tempo') or [] if e['kind'] == 'mark']
+    if systems and not (answers.get('settings') or {}).get('tempo') and opening and opening[0].get('unit_unsure'):
+        qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
+                       note=f'The tempo number {opening[0]["printed"]} was read at the beginning, but not which note it counts: the files begin at '
+                            f'{opening[0]["bpm"]:g} quarter notes a minute. If the score prints another note, answer with the quarter notes a '
+                            f'minute (an eighth note = {opening[0]["printed"]} is "tempo {opening[0]["printed"] / 2:g}"); otherwise no answer is needed.'))
     return qs
 
 

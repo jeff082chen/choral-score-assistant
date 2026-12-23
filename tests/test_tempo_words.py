@@ -45,7 +45,7 @@ def test_a_direction_left_of_the_first_bar_is_in_the_first():
 
 def test_marks_and_words_come_left_to_right_each_at_its_own_bar():
     from fractions import Fraction as F
-    got = voices.tempo_events([word('rit.', 470, 540), word('dolce', 600, 700)], [(885, 60, F(3, 2)), (110, 72, F(1))], BARS, SP)
+    got = voices.tempo_events([word('rit.', 470, 540), word('dolce', 600, 700)], [(885, 60, F(3, 2), True), (110, 72, F(1), True)], BARS, SP)
     assert got == [dict(x=110, kind='mark', bpm=72.0, printed=72, unit='1', col=0), dict(x=470, kind='slower', col=1),
                    dict(x=885, kind='mark', bpm=90.0, printed=60, unit='3/2', col=2)]
 

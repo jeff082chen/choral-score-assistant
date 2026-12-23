@@ -133,8 +133,10 @@ def tempo_col(ext, x, x1, sp):
 
 def tempo_events(words, marks, ext, sp):
     """the tempo directions over a system, left to right, each at its bar: words = the OCR words over the first staff,
-    marks = metronome_marks of the same region -> [dict(x, kind, col; of a mark also bpm, printed, unit)]"""
-    events = [dict(x=x, kind='mark', bpm=float(bpm * unit), printed=bpm, unit=str(unit), col=tempo_col(ext, x, None, sp)) for x, bpm, unit in marks]
+    marks = metronome_marks of the same region -> [dict(x, kind, col; of a mark also bpm, printed, unit, and
+    unit_unsure=True where the note in front of the number was not made out)]"""
+    events = [dict(x=x, kind='mark', bpm=float(bpm * unit), printed=bpm, unit=str(unit), col=tempo_col(ext, x, None, sp), **({} if sure else dict(unit_unsure=True)))
+              for x, bpm, unit, sure in marks]
     events += [dict(x=x, kind=kind, col=tempo_col(ext, x, x1, sp)) for x, x1, kind in tempo_words(words)]
     return sorted(events, key=lambda e: e['x'])
 
@@ -142,7 +144,7 @@ def tempo_events(words, marks, ext, sp):
 def metronome_marks(gray, x0, x1, y0, y1, sp, lang='eng'):
     """Metronome marks ('note = number') in a region of the page, found by shape: an equals sign (two flat bars,
     one over the other) with a note standing in front of it; the number behind it is then read on its own.
-    -> [(x on the page, beats per minute, note value in quarters)]"""
+    -> [(x on the page, beats per minute, note value in quarters, whether the note was made out)]"""
     X0, Y0 = int(max(0, x0)), int(max(0, y0))
     roi = gray[Y0:int(max(Y0, y1)), X0:int(x1)]
     if roi.size == 0 or min(roi.shape) < 8:
@@ -190,7 +192,7 @@ def metronome_marks(gray, x0, x1, y0, y1, sp, lang='eng'):
                 if c['x'] < left and 0 <= left - (c['x'] + c['w']) <= 70 and c['h'] <= 110 \
                         and c['y'] + c['h'] >= ey - 40 and c['y'] <= ey + 40:
                     left = c['x']
-            out.append((X0 + left / k, int(m.group(1)), note_value(nt, comps, lab, ex)))
+            out.append((X0 + left / k, int(m.group(1)), *note_value(nt, comps, lab, ex)))
     return sorted(set(out))
 
 
@@ -220,8 +222,24 @@ def small_note(roi, comps, ex, ey, lab):
     return None
 
 
+def longest_run(row):
+    """the first and last place of the longest run of ink in a row of a picture (there is some: rows of one glyph)"""
+    ink = np.flatnonzero(row)
+    parts = np.split(ink, np.flatnonzero(np.diff(ink) > 1) + 1)
+    best = max(parts, key=len)
+    return int(best[0]), int(best[-1])
+
+
+# shares of the width of the head, for the note of a metronome mark: a flag reaches at least FLAG_REACH past it (seen:
+# notes with a flag 0.46 to 0.73, without at most 0.09); a stem alone is at most STEM_ONLY wide
+FLAG_REACH, STEM_ONLY = 0.25, 0.5
+
+
 def note_value(nt, comps, lab, ex):
-    """the value in quarters of a printed note glyph (component nt) standing left of x = ex"""
+    """the value in quarters of a printed note glyph (component nt) standing left of x = ex, and whether it was made
+    out: a note without a flag has only its stem in the half away from the head, a flag reaches past the head to the
+    right. A glyph that shows neither (a flag under a stem that hangs down, a head cut off from its stem, no note at
+    all) is taken as without a flag, and is not sure."""
     mask = (lab[nt['y']:nt['y'] + nt['h'], nt['x']:nt['x'] + nt['w']] == nt['i']).astype(np.uint8)
     rows = mask.sum(1)
     stem_up = rows[:len(rows) // 2].mean() < rows[len(rows) // 2:].mean()
@@ -231,15 +249,19 @@ def note_value(nt, comps, lab, ex):
     ff = pad.copy(); cv2.floodFill(ff, None, (0, 0), 1)
     hole = int((ff == 0).sum())
     hollow = hole >= 0.06 * head.sum() and hole >= 12
-    # flag: ink to the right of the stem in the half away from the head
-    far = mask[:int(0.45 * nt['h'])] if stem_up else mask[-int(0.45 * nt['h']):]
-    flag = far.any(0).sum() >= 0.55 * nt['w'] and nt['w'] >= 18 and not hollow
+    far = np.flatnonzero((mask[:int(0.45 * nt['h'])] if stem_up else mask[-int(0.45 * nt['h']):]).any(0))
+    # the head, at its own end of the glyph: the longest run of ink of each row, since a flag may hang down beside it
+    runs = [longest_run(row) for row in (mask[-int(0.25 * nt['h']):] if stem_up else mask[:int(0.25 * nt['h'])])]
+    left, right = min(r[0] for r in runs), max(r[1] for r in runs)
+    wide = right - left + 1
+    flag = far[-1] - right >= FLAG_REACH * wide and not hollow
+    sure = bool(flag or far[-1] - far[0] + 1 <= STEM_ONLY * wide)
     # dot: a small round component between the note and the equals sign, at the height of the head
     hy0 = nt['y'] + (nt['h'] * 0.5 if stem_up else 0); hy1 = hy0 + nt['h'] * 0.5 + 6
     dot = any(c for c in comps if c is not nt and nt['x'] + nt['w'] - 4 <= c['x'] and c['x'] + c['w'] <= ex
               and c['w'] <= 16 and c['h'] <= 16 and 0.6 <= c['w'] / c['h'] <= 1.7 and hy0 <= c['y'] + c['h'] / 2 <= hy1)
     unit = F(2) if hollow else F(1, 2) if flag else F(1)
-    return unit * F(3, 2) if dot else unit
+    return (unit * F(3, 2) if dot else unit), sure
 
 
 def text_row(gray, x0, x1, y0, y1, sp):
