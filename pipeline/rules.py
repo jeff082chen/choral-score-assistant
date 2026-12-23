@@ -417,9 +417,10 @@ detector('repeat-sign', 'page_image.repeat_glyph', "whether a bar holds nothing 
                      ('bar_line', 0.4, 'staff spacing: the widest bar line', UNMEASURED),
                      ('stroke_h', 1.2, 'staff spacing: the least height of the stroke', UNMEASURED), ('stroke_h_max', 3.2, 'staff spacing', UNMEASURED),
                      ('stroke_w', 0.8, 'staff spacing: the least width of the stroke; the widest dot', UNMEASURED),
-                     ('fill', 0.5, 'the box of the stroke; its height: how far from its middle a dot of the sign stands at most (and the width of the stroke, to either side)', UNMEASURED),
-                     ('along', 0.35, 'the box: off the diagonal', UNMEASURED),
+                     ('fill', 0.5, 'the box of the stroke', UNMEASURED), ('along', 0.35, 'the box: off the diagonal', UNMEASURED),
                      ('diagonal', 0.65, 'ink of the stroke along its diagonal', UNMEASURED),
+                     ('SIGN_DOT_OUT', 1, 'width of the stroke: how far to either side of its middle a dot of the sign stands at most', 'set after looking at the 215 bars of 001-121 filled by the sign: the dots of the real ones stand 0.43 out at most; the 9 that were rests have no dot within both limits'),
+                     ('SIGN_DOT_UP', 0.5, 'height of the stroke: how far above or below its middle', 'set after looking at the 215 bars of 001-121 filled by the sign: the dots of the real ones stand 0.41 up or down at most; the 9 that were rests have no dot within both limits'),
                      ('neighbours', 8, 'pixels around one', CONVENTION)],
          reads=['gray'], used_by=['repeat-sign'])
 detector('tie-arrives', 'page_image.tie_arrives', 'whether a curve arrives at a notehead from the left and ends there',
