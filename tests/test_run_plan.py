@@ -76,6 +76,11 @@ CASES = {
                                      '--soundfont', 's', '--unpitched', 'T2', '--programs', 'S=52'], pages=None),
     'whole PDF, plain': case([], pages=None),
     'whole PDF, language on the command line': case(['--lang', 'deu'], pages=None),
+    'whole PDF, an answer': case(['--answer', 'piece 1 is Latin'], pages=None),
+    'whole PDF, the language is open': case([], pages=None, codes={'0e ask for the language of the words': 3}),
+    'whole PDF, the language is open, with --go': case(['--go'], pages=None, codes={'0e ask for the language of the words': 3}),
+    'whole PDF, the language is open and a piece fails': case([], pages=None, codes={'0e ask for the language of the words': 3, 'piece 1': 1}),
+    'whole PDF, one piece, an answer': case(['--answer', 'the lyrics are Latin'], pages=None, has={'one_piece': True}),
     'whole PDF, a piece waits and one fails': case([], pages=None, codes={'piece 1': 3, 'piece 2': 1}),
     'whole PDF, a piece without its audio': case([], pages=None, codes={'piece 2': 4}),
     'whole PDF, a piece without its audio and one fails': case([], pages=None, codes={'piece 1': 1, 'piece 2': 4}),
@@ -122,7 +127,7 @@ def plan(tmp, c, monkeypatch):
             json.dump(c['answer'], open(out / 'answers.json', 'w'))
         if name == '0c find the pieces':
             os.makedirs(out / '_scan' / 'work', exist_ok=True)
-            json.dump(dict(pieces=[], notes=[]) if c['has'].get('no_pieces') else TWO_PIECES,
+            json.dump(dict(pieces=[], notes=[]) if c['has'].get('no_pieces') else dict(TWO_PIECES, pieces=TWO_PIECES['pieces'][:1]) if c['has'].get('one_piece') else TWO_PIECES,
                       open(out / '_scan' / 'work' / 'pieces.json', 'w'))
         code = c['codes'].get(name, 0)
         if isinstance(code, Exception):

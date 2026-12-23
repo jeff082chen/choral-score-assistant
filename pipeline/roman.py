@@ -131,10 +131,11 @@ def main():
                     want[r['lyrics']] = tk
     if not a.all and printed > len(want):       # the score prints its own romanisation: the few lines without are sighs
         want.clear()
-    ans_ = questions.load_answers(a.job)
+    from language import stated as stated_in
+    ans_ = questions.load_answers(a.job); stated = stated_in(os.path.dirname(os.path.abspath(a.job)))
     accent = a.accent or questions.setting(ans_, 'hakka_accent')
     have = {k: p for k, p in (('taiwanese', a.tailo_dict), ('hakka', a.hakka_dict)) if p and os.path.exists(p)}
-    kind, why, data = lexicon.decide(language, list(want.values()), a.language or questions.setting(ans_, 'lyrics_language'), accent, have) \
+    kind, why, data = lexicon.decide(language, list(want.values()), a.language or stated, accent, have) \
         if want else (None, '', None)
     scheme = lexicon.scheme(kind if data else None, accent, a.language or language) if want else ''
     pron, unsure, keep = lexicon.kept(work, scheme, want)
@@ -151,7 +152,7 @@ def main():
         for i in range(0, len(lines), 10):       # a few at a time keeps the answer short
             part = lines[i:i + 10]
             try:
-                ans = guide.ask(a.host, a.model, PROMPT.replace('{language}', a.language or questions.setting(ans_, 'lyrics_language') or language).replace(
+                ans = guide.ask(a.host, a.model, PROMPT.replace('{language}', a.language or stated or language).replace(
                     '{lines}', '\n'.join(json.dumps(want[t], ensure_ascii=False) for t in part)), a.timeout, SCHEMA, None, 6000)
             except (ValueError, OSError) as e:
                 print(f'lines {i}-{i + len(part)}: {type(e).__name__}'); continue

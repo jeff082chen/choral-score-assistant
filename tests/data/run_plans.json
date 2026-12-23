@@ -8381,6 +8381,22 @@
     []
    ],
    [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "piece 1",
     [
      "PY",
@@ -8420,6 +8436,24 @@
      "2"
     ],
     "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
     []
    ]
   ],
@@ -8468,6 +8502,22 @@
     []
    ],
    [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "piece 1",
     [
      "PY",
@@ -8507,6 +8557,24 @@
      "2"
     ],
     "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
     []
    ]
   ],
@@ -8555,6 +8623,22 @@
     []
    ],
    [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "piece 1",
     [
      "PY",
@@ -8595,9 +8679,150 @@
     ],
     "any",
     []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
+    []
    ]
   ],
   "exit": 1,
+  "output": []
+ },
+ "whole PDF, an answer": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--said",
+     "piece 1 is Latin"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ]
+  ],
+  "exit": 0,
   "output": []
  },
  "whole PDF, language on the command line": {
@@ -8642,6 +8867,24 @@
     []
    ],
    [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "deu"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "piece 1",
     [
      "PY",
@@ -8685,6 +8928,26 @@
      "deu"
     ],
     "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--lang",
+     "deu",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
     []
    ]
   ],
@@ -8736,6 +8999,74 @@
   "exit": "no music found in this PDF",
   "output": []
  },
+ "whole PDF, one piece, an answer": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2",
+     "--answer",
+     "the lyrics are Latin"
+    ],
+    "any",
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": []
+ },
  "whole PDF, pieces found": {
   "steps": [
    [
@@ -8771,6 +9102,22 @@
      "OUT/_scan/job.json",
      "--lang",
      "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
     ],
     [
      0
@@ -8847,6 +9194,24 @@
      "--no-model"
     ],
     "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
     []
    ]
   ],
@@ -8895,6 +9260,22 @@
     []
    ],
    [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "piece 1",
     [
      "PY",
@@ -8934,6 +9315,389 @@
      "2"
     ],
     "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ]
+  ],
+  "exit": 0,
+  "output": []
+ },
+ "whole PDF, the language is open": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ]
+  ],
+  "exit": 3,
+  "output": []
+ },
+ "whole PDF, the language is open and a piece fails": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2"
+    ],
+    "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
+    []
+   ]
+  ],
+  "exit": 1,
+  "output": []
+ },
+ "whole PDF, the language is open, with --go": {
+  "steps": [
+   [
+    "0a render every page (150 dpi)",
+    [
+     "PY",
+     "PIPE/render.py",
+     "OUT/_scan/job.json"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0b staves on every page",
+    [
+     "PY",
+     "PIPE/staves.py",
+     "OUT/_scan/job.json",
+     "--no-overview"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0c find the pieces",
+    [
+     "PY",
+     "PIPE/segment.py",
+     "OUT/_scan/job.json",
+     "--lang",
+     "eng"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "0d the language of the words, for each piece",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
+    "piece 1",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/01-a",
+     "--pages",
+     "1-2",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2",
+     "--go"
+    ],
+    "any",
+    []
+   ],
+   [
+    "piece 2",
+    [
+     "PY",
+     "PIPE/run.py",
+     "TMP/score.pdf",
+     "OUT/02-b",
+     "--pages",
+     "3-5",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--program",
+     "0",
+     "--jobs",
+     "2",
+     "--go"
+    ],
+    "any",
+    []
+   ],
+   [
+    "0e ask for the language of the words",
+    [
+     "PY",
+     "PIPE/whole_language.py",
+     "OUT",
+     "--model",
+     "qwen3.8:27b-q4_K_M",
+     "--host",
+     "http://localhost:11434",
+     "--ask"
+    ],
+    [
+     0,
+     3
+    ],
     []
    ]
   ],

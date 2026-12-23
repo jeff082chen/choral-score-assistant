@@ -199,7 +199,7 @@ def staves_joined(upper, lower, tops):
     return f'p{upper["page"]}.st{k[0]}-{k[-1]}' if k else None
 
 
-def find(fused, voices, answers, tops=None, lang=None):
+def find(fused, voices, answers, tops=None, lang=None, above=None):
     """the questions; tops: image_tops; lang: --lang where the user gave it"""
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
@@ -270,17 +270,13 @@ def find(fused, voices, answers, tops=None, lang=None):
                        note=f'{said_aside(x)}. Is it music of the piece?'))
     # The words are read in one language and nobody has said which: asked once, at the first sung staff with words (or
     # a row of letter-sized marks: words in a script the reading does not know). Nothing to ask where no staff has any.
-    c = language.chosen(answers, lang)
-    if c['by'] == 'default':
-        for si, s in enumerate(systems):
-            ev = (vs[si].get('evidence') or {}).get('staves') or []
-            k = next((k for k, (r, e) in enumerate(zip(vs[si]['staves'], ev))
-                      if r['role'] == 'voice' and (e.get('lyrics', 0) >= 2 or e.get('ink', 0) >= 3)), None)
-            if k is not None:
-                qs.append(dict(kind='language', system=si, page=s['page'], staff=k,
-                               note=(f'The answer "{c["said"]}" names no single language the program can read. ' if c['said'] else '')
-                                    + 'Which language is the topmost line of words under the voices? They are read as English until you say'))
-                break
+    # A piece of a PDF that is asked for all its pieces at once (whole_language.py) does not ask it as well.
+    c = language.chosen(answers, lang, above)
+    at = first_words(systems, vs) if c['by'] == 'default' and not c['asked'] else None
+    if at:
+        qs.append(dict(kind='language', system=at[0], page=systems[at[0]]['page'], staff=at[1],
+                       note=(f'The answer "{c["said"]}" names no single language the program can read. ' if c['said'] else '')
+                            + 'Which language is the topmost line of words under the voices? They are read as English until you say'))
     # No tempo number was read over the first system: the practice files begin at the default tempo. The score may
     # print none there (a word alone, or nothing), or the number was missed: the picture shows which.
     first = (systems[0]['page'], systems[0]['system']) if systems else None
@@ -291,6 +287,27 @@ def find(fused, voices, answers, tops=None, lang=None):
                             + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
                             + '. If the score prints a tempo here, or you want another, answer "tempo 72"; otherwise no answer is needed.'))
     return qs
+
+
+def first_words(systems, vs):
+    """the first sung staff with words under it (or a row of letter-sized marks) -> (system, staff), None where no
+    sung staff has any"""
+    for si in range(len(systems)):
+        ev = (vs[si].get('evidence') or {}).get('staves') or []
+        for k, (r, e) in enumerate(zip(vs[si]['staves'], ev)):
+            if r['role'] == 'voice' and (e.get('lyrics', 0) >= 2 or e.get('ink', 0) >= 3):
+                return si, k
+    return None
+
+
+def picture(work, s, path, above=False):
+    """the system cut from its page, into path; above: its first staff alone, with what is printed over it"""
+    import cv2
+    sp = s['staves'][0]['spacing']
+    img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
+    crop = img[max(0, int(s['staves'][0]['top'] - (34 if above else 4) * sp)):int(s['staves'][-1 if not above else 0]['bottom'] + 5 * sp)]
+    k = min(1.0, 1600 / crop.shape[1])
+    cv2.imwrite(path, cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
 
 
 def slot_of(x):
@@ -374,13 +391,13 @@ def main():
     os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
     for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions
         os.remove(old)
-    qs = find(fused, voices, load_answers(a.job), image_tops(work), a.lang)
+    qs = find(fused, voices, load_answers(a.job), image_tops(work), a.lang, language.above(os.path.dirname(os.path.abspath(a.job))))
     pq, plines = percussion_questions(work, fused['systems'])
     qs += [] if load_answers(a.job).get('confirmed') else pq
     ids, where = layout_ids(voices)
     count = collections.Counter(i for ss in where.values() for _, _, i in ss)
     L = ['# Questions before the run goes on', '', f'Voices found: {", ".join(voices["voices"])}', '',
-         f'The words under the voices are read as: {language.told(language.chosen(load_answers(a.job), a.lang))}', '',
+         f'The words under the voices are read as: {language.told(language.of(os.path.dirname(os.path.abspath(a.job)), a.lang))}', '',
          '| layout | staves top to bottom (v: voice, k: keyboard, i: instrument, s: skipped) | systems |', '|---|---|---|']
     L += [f'| {i} | {k} | {count[i]} |' for k, i in ids.items()] + ['']
     fb = first_bars(fused)
@@ -398,14 +415,10 @@ def main():
           '`page 5 systems 1+2 are one system`. Say this before anything else about that page: its systems and bars '
           'are counted anew afterwards.', '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
-    import cv2
     for n, q in enumerate(qs, 1):
-        s = q['aside'] if 'aside' in q else fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
-        img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
-        crop = img[max(0, int(s['staves'][0]['top'] - (34 if q.get('above') else 4) * sp)):int(s['staves'][-1 if not q.get('above') else 0]['bottom'] + 5 * sp)]
-        k = min(1.0, 1600 / crop.shape[1])
+        s = q['aside'] if 'aside' in q else fused['systems'][q['system']]
         q['image'] = f'questions/q{n}.png'
-        cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
+        picture(work, s, os.path.join(out, q['image']), q.get('above'))
         L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', q['note'], '', f'![]({q["image"]})', '']
         L += advice(q, s, ids)
     if not qs:

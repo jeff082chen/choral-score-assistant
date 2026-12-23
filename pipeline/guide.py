@@ -228,7 +228,8 @@ def main():
         text = '\n'.join(f'[{v}]\n' + '\n'.join(ln[1] + (f'  ({ln[2]})' if ln[2] else '') for ln in lines) for v, lines in texts.items())
         import questions
         ans_ = questions.load_answers(a.job); accent = questions.setting(ans_, 'hakka_accent')
-        stated = questions.setting(ans_, 'lyrics_language')
+        import language
+        stated = language.stated(os.path.dirname(os.path.abspath(a.job)))
         toks = [lexicon.tokens(ln[1]) for lines in texts.values() for ln in lines]
         prompt = PROMPT.replace('{target}', a.target).replace('{text}', text)
         try:

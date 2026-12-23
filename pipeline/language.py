@@ -1,13 +1,15 @@
 """The language the words under the voices are read in, and who said so. The user is asked it once per score
-(questions.py, kind "language"; the answer is the setting lyrics_language, in the user's words); --lang on the command
-line says it too; without either it is English, and out/report.md says that nobody said it.
+(questions.py, kind "language"; the answer is the setting lyrics_language, in the user's words). A PDF of several
+pieces is asked it once for all of them (whole_language.py), and a piece's own answer stands over that. --lang on the
+command line says it too; without any of these it is English, and out/report.md says that nobody said it.
 
 Only the words under the voices (fuse.py, lyrics.py) follow the answer. Voice names, tempo marks and the names of
 percussion staves are read in --lang: a score with Chinese words often names its voices in English, and what another
 language does to them has not been measured."""
-import re
+import json, os, re
 
 DEFAULT = 'eng'
+WHOLE = 'whole.json'              # in the folder of a piece: what was said for it when the whole PDF was run
 NOT_SAID = ('auto', 'default')      # what sets the setting back (questions.py SETTINGS): as if nothing had been said
 # what the user may call a language -> the tesseract pack that reads it. The packs are those of dev/tessdata.json.
 # (the short names of one character are not taken out of "語言" or "文字": 今日語言, 無法文字說明)
@@ -48,25 +50,55 @@ def pack_of(said):
     return hits.pop() if len(hits) == 1 else None
 
 
-def chosen(answers, given=None):
-    """answers.json and --lang (None: not on the command line) -> {pack, by: answer | command line | default, said: the
-    user's words, None where there are none, given}. The answer stands over the command line."""
-    said = ((answers or {}).get('settings') or {}).get('lyrics_language') or None
-    if said and said.strip().lower() in NOT_SAID + ('',):
-        said = None
-    p = pack_of(said)
-    by = 'answer' if p else 'command line' if given else 'default'
-    return dict(pack=p or given or DEFAULT, by=by, said=said, given=given)
+def words_of(said):
+    """the user's words for a language, None where they said nothing (or "auto")"""
+    said = str(said or '').strip()
+    return said if said and said.lower() not in NOT_SAID else None
+
+
+def chosen(answers, given=None, above=None):
+    """answers.json, --lang (None: not on the command line) and what holds for the whole PDF (above()) -> {pack,
+    by: answer | whole | command line | default, said: the user's words in the piece's own answer, None where there are
+    none, given, whole: their words for the whole PDF, asked: the question stands with the whole PDF}. The piece's own
+    answer stands over that for the whole PDF, and that over the command line."""
+    said = words_of(((answers or {}).get('settings') or {}).get('lyrics_language'))
+    whole = words_of((above or {}).get('lyrics_language'))
+    p, w = pack_of(said), pack_of(whole)
+    by = 'answer' if p else 'whole' if w else 'command line' if given else 'default'
+    return dict(pack=p or w or given or DEFAULT, by=by, said=said, given=given, whole=whole,
+                asked=by == 'default' and not said and bool((above or {}).get('asked')))
+
+
+def above(folder):
+    """what run.py handed down to the piece in this folder when it ran the whole PDF (whole_language.py): {} for a
+    piece of its own"""
+    p = os.path.join(folder, WHOLE)
+    return json.load(open(p)) if os.path.exists(p) else {}
+
+
+def of(folder, given=None):
+    """chosen() for the piece in this folder (the one with job.json)"""
+    p = os.path.join(folder, 'answers.json')
+    return chosen(json.load(open(p)) if os.path.exists(p) else {}, given, above(folder))
+
+
+def stated(folder):
+    """the language in the user's words, for the lyric guide and the romanisation: '' where they said none"""
+    c = of(folder)
+    return c['said'] or c['whole'] or ''
 
 
 def told(c):
     """what chosen() found, in words, for questions.md and report.md"""
     name = f'{PACKS[c["pack"]][0]} ({c["pack"]})' if c['pack'] in PACKS else c['pack']
+    only = (f'; --lang {c["given"]} on the command line is used for voice names, tempo marks and percussion staff names only'
+            if c['given'] and c['given'] != c['pack'] else '')
     if c['by'] == 'answer':
-        return (f'{name}, from your answer "{c["said"]}"'
-                + (f'; --lang {c["given"]} on the command line is used for voice names, tempo marks and percussion staff names only'
-                   if c['given'] and c['given'] != c['pack'] else ''))
+        return f'{name}, from your answer "{c["said"]}"{only}'
     unread = f'; your answer "{c["said"]}" names no single language the program can read' if c['said'] else ''
+    if c['by'] == 'whole':
+        return f'{name}, from your answer for the whole PDF "{c["whole"]}"{only}{unread}'
     if c['by'] == 'command line':
         return f'{name}, from --lang on the command line{unread}'
-    return f'{name}, the default: nobody has said which language it is{unread}'
+    return (f'{name}, the default: nobody has said which language it is{unread}'
+            + ('; it is asked once for all the pieces of the PDF, in questions.md beside pieces.md' if c['asked'] else ''))

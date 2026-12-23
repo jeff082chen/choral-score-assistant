@@ -7,7 +7,8 @@ usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --n
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
 the page layout (pipeline/segment.py, rules only); each one is then processed into OUT_DIR/NN-title/ and
-OUT_DIR/pieces.md lists them. With --pages exactly those pages are processed as one piece into OUT_DIR.
+OUT_DIR/pieces.md lists them. The language of the words is asked once for all of them (OUT_DIR/questions.md; --answer
+"piece 1 is Latin, the rest Chinese"); every other question belongs to a piece. With --pages exactly those pages are processed as one piece into OUT_DIR.
 Nothing has to be supplied by hand: voices are found and named from the score, note names are printed for every
 voice (one PDF each), the soundfont is searched in the usual places, homr is taken from PATH or CSA_HOMR.
 
@@ -45,6 +46,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import language  # noqa: E402
 import questions  # noqa: E402
+import whole_language  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -114,7 +116,7 @@ IO = {
     'percussion': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'answers.json', 'job.json'], ['work/percussion.json'], ('CSA_TESSDATA',)),
     'voices': (['work/fused.json', 'work/pages', 'work/rect', 'work/page_info.json', 'answers.json', 'job.json'],
                ['work/voices.json'], ('CSA_TESSDATA',)),
-    'questions': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
+    'questions': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'work/pages', 'work/rect', 'answers.json', 'whole.json', 'job.json'],
                   ['work/questions.json', 'out/questions.md', 'out/questions']),
     'export': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/percussion.json', 'answers.json', 'job.json'],
                ['out/export_report.json', 'out/midi', 'out/audio', 'out/score.musicxml']),
@@ -340,7 +342,7 @@ def main():
     names_in = a.lang or language.DEFAULT       # voice names, tempo marks, percussion staves
 
     def words():        # the language the words under the voices are read in, and who said so (language.py)
-        return language.chosen(json.load(open(apath)) if os.path.exists(apath) else {}, a.lang)
+        return language.of(a.out, a.lang)
 
     def read():
         sw = ['--switches', ','.join(options())]
@@ -477,6 +479,13 @@ def whole(a):
         sys.exit('no music found in this PDF')
     L = ['# Pieces found', '', '| # | pages | title read | folder | result |', '|---|---|---|---|---|']
     failed = no_audio = no_text = 0
+    # One question is asked for all the pieces: the language of the words (whole_language.py). What the user answered is
+    # handed down to each piece before it runs, and what is still open is asked when they have run. An answer about
+    # anything else belongs to one piece and is given to that piece's own run (--pages); one piece alone hears it all.
+    several = len(seg['pieces']) > 1
+    ask = [py, os.path.join(HERE, 'whole_language.py'), a.out, '--model', a.model, '--host', a.host] + (['--lang', a.lang] if a.lang else [])
+    if several:
+        step('0d the language of the words, for each piece', ask + (['--said', a.answer] if a.answer else []))
     for pc in seg['pieces']:
         out = os.path.join(a.out, pc['slug'])
         cmd = [py, os.path.abspath(__file__), a.pdf, out, '--pages', f'{pc["first"]}-{pc["last"]}', '--model', a.model,
@@ -490,6 +499,8 @@ def whole(a):
                 cmd += [flag, str(val)]
         if a.no_model:
             cmd.append('--no-model')
+        if a.answer and not several:
+            cmd += ['--answer', a.answer]
         if DRY:
             rc = DRY(f'piece {pc["index"]}', cmd, None, range(256))
         else:
@@ -500,18 +511,21 @@ def whole(a):
         no_text += rc in (NO_TEXT, NO_AUDIO_NO_TEXT)
         L.append(f'| {pc["index"]} | {pc["first"]}-{pc["last"]} | {pc["title"] or ""} | {pc["slug"]} | '
                  f'{"ok" if rc == 0 else "waiting for you: out/questions.md" if rc == WAITING else "ok, but no audio: out/report.md" if rc == NO_AUDIO else "ok, but no text read: out/report.md" if rc == NO_TEXT else "ok, but no audio and no text read: out/report.md" if rc == NO_AUDIO_NO_TEXT else "failed"} |')
+    asked = step('0e ask for the language of the words', ask + ['--ask'], ok_codes=(0, WAITING)) if several else 0
     if not DRY:
+        L += [''] + [f'- piece {pc["index"]}, lyrics read as: {language.told(language.of(os.path.join(a.out, pc["slug"]), a.lang))}' for pc in seg['pieces']]
+        if several:
+            L += [f'- NOT APPLIED, of your last answer for the whole PDF: {b}' for b in whole_language.not_applied(a.out)]
         L += [''] + [f'- {n}' for n in seg['notes']]
         open(os.path.join(a.out, 'pieces.md'), 'w').write('\n'.join(L) + '\n')
         print('pieces:', os.path.join(a.out, 'pieces.md'))
     # the titles of the pieces are read with tesseract too (segment.py)
-    sys.exit(1 if failed else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang or language.DEFAULT)))))
+    sys.exit(1 if failed else WAITING if asked and not a.go else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang or language.DEFAULT)))))
 
 
 def report(out, text=None, lang=None):
     """out/report.md; text: what tesseract could not read (text_said); lang: --lang where the user gave it"""
-    ap = os.path.join(out, 'answers.json')
-    words = language.told(language.chosen(json.load(open(ap)) if os.path.exists(ap) else {}, lang))
+    words = language.told(language.of(out, lang))
     fused = BAR.fusion(os.path.join(out, 'work'))
     adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
