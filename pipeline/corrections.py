@@ -10,7 +10,7 @@ import bars as BAR
 from bar_text import text
 import decisions
 import rules
-from page_image import tie_arrives, ottava_marks, fermata_marks
+from page_image import tie_arrives, ottava_marks, fermata_marks, repeat_dots
 from readings import fill_of, notes_of
 
 
@@ -452,6 +452,37 @@ def page_gray(job_work, page):
     import cv2
     rect = os.path.join(job_work, 'rect', f'p-{page:03d}.png')
     return cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
+
+
+def other_side(job_work, systems):
+    """A bar line read as a repeat sign on one side only, where the image shows dots on its other side as well, is one
+    on both sides: a repeat ends there and the next begins. The other side takes the votes of the side read (it is the
+    same line). A line no engine read as a repeat sign is left as it is, and so is a line at the end of a system.
+    -> number of sides added"""
+    n, pages = 0, {}
+    for s in systems:
+        old = s['repeats']
+        for c in range(1, len(old)):          # the line between bar c - 1 and bar c
+            end, start = old[c - 1][1], old[c][0]
+            if bool(end) == bool(start):
+                continue
+            if s['page'] not in pages:
+                pages[s['page']] = page_gray(job_work, s['page'])
+            gray = pages[s['page']]
+            if gray is None:
+                continue
+            side = 0 if start else 1          # the side not read: the dots left of the line end a repeat
+            seen = sum(repeat_dots(gray, st['top'], st['bottom'], s['extents'][c - 1][1] if end else s['extents'][c][0], st['spacing'])[side]
+                       for st in s['staves'])
+            if seen < max(min(2, len(s['staves'])), rules.value('repeat-other-side', 'staves') * len(s['staves'])):
+                continue
+            at = c - 1 if start else c
+            was = s['repeats'][at]
+            now = (was[0], start) if start else (end, was[1])
+            s['repeats'][at] = now
+            decisions.note(s, 'repeat-other-side', 'repeats', was, now, ('audiveris', 'homr', 'image:repeat-dots', 'extents'), col=at)
+            n += 1
+    return n
 
 
 def fermatas(job_work, systems):

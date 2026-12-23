@@ -272,6 +272,34 @@ def repeat_glyph(gray, top, bottom, xa, xb, sp):
     return any(dx * dy > 0 and abs(dx) <= SIGN_DOT_OUT and abs(dy) <= SIGN_DOT_UP for dx, dy in by)
 
 
+def repeat_dots(gray, top, bottom, x, sp):
+    """The dots of a repeat sign at the line at x: two round dots over each other about the middle of the staff, with
+    a bar line close beside them. -> (dots left of a line, dots right of a line)"""
+    import cv2, numpy as np
+    y0, x0 = max(0, int(top - 1.5 * sp)), max(0, int(x - 9 * sp))
+    ink = (gray[y0:int(bottom + 1.5 * sp), x0:int(x + 9 * sp)] < 140).astype(np.uint8)
+    if ink.size == 0:
+        return False, False
+    lines = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, int(2.5 * sp)), np.uint8))          # the staff lines
+    k = max(2, int(0.12 * sp))
+    blobs = cv2.morphologyEx(cv2.subtract(ink, lines), cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
+    n, _, stats, cen = cv2.connectedComponentsWithStats(blobs, connectivity=8)
+    dots = [cen[i] for i, (_, _, w, h, area) in enumerate(stats) if i and 0.22 * sp <= w <= 0.75 * sp
+            and 0.22 * sp <= h <= 0.75 * sp and area >= 0.55 * w * h]
+    upright = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((int(3.2 * sp), 1), np.uint8)).any(axis=0)
+    left = right = False
+    for a in dots:
+        for b in dots:
+            at, mid = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - ((top + bottom) / 2 - y0)
+            if not 0.75 * sp < b[1] - a[1] < 1.25 * sp or abs(a[0] - b[0]) >= 0.2 * sp or abs(mid) >= 0.45 * sp or abs(at + x0 - x) >= 5 * sp:
+                continue
+            line_left = upright[max(0, int(at - 1.6 * sp)):max(0, int(at - 0.3 * sp))].any()
+            line_right = upright[int(at + 0.3 * sp):int(at + 1.6 * sp)].any()
+            left |= bool(line_right and not line_left)
+            right |= bool(line_left and not line_right)
+    return left, right
+
+
 def tie_arrives(gray, x, y, sp, x_from, onward=False, reach=0):
     """Does a curve arrive at the notehead at (x, y) from the left, with nothing before it on the staff (x_from:
     where the system's first bar begins), and end there? A thin flat arc left of the head, staff lines taken out,
