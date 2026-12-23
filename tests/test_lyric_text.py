@@ -106,16 +106,42 @@ def test_known_a_low_line_of_one_real_word_over_another_line_is_passed_over_too(
 
 
 def test_only_the_first_line_is_passed_over_and_only_under_the_height():
-    s = 18
-    assert LD.lyric_lines([(0, 15), (40, 55), (80, 120)], s) == ([(40, 55), (80, 120)], (0, 15))
-    assert LD.lyric_lines([(0, 16), (40, 80)], s) == ([(0, 16), (40, 80)], None)          # as low as the measured lines are, not lower
-    assert LD.lyric_lines([], s) == ([], None)
+    st = dict(s=18, x0=0, x1=100)
+    assert LD.lyric_lines([(0, 15), (40, 55), (80, 120)], st, []) == ([(40, 55), (80, 120)], (0, 15))
+    assert LD.lyric_lines([(0, 16), (40, 80)], st, []) == ([(0, 16), (40, 80)], None)          # as low as the measured lines are, not lower
+    assert LD.lyric_lines([], st, []) == ([], None)
+
+
+def test_a_low_line_the_text_layer_has_words_on_is_read(tmp_path, monkeypatch):
+    """the text layer says there are words: the height is no evidence against them"""
+    job = job_with_page(tmp_path, 'vector')
+    recs = lines_found(monkeypatch, (190, 207), (220, 250))
+    word = lambda y, text: dict(x0=110, x1=130, y0=y, y1=y + 15, text=text)
+    layer = lambda *w: monkeypatch.setattr(LD, 'pdf_words', lambda job, p, info: list(w))
+    read = lambda: lyric_text.read(job, recs, 'eng', ocr=lambda *a: 1 / 0)['p1.s0.st0']
+    layer(word(191, 'a'), word(227, 'mp'))
+    got = read()
+    assert got['bands'] == [[190, 207], [220, 250]] and 'passed_over' not in got
+    assert [[t['text'] for t in line] for line in got['lines']] == [['a'], ['mp']]
+    for none in ([], [word(191, '3')], [word(191, '\ue4c1')]):                # nothing there, a triplet's digit, a sign of a music font
+        layer(word(227, 'dla'), *none)
+        got = read()
+        assert got['bands'] == [[220, 250]] and got['passed_over'] == [190, 207], none
+    import argparse
+    (tmp_path / 'job.json').write_text(json.dumps(dict(pdf='x.pdf', work='work')))      # the lyrics step, where it reads for itself
+    (tmp_path / 'work' / 'notes.json').write_text(json.dumps([dict(recs[0], part='S', notes=[dict(id='n', x=120.0)])]))
+    a = argparse.Namespace(job=str(tmp_path / 'job.json'), notes='notes.json', parts='', pages='', lang='eng', verse=0,
+                           source='auto', roman_band=None, roman_lang='vie', out='out.json')
+    for text, band in (('a', [190, 207]), ('3', [220, 250])):
+        layer(word(191, text), word(227, 'dla'))
+        LD.cmd_detect(a)
+        assert json.load(open(tmp_path / 'work' / 'out.json'))['p1.s0.st0']['band'] == band
 
 
 def test_with_the_rule_off_the_first_line_is_read_as_before(monkeypatch):
     import rules
     monkeypatch.setattr(rules, 'SKIP', {'low-line'})
-    assert LD.lyric_lines([(0, 15), (40, 80)], 18) == ([(0, 15), (40, 80)], None)
+    assert LD.lyric_lines([(0, 15), (40, 80)], dict(s=18, x0=0, x1=100), []) == ([(0, 15), (40, 80)], None)
 
 
 def test_a_page_with_a_text_layer_reads_every_line_from_it(tmp_path, monkeypatch):

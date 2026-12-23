@@ -195,11 +195,11 @@ register('tie-union',
          'where both engines read the same notes, a tie either saw is kept (the same notes: onset, length, letter and octave; the accidental is not compared, system-key and tied-pitch settle it, and tied-pitch needs the tie first)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['unpitched'], makes='tie')
 register('low-line',
-         'where the first text line under a sung staff is lower than lines of lyrics are, and there is another under it, the other is read as the lyrics, and the report says so; a line with none under it is read however low it is',
+         'where the first text line under a sung staff is lower than lines of lyrics are, and there is another under it, the other is read as the lyrics, and the report says so; a line with none under it, or one the text layer of the page has a letter on, is read however low it is',
          thresholds=[('height', 8 / 9, 'staff spacing', 'the first percentile, not rounded (16 pixels at a spacing of 18), of the heights of 2,291 lines whose words the text layer of the page gives '
                       '(001-121, without the scores whose text layer is garbled): of the lines known to be words, one in a hundred is lower. The percentile was written '
-                      'down before the heights were measured, as a small share of true lines to give up; no other was tried as the threshold. Checked on the 42 staves it changes that '
-                      'had not been looked at: 34 now read the lyrics, 1 no longer does (a line of one character), on 7 neither line is lyrics')],
+                      'down before the heights were measured, as a small share of true lines to give up; no other was tried as the threshold. Checked on the 40 staves it changes that '
+                      'had not been looked at: 33 now read the lyrics, 1 no longer does (a line of one character), on 6 neither line is lyrics')],
          reads=[], evidence=['lyrics'], makes='text',
          departs='it finds a small part of the first lines that are no lyrics: most are as high as a line of words (notes on ledger lines, curves, accents), and neither their height nor how many pieces they have tells them apart')
 register('slur-new-word',
