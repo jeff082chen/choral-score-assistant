@@ -8,21 +8,23 @@ language does to them has not been measured."""
 import re
 
 DEFAULT = 'eng'
+NOT_SAID = ('auto', 'default')      # what sets the setting back (questions.py SETTINGS): as if nothing had been said
 # what the user may call a language -> the tesseract pack that reads it. The packs are those of dev/tessdata.json.
+# (the short names of one character are not taken out of "語言" or "文字": 今日語言, 無法文字說明)
 PACKS = {
     'eng': ('English', r'\benglish\b|英[文語语]'),
     'chi_tra': ('Chinese, Taiwanese or Hakka in traditional characters',
-                r'\bchinese\b|\bmandarin\b|\bcantonese\b|\btaiwanese\b|\bhokkien\b|\bhakka\b|min.?nan|中文|[國国]語|華語|漢[字語]|粵語|廣東話|[台臺][語文]|閩南|客家|客語'),
+                r'\bchinese\b|\bmandarin\b|\bcantonese\b|\btaiwanese\b|\bhokkien\b|\bhakka\b|min.?nan|中文|(?<![英美韓韩德法])[國国][語语]|華語|漢[字語]|粵語|廣東話|[台臺][文語语](?![言字])|閩南|客家|客語'),
     'chi_sim': ('Chinese in simplified characters', r'\bsimplified\b|[簡简][體体]'),
-    'jpn': ('Japanese', r'\bjapanese\b|日[文語语]|日本'),
-    'kor': ('Korean', r'\bkorean\b|[韓韩][文語语國国]'),
-    'vie': ('Vietnamese', r'\bvietnamese\b|越南|越[文語语]'),
+    'jpn': ('Japanese', r'\bjapanese\b|日[文語语](?![言字])|日本'),
+    'kor': ('Korean', r'\bkorean\b|[韓韩][文語语](?![言字])|[韓韩][國国]'),
+    'vie': ('Vietnamese', r'\bvietnamese\b|越南|越[文語语](?![言字])'),
     'lat': ('Latin', r'\blatin\b|拉丁'),
-    'deu': ('German', r'\bgerman\b|德[文語语國国]'),
-    'fra': ('French', r'\bfrench\b|法[文語语國国]'),
-    'ita': ('Italian', r'\bitalian\b|義大利|意大利|[義意][文語语]'),
-    'spa': ('Spanish', r'\bspanish\b|西班牙|西[文語语]'),
-    'por': ('Portuguese', r'\bportuguese\b|葡萄牙|葡[文語语]'),
+    'deu': ('German', r'\bgerman\b|德[文語语](?![言字])|德[國国]'),
+    'fra': ('French', r'\bfrench\b|法[文語语](?![言字])|法[國国]'),
+    'ita': ('Italian', r'\bitalian\b|[義义意]大利|[義义][文語语](?![言字])'),
+    'spa': ('Spanish', r'\bspanish\b|西班牙|西[文語语](?![言字])'),
+    'por': ('Portuguese', r'\bportuguese\b|葡萄牙|葡[文語语](?![言字])'),
     'nld': ('Dutch', r'\bdutch\b|荷[蘭兰]'),
     'fin': ('Finnish', r'\bfinnish\b|芬[蘭兰]'),
     'est': ('Estonian', r'\bestonian\b|[愛爱]沙尼[亞亚]'),
@@ -50,6 +52,8 @@ def chosen(answers, given=None):
     """answers.json and --lang (None: not on the command line) -> {pack, by: answer | command line | default, said: the
     user's words, None where there are none, given}. The answer stands over the command line."""
     said = ((answers or {}).get('settings') or {}).get('lyrics_language') or None
+    if said and said.strip().lower() in NOT_SAID + ('',):
+        said = None
     p = pack_of(said)
     by = 'answer' if p else 'command line' if given else 'default'
     return dict(pack=p or given or DEFAULT, by=by, said=said, given=given)

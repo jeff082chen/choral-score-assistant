@@ -16,6 +16,10 @@ SAID = lambda t: dict(settings=dict(lyrics_language=t))
     ('Latin', 'lat'), ('拉丁文', 'lat'), ('英文', 'eng'), ('English', 'eng'), ('Estonian', 'est'), ('德語', 'deu'), ('chi_tra', 'chi_tra'),
     # nothing is guessed: no pack, more than one language, a romanisation
     ('Amis', None), ('阿美語', None), ('中文和英文', None), ('Latin and German', None), ('台語拼音', None), ('Tâi-lô', None), ('romanised Japanese', None),
+    ('歌詞有中文也有日文', None), ('English with a German refrain', None), ('上面漢字、下面英文', None), ('日文漢字', None),
+    # a name of a language that is only there by the way the characters fall
+    ('注意語言', None), ('同意語言照舊', None), ('今日語言不明', None), ('無法文字說明', None), ('東西語言', None), ('請看歌詞語言', None),
+    ('韓國語', 'kor'), ('德國語', 'deu'), ('國語', 'chi_tra'), ('义大利文', 'ita'), ('義大利文', 'ita'), ('意大利語', 'ita'), ('法語', 'fra'),
     ('', None), (None, None)])
 def test_the_pack_for_a_language_in_the_users_words(said, pack):
     assert language.pack_of(said) == pack
@@ -76,6 +80,13 @@ def test_it_is_not_asked_again_once_said():
     assert len(asked(s, dict(confirmed=True))) == 1
     q, = asked(s, SAID('Amis'))
     assert q['note'].startswith('The answer "Amis" names no single language the program can read.')
+
+
+@pytest.mark.parametrize('word', ['auto', 'Auto', 'default', ' ', ''])
+def test_auto_written_by_hand_is_as_if_nothing_had_been_said(word):
+    assert language.chosen(SAID(word)) == language.chosen({}) and language.chosen(SAID(word), 'deu') == language.chosen({}, 'deu')
+    q, = asked(_score(('voice', 4, 0)), SAID(word))
+    assert q['note'].startswith('Which language')
 
 
 def test_the_question_says_how_to_answer_it():
