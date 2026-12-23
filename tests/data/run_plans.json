@@ -1757,96 +1757,29 @@
     []
    ],
    [
-    "7 grace notes without the model",
+    "6b questions",
     [
      "PY",
-     "PIPE/grace_check.py",
-     "OUT/job.json",
-     "--without",
-     "unreachable"
-    ],
-    [
-     0
-    ],
-    []
-   ],
-   [
-    "8 export",
-    [
-     "PY",
-     "PIPE/export.py",
+     "PIPE/questions.py",
      "OUT/job.json",
      "--out",
      "OUT/out",
-     "--program",
-     "0"
+     "--not-confirmed"
     ],
     [
      0,
-     4
+     3
     ],
     []
    ],
    [
-    "8b list the bars that need review",
-    [
-     "PY",
-     "PIPE/review.py",
-     "OUT"
-    ],
-    [
-     0
-    ],
-    []
-   ],
-   [
-    "9 lyrics",
-    [
-     "PY",
-     "PIPE/lyrics.py",
-     "OUT/job.json",
-     "--lang",
-     "eng"
-    ],
-    "any",
-    []
-   ],
-   [
-    "11 note names S",
-    [
-     "PY",
-     "PIPE/annotate.py",
-     "OUT/job.json",
-     "--voices",
-     "S",
-     "--style",
-     "letter"
-    ],
-    "any",
-    []
-   ],
-   [
-    "11 note names A",
-    [
-     "PY",
-     "PIPE/annotate.py",
-     "OUT/job.json",
-     "--voices",
-     "A",
-     "--style",
-     "letter"
-    ],
-    "any",
-    []
-   ],
-   [
-    "report",
+    "waits for the user",
     [],
     [],
     []
    ]
   ],
-  "exit": 0,
+  "exit": 3,
   "output": []
  },
  "cross noteheads": {

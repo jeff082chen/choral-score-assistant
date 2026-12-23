@@ -385,6 +385,7 @@ def advice(q, s, ids):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('--out')
+    ap.add_argument('--not-confirmed', action='store_true', help='list also what a confirmed reading no longer lists (run.py, where the reading is another one now)')
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
@@ -395,7 +396,7 @@ def main():
         os.remove(old)
     qs = find(fused, voices, load_answers(a.job), image_tops(work))
     pq, plines = percussion_questions(work, fused['systems'])
-    qs += [] if load_answers(a.job).get('confirmed') else pq
+    qs += [] if load_answers(a.job).get('confirmed') and not a.not_confirmed else pq
     ids, where = layout_ids(voices)
     count = collections.Counter(i for ss in where.values() for _, _, i in ss)
     L = ['# Questions before the run goes on', '', f'Voices found: {", ".join(voices["voices"])}', '',

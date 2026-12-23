@@ -100,7 +100,8 @@ def dry_print(name, cmd, env=None, ok_codes=(0,)):
 # Not listed: work/ocr, the cache of text read from the page images (fuse.py and voices.py read and write it); it
 # follows from the page images, which are listed, and tells by their time whether an entry is still good.
 # A third item names the environment variables whose value changes the result (which homr reads; where tesseract
-# finds its language files). ARGS_AS_SUCH:
+# finds its language files); the switches of the rules count for every step whose code uses the rules (step). An engine's version
+# counts too (engine_now): a record without one is of an unknown version, which is another one. ARGS_AS_SUCH:
 # arguments that do not change the result (how many pages are read at once).
 IO = {
     'render': (['score.pdf', 'job.json'], ['work/page_info.json', 'work/pages']),
@@ -234,11 +235,26 @@ def records():
     return json.load(open(path)) if OUT and os.path.exists(path) else {}
 
 
+def engine_now(key, env, before):
+    """the version of the engine a step reads with. Where it cannot be told it is not taken for another one: it is the version
+    of the last time (unknown where that has none), and the run says so"""
+    import omr, tools
+    v = tools.homr_number((env or os.environ).get('CSA_HOMR') or omr.find_homr()) if key == 'homr' else tools.audiveris_number(omr.find_audiveris())
+    if v is None:
+        print(f'== the version of {key} cannot be told: not compared with the one of the last run', flush=True)
+        return (before or {}).get('engine') or 'unknown'
+    return v
+
+
 def step(name, cmd, env=None, ok_codes=(0,), key=None):
     if key and OUT:
         ins, outs, names = (IO[key] + ((),))[:3]
         before = records().get(key)
+        if 'rules' in code_of(os.path.basename(cmd[1])[:-3]):
+            names = (*names, 'CSA_USE_RULES', 'CSA_SKIP_RULES')
         now = dict(code_of_the_step=code_digest(cmd), cmd=said(cmd, env, names), input=digest(ins))
+        if key in FORCE:
+            now['engine'] = engine_now(key, env, before)
         if key in OCR_KEYS and '--lang' in cmd:
             import ocr
             miss = ocr.lacking(cmd[cmd.index('--lang') + 1])
@@ -429,7 +445,7 @@ def main():
     read()
     # The reading of the score (voices, layouts, what is not settled) is shown and the run waits: scores have many
     # exceptions, so the user confirms or corrects in answers.json before the long steps. --go, or "confirmed": true
-    # in answers.json, lets the run pass.
+    # in answers.json, lets the run pass: "confirmed" only while the reading is the one that was confirmed (kept.py).
     if a.answer:        # the user's answer in their own words: the local model turns it into answers.json and says what it understood
         before = options()
         step('6a answer', [py, os.path.join(HERE, 'answer.py'), job, a.answer, '--model', a.model, '--host', a.host])
@@ -439,12 +455,20 @@ def main():
             step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
             step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
             step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
-    step('6b questions', [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')], ok_codes=(0, 3), key='questions')
-    if not a.go and not (os.path.exists(apath) and json.load(open(apath)).get('confirmed')):
+    ask = [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')]
+    step('6b questions', ask, ok_codes=(0, 3), key='questions')
+    import kept
+    answers = questions.load_answers(job)
+    # what was confirmed, and whether it is still what is there (kept.py). A dry run looks and keeps nothing
+    on, told = kept.check(a.out, a.pages, answers, a.go, bool(a.answer), keep=KEEP)
+    if not on:
+        if answers.get('confirmed'):    # the questions that a confirmed reading no longer lists are shown again
+            step('6b questions', ask + ['--not-confirmed'], ok_codes=(0, 3))
         if DRY:
             DRY('waits for the user', [], None, ())
             sys.exit(WAITING)
         print(open(os.path.join(a.out, 'out', 'questions.md')).read())
+        print('\n'.join(told))
         print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '
               f'Answer in your own words with --answer "..." (or edit {apath}), then run the same command with --go.')
         sys.exit(WAITING)

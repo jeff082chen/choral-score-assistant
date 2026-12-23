@@ -34,8 +34,9 @@ def run_once(out, monkeypatch, args=('--go',), codes=None):
             if rel == 'work/pages/p-001.png' and p.exists():
                 continue                        # render.py keeps a page it rendered from the same PDF
             # each output follows from what the step read, as a real step's does; fused and voices keep their shape
-            base = dict(systems=[]) if rel == 'work/fused.json' else dict(voices=['S']) if rel == 'work/voices.json' else {}
-            p.write_text(json.dumps(dict(base, src=src)))
+            base = dict(systems=[]) if rel == 'work/fused.json' else dict(voices=['S'], systems=[]) if rel == 'work/voices.json' else {}
+            said = dict(base, src=src)
+            p.write_text(json.dumps([dict(kind='names', page=1, src=src)] if rel == 'work/questions.json' else said))
         return (codes or {}).get(name, 0)
     monkeypatch.setattr(run, 'DRY', dry)
     monkeypatch.setattr(run, 'RECORD', True)
@@ -43,6 +44,8 @@ def run_once(out, monkeypatch, args=('--go',), codes=None):
     monkeypatch.setattr(run.shutil, 'which', lambda name: None)
     monkeypatch.delenv('CSA_HOMR', raising=False)
     import tools
+    monkeypatch.setattr(tools, 'audiveris_number', lambda exe: '5.0')
+    monkeypatch.setattr(tools, 'homr_number', lambda exe: '1.0')
     monkeypatch.setattr(tools, 'block', lambda model=None, *rest: f'external programs:\n  ollama model: {model}\n')
     monkeypatch.setattr(sys, 'argv', ['run.py', str(out / 'score.pdf'), str(out), '--pages', '1'] + list(args))
     try:

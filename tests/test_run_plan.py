@@ -86,9 +86,8 @@ CASES = {
 def _folder(out, has):
     work = out / 'work'; (work / 'rect').mkdir(parents=True); (out / 'out').mkdir()
     bar = dict(unpitched=True) if has.get('crosses') else {}
-    json.dump(dict(systems=[dict(page=1, staves=[dict(bars=[bar])]), dict(page=3, staves=[dict(bars=[bar])])]),
-              open(work / 'fused.json', 'w'))
-    json.dump(dict(voices=['S', 'A']), open(work / 'voices.json', 'w'))
+    json.dump(dict(systems=[dict(page=p, system=0, ncol=1, staves=[dict(bars=[bar])]) for p in (1, 3)]), open(work / 'fused.json', 'w'))
+    json.dump(dict(voices=['S', 'A'], systems=[dict(staves=[dict(role='voice', voices=['S', 'A'])])] * 2), open(work / 'voices.json', 'w'))
     if has.get('rect'):
         (work / 'rect' / 'p-001.png').write_bytes(b'')
     for k in ('lyrics', 'guide_read'):

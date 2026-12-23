@@ -44,6 +44,18 @@ def homr_version(exe):
     return f'homr {v} ({exe})' if v and re.match(r'^[\w.+-]+$', v) else f'homr at {exe}'
 
 
+def audiveris_number(exe):
+    """the version alone, for comparison; None where it cannot be told"""
+    m = re.match(r'Audiveris (\S+) \(', audiveris_version(exe) or '')
+    return m.group(1) if m and m.group(1) != 'None' else None
+
+
+def homr_number(exe):
+    """the version alone, for comparison; None where it cannot be told"""
+    m = re.match(r'homr (\S+) \(', homr_version(exe) or '')
+    return m.group(1) if m else None
+
+
 def soundfont(given=None):
     """the sound font export.py would take (given: run.py's --soundfont), with its size (a bank of the same name can differ)"""
     from export import find_soundfont
