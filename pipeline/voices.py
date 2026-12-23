@@ -398,6 +398,20 @@ def margin_name(gray, st, lang='eng', kept=None):
     return text
 
 
+def line_by_line(words):
+    """OCR words (text, sure, left, top, right, bottom) in the order they are read: the lines from the top, each from the left. The names of a
+    shared staff stand under each other, often each starting at its own place (Soprano, / Alto). A word is on the line of the word before it
+    where the middle of one lies between the top and the bottom of the other"""
+    rows, middle = [], lambda w: (w[3] + w[5]) / 2
+    for w in sorted(words, key=middle):
+        v = rows[-1][-1] if rows else None
+        if v and (w[3] < middle(v) < w[5] or v[3] < middle(w) < v[5]):
+            rows[-1].append(w)
+        else:
+            rows.append([w])
+    return [w for row in rows for w in sorted(row, key=lambda w: w[2])]
+
+
 def analyse(job_path, fused, lang='eng'):
     from common import load_job, wpath
     job = load_job(job_path); work = wpath(job)
@@ -428,7 +442,7 @@ def analyse(job_path, fused, lang='eng'):
             row = [w for w in band if re.search(r'[A-Za-zÀ-ÿ]', w[0]) and any(abs((w[3] + w[5]) / 2 - y) < 0.7 * sp for y in ys)
                    and clean(w[0]).rstrip('.') not in {e.rstrip('.') for e in EXPRESSION}]
             lab = [w for w in W if w[4] < st['x0'] and st['top'] - 1.5 * sp < (w[3] + w[5]) / 2 < st['bottom'] + 1.5 * sp]
-            label = ' '.join(w[0] for w in sorted(lab, key=lambda w: w[2]))
+            label = ' '.join(w[0] for w in line_by_line(lab))
             if label_voices(label) == [] and gray_by_page[p] is not None:      # no name read with the page: the margin alone
                 name = margin_name(gray_by_page[p], st, lang, margins) or ''        # None: not read (no language pack)
                 if label_voices(name):
