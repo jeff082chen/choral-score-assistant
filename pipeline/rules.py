@@ -203,6 +203,20 @@ register('slur-new-word',
                      ('syllable_before', 1.0, 'staff spacing', UNMEASURED + ': set by hand, not tuned'),
                      ('syllable_after', 0.5, 'staff spacing', UNMEASURED + ': set by hand, not tuned')],
          reads=['audiveris', 'homr', 'adopted'], evidence=['page-text', 'lyrics', 'voices', 'length', 'neighbour-bars', 'unpitched'], makes='tie')
+LIKE_WORDS = 'the number of slur-new-word, taken over as it is'
+register('tie-no-curve',
+         'on a sung line a tie that only Audiveris read, where the page shows no curve arriving at the second note and the ink of a word begins under that note, is none: '
+         'the note is sung again. Where either cannot be told, or the two notes have no place on the page, the tie stays. The words are found by their ink, so it holds for any '
+         'script',
+         thresholds=[('centre', 0.5, 'staff spacing', LIKE_WORDS), ('before', 1.5, 'staff spacing', LIKE_WORDS), ('after', 2.5, 'staff spacing', LIKE_WORDS),
+                     ('gap', 0.35, 'staff spacing without ink that parts two words', 'the number that parts two text lines, used across the line; not tuned'),
+                     ('low', 8 / 9, 'staff spacing: a first text line lower than this is passed over', 'the first percentile of the heights of 2,291 lines that '
+                      'the text layer of the page gives words for; written down before the heights were measured')],
+         reads=['audiveris', 'homr', 'adopted'], evidence=['image:tie-arrives', 'image:words-under', 'voices', 'length', 'neighbour-bars'], makes='tie',
+         departs='it drops some ties that are printed: notes on ledger lines are taken for words, and a curve a line cuts is not seen. Of 561 such ties of the '
+                 'development scores, each judged on the page, it drops 106 of 145 false ones and 10 of 415 true ones. The condition was set after those scores had been seen, on one '
+                 'half of them, and tried on the other half as a second attempt (another condition had failed there). On scores not seen before, judged blind, it dropped 56 '
+                 'false ones and 2 true ones')
 register('chord-tie',
          'a chord tied in part to the same chord is tied whole',
          thresholds=[], reads=['adopted'], evidence=['length', 'neighbour-bars'], makes='tie')
@@ -479,7 +493,15 @@ detector('tie-arrives', 'page_image.tie_arrives', 'whether a curve arrives at a 
                      ('thin', 0.62, 'the box of the curve', UNMEASURED), ('arrives', 0.8, 'staff spacing short of the head', UNMEASURED),
                      ('leaves', 0.5, 'staff spacing: a curve right of the head that leaves it', UNMEASURED),
                      ('neighbours', 8, 'pixels around one', CONVENTION)],
-         reads=['gray'], used_by=['page-tie', 'line-tie'])
+         reads=['gray'], used_by=['page-tie', 'line-tie', 'tie-no-curve'])
+detector('words-under', 'lyrics_detect.text_ink', 'the ink of the text lines under a staff, without what hangs from the staff (stems, flags, notes on ledger lines)',
+         thresholds=[('to', 12, 'staff spacing under the staff', UNMEASURED),
+                     ('next', 0.6, 'staff spacing above the next sung staff', UNMEASURED),
+                     ('high_from', 0.35, 'staff spacing: the height of a letter', UNMEASURED), ('high_to', 2.4, 'staff spacing', UNMEASURED),
+                     ('wide', 5, 'staff spacing', UNMEASURED), ('row', 0.004, 'width of the staff: the ink of a row of text', UNMEASURED), ('row_least', 3, 'pixels: the same', UNMEASURED),
+                     ('part', 0.35, 'staff spacing without text between two lines', UNMEASURED),
+                     ('line', 0.8, 'staff spacing: the least height of a text line', 'tried on scores, before this register was kept')],
+         reads=['binary', 'staves'], used_by=['tie-no-curve'])
 detector('ottava', 'page_image.ottava_marks', "the 8 of an '8va' / '8vb' outside the staves, and where its dashed line ends",
          thresholds=[('ink', 185, 'grey level (0 black, 255 white)', UNMEASURED),
                      ('h_min', 1.5, 'staff spacing: the least height of the 8', UNMEASURED), ('h_max', 2.6, 'staff spacing; and its widest, over its height', UNMEASURED),

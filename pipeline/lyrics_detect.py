@@ -39,13 +39,42 @@ def staves_from_notes(job, recs, parts):
     return out
 
 
+def clear_of_staff(b, st, down):
+    """the page (black and white) from the top line of the staff to row down, over its width, without the ink that
+    reaches into the staff: a stem, a flag, a beam or a note on ledger lines hangs from the staff, a word does not. The
+    staff under it hangs from it too, by the line down the left edge of the system
+    -> (row of the page it starts at, pixels)"""
+    x0, x1 = int(st['x0']), int(st['x1'])
+    xs, ends = np.arange(x0, x1), (x0, x1)
+    bot = np.interp(xs, ends, [st['bot'](x) for x in ends])
+    y0 = max(0, int(min(st['top'](x) for x in ends)))
+    win = b[y0:down, x0:x1]
+    lab, n = ndi.label(win)
+    ys = np.arange(y0, y0 + win.shape[0])[:, None]
+    hangs = np.zeros(n + 1, bool)
+    hangs[lab[ys <= bot]] = True
+    return y0, win & ~hangs[lab]
+
+
 def text_bands(b, st, next_top=None):
+    """the text lines under a staff, from the top down: [(top row, bottom row), ...]"""
+    return text_ink(b, st, next_top)[0]
+
+
+def text_ink(b, st, next_top=None, clear=False):
+    """the text lines under a staff and the ink they are made of; clear: without the ink that hangs from the staff
+    (clear_of_staff) -> (lines as text_bands gives them, pixels, the row and the column of the page they start at)"""
     s = st['s']
     xm = (st['x0'] + st['x1']) / 2
     ya = int(st['bot'](xm) + 1.0 * s)
-    yb = int(min(st['bot'](xm) + 12 * s, (next_top - 0.6 * s) if next_top else 1e9, b.shape[0] - 1))
+    down = min(st['bot'](xm) + 12 * s, b.shape[0] - 1)
+    yb = int(min(down, next_top - 0.6 * s) if next_top else down)
     x0, x1 = int(st['x0']), int(st['x1'])
-    win = b[ya:yb, x0:x1]
+    if clear:
+        y0, win = clear_of_staff(b, st, int(down) + 1)       # past the next staff: what joins it to this one is there
+        win = win[ya - y0:yb - y0]
+    else:
+        win = b[ya:yb, x0:x1]
     lab, n = ndi.label(win)
     mask = np.zeros_like(win)
     for i, sl in enumerate(ndi.find_objects(lab)):
@@ -64,7 +93,7 @@ def text_bands(b, st, next_top=None):
     # a text line is at least ~0.8 staff spaces tall; thinner bands are note heads, ledger lines or stems just
     # under the staff (v2.2 try-and-error: such a sliver was taken as the lyric line, so the IPA 'under the lyrics'
     # was aimed at the lyrics themselves)
-    return [(int(ya + g[0]), int(ya + g[-1])) for g in bands if g[-1] - g[0] >= 0.8 * s]
+    return [(int(ya + g[0]), int(ya + g[-1])) for g in bands if g[-1] - g[0] >= 0.8 * s], mask, ya, x0
 
 
 def band_crop(gray, x0, x1, yt, ybot, s):
