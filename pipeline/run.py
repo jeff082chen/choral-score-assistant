@@ -3,6 +3,7 @@
 
 usage: run.py SCORE.pdf OUT_DIR [--pages 3-12] [--model qwen3.8:27b-q4_K_M | --no-model] [--tempo 96]
               [--homr /path/to/homr] [--lang eng] [--program 0] [--programs T2=cello] [--soundfont FILE] [--names letter|fixed|movable|jianpu|none] [--romanise] [--go] [--answer "..."] [--unpitched T2,B2:1-8]
+              [--start-over]   (set aside what OUT_DIR holds, under another name beside it, and begin anew)
               [--dry-run]   (lists the steps a run in OUT_DIR would take now, from the results of an earlier run there)
 
 Without --pages the whole PDF is handled: pages without music are skipped and the pieces or movements are found from
@@ -12,6 +13,8 @@ the run of a piece (its folder and its --pages), and the run of the whole PDF st
 those pages are processed as one piece into OUT_DIR.
 Nothing has to be supplied by hand: voices are found and named from the score, note names are printed for every
 voice (one PDF each), the soundfont is searched in the usual places, homr is taken from PATH or CSA_HOMR.
+A folder belongs to one score: where OUT_DIR holds the results of a PDF with other content than SCORE.pdf, the run
+stops and names both (the content is compared, not the name or the time).
 
 Steps (a step of the table run.IO is skipped when what it reads, its command and what it wrote are as when it last
 ran there, kept in work/steps.json; the engines and render.py also keep the pages they did; so an interrupted run
@@ -40,7 +43,7 @@ work/omr there or run anew):
  11 print note names on the pages         pipeline/annotate.py      (one PDF per voice, the guide at the end)
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
 """
-import argparse, collections, json, os, shlex, shutil, subprocess, sys, urllib.request
+import argparse, collections, itertools, json, os, shlex, shutil, subprocess, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
@@ -274,6 +277,63 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
     return code
 
 
+def pdfs_of(out):
+    """the PDFs an output folder holds the results of: the copy an earlier run made there, as a piece and as a whole
+    PDF, and the one its job.json names"""
+    found = []
+    for d in (out, os.path.join(out, '_scan')):
+        job = os.path.join(d, 'job.json')
+        names = ['score.pdf'] + ([json.load(open(job)).get('pdf')] if os.path.exists(job) else [])
+        found += [os.path.join(d, n) for n in names if n and os.path.exists(os.path.join(d, n))]
+    return list(dict.fromkeys(found))
+
+
+def pdf_said(path):
+    """what tells one PDF from another, for the user: the file, its pages, its size and the start of its sha256"""
+    try:
+        from pypdf import PdfReader
+        pages = f'{len(PdfReader(path).pages)} pages'
+    except Exception:       # this only names the file: one that cannot be read is told by the step that reads it
+        pages = 'pages not readable'
+    return f'{path} ({pages}, {os.path.getsize(path)} bytes, sha256 {file_digest(path)[:12]})'
+
+
+def one_score(pdf, out):
+    """stops the run where the output folder holds the results of another PDF than the one given: every step reads the
+    copy in the folder, so the run would give the other score's results"""
+    held = pdfs_of(out)
+    if held and not os.path.exists(pdf):
+        sys.exit(f'PDF not found: {pdf}\nThe folder {out} holds the results of {pdf_said(held[0])}. To go on with that score, give that file.')
+    other = [h for h in held if file_digest(h) != file_digest(pdf)]
+    if other:
+        sys.exit(f'Nothing was run: the folder {out} holds the results of another PDF.\n'
+                 f'  in the folder: {pdf_said(other[0])}\n  given now:     {pdf_said(pdf)}\n'
+                 'Give another folder for this score, or add --start-over: what the folder holds is then set aside under '
+                 'another name beside it, not deleted, and the run begins anew.')
+
+
+def set_aside(pdf, out):
+    """--start-over: the output folder is renamed to NAME-earlier-1 (-2, ...), whole, so the run finds none"""
+    if not os.path.exists(pdf):
+        sys.exit(f'PDF not found: {pdf}')
+    top = os.path.realpath(out)
+    if not os.path.isdir(top) or not os.listdir(top):
+        return
+    if not pdfs_of(top):
+        sys.exit(f'--start-over sets aside the results of an earlier run, and {out} holds none (no score.pdf of a run). Nothing was moved.')
+    if os.path.commonpath([top, os.path.realpath(pdf)]) == top:
+        sys.exit(f'--start-over sets the folder {out} aside, and the PDF given is in it: {pdf}. Copy it out of the folder first.')
+    n = next(k for k in itertools.count(1) if not os.path.lexists(f'{top}-earlier-{k}'))
+    os.rename(top, f'{top}-earlier-{n}')
+    print(f'== set aside: what {out} held is now in {top}-earlier-{n}. Leave --start-over out of the next command, or this run is set aside too.', flush=True)
+
+
+def copy_in(pdf, to):
+    """the PDF's copy in the output folder, whole or not there: a run broken off while copying leaves no part of it"""
+    shutil.copy(pdf, to + '.part')
+    os.replace(to + '.part', to)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('pdf'); ap.add_argument('out'); ap.add_argument('--pages', default='')
@@ -287,11 +347,17 @@ def main():
     ap.add_argument('--unpitched', help='voices whose notes have no pitch (cross noteheads): T2,B2:1-8 (see export.py)')
     ap.add_argument('--names', choices=['letter', 'fixed', 'movable', 'jianpu', 'none'])
     ap.add_argument('--dry-run', action='store_true', help='list the steps and their commands without running them')
+    ap.add_argument('--start-over', action='store_true', help='set aside what OUT_DIR holds, under another name beside it, and begin anew')
     a = ap.parse_args()
     global DRY, OUT, KEEP
     OUT, KEEP = None, RECORD and not a.dry_run
     _SEEN.clear()
     _CODE.clear()
+    if a.start_over and a.dry_run:
+        sys.exit('--dry-run lists the steps from the results of an earlier run, and --start-over sets them aside: give one of the two')
+    if a.start_over:
+        set_aside(a.pdf, a.out)
+    one_score(a.pdf, a.out)
     if a.dry_run and not DRY:
         DRY = dry_print
         need = os.path.join(a.out, 'work', 'fused.json') if a.pages else os.path.join(a.out, '_scan', 'work', 'pieces.json')
@@ -313,7 +379,7 @@ def main():
                       + tools.block(None if a.no_model else a.model, None if a.no_model else GRACE_MODEL, a.homr, a.soundfont))
     pdf = os.path.join(a.out, 'score.pdf')
     if not os.path.exists(pdf) and not DRY:
-        shutil.copy(a.pdf, pdf)
+        copy_in(a.pdf, pdf)
     job = os.path.join(a.out, 'job.json')
     if not os.path.exists(job) and not DRY:
         dump_atomic(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages=a.pages, dpi='omr'), job)
@@ -494,7 +560,7 @@ def whole(a):
     if not DRY:
         os.makedirs(scan, exist_ok=True)
     if not os.path.exists(pdf) and not DRY:
-        shutil.copy(a.pdf, pdf)
+        copy_in(a.pdf, pdf)
     if not os.path.exists(job) and not DRY:
         dump_atomic(dict(pdf='score.pdf', source=dict(kind='pdf'), work='work', pages='', dpi=150), job)
     step('0a render every page (150 dpi)', [py, os.path.join(HERE, 'render.py'), job])
