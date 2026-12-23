@@ -216,7 +216,8 @@ register('tie-no-curve',
          departs='it drops some ties that are printed: notes on ledger lines are taken for words, and a curve a line cuts is not seen. Of 561 such ties of the '
                  'development scores, each judged on the page, it drops 106 of 145 false ones and 10 of 415 true ones. The condition was set after those scores had been seen, on one '
                  'half of them, and tried on the other half as a second attempt (another condition had failed there). On scores not seen before, judged blind, it dropped 56 '
-                 'false ones and 2 true ones')
+                 'false ones and 2 true ones. These are what the rule decides. In the output of the development scores 104 false and 3 true ones are gone: chord-tie, which comes '
+                'after it, ties 9 again (2 false, 7 true), each a note of a chord whose other notes are tied to the same chord')
 register('chord-tie',
          'a chord tied in part to the same chord is tied whole',
          thresholds=[], reads=['adopted'], evidence=['length', 'neighbour-bars'], makes='tie')
