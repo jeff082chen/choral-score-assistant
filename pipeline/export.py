@@ -61,6 +61,12 @@ ENDING_BARS = 4                                 # a first ending is at most this
 RAMP_BARS = 2                                   # a rit. / accel. with nothing after it is spread over this many bars
 
 
+def unsure_units(bars, marks):
+    """the metronome marks whose number was read but not the note it counts (voices.note_value), for the report"""
+    return [dict(bar=i + 1, page=bars[i]['page'], printed=e['printed'], bpm=e['bpm'])
+            for i in sorted(marks) for e in marks[i] if e.get('unit_unsure')]
+
+
 def tempo_profile(bars, marks, fixed):
     """the written tempo, bar by bar: -> ([[(offset in the bar, bpm)] per bar], first tempo, where it comes from).
     A metronome mark sets the tempo; rit. and accel. change it gradually up to the next tempo direction; a tempo
@@ -822,7 +828,7 @@ def main():
     by_page = {p: [s for s in fused['systems'] if s['page'] == p] for p in sorted({s['page'] for s in fused['systems']})}
     rep = dict(tracks_share_a_channel=shared, bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
                first_endings=[i for i, b in enumerate(bars) if b['ending'] == 1],
-               tempo=base, tempo_source=tempo_source, opening_tempo_assumed=tempo_source.startswith('default'), tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
+               tempo=base, tempo_source=tempo_source, opening_tempo_assumed=tempo_source.startswith('default'), tempo_unit_unsure=unsure_units(bars, marks), tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
                timbres={v: gm.NAMES[prog.get(v, prog[''])] for v in names},
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),

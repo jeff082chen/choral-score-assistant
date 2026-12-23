@@ -581,6 +581,10 @@ def report(out, text=None):
     if exp.get('notes_by_hand'):
         L += ['', '## Notes written by hand (from your answers, not read from the page)', '']
         L += [f'- bar {x["bar"]} (page {x["page"]}): {", ".join(x["voices"])}' for x in exp['notes_by_hand']]
+    if exp.get('tempo_unit_unsure'):
+        L += ['', '## Tempo marks whose note was not made out', '',
+              'The number was read but not which note it counts (quarter, eighth, half). If another note is printed, the tempo is wrong by that much:', '']
+        L += [f'- bar {t["bar"]} (page {t["page"]}): {t["printed"]}, played as {t["bpm"]:g} quarter notes a minute' for t in exp['tempo_unit_unsure']]
     if exp.get('opening_tempo_assumed'):
         L += ['', f'Opening tempo: {exp.get("tempo")} is assumed ({exp.get("tempo_source")}). If the score prints a tempo at the beginning, give it with --tempo.']
     if exp.get('tracks_share_a_channel'):
