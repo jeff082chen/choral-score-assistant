@@ -4,7 +4,7 @@ import os, sys
 import numpy as np
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'pipeline'))
-import page_image, playing_order as P, questions  # noqa: E402
+import page_image, playing_order as P, questions, rules  # noqa: E402
 
 SP, TOP = 20, 200
 
@@ -162,6 +162,7 @@ def run_all(root, monkeypatch, words=(), answers=None, answer=None):
 
 
 def test_a_sign_on_the_page_is_asked_about_and_listed_as_missing_until_it_is_answered(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', set())
     md, exp, report = run_all(tmp_path / 'a', monkeypatch)
     assert '"before bar 2 rest N bars"' in md and exp['rests_missing'] == [dict(page=1, system=1, side='before', signs=1, bar=2)]
     assert exp['bars'] == 2 and '- page 1, system 1: a sign before bar 2' in report and 'rests_put_in' not in exp
@@ -169,6 +170,20 @@ def test_a_sign_on_the_page_is_asked_about_and_listed_as_missing_until_it_is_ans
     assert 'rest N bars' not in md and 'rests_missing' not in exp and '16 before bar 18' in md
     assert exp['bars'] == 18 and exp['rests_put_in'] == [dict(first=2, last=17, bars=16, page=1, length='4', then=None)]
     assert '- bars 2-17 (page 1): 16 bars of 4 quarter notes' in report and 'are missing' not in report
+
+
+def test_as_it_ships_the_page_is_not_looked_at_and_what_the_user_says_is_done_all_the_same(tmp_path, monkeypatch):
+    import json, voices
+    monkeypatch.setattr(rules, 'SKIP', rules.not_in_use({})); monkeypatch.setattr(voices, 'rest_signs', lambda *a: 1 / 0)
+    md, exp, report = run_all(tmp_path / 'a', monkeypatch)
+    assert 'rest N bars' not in md.split('## ')[0] and '. bars of rest' not in md and 'rests_missing' not in exp and 'are missing' not in report
+    assert 'rest_signs' not in (tmp_path / 'a' / 'work' / 'voices.json').read_text()
+    s = json.load(open(tmp_path / 'a' / 'work' / 'fused.json'))['systems']
+    for text, first in (('before bar 2 rest 16 bars', 2), ('after bar 2 rest 16 bars', 3), ('bar 2 is 16 bars of rest', 2)):
+        said = {}; told, bad, rest = P.take_rests(text, s, said)
+        assert told and not bad and not rest.strip()
+        md, exp, report = run_all(tmp_path / text.replace(' ', '-'), monkeypatch, answers=said)
+        assert [(x['first'], x['bars']) for x in exp['rests_put_in']] == [(first, 16)] and '16 bars of 4 quarter notes' in report
 
 
 def test_words_about_the_playing_order_are_asked_about_and_said_in_the_report(tmp_path, monkeypatch):

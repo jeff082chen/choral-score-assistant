@@ -5,7 +5,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules  # noqa: E402
 
-NAMES = {'first-ending', 'ending-longer', 'order-bound', 'reading-gap', 'other-reading', 'fermata-homr', 'cut-short', 'past-end', 'length-other', 'not-filled', 'drum-rest', 'staff-from-engine', 'join-groups', 'percussion-system', 'several-lines', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'first-column', 'repeat-sign', 'usual-carried',
+NAMES = {'rest-asked', 'first-ending', 'ending-longer', 'order-bound', 'reading-gap', 'other-reading', 'fermata-homr', 'cut-short', 'past-end', 'length-other', 'not-filled', 'drum-rest', 'staff-from-engine', 'join-groups', 'percussion-system', 'several-lines', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'first-column', 'repeat-sign', 'usual-carried',
          'both-read-length', 'cut-to-metre', 'single-reading-length', 'keyboard-no-cross', 'usual-length', 'homr-silent',
          'undot', 'tenor-octave', 'octave-clef-image', 'clef-vote', 'second-reading', 'length', 'rest-or-notes', 'doubling',
          'fermata-vote', 'silent-bar', 'tie-union', 'slur-new-word', 'chord-tie', 'page-tie', 'voice-lines', 'ottava',
@@ -23,7 +23,7 @@ GOOD = dict(why='a reason for any score', thresholds=[('gap', 1.5, 'staff spacin
 @pytest.mark.parametrize('change', [dict(why=''), dict(why='as on p5 of the hymn'), dict(why='as in score 047'),
                                     dict(thresholds=[('gap', 1.5, 'staff spacing', '')]),
                                     dict(thresholds=[('gap', 1.5, 'staff spacing')]), dict(thresholds=[('gap', 'wide', 'x', 'y')]),
-                                    dict(reads=['engine']), dict(evidence=['a hunch']), dict(makes='anything')])
+                                    dict(reads=['engine']), dict(evidence=['a hunch']), dict(makes='anything'), dict(off=' '), dict(off=True)])
 def test_a_registration_that_lacks_anything_is_refused(change):
     with pytest.raises(ValueError):
         rules.register('test-rule', **dict(GOOD, **change))
@@ -78,3 +78,22 @@ def test_every_value_named_as_evidence_is_the_field_of_some_decision():
     made |= set(re.findall(r"\['([a-z_]+)'\] = ", code))                                         # a field a watched rule sets
     assert rules.FIELDS <= made, sorted(rules.FIELDS - made)
     assert all(set(r.evidence) <= rules.EVIDENCE | {e for e in r.evidence if e.startswith('image:')} for r in rules.REGISTRY.values())
+
+
+def test_a_rule_registered_as_off_is_used_only_when_asked_for():
+    off = {r.name for r in rules.REGISTRY.values() if r.off}
+    assert 'rest-asked' in off and 'doubling' not in off
+    assert rules.not_in_use({}) == off
+    assert rules.not_in_use(dict(CSA_USE_RULES='rest-asked')) == off - {'rest-asked'}
+    assert rules.not_in_use(dict(CSA_SKIP_RULES='doubling,undot')) == off | {'doubling', 'undot'}
+    assert rules.not_in_use(dict(CSA_SKIP_RULES='doubling', CSA_USE_RULES='doubling')) == off | {'doubling'}     # left out wins
+    for name in ('CSA_SKIP_RULES', 'CSA_USE_RULES'):
+        with pytest.raises(AssertionError):
+            rules.not_in_use({name: 'no-such-rule'})
+
+
+def test_the_rules_in_use_are_worked_out_from_the_environment():
+    import subprocess
+    said = lambda **env: subprocess.run([sys.executable, '-c', "import rules; print(rules.on('rest-asked'), rules.on('doubling'))"], capture_output=True, text=True,
+                                        env=dict({k: v for k, v in os.environ.items() if not k.startswith('CSA_')}, PYTHONPATH=os.path.dirname(rules.__file__), **env)).stdout.split()
+    assert said() == ['False', 'True'] and said(CSA_USE_RULES='rest-asked') == ['True', 'True'] and said(CSA_SKIP_RULES='doubling') == ['False', 'False']

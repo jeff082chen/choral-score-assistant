@@ -26,6 +26,8 @@ A rule is registered with
   makes       the kind of decision it makes: choice, length, layout, pitch, tie, mark, fill, octave; or prompt: it
               decides nothing and records no decision, it lists a bar for review (what counts of it is the items listed)
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
+  off         (only where it is so) why the rule is not in use unless asked for (CSA_USE_RULES=name,name): what was
+              measured against it. The code and its tests stay, for when it is mended
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
               of them off it decides more (the decisions that then appear under its name are expected)
 Where two readings of a bar differ and no rule decides between them (prefer-homr off), the reading that stands is
@@ -43,11 +45,11 @@ WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else
 FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
 EVIDENCE = WHERE | FIELDS | {'lyrics', 'page-text', 'time-signature', 'answers', 'model', 'voices'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave', 'prompt'}
-Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows')
+Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows off')
 REGISTRY = {}
 
 
-def register(name, why, thresholds, reads, evidence, makes, departs=None, follows=()):
+def register(name, why, thresholds, reads, evidence, makes, departs=None, follows=(), off=None):
     """enter a rule in the registry; anything missing or unknown is refused"""
     if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', name) or name in REGISTRY:
         raise ValueError(f'rule name {name!r}: empty, malformed or registered twice')
@@ -67,10 +69,12 @@ def register(name, why, thresholds, reads, evidence, makes, departs=None, follow
         raise ValueError(f'{name}: unknown kind of decision {makes!r}')
     if departs is not None and (not isinstance(departs, str) or not departs.strip()):
         raise ValueError(f'{name}: where the code departs from its reason, say how and why')
+    if off is not None and (not isinstance(off, str) or not off.strip()):
+        raise ValueError(f'{name}: a rule not in use says why')
     if not set(follows) <= set(REGISTRY):
         raise ValueError(f'{name}: follows rules not registered before it: {sorted(set(follows) - set(REGISTRY))}')
     REGISTRY[name] = Rule(name, why, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(evidence), makes, departs,
-                          tuple(follows))
+                          tuple(follows), off)
 
 
 register('staff-from-engine',
@@ -305,6 +309,11 @@ register('ending-longer',
          'it lists nothing else. Without the condition on the first bar of a system two more brackets would be named, and neither is an ending)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers'], makes='prompt', follows=['first-ending'])
 
+register('rest-asked',
+         'a thick line with a number stands for several bars of rest, and no engine reads it: where the image shows one, how many bars it stands for is asked. '
+         'Without it those bars are missing and everything behind them comes too early. What the user says about such a sign is done in any case',
+         thresholds=[], reads=[], evidence=['image:rest-sign'], makes='prompt',
+         off='on scores not seen before the detector found 2 signs, missed none and took 5 other things for one: too many questions about nothing')
 
 
 # The detectors: what the page image shows, measured where the engines do not tell or do not agree (pipeline/page_image.py,
@@ -495,7 +504,7 @@ detector('ottava', 'page_image.ottava_marks', "the 8 of an '8va' / '8vb' outside
                      ('near', 3, 'staff spacing after the mark where its first dash stands', OTTAVA_SET),
                      ('blank', 2.5, 'staff spacing of nothing that ends the line', OTTAVA_SET)],
          reads=['gray', 'staves'], used_by=['ottava'])
-BEFORE = 'set before the outcomes on 001-121 were looked at; there 7 signs of 7 found and nothing else'
+BEFORE = 'set before the outcomes on 001-121 were looked at; there 7 signs of 7 found and nothing else; on scores not seen before 2 found, 5 other things taken for one'
 detector('rest-sign', 'page_image.rest_signs', 'the signs for several bars of rest: a thick line along the middle of a staff with a short '
          'upright stroke at both ends, joined to nothing else',
          thresholds=[GREY,
@@ -508,7 +517,7 @@ detector('rest-sign', 'page_image.rest_signs', 'the signs for several bars of re
                      ('ends_to', 2.5, 'staff spacing: the height of the strokes', BEFORE), ('end', 0.5, 'staff spacing: the width of an end', BEFORE),
                      ('past_line', 0.2, 'staff spacing: a stroke is higher than the line is thick', BEFORE),
                      ('connectivity', 8, 'neighbours', CONVENTION)],
-         reads=['gray'], used_by=['voices'])
+         reads=['gray'], used_by=['rest-asked'])
 detector('fermata', 'page_image.fermata_marks', 'fermatas outside the staves: a thin arc with a dot at its middle',
          thresholds=[('ink', 150, 'grey level (0 black, 255 white)', UNMEASURED),
                      ('dot', 0.2, 'staff spacing: the least side of the dot; how far apart its sides; and the arc width the dot may stand off its middle', UNMEASURED),
@@ -540,7 +549,16 @@ check_detectors()
 
 VALUES = {(r.name, t[0]): t[1] for r in REGISTRY.values() for t in r.thresholds}
 RULES = {r.name: r.why for r in REGISTRY.values()}      # name -> reason, as dev/ablate.py lists them
-SKIP = {x for x in os.environ.get('CSA_SKIP_RULES', '').split(',') if x}
+
+
+def not_in_use(env):
+    """the rules left out: the ones registered as off that CSA_USE_RULES does not name, and the ones CSA_SKIP_RULES names"""
+    skip, use = ({x for x in env.get(k, '').split(',') if x} for k in ('CSA_SKIP_RULES', 'CSA_USE_RULES'))
+    assert skip | use <= set(REGISTRY), sorted((skip | use) - set(REGISTRY))
+    return skip | {r.name for r in REGISTRY.values() if r.off} - use
+
+
+SKIP = not_in_use(os.environ)
 
 
 def value(name, threshold):
@@ -553,5 +571,3 @@ def on(name):
     assert name in REGISTRY, name
     return name not in SKIP
 
-
-assert SKIP <= set(REGISTRY), sorted(SKIP - set(REGISTRY))
