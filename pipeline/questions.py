@@ -290,6 +290,7 @@ def find(fused, voices, answers, tops=None):
                             f'{opening[0]["bpm"]:g} quarter notes a minute. If the score prints another note, answer with the quarter notes a '
                             f'minute, for {opening[0]["printed"]}: '
                             + ', '.join(f'{note} "tempo {opening[0]["printed"] * q:g}"' for note, q in NOTES_COUNTED) + '; otherwise no answer is needed.'))
+    qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
         qs += playing_order.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
     return qs
@@ -353,8 +354,12 @@ def percussion_questions(work, systems):
 def advice(q, s, ids):
     """the lines under a question that say how to answer it; s is the system it is about, ids the short names of the
     layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
-    if q['kind'] in ('percussion', 'tempo', 'playing order'):          # the note of the question says what an answer would be
+    if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
         return ['If this is right, no answer is needed.', '']
+    if q['kind'] == 'playing order':                    # its note says when none is needed
+        return []
+    if q['kind'] == 'bars of rest':
+        return ['If there is no such sign in the picture, no answer is needed.', '']
     if q['kind'] == 'set aside':
         n = len(q['aside']['staves'])
         names = ', '.join(['S', 'A', 'T', 'B', 'piano', 'piano'][:n]) if n <= 6 else 'S, A, ...'

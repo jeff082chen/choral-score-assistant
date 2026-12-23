@@ -11,6 +11,7 @@ them the number every bar is counted by (numbers). answers.json "rests", by the 
   {"p2.s1.b2": {"before": 16}}      16 bars of rest before that bar ("after": behind it; "is": the bar read is the sign)
 """
 import collections, re
+import bars as BAR
 
 MOST_TIMES = 10
 MOST_RESTS = 200
@@ -221,6 +222,57 @@ def rests_done(fused, out):
     first = next((i for i, (a, b) in enumerate(zip(old, new)) if a != b), min(len(old), len(new)))
     return (f'the bars are counted anew from bar {first + 1} on: the piece now has {len(new)} bars (before: {len(old)}). All of this answer was read by '
             'the numbers as they were; the next one goes by the new list in questions.md')
+
+
+def rest_places(found, s):
+    """Between which bars of a system the signs for several bars of rest stand (page_image.rest_signs of every staff). The engines
+    leave such a bar out and the bar lines about it are not to be relied on: the place follows from where the notes and rests
+    of the bars stand. found: [(staff, left, right)] -> [dict(col, side, signs, staves)], side as in answers.json "rests": 'before' bar
+    col, 'after' the last one, or 'is': all that was read as bar col stands at the sign itself (its number read as notes)"""
+    sp = s['staves'][0]['spacing']; at = []
+    for c in range(s['ncol']):
+        at.append([e['pos'][0] for st in s['staves'] for es in (BAR.adopted(st['bars'][c]), BAR.reading(st['bars'][c], 'homr')) for e in es or [] if e.get('pos')])
+        if not at[-1] and s.get('extents'):
+            at[-1] = [sum(s['extents'][c]) / 2]
+    signs = []                  # one for the staves it stands on
+    for k, a, b in sorted(found, key=lambda x: x[1]):
+        if signs and a < signs[-1][1]:
+            signs[-1][1] = max(b, signs[-1][1]); signs[-1][2].add(k)
+        else:
+            signs.append([a, b, {k}])
+    out = []
+    for a, b, on in signs:
+        col, side = next(((c, 'is') for c, xs in enumerate(at) if xs and a - sp <= min(xs) and max(xs) <= b + sp), None) or \
+            next(((c, 'before') for c, xs in enumerate(at) if xs and min(xs) > (a + b) / 2), None) or (s['ncol'] - 1, 'after')
+        if out and (out[-1]['col'], out[-1]['side']) == (col, side):
+            out[-1]['signs'] += 1; out[-1]['staves'] = max(out[-1]['staves'], len(on))
+        else:
+            out.append(dict(col=col, side=side, signs=1, staves=len(on)))
+    return out
+
+
+def rests_open(voices, systems, rests):
+    """the signs for several bars of rest the user has not said a number for yet -> [(index of the system, the sign)]"""
+    return [(si, r) for si, (s, v) in enumerate(zip(systems, voices['systems'])) for r in (v.get('evidence') or {}).get('rest_signs') or []
+            if r['side'] not in ((rests or {}).get(f'p{s["page"]}.s{s["system"]}.b{r["col"]}') or {})]
+
+
+def rests_asked(voices, systems, rests):
+    """the questions about them"""
+    qs = []; no = numbers(systems)
+    for si, r in rests_open(voices, systems, rests):
+        s = systems[si]; n = no[si][r['col']]; many = r['signs'] > 1
+        answer = f'bar {n} is N bars of rest' if r['side'] == 'is' else f'{r["side"]} bar {n} rest N bars'
+        qs.append(dict(kind='bars of rest', system=si, page=s['page'], bar=n,
+                       note=(f'{r["signs"]} signs for several bars of rest (thick lines with a number over each) stand' if many else
+                             'A sign for several bars of rest (a thick line with a number over it) stands')
+                            + (f' where bar {n} was read' if r['side'] == 'is' else f' {r["side"]} bar {n}')
+                            + (f', on {r["staves"]} of {len(s["staves"])} staves' if r['staves'] < len(s['staves']) else '')
+                            + '. These bars are not in the files: everything behind them comes too early. The number is not read by this program. '
+                            + (f'Add the numbers up and answer "{answer}"' if many else f'Answer "{answer}", with N the number printed over it')
+                            + f'. The bars behind it are then counted {"N - 1" if r["side"] == "is" else "N"} higher; all bar numbers in one answer are those of the list '
+                            f'above. {COUNTED}'))
+    return qs
 
 
 def said_order(order, systems):

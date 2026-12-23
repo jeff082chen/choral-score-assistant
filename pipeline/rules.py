@@ -474,6 +474,20 @@ detector('ottava', 'page_image.ottava_marks', "the 8 of an '8va' / '8vb' outside
                      ('near', 3, 'staff spacing after the mark where its first dash stands', OTTAVA_SET),
                      ('blank', 2.5, 'staff spacing of nothing that ends the line', OTTAVA_SET)],
          reads=['gray', 'staves'], used_by=['ottava'])
+BEFORE = 'set before the outcomes on 001-121 were looked at; there 7 signs of 7 found and nothing else'
+detector('rest-sign', 'page_image.rest_signs', 'the signs for several bars of rest: a thick line along the middle of a staff with a short '
+         'upright stroke at both ends, joined to nothing else',
+         thresholds=[GREY,
+                     ('strip', 2, 'staff spacing: how far past the staff is looked', 'changed once after a first run: without it 23 beams whose heads '
+                      'stand outside the staff were taken for the sign'),
+                     ('thick_from', 0.45, 'staff spacing', BEFORE), ('thick_to', 1.6, 'staff spacing', BEFORE),
+                     ('thin', 3, 'pixels: the least height of an opening', CONVENTION),
+                     ('long', 4, 'staff spacing', BEFORE), ('off_middle', 0.3, 'staff spacing', BEFORE),
+                     ('no_line', 0.35, 'staff spacing: thicker than a staff line; how far the strokes reach past the middle', BEFORE),
+                     ('ends_to', 2.5, 'staff spacing: the height of the strokes', BEFORE), ('end', 0.5, 'staff spacing: the width of an end', BEFORE),
+                     ('past_line', 0.2, 'staff spacing: a stroke is higher than the line is thick', BEFORE),
+                     ('connectivity', 8, 'neighbours', CONVENTION)],
+         reads=['gray'], used_by=['voices'])
 detector('fermata', 'page_image.fermata_marks', 'fermatas outside the staves: a thin arc with a dot at its middle',
          thresholds=[('ink', 150, 'grey level (0 black, 255 white)', UNMEASURED),
                      ('dot', 0.2, 'staff spacing: the least side of the dot; how far apart its sides; and the arc width the dot may stand off its middle', UNMEASURED),

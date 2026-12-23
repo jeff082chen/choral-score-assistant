@@ -596,6 +596,11 @@ def report(out, text=None):
         L += ['', '## Playing order', '', f'The bars are played in this order: {x["bars"]}.' + (f' Repeats after a jump: {"; ".join(x["repeats_after_a_jump"])}.' if x['repeats_after_a_jump'] else '')]
         L += [f'- NOT APPLIED: {n}' for n in x['not_applied']]
         L += [f'- page {d["page"]}: "{d["text"]}" is printed and not followed' for d in x['printed_not_followed']]
+    if exp.get('rests_missing'):
+        L += ['', '## Bars of rest that are missing', '',
+              'A thick line with a number stands for several bars of rest. How many was not said, so they are not in the files and everything behind them comes too early:', '']
+        L += [f'- page {x["page"]}, system {x["system"]}: ' + (f'{x["signs"]} signs' if x['signs'] > 1 else 'a sign')
+              + (f' read as bar {x["bar"]}' if x['side'] == 'is' else f' {x["side"]} bar {x["bar"]}') for x in exp['rests_missing']]
     if exp.get('rests_put_in'):
         L += ['', '## Bars of rest put in by your answer', '', 'No voice, piano or percussion sounds in them. Each is as long as the time signature before it says:', '']
         L += [f'- bars {x["first"]}-{x["last"]} (page {x["page"]}): {x["bars"]} bars of {x["length"]} quarter notes' + (f'; the bar after them is in {x["then"]}: if that began before the rest, its length is wrong' if x['then'] else '')

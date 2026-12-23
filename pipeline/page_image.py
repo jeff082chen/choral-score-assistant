@@ -474,6 +474,40 @@ def ottava_marks(gray, spacing, staff_rows):
     return [(x, y, x + w, y + h, x + w if e is None else e) for (x, y, w, h, w8), e in zip(out, ends)]
 
 
+def rest_signs(gray, top, bottom, xa, xb, sp):
+    """The signs for several bars of rest on a staff: a thick line along its middle, four spaces long or longer, with a short
+    upright stroke at both ends, joined to nothing else. The strip reaches two spaces past the staff: a beam between two stems
+    looks the same when its heads, outside the staff, are cut off. -> [(left, right)] in the image"""
+    import cv2, numpy as np
+    y0 = max(0, int(top - 2 * sp)); x0 = max(0, int(xa))
+    ink = (gray[y0:int(bottom + 2 * sp) + 1, x0:int(xb)] < 140).astype(np.uint8)
+    if ink.size == 0:
+        return []
+    thick = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((max(3, int(0.45 * sp)), int(4 * sp)), np.uint8))
+    n, _, stats, cen = cv2.connectedComponentsWithStats(thick, 8)
+    if n < 2:
+        return []
+    whole = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((max(3, int(0.35 * sp)), 1), np.uint8))       # without the staff lines
+    _, lab, box, _ = cv2.connectedComponentsWithStats(whole, 8)
+    mid = (top + bottom) / 2 - y0; out = []
+    for (x, y, w, h, _), (_, cy) in zip(stats[1:], cen[1:]):
+        if not (0.45 * sp <= h <= 1.6 * sp and w >= 4 * sp and abs(cy - mid) <= 0.3 * sp):
+            continue
+        i = lab[int(cy), x + w // 2]
+        if not i:
+            continue
+        bx, _, bw, bh, _ = box[i]
+        if bw > w + sp or bh > 2.5 * sp:            # joined to other ink
+            continue
+        e = max(2, int(0.5 * sp)); ends = []
+        for a in (bx, bx + bw - e):
+            rows = np.where((lab[:, max(0, a):a + e] == i).any(axis=1))[0]
+            ends.append((rows.min(), rows.max() + 1))
+        if all(d - u >= sp and u < mid - 0.35 * sp and d > mid + 0.35 * sp and d - u > h + 0.2 * sp for u, d in ends):
+            out.append((int(x + x0), int(x + w + x0)))
+    return out
+
+
 def fermata_marks(gray, spacing, staff_rows):
     """Fermatas, found by their shape: outside the staves, a thin arc with a dot at its middle, inside its span (under
     the arc, or over it when the fermata hangs below the staff). The engines miss some and read none that stands

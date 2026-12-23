@@ -871,6 +871,10 @@ def main():
         rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.not_done(order, said_order),
                                     repeats_after_a_jump=sorted({'taken' if j['repeats'] else 'not taken (the convention)' for j in said_order['jumps']}),
                                     printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left])
+    missing = playing_order.rests_open(voices, fused['systems'], answers.get('rests'))
+    if missing:     # signs for several bars of rest nobody gave a number for: those bars are not in the files
+        rep['rests_missing'] = [dict(page=fused['systems'][si]['page'], system=fused['systems'][si]['system'] + 1, side=r['side'], signs=r['signs'],
+                                     bar=playing_order.numbers(fused['systems'])[si][r['col']]) for si, r in missing]
     put = [i for i, b in enumerate(bars) if b.get('put_in')]
     if put:         # the bars of rest the user put in, a run of them in one line
         runs = [[i for _, i in g] for _, g in itertools.groupby(enumerate(put), key=lambda x: x[1] - x[0])]

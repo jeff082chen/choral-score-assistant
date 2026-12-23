@@ -19,6 +19,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import ocr  # noqa: E402
 import playing_order  # noqa: E402
+from page_image import rest_signs  # noqa: E402
 
 EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
@@ -445,9 +446,13 @@ def analyse(job_path, fused, lang='eng'):
             right = s['extents'][-1][1] if s.get('extents') else gray_by_page[p].shape[1]
             over = max([sp + o['staves'][-1]['bottom'] for o in systems if o['page'] == p and o['staves'][-1]['bottom'] < top['top']], default=0)
             marks = marks_over(gray_by_page[p], top, right, over, lang)
+        signs = [(k, a, b) for k, st in enumerate(s['staves']) for a, b in
+                 (rest_signs(gray_by_page[p], st['top'], st['bottom'], s['extents'][0][0], s['extents'][-1][1], st['spacing'])
+                  if gray_by_page[p] is not None and s.get('extents') else [])]
         events = tempo_events(above, marks, s.get('extents') or [(top['x0'], top['x1'])], sp)
         term = None if info else tempo_term(above, s.get('extents') or [(top['x0'], top['x1'])], sp)       # of the piece's first system: questions.py shows it
         info.append(dict(staves=rec, tempo=events, **(dict(tempo_term=term) if term else {}),
+                         **(dict(rest_signs=playing_order.rest_places(signs, s)) if signs else {}),
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     os.makedirs(os.path.dirname(mpath), exist_ok=True)
     dump_atomic(margins, mpath, ensure_ascii=False)
