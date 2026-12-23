@@ -1,5 +1,7 @@
 """The playing order is worked out in a bounded number of steps (playing_order.most_steps): a fault that sends it round in
-a circle ends with a message, not with a program that stands still."""
+a circle ends with a message, not with a program that stands still.
+One fault these tests do not name: with the count of the steps itself taken out there is no bound, and they do not fail
+but run for ever; only a time limit on the run shows that."""
 import os, random, sys, types
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
