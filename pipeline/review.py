@@ -28,7 +28,8 @@ Reasons, strongest first:
   other-reading    the page was fused twice, the other fusion could not settle the bar and had taken other notes in it
                    (corrections.other_reading); not listed where length-other names the whole bar
   ending-longer    another bracket numbered 1 was read inside a repeat, before the bar its first ending is taken to begin at
-                   (playing_order.longer_endings): one item for the bar of that bracket, all staves (unit "bar")
+                   (playing_order.longer_endings): one item for the bar of that bracket, all staves (unit "bar"). Where
+                   it is the only other one the ending is played from it
   length-other     the page was read twice by Audiveris, and the two fusions take the bar to be of different lengths: one item
                    for the bar, not one for each of its staves (unit "bar")
   single           only one engine read the bar (listed with --include single)
@@ -60,7 +61,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'drum-rest': 'only one engine read this bar of a percussion staff, and read no note in it: strokes or a repeat sign may be printed there',
        'other-reading': 'another reading of the page left this bar in doubt, with other notes than those kept',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
-       'ending-longer': 'the first ending of a repeat may begin at this bar',      # and what is taken: ending_items
+       'ending-longer': 'the first ending of a repeat is played from this bar, or may begin at it',      # which of the two: ending_items
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',

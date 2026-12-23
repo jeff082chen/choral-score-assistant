@@ -304,10 +304,12 @@ register('first-ending',
          reads=['audiveris', 'homr'], evidence=['answers'], makes='mark')
 register('ending-longer',
          'where another bracket numbered 1 was read inside a repeat before the bar its first ending is taken to begin at, and not at the first bar of a '
-         'system, the ending may be longer than taken (a bracket printed in two pieces is read as two): listed for review and in the report, and '
-         'the playing order is not changed (UNVERIFIED: thought of after the one such ending of the development scores was seen, where it is right; there '
-         'it lists nothing else. Without the condition on the first bar of a system two more brackets would be named, and neither is an ending)',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['answers'], makes='prompt', follows=['first-ending'])
+         'system, the ending is played from that bracket (a bracket printed in two pieces is read as two) and listed for review and in the report; where '
+         'several others were read it is only listed. The condition and the bars it gives were fixed before scores not seen before were looked at: right '
+         'at 5 places of 5 there, and at the one of the development scores it was thought of after. That such an ending is played and not only listed was '
+         'decided after that outcome, and 6 right of 6 do not rule out one wrong in three. Without the condition on the first bar of a system two more '
+         'brackets of the development scores would be taken, and neither is an ending',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['answers'], makes='mark', follows=['first-ending'])
 
 register('rest-asked',
          'a thick line with a number stands for several bars of rest, and no engine reads it: where the image shows one, how many bars it stands for is asked. '

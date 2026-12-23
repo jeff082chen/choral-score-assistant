@@ -358,9 +358,10 @@ def endings_not_done(bars, said):
 def longer_endings(bars, said=None):
     """The first endings that may begin earlier than the program takes them to: inside the same repeat, before the bar taken, another
     bracket numbered 1 was read, and not at the first bar of a system, where the engines see many that are not there (rules:
-    ending-longer). Not where the user has said what the ending is. -> [dict(first, last: the bars taken, from 0; others: the
-    bars of the other brackets, the nearest first)]"""
-    out = []; told = {b for _, b in (said or {}).get('endings') or []}
+    ending-longer). Not where the user has said what the ending is. -> [dict(first, last: the bars taken by first-ending, from 0;
+    others: the bars of the other brackets, the nearest first; taken: the bar the ending is played from instead, where there is
+    one other bracket only (lengthen))]"""
+    out = [b['lengthened'] for b in bars if b.get('lengthened')]; told = {b for _, b in (said or {}).get('endings') or []}
     for i, b in enumerate(bars if rules.on('ending-longer') else []):
         if not b['repeat_end'] or b.get('ending') != 1 or i in told:
             continue
@@ -376,13 +377,27 @@ def longer_endings(bars, said=None):
                 others.append(k)
         if others:
             out.append(dict(first=j, last=i, others=others))
-    return out
+    return sorted(out, key=lambda x: x['last'])
+
+
+def lengthen(bars, said=None):
+    """play the first endings from the other bracket where longer_endings names one: a bracket printed in two pieces is read as two. Where
+    it names several nothing says which of them it is: those stay as they are taken, and are only listed"""
+    for x in longer_endings(bars, said):
+        if len(x['others']) == 1:
+            x['taken'] = x['others'][0]; bars[x['last']]['lengthened'] = x
+            for b in bars[x['taken']:x['first']]:
+                b['ending'] = 1
 
 
 def said_longer(x):
     """a first ending that may be longer, for the review list and the report"""
     first, last, others = x['first'] + 1, x['last'] + 1, [k + 1 for k in x['others']]
     taken = f'bars {first}-{last} are' if last > first else f'bar {last} is'
+    if 'taken' in x:
+        return (f'bars {x["taken"] + 1}-{last} are played as the first ending: a bracket numbered 1 was read at bar {x["taken"] + 1} and another at bar {first}, '
+                f'inside the same repeat, and they are taken for one printed in two pieces. If that is not right, answer "{taken} the first ending" '
+                f'(the bars from {x["taken"] + 1} to {first - 1} are then played every time) or "{taken} no first ending"')
     return (f'{taken} taken as the first ending; another bracket numbered 1 was read at bar {" and at bar ".join(map(str, others))}, inside the same repeat. '
             f'If the first ending begins there, the bars from there to bar {first - 1} are played once too often. Then answer '
             + ' or '.join(f'"bars {k}-{last} are the first ending"' for k in others) + '; if it does not, no answer is needed')

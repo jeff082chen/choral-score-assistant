@@ -8,7 +8,7 @@ import export, playing_order as P  # noqa: E402
 def read(n, starts=(), ends=(), **brackets):
     """n bars counted from 1, with the numbers of the brackets read at them: b4='1'. The brackets are what either engine
     saw or both (fuse.py joins them), so a 1 both engines report is the same here as the 1 of one"""
-    return [dict(repeat_start=i in starts, repeat_end=i in ends, ending=None, ending_starts=list(brackets.get(f'b{i}', ''))) for i in range(1, n + 1)]
+    return [dict(page=1, system=0, repeat_start=i in starts, repeat_end=i in ends, ending=None, ending_starts=list(brackets.get(f'b{i}', ''))) for i in range(1, n + 1)]
 
 
 def played(b):
@@ -114,19 +114,39 @@ def test_an_answer_the_wrong_way_round_or_of_no_bar_is_told():
         assert not told and why in bad[0] and not out.get('order')
 
 
-def test_a_second_bracket_1_inside_the_repeat_is_said_and_changes_nothing():
+def test_a_bracket_read_in_two_pieces_is_one_ending_and_that_is_said():
     order, _, longer = answered(read(12, [2], [9], b4='1', b9='1'))
-    assert order == '1-9, 2-8, 10-12' and longer == [dict(first=8, last=8, others=[3])]
+    assert order == '1-9, 2-3, 10-12' and longer == [dict(first=8, last=8, others=[3], taken=3)]
     said = P.said_longer(longer[0])
-    assert 'bar 9 is taken as the first ending' in said and 'read at bar 4' in said and 'from there to bar 8 are played once too often' in said and '"bars 4-9 are the first ending"' in said
-    assert P.said_longer(dict(first=7, last=8, others=[4, 2])).count('"bars ') == 2
+    assert 'bars 4-9 are played as the first ending' in said and 'read at bar 4 and another at bar 9' in said
+    assert '"bar 9 is the first ending" (the bars from 4 to 8 are then played every time) or "bar 9 is no first ending"' in said
     # two endings side by side: the bracket belongs to the first of them alone
-    assert answered(read(12, [2], [8, 9], b4='1', b8='1', b9='1'))[2] == [dict(first=7, last=7, others=[3])]
+    order, _, longer = answered(read(12, [2], [8, 9], b4='1', b8='1', b9='1'))
+    assert longer == [dict(first=7, last=7, others=[3], taken=3)] and order.startswith('1-8, 2-3, 9')
+    # two repeats, each with its own
+    order, _, longer = answered(read(15, [2, 8], [5, 13], b3='1', b5='1', b10='1', b12='1'))
+    assert order == '1-5, 2, 6-13, 8-9, 14-15' and [(x['taken'], x['first'], x['last']) for x in longer] == [(2, 4, 4), (9, 11, 12)]
 
 
-def test_the_prompt_can_be_switched_off(monkeypatch):
+def test_the_answers_in_the_report_undo_it():
+    import re
+    b = lambda: read(12, [2], [9], b4='1', b8='1')
+    back, none = re.findall('"(.*?)"', P.said_longer(answered(b())[2][0]))
+    assert (back, none) == ('bars 8-9 are the first ending', 'bars 8-9 are no first ending')
+    assert answered(b(), back) == ('1-9, 2-7, 10-12', [], []) and answered(b(), none) == ('1-9, 2-12', [], [])
+
+
+def test_where_several_other_brackets_were_read_nothing_is_changed():
+    order, _, longer = answered(read(12, [2], [9], b3='1', b5='1', b9='1'))
+    assert order == '1-9, 2-8, 10-12' and longer == [dict(first=8, last=8, others=[4, 2])]
+    said = P.said_longer(longer[0])
+    assert 'bar 9 is taken as the first ending' in said and 'read at bar 5 and at bar 3' in said and 'from there to bar 8 are played once too often' in said
+    assert '"bars 5-9 are the first ending" or "bars 3-9 are the first ending"' in said
+
+
+def test_it_can_be_switched_off_alone(monkeypatch):
     monkeypatch.setattr(P.rules, 'SKIP', {'ending-longer'})
-    assert not answered(read(12, [2], [9], b4='1', b9='1'))[2]
+    assert answered(read(12, [2], [9], b4='1', b9='1')) == ('1-9, 2-8, 10-12', [], [])
 
 
 def test_where_no_longer_ending_is_said():
@@ -146,7 +166,9 @@ def test_the_first_bar_read_of_a_system_is_its_first_also_behind_bars_put_in():
     for i, x in enumerate(b):
         x.update(page=1, system=i // 5)
     export.first_endings(b)
-    b[6]['ending'] = b[7]['ending'] = None
+    for x in b:
+        x['ending'] = None; x.pop('lengthened', None)
+    b[8]['ending'] = 1
     assert [x['others'] for x in P.longer_endings(b)] == [[6]]
     b[5]['put_in'] = True
     assert not P.longer_endings(b)
@@ -176,11 +198,12 @@ def test_it_is_listed_and_reported_and_goes_when_answered(tmp_path, monkeypatch)
                 [i for i in json.load(open(root / 'out' / 'review' / 'review.json'))['items'] if i['reason'] == 'ending-longer'])
     exp, md, items = files(tmp_path / 'a')
     x, = exp['first_endings_unsure']; i, = items
-    assert (x['bar'], x['last'], x['others'], x['page']) == (6, 6, [3], 1) and '"bars 3-6 are the first ending"' in x['why']
-    assert '## First endings that may be longer' in md and x['why'] in md and 'NOT APPLIED' not in md
+    assert (x['bar'], x['last'], x['others'], x['page'], x['taken']) == (6, 6, [3], 1, 3) and 'bars 3-6 are played as the first ending' in x['why']
+    assert exp['first_endings'] == [2, 3, 4, 5] and exp['bars_played'] == 8
+    assert '## First endings of more bars than one bracket shows' in md and x['why'] in md and 'NOT APPLIED' not in md
     assert (i['bar'], i['page'], i['system'], i['bar_in_system'], i['unit']) == (3, 1, 1, 3, 'bar') and x['why'] in i['why']
     exp, md, items = files(tmp_path / 'b', dict(endings=[{'from': 'p1.s0.b2', 'to': 'p1.s0.b5'}]))
-    assert 'first_endings_unsure' not in exp and 'may be longer' not in md and not items and 'in this order: 1-6, 1-2.' in md
+    assert 'first_endings_unsure' not in exp and 'more bars than one bracket' not in md and not items and 'in this order: 1-6, 1-2.' in md
     exp, md, _ = files(tmp_path / 'c', dict(endings=[{'from': 'p1.s0.b1', 'to': 'p1.s0.b3'}]))
     assert '- NOT APPLIED: bars 2-4 are not taken as a first ending: no repeat ends with bar 4' in md
     exp, md, items = files(tmp_path / 'd', dict(endings=[{'from': 'p1.s0.b5', 'to': 'p1.s0.b5'}]))         # it is as it was taken
