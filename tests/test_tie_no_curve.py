@@ -85,6 +85,17 @@ def test_two_voices_on_one_note(tmp_path):
     assert len(K.tie_places([system([st])])) == 1
 
 
+def test_of_two_events_with_the_same_tied_note_neither_is_judged():
+    one, c = note(0, 2, 'C5', ties=[True]), note(2, 2, 'C5')
+    def places(*first):
+        evs = [dict(e) for e in first] + [c]
+        st = staff([bar(evs, a=evs, h=[dict(e, ties=[False], pos=(200 + 50 * int(e['onset']), Y)) for e in evs])], role='voice'); st['lyric_text'] = dict(bands=[])
+        return [(x[3], x[4]) for x in K.tie_places([system([st])])]
+    assert places(one) == [(0, [0])]                                              # alone it is judged
+    assert places(one, one) == []                                                 # not the first, not the second
+    assert places(one, dict(one, ties=[False])) == places(dict(one, ties=[False]), one) == []
+
+
 def test_a_tie_over_the_bar_line_and_a_chord_tied_in_part():
     two = lambda t: note(0, 4, 'C5', ties=[t]); st = staff([bar([two(True)], a=[two(True)], h=[dict(two(False), pos=(200, Y))]), bar([two(False)], a=[two(False)], h=[dict(two(False), pos=(300, Y))])], role='voice')
     st['lyric_text'] = dict(bands=[])
