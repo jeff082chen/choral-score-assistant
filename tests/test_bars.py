@@ -42,11 +42,12 @@ def test_a_record_of_other_files_is_not_merged(tmp_path, capsys):
     fused = fusion_of([])
     (tmp_path / 'fused.json').write_text(json.dumps(fused)); (tmp_path / 'voices.json').write_text('{}')
     assert bars.state(str(tmp_path)) == 'none'
-    rec = dict(fused=bars.digest(str(tmp_path / 'fused.json')), voices=bars.digest(str(tmp_path / 'voices.json')),
-               top={'grace_checks': {'asked': 0}}, bars={})
+    staff = lambda role, name: json.dumps(dict(systems=[dict(staves=[dict(role=role, voices=[name])])]))
+    (tmp_path / 'voices.json').write_text(staff('voice', 'S'))
+    rec = dict(bars.made_from(str(tmp_path)), top={'grace_checks': {'asked': 0}}, bars={})
     (tmp_path / 'adopted.json').write_text(json.dumps(rec))
     assert bars.state(str(tmp_path)) == 'merged' and bars.fusion(str(tmp_path))['grace_checks'] == {'asked': 0}
-    (tmp_path / 'voices.json').write_text('{"changed": 1}')
+    (tmp_path / 'voices.json').write_text(staff('voice', 'A'))         # any change of the file
     assert bars.state(str(tmp_path)) == 'stale' and 'grace_checks' not in bars.fusion(str(tmp_path))
     assert 'not used' in capsys.readouterr().err
     assert bars.rules(str(tmp_path)) == fused

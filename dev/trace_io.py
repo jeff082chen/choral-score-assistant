@@ -74,8 +74,7 @@ def main():
             if key == 'export':          # where grace_check.py would have written its record
                 import bars, json
                 work = os.path.join(job, 'work')
-                rec = dict(fused=bars.digest(os.path.join(work, bars.FUSED)), voices=bars.digest(os.path.join(work, 'voices.json')),
-                           top={}, bars={})
+                rec = dict(bars.made_from(work), top={}, bars={})
                 json.dump(rec, open(os.path.join(work, bars.ADOPTED), 'w'))
             trace = os.path.join(tmp, key + '.strace')
             r = subprocess.run(['strace', '-f', '-q', '-e', 'trace=' + CALLS, '-o', trace] + cmd, capture_output=True, text=True)

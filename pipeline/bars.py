@@ -7,8 +7,7 @@ adopted (fuse.decide, the corrections, grace_check.py's grace check):
   adopted(bar)                          the adopted events (None in a bar not decided yet)
 
 The fusion itself is two files with one writer each: work/fused.json, what fuse.py made by its rules, and
-work/adopted.json, what grace_check.py changed in it with the local model (the grace notes it saw; only when the
-model ran). The steps read them only through these two, by where they stand in the run:
+work/adopted.json, what grace_check.py changed in it with the local model's answers (the grace notes it saw). The steps read them only through these two, by where they stand in the run:
 
   rules(work)      the fusion as fuse.py's rules left it: the steps before grace_check.py (percussion, voices, answer,
                    questions, run.py's check for cross noteheads), which never see an earlier run's model
@@ -18,8 +17,8 @@ model ran). The steps read them only through these two, by where they stand in t
 adopted.json: {"fused": sha256 of the fused.json it was made from, "voices": the same of voices.json,
 "top": {key: value}, "bars": {"page.system.staff.col": {key: value}}}: the keys of the fusion and of its bars whose
 value grace_check.py changed, with their new value (null: the key was taken out). Written even when nothing changed,
-so that a missing file means that the model did not run. One that was not made from the fused.json and voices.json
-there now is not merged (run.py's report says so). "decisions": the decisions of the rules grace_check.py applied
+and by every run: top.grace_checks says whether the model was asked. One that was not made from the fused.json and the
+voices.json there now is not merged (export's report says so). "decisions": the decisions of the rules grace_check.py applied
 (grace-seen), in the form of work/decisions.json (pipeline/decisions.py); merge() does not read them."""
 import hashlib, json, os, sys
 
@@ -51,18 +50,22 @@ def digest(path):
     return hashlib.sha256(open(path, 'rb').read()).hexdigest() if os.path.exists(path) else None
 
 
+def made_from(work):
+    """what adopted.json holds for: these two files as they were"""
+    return dict(fused=digest(os.path.join(work, FUSED)), voices=digest(os.path.join(work, 'voices.json')))
+
+
 def rules(work):
     return json.load(open(os.path.join(work, FUSED)))
 
 
 def state(work):
-    """'none' (no adopted.json: the model did not run), 'merged', or 'stale' (made from other files: not merged)"""
+    """'none' (no adopted.json: the grace check did not run), 'merged', or 'stale' (made from other files: not merged)"""
     p = os.path.join(work, ADOPTED)
     if not os.path.exists(p):
         return 'none'
     rec = json.load(open(p))
-    same = rec.get('fused') == digest(os.path.join(work, FUSED)) and rec.get('voices') == digest(os.path.join(work, 'voices.json'))
-    return 'merged' if same else 'stale'
+    return 'merged' if {k: rec.get(k) for k in ('fused', 'voices')} == made_from(work) else 'stale'
 
 
 def fusion(work):

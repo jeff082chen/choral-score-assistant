@@ -28,7 +28,13 @@
 
 ## Grace notes
 
-- homr read a grace note at 4 places of the sung staves; the local model (m:2) saw one at 3 and none at 1. Those that stand are listed in review/ (reason: grace). The model could not be asked for the rest.
+- homr read a grace note at 4 places of the sung staves; the local model (m:2) saw one at 3 and none at 1. 3 were asked in this run; for 1 the answer of an earlier run is used, as the picture and the question are the same. Those that stand are listed in review/ (reason: grace).
+
+## Grace notes nobody confirmed
+
+- The local model could not be asked: at 2 places of the sung staves homr read a grace note that is not confirmed. 1 are played, as both engines read one; 1 are left out. Run again with the model to confirm them.
+- bar 2 (page 1, system 1, staff 1): left out
+- bar 4 (page 2, system 1, staff 2): played
 
 ## Not shown to the local model (no picture of the place could be cut from the page)
 

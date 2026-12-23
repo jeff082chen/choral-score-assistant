@@ -28,7 +28,7 @@ work/omr there or run anew):
   6b questions about voices, instruments  pipeline/questions.py     (out/questions.md is shown and the run waits;
                                                                      --answer "..." in your own words (local model) or
                                                                      answers.json, then --go)
-  7 confirm homr's grace notes           pipeline/grace_check.py     (local vision model, Ollama; skipped with --no-model
+  7 confirm homr's grace notes           pipeline/grace_check.py     (local vision model, Ollama; not asked with --no-model
                                                                      or when the server does not answer)
   8 write MIDI and mp3                    pipeline/export.py        (fluidsynth, ffmpeg)
   8b list the bars without good evidence pipeline/review.py        (out/review: review.html, review.json, images)
@@ -389,10 +389,9 @@ def main():
             step('7 grace check', [py, os.path.join(HERE, 'grace_check.py'), job, '--host', a.host])
             used_model = True
         except Exception as e:
-            print(f'== 7 grace check skipped: no Ollama server at {a.host} ({type(e).__name__})')
-    if not used_model:      # no grace note an earlier run's model confirmed stays in force: adopted.json is there only when it ran
-        if os.path.exists(os.path.join(a.out, 'work', BAR.ADOPTED)) and DRY is None:
-            os.remove(os.path.join(a.out, 'work', BAR.ADOPTED))
+            print(f'== 7 grace check: the model is not asked, no Ollama server at {a.host} ({type(e).__name__})')
+    if not used_model:      # adopted.json is written anew all the same: which earlier answers still hold, and what nobody confirmed
+        step('7 grace notes without the model', [py, os.path.join(HERE, 'grace_check.py'), job, '--without', 'no-model' if a.no_model else 'unreachable'])
     ex = [py, os.path.join(HERE, 'export.py'), job, '--out', os.path.join(a.out, 'out'), '--program', str(a.program)]
     tempo = a.tempo or settings().get('tempo')
     if tempo:
@@ -430,6 +429,22 @@ def main():
         DRY('report', [], None, ())
         return
     finish(a.out, exported, text_said(a.lang))
+
+
+GRACE_WHY = {'no-model': 'this run was made with --no-model', 'unreachable': 'the local model could not be asked',
+             'stale': 'the answers there are of another reading of the score', 'not run': 'the grace check has not run'}
+
+
+def grace_said(x):
+    """export's grace_notes_unconfirmed in words: a section of the report, nothing where every place has an answer"""
+    if not x:
+        return []
+    at = x['places']; stay = sum(p['stands'] for p in at)
+    why = GRACE_WHY[x['why']]
+    L = ['', '## Grace notes nobody confirmed', '',
+         f'- {why[0].upper()}{why[1:]}: at {len(at)} places of the sung staves homr read a grace note that is not confirmed. '
+         f'{stay} are played, as both engines read one; {len(at) - stay} are left out. Run again with the model to confirm them.']
+    return L + [f'- bar {p["bar"]} (page {p["page"]}, system {p["system"]}, staff {p["staff"]}): {"played" if p["stands"] else "left out"}' for p in at]
 
 
 def order_stopped(x):
@@ -527,7 +542,6 @@ def whole(a):
 def report(out, text=None):
     fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), questions.load_answers(os.path.join(out, 'job.json')))
     no = playing_order.numbers(fused['systems'])
-    adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
     from export import audio_said
@@ -556,9 +570,6 @@ def report(out, text=None):
                  'single': 'one engine only', 'single-invalid': 'one engine only, wrong length', 'missing': 'no reading'})
     for k, v in st.most_common():
         L.append(f'| {names.get(k, k)} | {v} | {100 * v / n:.1f}% |')
-    if adoption == 'stale':
-        L += ['', "**The grace notes the local model confirmed are not used**: work/adopted.json was made from another "
-              'fused.json or voices.json than the ones there now; the bars keep what the rules made of them.']
     miss = exp.get('engines_missing') or []
     if miss:
         L += ['', '## Pages an engine did not read (where it read none of them, the bars have nothing to be checked against)', '']
@@ -573,10 +584,11 @@ def report(out, text=None):
     L += ['', '## Bars to check by ear or eye', '']
     L += [f'- bar {b} {v} (page {p}): {s}' for b, v, p, s in unc] or ['- none']
     gc = fused.get('grace_checks')
-    if gc:
+    if gc and (gc['asked'] or not gc.get('without')):
         L += ['', '## Grace notes', '', f'- homr read a grace note at {gc["asked"]} places of the sung staves; the local model ({gc["model"]}) '
-              f'saw one at {gc["seen"]} and none at {gc["asked"] - gc["seen"]}. Those that stand are listed in review/ (reason: grace).'
-              + (' The model could not be asked for the rest.' if gc.get('stopped') else '')]
+              f'saw one at {gc["seen"]} and none at {gc["asked"] - gc["seen"]}. {gc["asked"] - gc["reused"]} were asked in this run; for {gc["reused"]} the answer of an earlier '
+              f'run is used, as the picture and the question are the same. Those that stand are listed in review/ (reason: grace).']
+    L += grace_said(exp.get('grace_notes_unconfirmed'))
     if fused.get('not_arbitrated'):
         L += ['', '## Not shown to the local model (no picture of the place could be cut from the page)', '']
         number = [n for row in no for n in row]           # grace_check.py counts the bars read

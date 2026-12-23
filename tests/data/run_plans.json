@@ -1080,6 +1080,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -1156,9 +1170,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "audiveris cannot read a page: the run goes on": {
   "steps": [
@@ -1293,6 +1305,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -1369,9 +1395,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "command line tempo wins": {
   "steps": [
@@ -1506,6 +1530,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -1584,9 +1622,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "confirmed in answers.json": {
   "steps": [
@@ -1721,6 +1757,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -1797,9 +1847,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "cross noteheads": {
   "steps": [
@@ -1974,6 +2022,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -2050,9 +2112,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "cross noteheads already looked for": {
   "steps": [
@@ -2187,6 +2247,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -2263,9 +2337,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "export fails: the run stops": {
   "steps": [
@@ -2400,6 +2472,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -2418,9 +2504,7 @@
    ]
   ],
   "exit": "step failed (1): 8 export",
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "export options": {
   "steps": [
@@ -2555,6 +2639,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -2637,9 +2735,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "first run, waits for the user": {
   "steps": [
@@ -3173,6 +3269,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -3249,9 +3359,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (RuntimeError)"
-  ]
+  "output": []
  },
  "homr from the environment": {
   "steps": [
@@ -3396,6 +3504,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -3472,9 +3594,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "homr named": {
   "steps": [
@@ -3619,6 +3739,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -3695,9 +3829,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "lyrics and the guide fail: the run goes on": {
   "steps": [
@@ -3832,6 +3964,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -3923,9 +4069,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "lyrics read, no model": {
   "steps": [
@@ -4060,6 +4204,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -4151,9 +4309,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "no note names": {
   "steps": [
@@ -4288,6 +4444,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -4336,9 +4506,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "note names fail for a voice: the run goes on": {
   "steps": [
@@ -4473,6 +4641,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -4550,7 +4732,6 @@
   ],
   "exit": 0,
   "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)",
    "note names for S failed (1)"
   ]
  },
@@ -4687,6 +4868,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -4763,9 +4958,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "other model and host": {
   "steps": [
@@ -5139,6 +5332,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -5215,9 +5422,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "reading options in answers.json": {
   "steps": [
@@ -5352,6 +5557,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -5428,9 +5647,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "romanise asked, guide read": {
   "steps": [
@@ -7099,6 +7316,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -7175,9 +7406,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "tempo in the answer": {
   "steps": [
@@ -7312,6 +7541,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -7390,9 +7633,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "tempo on the command line": {
   "steps": [
@@ -7527,6 +7768,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -7605,9 +7860,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "whole PDF, a piece waits": {
   "steps": [
@@ -8820,6 +9073,20 @@
     []
    ],
    [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "unreachable"
+    ],
+    [
+     0
+    ],
+    []
+   ],
+   [
     "8 export",
     [
      "PY",
@@ -8896,9 +9163,7 @@
    ]
   ],
   "exit": 0,
-  "output": [
-   "== 7 grace check skipped: no Ollama server at http://localhost:11434 (OSError)"
-  ]
+  "output": []
  },
  "with --no-model": {
   "steps": [
@@ -9029,6 +9294,20 @@
     [
      0,
      3
+    ],
+    []
+   ],
+   [
+    "7 grace notes without the model",
+    [
+     "PY",
+     "PIPE/grace_check.py",
+     "OUT/job.json",
+     "--without",
+     "no-model"
+    ],
+    [
+     0
     ],
     []
    ],

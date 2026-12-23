@@ -17,7 +17,7 @@ def _piece(out):
                           dict(page=2, system=0, ncol=2, conflicts=[],
                                staves=[dict(bars=bars('rule-length', 'single-invalid')), dict(bars=bars('single', 'rule-doubling')),
                                        dict(bars=bars('agree', 'agree'))])],
-                 grace_checks=dict(asked=4, seen=3, model='m:2', stopped=True),
+                 grace_checks=dict(asked=4, seen=3, model='m:2', without='unreachable', reused=1, unconfirmed=[]),
                  not_arbitrated=[dict(page=2, system=1, staff=2, bar=5, what='grace note', why='no place on the page')])
     role = lambda r, v: dict(role=r, voices=v)
     voices = dict(voices=['S', 'A'], flags=[dict(page=1, note='two staves without names')],
@@ -25,6 +25,7 @@ def _piece(out):
     exp = dict(bars=5, bars_played=7, tempo=84, tempo_source='the first tempo mark', tempo_marks=[1], fermatas=1, repeats=[2],
                midi_files=6, audio_files=0, audio=dict(asked=True, made=0, of=6, lacks=['fluidsynth'], failed=[]), systems_joined_by_hand=[dict(page=2, system=1, of=2)],
                notes_by_hand=[dict(bar=3, page=1, voices=['S'])], opening_tempo_assumed=True, tracks_share_a_channel=True,
+               grace_notes_unconfirmed=dict(why='unreachable', places=[dict(page=1, system=1, staff=1, bar=2, stands=False), dict(page=2, system=1, staff=2, bar=4, stands=True)]),
                two_notes_in_one_line=[dict(bar=2, page=1, voice='A')], bar_lengths_to_check=[dict(bar=4, page=2, why='3 against 4')])
     json.dump(fused, open(work / 'fused.json', 'w')); json.dump(voices, open(work / 'voices.json', 'w'))
     json.dump(exp, open(out / 'out' / 'export_report.json', 'w'))

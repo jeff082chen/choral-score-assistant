@@ -21,7 +21,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
-import playing_order, rules  # noqa: E402
+import grace_places, playing_order, rules  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 FERMATA_FACTOR = 2.0        # a held note lasts this many times its written length
@@ -892,6 +892,12 @@ def main():
                                             **({'taken': x['taken'] + 1} if 'taken' in x else {}), why=playing_order.said_longer(x)) for x in longer]
         for x in rep['first_endings_unsure']:
             print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
+    open_ = grace_places.unconfirmed(fused, voices.get('systems'), BAR.state(work))
+    if open_:       # grace notes of homr without an answer of the model
+        no = playing_order.numbers(fused['systems'])
+        rep['grace_notes_unconfirmed'] = dict(open_, places=[dict(page=x['page'], system=fused['systems'][x['system']]['system'] + 1, staff=x['staff'] + 1,
+                                                                  bar=no[x['system']][x['col']], stands=x['stands']) for x in open_['places']])
+        print(f'CHECK {len(open_["places"])} grace notes nobody confirmed ({open_["why"]})', file=sys.stderr)
     if order_cut:
         print(f'CHECK bar {order_cut[0] + 1} (page {bars[order_cut[0]]["page"]}): the playing order goes round in a circle and was stopped there', file=sys.stderr)
     missing = playing_order.rests_open(voices, fused['systems'], answers.get('rests'))

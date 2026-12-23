@@ -33,7 +33,7 @@ python pipeline/run.py SCORE.pdf OUT_DIR --pages 3-12    # 指定頁碼，當成
 | `--romanise` | 沒有辭典時也在漢字歌詞下方加拼音（由模型判斷，可靠度較低） |
 | `--programs T2=cello,S=52` | 個別聲部的音色 |
 | `--unpitched T2,B2:1-8` | 沒有音高的聲部與小節（唸白、拍手）；叉形符頭通常會自動判定，不需要指定 |
-| `--no-model` | 不使用模型：不確認倚音，沒有歌詞導讀 |
+| `--no-model` | 不使用模型：不確認倚音（報告列出有幾處沒有確認、各自怎麼處理），沒有歌詞導讀 |
 | `--model`、`--host` | 模型名稱與 Ollama 的位址 |
 | `--go`、`--answer "…"` | 見下一節 |
 

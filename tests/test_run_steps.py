@@ -49,7 +49,7 @@ def run_once(out, monkeypatch, args=('--go',), codes=None):
         run.main()
     except SystemExit:
         pass
-    return [x for x in ran if x[:1].isdigit() and not x.startswith(('9', '10', '11'))]
+    return [x for x in ran if x[:1].isdigit() and not x.startswith(('7', '9', '10', '11'))]      # the steps of the table
 
 
 def _piece(tmp):
