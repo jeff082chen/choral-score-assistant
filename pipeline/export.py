@@ -283,6 +283,7 @@ def first_endings(bars, said=None):
                 # without a first, and the first ends at the sign. Its beginning is not known: the one bar is taken.
                 if i + 1 < len(bars) and '2' in bars[i + 1]['ending_starts'] and not whole(i):
                     b['ending'] = 1
+    playing_order.lengthen(bars, said)
 
 
 def flatten(bars, order, bar_events):
@@ -885,10 +886,10 @@ def main():
                                     repeats_after_a_jump=sorted({'taken' if j['repeats'] else 'not taken (the convention)' for j in said_order['jumps']}),
                                     printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left],
                                     **({'stopped_at': dict(bar=order_cut[0] + 1, page=bars[order_cut[0]]['page'])} if order_cut else {}))
-    longer = playing_order.longer_endings(bars, said_order)
+    longer = playing_order.longer_endings(bars, said_order)     # with `taken`: played from there (the record of that decision)
     if longer:
         rep['first_endings_unsure'] = [dict(bar=x['first'] + 1, last=x['last'] + 1, others=[k + 1 for k in x['others']], page=bars[x['others'][0]]['page'],
-                                            why=playing_order.said_longer(x)) for x in longer]
+                                            **({'taken': x['taken'] + 1} if 'taken' in x else {}), why=playing_order.said_longer(x)) for x in longer]
         for x in rep['first_endings_unsure']:
             print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
     if order_cut:
