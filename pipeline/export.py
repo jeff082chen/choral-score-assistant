@@ -21,6 +21,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
+import playing_order  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 FERMATA_FACTOR = 2.0        # a held note lasts this many times its written length
@@ -30,29 +31,6 @@ TEMPO_WORDS = [('grave', 40), ('largo', 50), ('lento', 54), ('adagio', 66), ('an
 
 def midi_pitch(p):
     return 12 * (int(p[2]) + 1) + STEP[p[0]] + int(p[1])
-
-
-def bar_order(bars):
-    """indices of the bars in playing order: simple repeats, and first/second endings when both are marked"""
-    order, i, start, done = [], 0, 0, set()
-    guard = 0
-    while i < len(bars) and guard < 10 * len(bars) + 10:
-        guard += 1
-        b = bars[i]
-        if b['repeat_start']:
-            start = i
-        if b.get('ending') == 1 and i in done:
-            # second time: skip the first ending
-            while i < len(bars) and bars[i].get('ending') == 1:
-                i += 1
-            continue
-        order.append(i)
-        if b['repeat_end'] and i not in done:
-            done.update(range(start, i + 1))
-            i = start
-            continue
-        i += 1
-    return order
 
 
 RAMP = {'slower': 0.75, 'faster': 1.25}         # where a rit. / accel. arrives, as a share of the tempo it leaves
@@ -163,7 +141,8 @@ def sections(names, apart=()):
     return parts, {n: v for v, ps in parts.items() for n in ps}
 
 
-def build(fused, voices, default_tempo):
+def build(fused, voices, default_tempo, said=None):
+    """said: what the user wrote about the playing order (playing_order.said_order)"""
     systems = fused['systems']
     bars = []           # global bar list
     names = list(voices['voices'])
@@ -178,9 +157,8 @@ def build(fused, voices, default_tempo):
         for e in vs['evidence'].get('tempo') or []:
             tempo_marks.setdefault(len(bars) + min(e['col'], s['ncol'] - 1), []).append(e)
         for c in range(s['ncol']):
-            rs, re_ = s['repeats'][c]
-            need = max(2, 0.25 * 2 * n)
-            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=keys[si][c], repeat_start=rs >= need, repeat_end=re_ >= need, ending=None,
+            starts, ends = questions.repeat_votes(s, c)
+            bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=keys[si][c], repeat_start=starts, repeat_end=ends, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
                              ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in BAR.adopted(st['bars'][c])
@@ -241,6 +219,7 @@ def build(fused, voices, default_tempo):
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
                                                      spell={midi_pitch(p): p for p in pitches}, staff=sk, grace=pitches is not e['pitches'],
                                                      sure=st['bars'][c].get('status') == 'agree' or written is not BAR.adopted(st['bars'][c])))
+    playing_order.repeats_set(bars, said)
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
     # anywhere else is not one (the engines take other lines for brackets).
     for i, b in enumerate(bars):
@@ -655,10 +634,11 @@ def main():
     work = wpath(load_job(a.job))
     fused = BAR.fusion(work); voices = json.load(open(os.path.join(work, 'voices.json')))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
-    bars, per_voice, marks, accomp = build(fused, voices, a.tempo)
-    order = bar_order(bars)
     import gm, questions
     answers = questions.load_answers(a.job)        # what the user answered (pipeline/questions.py, answer.py)
+    said_order, order_notes = playing_order.said_order(answers.get('order'), fused['systems'])
+    bars, per_voice, marks, accomp = build(fused, voices, a.tempo, said_order)
+    order = playing_order.bar_order(bars, said_order)
     a.unpitched = a.unpitched or answers.get('unpitched')
     # timbres: piano unless said otherwise; a group's timbre goes to its voices, a voice's own setting wins
     prog = {'': gm.program(a.program)}
@@ -795,7 +775,8 @@ def main():
     # the same voices as a score for a notation program: note names, clefs, key and time signatures (notation.py)
     import notation
     notation.write(os.path.join(out, 'score.musicxml'), os.path.basename(os.path.dirname(os.path.abspath(out))) or 'score',
-                [v for v in names if v not in numbered], bars, per_voice, fused, voices, tempo_map[0][1] if tempo_map else None)
+                [v for v in names if v not in numbered], bars, per_voice, fused, voices, tempo_map[0][1] if tempo_map else None,
+                jumps=said_order['jumps'])
     # groups the user named (answers.json "groups": {"choir 1": ["A1", "T1", "B1"], ...}): one mix of each
     for g, vs in (answers.get('groups') or {}).items():
         vs = [v for v in vs if v in parts]
@@ -848,6 +829,12 @@ def main():
     for x in rep['two_notes_in_one_line']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} holds two notes at once', file=sys.stderr)
     rep['systems_joined_by_hand'] = [dict(page=x['page'], system=x['system'] + 1, of=x['joined_by_hand']) for x in fused['systems'] if x.get('joined_by_hand')]
+    # the playing order, where the user set it or the pages print words about it: how it is played, what is not followed
+    left = playing_order.unanswered(voices.get('directions'), answers.get('order'))
+    if left or any(said_order.values()) or order_notes:
+        rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.not_done(order, said_order),
+                                    repeats_after_a_jump=sorted({'taken' if j['repeats'] else 'not taken (the convention)' for j in said_order['jumps']}),
+                                    printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left])
     rep['notes_by_hand'] = [dict(bar=i + 1, page=b['page'], voices=b['by_hand']) for i, b in enumerate(bars) if b.get('by_hand')]
     rep['bar_lengths_to_check'] = sorted(odd_lengths(bars, per_voice) + doubtful_lengths(fused) + cut_short(fused['systems']), key=lambda x: x['bar'])
     for x in rep['bar_lengths_to_check']:

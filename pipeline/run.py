@@ -591,6 +591,11 @@ def report(out, text=None):
         L += ['', 'More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and a note both hold is cut when either ends).']
     L += ['', '## Voices that hold two notes at once (every voice file should be one line)', '']
     L += [f'- bar {x["bar"]} (page {x["page"]}): {x["voice"]}' for x in exp.get('two_notes_in_one_line') or []] or ['- none']
+    if exp.get('playing_order'):
+        x = exp['playing_order']
+        L += ['', '## Playing order', '', f'The bars are played in this order: {x["bars"]}.' + (f' Repeats after a jump: {"; ".join(x["repeats_after_a_jump"])}.' if x['repeats_after_a_jump'] else '')]
+        L += [f'- NOT APPLIED: {n}' for n in x['not_applied']]
+        L += [f'- page {d["page"]}: "{d["text"]}" is printed and not followed' for d in x['printed_not_followed']]
     L += ['', '## Bar lengths to check (one wrong length shifts every bar after it)', '']
     L += [f'- bar {x["bar"]} (page {x["page"]}): {x["why"]}' for x in exp.get('bar_lengths_to_check') or []] or ['- none']
     qpath = os.path.join(out, 'work', 'questions.json')

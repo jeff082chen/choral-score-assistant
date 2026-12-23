@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import ocr  # noqa: E402
+import playing_order  # noqa: E402
 
 EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
@@ -450,7 +451,7 @@ def analyse(job_path, fused, lang='eng'):
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     os.makedirs(os.path.dirname(mpath), exist_ok=True)
     dump_atomic(margins, mpath, ensure_ascii=False)
-    return info
+    return info, playing_order.printed(words_by_page, systems)
 
 
 # words under a staff on a page the text reading reads well; systems that must agree on the keyboard; the share of
@@ -865,7 +866,7 @@ def main():
     from common import load_job, wpath
     work = wpath(load_job(a.job))
     fused = json.load(open(a.fused)) if a.fused else BAR.rules(work)
-    info = analyse(a.job, fused, a.lang)
+    info, directions = analyse(a.job, fused, a.lang)       # directions: words about the playing order
     rows, names, flags = assign(fused, info)
     import questions                # what the user answered about staves and layouts replaces what was found
     raw = [questions.layout_key(r) for r in rows]      # the layouts as read: what answers.json "layouts" is keyed by
@@ -876,7 +877,8 @@ def main():
         names = [v for v in names if any(v in y['voices'] for r in rows for x in r for y in every(x))]
     tempos = [(s['page'], s['system'], e['col'], e.get('printed', e['kind'])) for s, i in zip(fused['systems'], info) for e in i['tempo']]
     res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i, layout_read=k)
-                                      for s, r, i, k in zip(fused['systems'], rows, info, raw)], flags=flags, tempos=tempos)
+                                      for s, r, i, k in zip(fused['systems'], rows, info, raw)], flags=flags, tempos=tempos,
+               **(dict(directions=directions) if directions else {}))
     dump_atomic(res, a.out or os.path.join(work, 'voices.json'), ensure_ascii=False, indent=1)
     print('voices:', names, '| tempo marks:', tempos)
     print('layouts:', dict(collections.Counter(' '.join((x['role'][0] + ':' + '+'.join(x['voices'])) if x['voices'] else x['role'][0]

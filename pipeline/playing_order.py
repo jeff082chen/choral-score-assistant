@@ -1,0 +1,326 @@
+"""The order the bars are played in: repeats (twice, or as often as the user says), first endings, and the jumps the
+user writes out (D.S., D.C., al Fine, al Coda). The words that print such a thing are looked for on the pages and asked
+about (questions.py); nothing is done on their account alone, because the sign a D.S. goes back to is not read.
+
+What the user says is kept in answers.json "order", by places of the pages, which stay the same however bars are counted:
+  {"times": [{"from": "p20.s0.b1", "to": "p20.s1.b2", "times": 3}],
+   "jumps": [{"after": "p11.s0.b2", "to": "p4.s0.b0", "stop": "p8.s0.b0", "coda_from": null, "coda_to": null, "repeats": false}]}
+"""
+import collections, re
+
+MOST_TIMES = 10
+
+# a bar as the user names it: its number as counted by this program, or page, system (from 1 down the page) and bar of
+# the system
+_BAR = (r'(?:p(?:age)?\.?\s*\d+[\s,，]*s(?:ystem)?\.?\s*\d+[\s,，]*(?:bar|b|m)\.?\s*\d+'
+        r'|第?\s*\d+\s*頁[\s,，]*第?\s*\d+\s*個?系統[\s,，]*第?\s*\d+\s*小節|第\s*\d+\s*小節|(?:(?:bars?|b|mm?\.?|measures?)\s*)?\d+)')
+_ZH = dict(zip('一二兩三四五六七八九十', (1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10)))
+_THEN = r'\s*[,，;；]?\s*(?:and\s+|then\s+|再)?'
+_TIMES = [re.compile(r'(?i)(?<![A-Za-z])repeat\s+(' + _BAR + r')\s*(?:-|–|to)\s*(' + _BAR + r')\s*[,:]?\s*(?:x\s*(\d+)|(\d+)\s*(?:x|times))(?![A-Za-z0-9])'),
+          re.compile(r'(?:第\s*(\d+)\s*[-–到至]\s*(\d+)\s*小節|(' + _BAR + r')\s*[-–到至]\s*(' + _BAR + r'))\s*[,，]?\s*(?:共)?[奏唱]\s*(\d+|[一二兩三四五六七八九十])\s*[次遍]')]
+_JUMP = [re.compile(r'(?i)(?<![A-Za-z])after\s+(' + _BAR + r')\s*,?\s*go\s+back\s+to\s+(' + _BAR + r')'
+                    r'(?:' + _THEN + r'stop\s+(?:at|after)\s+(' + _BAR + r'))?'
+                    r'(?:' + _THEN + r'after\s+(' + _BAR + r')\s*,?\s*go\s+to\s+(' + _BAR + r'))?'
+                    r'(' + _THEN + r'with\s+(?:the\s+)?repeats)?(?![A-Za-z0-9])'),
+         re.compile(r'(' + _BAR + r')\s*[之以]?後\s*[,，]?\s*回到\s*(' + _BAR + r')'
+                    r'(?:' + _THEN + r'停在\s*(' + _BAR + r'))?'
+                    r'(?:' + _THEN + r'(' + _BAR + r')\s*[之以]?後\s*[,，]?\s*跳到\s*(' + _BAR + r'))?'
+                    r'(' + _THEN + r'照反覆)?')]
+_NO_JUMP = [re.compile(r'(?i)(?<![A-Za-z])after\s+(' + _BAR + r')\s*,?\s*(?:no|do\s+not)\s+jump(?![A-Za-z])'),
+            re.compile(r'(' + _BAR + r')\s*[之以]?後\s*不跳')]
+
+
+def slots(systems):
+    """the bars of the piece in the order they are printed, each by its place: 'p3.s0.b2', the third bar of the first
+    system of page 3. The number a bar is counted by is its position in this list, from 1."""
+    return [f'p{s["page"]}.s{s["system"]}.b{c}' for s in systems for c in range(s['ncol'])]
+
+
+def named(text, systems, at):
+    """the place of a bar the user names -> (its place or None, why not)"""
+    n = [int(x) for x in re.findall(r'\d+', text)]
+    if len(n) == 1:
+        return (at[n[0] - 1], None) if 1 <= n[0] <= len(at) else (None, f'no bar {n[0]} in this piece (it has {len(at)} bars as counted here)')
+    page, nth, bar = n
+    here = [s for s in systems if s['page'] == page]
+    if not 1 <= nth <= len(here):
+        return None, f'page {page} has {len(here)} systems as read here, not {nth}'
+    if not 1 <= bar <= here[nth - 1]['ncol']:
+        return None, f'system {nth} of page {page} has {here[nth - 1]["ncol"]} bars as read here, not {bar}'
+    return f'p{page}.s{here[nth - 1]["system"]}.b{bar - 1}', None
+
+
+def take(said, systems, out):
+    """what the user wrote about the playing order, in the forms questions.md gives:
+        repeat 113-120 x3                                            (第 113-120 小節奏 3 次)
+        after bar 72 go back to bar 10, stop at bar 49               (第 72 小節後回到第 10 小節，停在第 49 小節)
+        after bar 40 go back to bar 1, after bar 20 go to bar 41     (第 40 小節後回到第 1 小節，第 20 小節後跳到第 41 小節)
+    'with repeats' (照反覆) behind a jump: the repeats are taken again after it. 'after bar 72 no jump' (第 72 小節後不跳)
+    takes a jump back. A bar is a number as counted here, or 'page 2 system 3 bar 1' (第 2 頁第 3 系統第 1 小節).
+    -> ([understood], [what could not be placed], the answer without them)"""
+    told, bad, at = [], [], slots(systems)
+    number = lambda key: at.index(key) + 1
+
+    def bars_of(what, *texts):
+        got = [(None, None) if t is None else named(t, systems, at) for t in texts]
+        why = [w for _, w in got if w]
+        if why:
+            bad.append(f'{what}: {"; ".join(why)}')
+            return None
+        return [k for k, _ in got]
+
+    def times(m):
+        what = ' '.join(m.group(0).split()); g = [x for x in m.groups() if x is not None]
+        got = bars_of(what, g[0], g[1]); n = _ZH.get(g[2]) or int(g[2])
+        if got is None:
+            return ' '
+        a, b = got
+        if number(a) > number(b):
+            bad.append(f'{what}: bar {number(b)} comes before bar {number(a)}'); return ' '
+        if not 1 <= n <= MOST_TIMES:
+            bad.append(f'{what}: a repeat is played 1 to {MOST_TIMES} times'); return ' '
+        order = out.setdefault('order', {})
+        order['times'] = [x for x in order.get('times') or [] if x['to'] != b] + [{'from': a, 'to': b, 'times': n}]
+        told.append(f'bars {number(a)}-{number(b)} are played {n} time{"s" * (n != 1)} in all')
+        return ' '
+
+    def jump(m):
+        what = ' '.join(m.group(0).split())
+        got = bars_of(what, *m.groups()[:5])
+        if got is None:
+            return ' '
+        after, to, stop, coda_from, coda_to = got; n = lambda key: number(key) if key else None
+        why = ('it goes back to a bar that comes later' if n(to) > n(after) else
+               'the bar it stops at comes before the bar it goes back to' if stop and not coda_to and n(stop) < n(to) else
+               'the bar it leaves for the coda is not between the bar it goes back to and the bar it goes back from'
+               if coda_from and not n(to) <= n(coda_from) <= n(after) else
+               'the coda does not come after the bar it is reached from' if coda_to and n(coda_to) <= n(coda_from) else None)
+        if why:
+            bad.append(f'{what}: {why}'); return ' '
+        repeats = bool(m.group(6)); order = out.setdefault('order', {})
+        order['jumps'] = [x for x in order.get('jumps') or [] if x['after'] != after] + [
+            dict(after=after, to=to, stop=stop, coda_from=coda_from, coda_to=coda_to, repeats=repeats)]
+        told.append(f'after bar {n(after)} back to bar {n(to)}' + (f', from bar {n(coda_from)} on to bar {n(coda_to)}' if coda_to else '')
+                    + (f', and the piece ends with bar {n(stop)}' if stop else ', and on to the end') + '; after the jump '
+                    + ('the repeats are taken again' if repeats else 'the repeats are not taken again (the convention; "with repeats" if they are)'))
+        return ' '
+
+    def no_jump(m):
+        what = ' '.join(m.group(0).split()); got = bars_of(what, m.group(1))
+        if got is None:
+            return ' '
+        order = out.get('order') or {}; left = [x for x in order.get('jumps') or [] if x['after'] != got[0]]
+        if len(left) == len(order.get('jumps') or []):
+            bad.append(f'{what}: no jump was given there'); return ' '
+        order['jumps'] = left; told.append(f'no jump after bar {number(got[0])}')
+        return ' '
+    for pats, do in ((_NO_JUMP, no_jump), (_JUMP, jump), (_TIMES, times)):
+        for pat in pats:
+            said = pat.sub(do, said)
+    return told, bad, said
+
+
+def said_order(order, systems):
+    """answers.json "order" as indices of the bars -> (dict(times=[(first, last, times)], jumps=[...]), [what no longer
+    fits the bars as they are read now])"""
+    at = {k: i for i, k in enumerate(slots(systems))}; bad = []; said = dict(times=[], jumps=[])
+    for kind in ('times', 'jumps'):
+        for x in (order or {}).get(kind) or []:
+            keys = {k: v for k, v in x.items() if k not in ('times', 'repeats') and v}
+            gone = [v for v in keys.values() if v not in at]
+            if gone:
+                bad.append(f'the answer about the playing order at {", ".join(gone)} is not applied: there is no such bar as the pages are read now')
+            elif kind == 'times':
+                said['times'].append((at[x['from']], at[x['to']], x['times']))
+            else:
+                said['jumps'].append(dict({k: at[v] for k, v in keys.items()}, repeats=x.get('repeats', False)))
+    return said, bad
+
+
+def repeats_set(bars, said):
+    """the repeats the user gave a number of times, marked in the bars like the ones read: their ends, how often"""
+    for a, b, n in (said or {}).get('times') or []:
+        bars[a]['repeat_start'] = bars[a]['repeat_start'] or n > 1
+        bars[b].update(repeat_end=n > 1, times=n, back=a)
+
+
+def bar_order(bars, said=None):
+    """indices of the bars in playing order: repeats, first endings (played every time but the last), and the jumps
+    the user wrote out. A jump is taken once, when the repeats that end at its bar are done; on the way from the
+    bar it goes back to, repeats are not taken again and first endings are left out (the convention), unless the user
+    says so. The convention holds up to the bar jumped from, or to the coda: what comes after is new."""
+    jumps = list((said or {}).get('jumps') or [])
+    order, i, start, played = [], 0, 0, collections.Counter()
+    now, free = None, True          # the jump under way; whether repeats are taken
+    again = lambda e: free and played[e] < bars[e].get('times', 2) - 1
+    while i < len(bars):
+        b = bars[i]
+        if b['repeat_start']:
+            start = i
+        if b.get('ending') == 1:
+            e = i
+            while not bars[e]['repeat_end'] and e + 1 < len(bars) and bars[e + 1].get('ending') == 1:
+                e += 1
+            if bars[e]['repeat_end'] and not again(e):
+                i = e + 1               # the last time: past the first ending
+                continue
+        order.append(i)
+        if b['repeat_end'] and again(i):
+            played[i] += 1; i = b.get('back', start)
+            continue
+        if now and now.get('stop') == i and (now.get('coda_to') is None or now.get('left')):
+            break
+        if now and now.get('coda_from') == i and not now.get('left'):
+            now['left'] = True; free = True; i = start = now['coda_to']
+            continue
+        if now and now['after'] == i:
+            free = True
+        jump = next((j for j in jumps if j['after'] == i), None)
+        if jump:
+            jumps.remove(jump); now = dict(jump); free = jump['repeats']; i = jump['to']
+            start = max([k for k in range(i + 1) if bars[k]['repeat_start']] or [0])
+            if free:
+                played.clear()
+            continue
+        i += 1
+    return order
+
+
+def not_done(order, said):
+    """what of the user's playing order the bars did not come to: a jump from a bar never played, a stop never met"""
+    out = []
+    for j in (said or {}).get('jumps') or []:
+        if j['after'] not in order:
+            out.append(f'the jump after bar {j["after"] + 1} is not taken: that bar is not played')
+        elif j.get('stop') is not None and order[-1] != j['stop'] and j is said['jumps'][-1]:
+            out.append(f'the end at bar {j["stop"] + 1} is not reached (it stands in a first ending, or another jump leads past it)')
+    return out
+
+
+def spans(order):
+    """[0, 1, 2, 1, 2, 3] -> '1-3, 2-4': the bars as they are played, counted from 1"""
+    runs = []
+    for i in order:
+        if runs and i == runs[-1][1] + 1:
+            runs[-1][1] = i
+        else:
+            runs.append([i, i])
+    return ', '.join(f'{a + 1}-{b + 1}' if b > a else f'{a + 1}' for a, b in runs)
+
+
+# ---- the words on the pages
+
+_N = {w: n for ws, n in (('two', 2), ('three', 3), ('four', 4), ('five', 5), ('six', 6), ('seven', 7), ('eight', 8), ('nine', 9), ('ten', 10),
+                         ('third 3rd', 3), ('fourth 4th', 4), ('fifth 5th', 5), ('sixth 6th', 6)) for w in ws.split()}
+# "three times", "4 times", "3rd time": how often a repeat is played. Not "3x" or "x 4" (on 001-121 these were lyrics and
+# notes read as text), nor "2nd time only", which changes who sings and not how often.
+TIMES_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(two|three|four|five|six|seven|eight|nine|ten|10|[2-9])\s+times|(third|3rd|fourth|4th|fifth|5th|sixth|6th)\s+time)(?![A-Za-z])')
+# D.S. and D.C. only together with where they end: a note is easily read as "dS"
+JUMP_WORDS = re.compile(r'(?i)(?<![A-Za-z])(d\s?[.,]\s?s\b\.?|ds\.?|dal\s+segno|d\s?[.,]\s?c\b\.?|dc\.?|da\s+capo)\s+al\s+(fine|coda)(?![A-Za-z])')
+
+
+def _on_a_line(ws):
+    h = max(1.0, max(w[5] - w[3] for w in ws)); y = [(w[3] + w[5]) / 2 for w in ws]
+    return max(y) - min(y) < h
+
+
+def _over(w, systems, page):
+    """the system a word stands over, as a direction does: within 9 staff spaces over its first staff, and nearer to it
+    than to the system above -> (index of the system, the bar its middle stands over) or None"""
+    y, x = (w[3] + w[5]) / 2, (w[2] + w[4]) / 2
+    for si, s in enumerate(systems):
+        if s['page'] != page or not s.get('staves'):
+            continue
+        top, sp = s['staves'][0]['top'], s['staves'][0]['spacing']
+        before = max([o['staves'][-1]['bottom'] for o in systems if o['page'] == page and o.get('staves') and o['staves'][-1]['bottom'] < top], default=None)
+        if top - 9 * sp < y < top - sp and (before is None or top - y < y - before):
+            ext = s.get('extents') or []
+            return si, max([c for c, (a, _) in enumerate(ext) if a <= x] or [0])
+    return None
+
+
+def printed(words_by_page, systems):
+    """the words about the playing order on the pages: words_by_page {page: [(text, confidence, x0, y0, x1, y1)]} ->
+    [dict(kind 'times' | 'jump' | 'fine', page, text, and times | to, then | system, col)]. 'Fine' is looked for only in a
+    piece that prints a jump, over a system and with no other word beside it: a word of the lyrics it can be too."""
+    out = []
+    for page, words in sorted(words_by_page.items()):
+        text, first = '', []
+        for w in words or []:
+            first.append(len(text)); text += w[0] + ' '
+        def of(m):
+            return [w for w, a in zip(words, first) if a < m.end() and a + len(w[0]) > m.start()]
+        for m in TIMES_WORDS.finditer(text):
+            if _on_a_line(of(m)):
+                n = (m.group(1) or m.group(2)).lower()
+                out.append(dict(kind='times', page=page, text=m.group(0), times=_N.get(n) or int(n)))
+        for m in JUMP_WORDS.finditer(text):
+            ws = of(m)
+            if _on_a_line(ws):
+                whole = (None, None, min(w[2] for w in ws), min(w[3] for w in ws), max(w[4] for w in ws), max(w[5] for w in ws))
+                here = _over(whole, systems, page)
+                out.append(dict(kind='jump', page=page, text=m.group(0), to='start' if re.match(r'(?i)d\W*c|da\s', m.group(1)) else 'sign',
+                                then=m.group(2).lower(), **(dict(system=here[0], col=here[1]) if here else {})))
+    if any(d['kind'] == 'jump' for d in out):
+        for page, words in sorted(words_by_page.items()):
+            for w in words or []:
+                if not re.fullmatch(r'(?i)\W*fine\W*', w[0]):
+                    continue
+                h = max(1.0, w[5] - w[3])
+                beside = [v for v in words if v is not w and re.search(r'[^\W\d_]{2}', v[0]) and abs((v[3] + v[5]) / 2 - (w[3] + w[5]) / 2) < h
+                          and max(v[2] - w[4], w[2] - v[4]) < 2 * h]
+                here = _over(w, systems, page)
+                if here and not beside:
+                    out.append(dict(kind='fine', page=page, text='Fine', system=here[0], col=here[1]))
+    return out
+
+
+COUNTED = 'Bars are counted by this program (the list above gives the first bar of every system) and can differ from the numbers printed in the score; ' \
+          'a bar can also be named as "page 2 system 3 bar 1".'
+
+
+def unanswered(directions, order):
+    """the printed words the user has not said anything about yet"""
+    done = {k for k, x in (('times', 'times'), ('jump', 'jumps')) if (order or {}).get(x)}
+    return [d for d in directions or [] if d['kind'] in ('times', 'jump') and d['kind'] not in done]
+
+
+def asked(directions, systems, repeats, order):
+    """the questions about the words found: one for how often a repeat is played, one for a jump. repeats: [(first bar,
+    last bar)] as read, from 0"""
+    qs = []; open_ = unanswered(directions, order); at = slots(systems)
+    firsts, n = [], 0
+    for s in systems:
+        firsts.append(n); n += s['ncol']
+    where = lambda d: at.index(f'p{systems[d["system"]]["page"]}.s{systems[d["system"]]["system"]}.b{d["col"]}') + 1 if 'system' in d else None
+    page_of = lambda i: next(s['page'] for s, a in zip(reversed(systems), reversed(firsts)) if a <= i)
+    said = lambda ds: '; '.join(f'page {p}: ' + ', '.join(dict.fromkeys(f'"{d["text"]}"' for d in ds if d['page'] == p)) for p in dict.fromkeys(d['page'] for d in ds))
+    times = [d for d in open_ if d['kind'] == 'times']
+    if times:
+        n = max(d['times'] for d in times); pages = {d['page'] for d in times}
+        near = [(a, b) for a, b in repeats if pages & set(range(page_of(a), page_of(b) + 1))] or [(a, b) for a, b in repeats if page_of(a) in {p + 1 for p in pages}]
+        si = next((i for i, f in enumerate(firsts) if near and f <= near[0][0] < f + systems[i]['ncol']), None)
+        si = next((i for i, s in enumerate(systems) if s['page'] == times[0]['page']), 0) if si is None else si
+        qs.append(dict(kind='playing order', system=si, page=systems[si]['page'],
+                       note=f'Words about how often something is played were read ({said(times)}). '
+                            + (f'The repeat of bars {", ".join(f"{a + 1}-{b + 1}" for a, b in near)} is played twice. If {n} times is meant for '
+                               f'{"it" if len(near) == 1 else "one of them"}, answer "repeat {near[0][0] + 1}-{near[0][1] + 1} x{n}"'
+                               if near else f'No repeat was read there. If a repeat is printed, answer "repeat A-B x{n}", with its first and last bar')
+                            + f'; otherwise no answer is needed. {COUNTED}'))
+    for d in [d for d in open_ if d['kind'] == 'jump'][:1]:
+        si = d.get('system', next((i for i, s in enumerate(systems) if s['page'] == d['page']), 0)); bar = where(d)
+        fine = [f for f in directions if f['kind'] == 'fine']; first = str(bar) if bar else 'A'
+        back = '1' if d['to'] == 'start' else 'N'
+        end = str(where(fine[0])) if len(fine) == 1 else 'M'
+        qs.append(dict(kind='playing order', system=si, page=d['page'], above=True,
+                       note=f'"{d["text"]}" is printed' + (f' over bar {bar}' if bar else '') + '. The files play the bars in the order they are printed and do not jump. '
+                            + (''.join(f'"Fine" was read over bar {where(f)} (page {f["page"]}). ' for f in fine) if d['then'] == 'fine' else '')
+                            + f'To follow it, answer "after bar {first} go back to bar {back}, '
+                            + (f'stop at bar {end}"' if d['then'] == 'fine' else 'after bar X go to bar Y"')
+                            + ''.join(f', with {k} the bar {v}' for k, v in (('A', 'it stands at'),) if not bar)
+                            + (', with N the bar of the sign it goes back to' if back == 'N' else '')
+                            + (', M the bar where Fine stands' if d['then'] == 'fine' and end == 'M' else '')
+                            + (', X the last bar before the coda is taken and Y the first bar of the coda' if d['then'] == 'coda' else '')
+                            + '. After the jump repeats are not taken again and first endings are left out; write "with repeats" behind it if they are '
+                            f'taken. If the files should not jump, no answer is needed. {COUNTED}'))
+    return qs

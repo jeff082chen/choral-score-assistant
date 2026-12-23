@@ -1026,7 +1026,7 @@ def run(job_path, pages=None, lang='eng'):
         first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p))
     import voices as V
     settle_clefs(first)
-    info = V.analyse(job_path, dict(systems=first))
+    info, _ = V.analyse(job_path, dict(systems=first))
     rows, names, flags = V.assign(dict(systems=first), info)
     import questions                # what the user answered about the staves counts here as it does in voices.py
     questions.apply_answers(rows, first, questions.load_answers(job_path))

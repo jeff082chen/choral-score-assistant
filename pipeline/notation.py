@@ -155,9 +155,49 @@ def bar_xml(events, L, state, t0):
     return out
 
 
-def write(path, title, names, bars, per_voice, fused, voices, tempo=None, dynamics=None):
+def times(b):
+    """how often a repeat is played, where that is not twice"""
+    return f' times="{b["times"]}"' if b.get('times', 2) != 2 else ''
+
+
+def endings(bars, i):
+    """the brackets of the endings at bar i -> (what stands on its left bar line, on its right one). A first ending is
+    numbered by every time the repeat is played but the last ("1", "1, 2" of three); the bar behind it is under the
+    bracket of the last time, which programs need to leave the first ending out."""
+    first = lambda k: 0 <= k < len(bars) and bars[k].get('ending')
+    mark = lambda n, kind: f'<ending number="{n}" type="{kind}"/>'
+    if first(i):
+        n = ', '.join(str(k) for k in range(1, next((b for b in bars[i:] if b.get('repeat_end')), {}).get('times', 2)))
+        return '' if first(i - 1) else mark(n, 'start'), '' if first(i + 1) else mark(n, 'stop')
+    if first(i - 1):
+        n = bars[i - 1].get('times', 2)
+        return mark(n, 'start'), mark(n, 'discontinue')
+    return '', ''
+
+
+def jump_signs(jumps):
+    """the signs of the jumps -> ({bar: what stands at its beginning}, {bar: what stands at its end})"""
+    start, end = {}, {}
+    def put(where, i, shown, sound):
+        where.setdefault(i, []).append(f'<direction placement="above"><direction-type>{shown}</direction-type><sound {sound}/></direction>')
+    for n, j in enumerate(jumps, 1):
+        capo = j['to'] == 0
+        if not capo:
+            put(start, j['to'], '<segno/>', f'segno="{n}"')
+        if 'coda_to' in j:
+            put(end, j['coda_from'], '<words>To Coda</words>', f'tocoda="{n}"'); put(start, j['coda_to'], '<coda/>', f'coda="{n}"')
+        if 'stop' in j:
+            put(end, j['stop'], '<words>Fine</words>', 'fine="yes"')
+        words = ('D.C.' if capo else 'D.S.') + (' al Coda' if 'coda_to' in j else ' al Fine' if 'stop' in j else '') + (' (with repeats)' if j['repeats'] else '')
+        put(end, j['after'], f'<words>{words}</words>', 'dacapo="yes"' if capo else f'dalsegno="{n}"')
+    return start, end
+
+
+def write(path, title, names, bars, per_voice, fused, voices, tempo=None, dynamics=None, jumps=()):
     """names: the voices to write, in the order of the score; bars, per_voice: export.build's;
-    dynamics: {(voice, bar index): [(onset, mark)]} when they were read"""
+    dynamics: {(voice, bar index): [(onset, mark)]} when they were read; jumps: the D.S. / D.C. the user wrote out
+    (playing_order.said_order)"""
+    at_start, at_end = jump_signs(jumps)
     where = clefs(fused, voices)
     si_of = {(s['page'], s['system']): i for i, s in enumerate(fused['systems'])}
     x = ['<?xml version="1.0" encoding="UTF-8"?>',
@@ -175,9 +215,9 @@ def write(path, title, names, bars, per_voice, fused, voices, tempo=None, dynami
             si = si_of.get((b['page'], b['system']))
             if i and (b['page'], b['system']) != (bars[i - 1]['page'], bars[i - 1]['system']):
                 x.append('<print new-system="yes"/>')
-            if b.get('repeat_start') or b.get('ending') and not (i and bars[i - 1].get('ending')):
-                x.append('<barline location="left">' + ('<bar-style>heavy-light</bar-style>' if b.get('repeat_start') else '')
-                         + ('<ending number="1" type="start"/>' if b.get('ending') and not (i and bars[i - 1].get('ending')) else '')
+            opens, closes = endings(bars, i)
+            if b.get('repeat_start') or opens:
+                x.append('<barline location="left">' + ('<bar-style>heavy-light</bar-style>' if b.get('repeat_start') else '') + opens
                          + ('<repeat direction="forward"/>' if b.get('repeat_start') else '') + '</barline>')
             a = ['<divisions>%d</divisions>' % DIV] if not i else []
             if (b.get('key') or 0) != key:
@@ -193,6 +233,7 @@ def write(path, title, names, bars, per_voice, fused, voices, tempo=None, dynami
             if not i and tempo:
                 x.append(f'<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>{int(tempo)}</per-minute>'
                          f'</metronome></direction-type><sound tempo="{int(tempo)}"/></direction>')
+            x += at_start.get(i, [])
             marks = sorted((dynamics or {}).get((v, i)) or (dynamics or {}).get((base, i)) or [])
             if marks and marks[0][0] > 0 or len(marks) > 1:     # a mark inside the bar stands at its place in time
                 for on, m in marks:
@@ -200,11 +241,10 @@ def write(path, title, names, bars, per_voice, fused, voices, tempo=None, dynami
                              f'<offset>{int(on * DIV)}</offset></direction>')
             elif marks:
                 x.append(f'<direction placement="below"><direction-type><dynamics><{marks[0][1]}/></dynamics></direction-type></direction>')
-            x += bar_xml(per_voice[v][i], b['L'], state, t0)
-            if b.get('repeat_end') or b.get('ending') and not (i + 1 < len(bars) and bars[i + 1].get('ending')):
-                x.append('<barline location="right">' + ('<bar-style>light-heavy</bar-style>' if b.get('repeat_end') else '')
-                         + ('<ending number="1" type="stop"/>' if b.get('ending') and not (i + 1 < len(bars) and bars[i + 1].get('ending')) else '')
-                         + ('<repeat direction="backward"/>' if b.get('repeat_end') else '') + '</barline>')
+            x += bar_xml(per_voice[v][i], b['L'], state, t0) + at_end.get(i, [])
+            if b.get('repeat_end') or closes:
+                x.append('<barline location="right">' + ('<bar-style>light-heavy</bar-style>' if b.get('repeat_end') else '') + closes
+                         + (f'<repeat direction="backward"{times(b)}/>' if b.get('repeat_end') else '') + '</barline>')
             x.append('</measure>')
             t0 += b['L']
         x.append('</part>')

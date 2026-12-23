@@ -17,7 +17,7 @@ import argparse, collections, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import gm, guide, omr, questions
+import gm, guide, omr, playing_order, questions
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 
@@ -231,6 +231,10 @@ def joined_systems(said, fused, out, tops):
         gone = [(kind, k) for kind in ('staves', 'bars', 'swaps', 'notes') for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
         for kind, k in gone:
             del out[kind][k]
+        for kind, given in (out.get('order') or {}).items():       # the playing order: an entry that names a bar of this page
+            left = [x for x in given if not any(str(v).startswith(f'p{page}.s') for v in x.values())]
+            gone += [(kind, x) for x in given if x not in left]
+            out['order'][kind] = left
         told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer)'
                     + (f'; {len(gone)} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
         return ' '
@@ -441,12 +445,13 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of()
     aside_told, aside_bad, said = set_aside(a.said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
+    order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
-    bar_told, bar_bad = aside_told + join_told + bar_told, aside_bad + join_bad + bar_bad
+    bar_told, bar_bad = aside_told + join_told + order_told + bar_told, aside_bad + join_bad + order_bad + bar_bad
     written, rest = written_out(said, voices)
     if (written or bar_told or bar_bad) and not re.search(r'\w', rest):
         # all of the answer is corrections written out: nothing is left for the model to read

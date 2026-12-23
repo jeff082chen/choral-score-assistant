@@ -13,7 +13,8 @@ A question is raised where the evidence on the page does not settle who plays a 
             percussive lines carry no pitch; or an instrument that was taken for a voice); not for a voice that
             has words in a good part of its other systems (a held vowel, a vocalise)
 The answers go into answers.json next to JOB.json (voices.py and export.py read it):
-  {"staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A", "Tenor Solo"), "piano",
+  {"order":    {"times": [...], "jumps": [...]},                   how often repeats are played, D.S. / D.C. (playing_order.py)
+   "staves":   {"p3.s1.st2": "T2", "p3.s1.st5": "instrument"},     one staff: voices ("S", "S+A", "Tenor Solo"), "piano",
                                                                    "instrument", "skip" (no music to be played: role_of)
    "layouts":  {"v:S v:A v:T v:B k: k:": ["S", "A", "T", "B", "piano", "piano"]},   every system the program read with this layout
    "unpitched": "T2:9-40,B2:1-8",                                   voices without pitch, with written bars
@@ -27,6 +28,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import playing_order  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
@@ -287,7 +289,26 @@ def find(fused, voices, answers, tops=None):
                             f'{opening[0]["bpm"]:g} quarter notes a minute. If the score prints another note, answer with the quarter notes a '
                             f'minute, for {opening[0]["printed"]}: '
                             + ', '.join(f'{note} "tempo {opening[0]["printed"] * q:g}"' for note, q in NOTES_COUNTED) + '; otherwise no answer is needed.'))
+    if voices.get('directions'):        # words about how often and in which order the bars are played
+        qs += playing_order.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
     return qs
+
+
+def repeat_votes(s, c):
+    """whether a repeat starts and whether one ends at bar c of a system: enough of its staves' readings say so"""
+    need = max(2, 0.25 * 2 * len(s['staves']))
+    return s['repeats'][c][0] >= need, s['repeats'][c][1] >= need
+
+
+def repeats_read(systems):
+    """-> [(first bar, last bar)] of the repeats read, bars counted from 0 through the piece"""
+    out, start = [], 0
+    for i, (s, c) in enumerate((s, c) for s in systems for c in range(s['ncol'])):
+        starts, ends = repeat_votes(s, c) if s.get('repeats') else (False, False)
+        start = i if starts else start
+        if ends:
+            out.append((start, i)); start = i + 1
+    return out
 
 
 def slot_of(x):
@@ -329,7 +350,7 @@ def percussion_questions(work, systems):
 def advice(q, s, ids):
     """the lines under a question that say how to answer it; s is the system it is about, ids the short names of the
     layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
-    if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
+    if q['kind'] in ('percussion', 'tempo', 'playing order'):          # the note of the question says what an answer would be
         return ['If this is right, no answer is needed.', '']
     if q['kind'] == 'set aside':
         n = len(q['aside']['staves'])
@@ -385,7 +406,11 @@ def main():
           '`bar 51 swap B` (the whole bar) or `bar 51 note 2 swap B` (from the second note of the staff that holds B). '
           'Where two systems of a page are one system (a staff was cut off from the system it belongs to): '
           '`page 5 systems 1+2 are one system`. Say this before anything else about that page: its systems and bars '
-          'are counted anew afterwards.', '']
+          'are counted anew afterwards.', '',
+          'Where bars are not played in the order they are printed: `repeat 113-120 x3` (these bars are played three times in all), '
+          '`after bar 72 go back to bar 10, stop at bar 49` (D.S. or D.C. al Fine), `after bar 40 go back to bar 1, after bar 20 go to bar 41` '
+          '(al Coda), with `with repeats` behind it if the repeats are taken again after the jump; `after bar 72 no jump` takes one back. '
+          'Bars are counted as above, or named as `page 2 system 3 bar 1`.', '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):
