@@ -290,7 +290,7 @@ def test_a_pitch_told_by_one_chord_and_not_by_another_counts_as_told():
 
 
 def test_one_moment_divides_a_voice_only_where_both_engines_read_it():
-    piece = [[chord('F4 A4', dur='4')], *[[chord('A4', dur='4')]] * 9]
+    piece = [[chord('F4 A4')], *[[chord('A4')]] * 9]
     assert lines_and_words(*piece, voices=('S',))[0] == dict(S=2) and lines_and_words(*piece, voices=('S',), status='prior')[0] == dict(S=1)
 
 
