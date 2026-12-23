@@ -620,7 +620,8 @@ def tie_places(systems):
                     continue
                 read = {en: {tuple(p) for r in BAR.reading(b0, en) or [] if not r['rest'] and F(r['onset']) == F(e['onset'])
                              for p, t in zip(r['pitches'], r.get('ties') or []) if t} for en in ('audiveris', 'homr')}
-                # two voices on one note: which of the two the tie leaves from is not told, and it stays
+                # two events of one moment that both hold a pitch: which of the two the tie leaves from is not told, and neither is judged.
+                # The first is out by `follows` above (what comes next in the line begins with it, not where it ends), the later one here
                 twice = {tuple(p) for b, h, *_ in seq[:n] if b is b0 and F(b['events'][h]['onset']) == F(e['onset']) for p in b['events'][h]['pitches']}
                 alone = [m for m, (p, t) in enumerate(zip(e['pitches'], e.get('ties') or [])) if t and tuple(p) in read['audiveris'] - read['homr'] - twice]
                 if alone:
