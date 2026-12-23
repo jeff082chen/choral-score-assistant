@@ -76,7 +76,7 @@ def test_the_words_of_a_page_not_read_are_kept_in_no_cache(path, tmp_path):
 def test_the_tempo_number_is_read_in_the_language_of_the_run():
     """it was read in tesseract's default (eng) whatever --lang said"""
     import inspect, voices
-    assert "'-l', lang" in inspect.getsource(voices.metronome_marks)
+    assert "'-l', lang" in inspect.getsource(voices.read_number)
     assert inspect.signature(voices.metronome_marks).parameters['lang'].default == 'eng'
 
 
