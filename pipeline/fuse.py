@@ -58,7 +58,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
 import decisions  # noqa: E402
 import bar_text  # noqa: E402
 import bars as BAR  # noqa: E402
-from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew, other_side
+from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew, tied_without_a_curve, other_side
 from jsonio import dump_atomic  # noqa: E402
 
 
@@ -1151,6 +1151,9 @@ def main():
     if rules.on('slur-new-word'):
         with decisions.watch('slur-new-word', sy):
             tidied['slur with a new word, not a tie'] = sung_anew(sy)
+    if rules.on('tie-no-curve'):
+        with decisions.watch('tie-no-curve', sy):
+            tidied['tie without a curve, over a new word'] = tied_without_a_curve(load_job(a.job), sy)
     if rules.on('repeat-sign'):      # the bars the image shows the sign in, and those Audiveris read it in
         with decisions.watch('repeat-sign', sy):
             tidied['bar repeated by sign'] = repeat_signs(sy)

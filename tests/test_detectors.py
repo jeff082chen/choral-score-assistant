@@ -11,10 +11,10 @@ import rules
 PIPE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')
 HELPERS = {'crop_of'}          # page_image functions that measure nothing on the page
 # a parameter's name -> the image it is: the page as it is, the page binarised, where the staves are
-IMAGES = {'gray': 'gray', 'img': 'gray', 'binimg': 'binary', 'staves': 'staves', 'sts': 'staves', 'st': 'staves',
+IMAGES = {'b': 'binary', 'gray': 'gray', 'img': 'gray', 'binimg': 'binary', 'staves': 'staves', 'sts': 'staves', 'st': 'staves',
           'staff_rows': 'staves'}
 # the other parameters a detector takes: a place on the page and its scale, and how a test is put
-PLACES = {'x', 'y', 'sp', 'spacing', 'top', 'bottom', 'xa', 'xb', 'x_from', 'onward', 'reach'}
+PLACES = {'next_top', 'clear', 'x', 'y', 'sp', 'spacing', 'top', 'bottom', 'xa', 'xb', 'x_from', 'onward', 'reach'}
 SAID = {'said'}         # a list the detector writes into what it found it cannot be sure of: no input
 
 

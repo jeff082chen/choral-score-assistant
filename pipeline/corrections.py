@@ -4,7 +4,7 @@ the others follow a staff from system to system.
 
 Every rule here changes the chosen reading, so every one is listed in rules.py and can be left out to measure
 what it is worth (dev/ablate.py)."""
-import collections, os
+import collections, functools, os
 from fractions import Fraction as F
 import bars as BAR
 from bar_text import text
@@ -532,6 +532,18 @@ def both_tied(b, e, names):
     return tied('audiveris') and tied('homr')
 
 
+def notes_in_order(st):
+    """the notes of a staff from its first bar to its last -> [(bar, event index, x, y)]. homr's positions place them, and only
+    in the bars where homr read the notes that stand (None, None elsewhere)"""
+    seq = []
+    for b in st['bars']:
+        same = notes_of(BAR.current(b, 'homr') or []) == notes_of(b.get('events') or [])
+        where = {F(e['onset']): e['pos'] for e in (BAR.current(b, 'homr') or [] if same else []) if e.get('pos') and not e['rest']}
+        seq += [(b, i, *where.get(F(e['onset']), (None, None))) for i, e in
+                sorted(enumerate(b.get('events') or []), key=lambda t: F(t[1]['onset'])) if not e['rest']]
+    return seq
+
+
 def sung_anew(systems):
     """A tied note is not sung anew: where a word begins under the note a tie leads to (notes placed by homr's
     positions in the bars homr read as they stand, each word given to the note it begins nearest to and close
@@ -542,13 +554,7 @@ def sung_anew(systems):
     for s in systems:
         for st in s['staves']:
             sp = st['spacing']
-            seq = []                                    # the notes of the line in order: (bar, event index, x, y)
-            for b in st['bars']:
-                # homr's positions place the notes only where homr read the notes that stand
-                same = notes_of(BAR.current(b, 'homr') or []) == notes_of(b.get('events') or [])
-                where = {F(e['onset']): e['pos'] for e in (BAR.current(b, 'homr') or [] if same else []) if e.get('pos') and not e['rest']}
-                seq += [(b, i, *where.get(F(e['onset']), (None, None))) for i, e in
-                        sorted(enumerate(b.get('events') or []), key=lambda t: F(t[1]['onset'])) if not e['rest']]
+            seq = notes_in_order(st)
             xs = [x for _, _, x, _ in seq if x is not None]
             mid, lo, hi = rules.value('slur-new-word', 'centre'), rules.value('slur-new-word', 'before'), rules.value('slur-new-word', 'after')
             sung = {min(xs, key=lambda x: abs(x - mid * sp - w)) for w in st.get('lyric_x') or [] if xs
@@ -565,4 +571,105 @@ def sung_anew(systems):
                     for k in tied:
                         ties[k] = False
                     b0['events'][i] = dict(e, ties=ties); dropped += 1
+    return dropped
+
+
+def no_curve(gray, x0, y1, x1, sp, chord):
+    """Is there no curve that arrives at the note at (x1, y1) from the note at x0 (page_image.tie_arrives)? chord: the pitches of the
+    second note. None where the two stand too near for a curve to be told, or the wrong way round, or the place lies at the edge of the page"""
+    steps = sorted('CDEFGAB'.index(p[0]) + 7 * p[2] for p in chord)
+    reach = (steps[-1] - steps[0]) * sp / 2
+    if x1 - max(x0, x1 - 6 * sp) < 2 * sp:
+        return None
+    if int(y1 - 2 * sp - reach) < 0 or int(y1 + 2 * sp + reach) > gray.shape[0] or int(x1 + 3 * sp) > gray.shape[1]:
+        return None
+    return not tie_arrives(gray, x1, y1, sp, x0, True, reach)
+
+
+def words_begin(page, geo, next_top, words):
+    """where words begin on the line of lyrics under a staff, by their ink alone: what hangs from the staff is taken out first
+    (lyrics_detect.clear_of_staff), and a first line lower than lyrics are is passed over where another is under it and the text layer
+    of the page has no letter on it. page: black and white; words: a function that gives the words of the text layer
+    -> [x], None where no line was found"""
+    import numpy as np, re
+    import lyrics_detect as LD
+    lines, ink, top, left = LD.text_ink(page, geo, next_top, clear=True)
+    if len(lines) > 1 and lines[0][1] - lines[0][0] < rules.value('tie-no-curve', 'low') * geo['s'] \
+            and not any(re.search(r'[^\W\d_]', w['text']) for w in LD.band_words(words(), geo, lines[0])):
+        lines = lines[1:]
+    if not lines:
+        return None
+    cols = np.flatnonzero(ink[max(0, lines[0][0] - top):lines[0][1] - top + 1].any(0))
+    gap = rules.value('tie-no-curve', 'gap') * geo['s']
+    return [int(x) + left for k, x in enumerate(cols) if k == 0 or x - cols[k - 1] - 1 >= gap]
+
+
+def tie_places(systems):
+    """the ties of the sung staves that Audiveris alone read and that lead to the next note of the line, both notes with a place
+    -> [(system, staff, notes in order, n: the first of the two, pitches tied)]"""
+    out = []
+    for s in systems:
+        for k, st in enumerate(s['staves']):
+            if st.get('role') != 'voice' or not st.get('lyric_text'):
+                continue
+            seq = notes_in_order(st)
+            for n, ((b0, i, x0, _), (b1, j, x1, _)) in enumerate(zip(seq, seq[1:])):
+                e, f = b0['events'][i], b1['events'][j]
+                follows = F(e['onset']) + F(e['dur']) == (F(f['onset']) if b0 is b1 else F(b0['L'])) and (b0 is b1 or F(f['onset']) == 0)
+                if not follows or x0 is None or x1 is None:
+                    continue
+                read = {en: {tuple(p) for r in BAR.reading(b0, en) or [] if not r['rest'] and F(r['onset']) == F(e['onset'])
+                             for p, t in zip(r['pitches'], r.get('ties') or []) if t} for en in ('audiveris', 'homr')}
+                # two voices on one note: which of the two the tie leaves from is not told, and it stays
+                twice = {tuple(p) for b, h, *_ in seq[:n] if b is b0 and F(b['events'][h]['onset']) == F(e['onset']) for p in b['events'][h]['pitches']}
+                alone = [m for m, (p, t) in enumerate(zip(e['pitches'], e.get('ties') or [])) if t and tuple(p) in read['audiveris'] - read['homr'] - twice]
+                if alone:
+                    out.append((s, k, seq, n, alone))
+    return out
+
+
+def judge_ties(job, systems, places):
+    """for every place of tie_places: (is there no curve between the two notes, does a word begin under the second), each None where it
+    cannot be told. The word goes to the note it begins nearest to, and close by, as in sung_anew"""
+    import json
+    import numpy as np
+    from PIL import Image
+    import lyric_text as LT, lyrics_detect as LD
+    from common import binarize, wpath
+    grey = lambda *at: np.array(Image.open(wpath(job, *at)).convert('L'))
+    info = json.load(open(wpath(job, 'page_info.json')))
+    mid, lo, hi = rules.value('tie-no-curve', 'centre'), rules.value('tie-no-curve', 'before'), rules.value('tie-no-curve', 'after')
+    out = [None] * len(places)
+    for page in sorted({s['page'] for s, *_ in places}):
+        name = f'p-{page:03d}.png'; whole = grey('pages', name); black = binarize(whole)
+        gray = grey('rect', name) if os.path.exists(wpath(job, 'rect', name)) else whole
+        here = [s for s in systems if s['page'] == page]
+        sung = [[dict(role=st.get('role'), voices=['sung'] if st.get('lyric_text') else []) for st in s['staves']] for s in here]
+        geo = {r['sid']: LT.geometry(job, r) for r in LT.staff_records(here, sung)}
+        layer = functools.cache(lambda: LD.pdf_words(job, page, info[str(page)]) if info[str(page)].get('kind') == 'vector' else [])
+        begins = {}
+        for at, (s, k, seq, n, _) in enumerate(places):
+            if s['page'] != page:
+                continue
+            sid = f'p{page}.s{s["system"]}.st{k}'; g = geo[sid]; sp = s['staves'][k]['spacing']
+            (_, _, x0, _), (b1, j, x1, y1) = seq[n], seq[n + 1]
+            if sid not in begins:
+                xm = (g['x0'] + g['x1']) / 2
+                under = [o['top'](xm) for o in geo.values() if o['top'](xm) > g['bot'](xm) + 2 * g['s']]
+                begins[sid] = words_begin(black, g, min(under) if under else None, layer)
+            xs = [x for _, _, x, _ in seq if x is not None]
+            word = None if begins[sid] is None else any(
+                min(xs, key=lambda x: abs(x - mid * sp - w)) == x1 and -lo * sp <= x1 - w <= hi * sp for w in begins[sid])
+            out[at] = (no_curve(gray, x0, y1, x1, sp, b1['events'][j]['pitches']), word)
+    return out
+
+
+def tied_without_a_curve(job, systems):
+    """A tie on a sung line that Audiveris alone read, where the page shows no curve arriving at the second note and a word begins
+    under it, is none: the note is sung again. Where either cannot be told the tie stays. -> number of ties dropped"""
+    places = tie_places(systems); dropped = 0
+    for (_, _, seq, n, alone), (bare, word) in zip(places, judge_ties(job, systems, places)):
+        if bare and word:
+            b, i = seq[n][:2]; e = b['events'][i]
+            b['events'][i] = dict(e, ties=[t and m not in alone for m, t in enumerate(e['ties'])]); dropped += len(alone)
     return dropped
