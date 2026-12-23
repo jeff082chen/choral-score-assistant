@@ -574,6 +574,27 @@ def unpitched_bars(spec, n):
     return out
 
 
+def one_at_a_time(notes):
+    """notes of one track, (start, end, pitch) in ticks -> the same with no two of one pitch sounding together. An end
+    silences every note of its pitch on the track, so where two lines of a voice meet on a pitch the longer note broke off
+    where the shorter one ended. The earlier note ends where the next begins, and the last one lasts until the latest end of
+    them all; notes that begin together become one. A note that begins where the one before it ended is no overlap: it is
+    struck again as it stands"""
+    out, last = [], {}                  # last: {pitch: where in out its latest note is}
+    for s, e, p in sorted(notes):
+        i = last.get(p)
+        if i is not None and s <= out[i][1]:
+            s0, e0, _ = out[i]
+            e = max(e, e0)
+            if s == s0:
+                out[i] = (s, e, p)
+                continue
+            out[i] = (s0, s, p)
+        last[p] = len(out)
+        out.append((s, e, p))
+    return out
+
+
 def write_midi(path, tracks, tempo_map, total, metre, keys, program=0, tpb=480):
     """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]; metre: [(time in quarters on the
     played timeline, (beats, beat unit))], every change of time signature; keys: [(time in quarters, fifths)], every
@@ -600,8 +621,8 @@ def write_midi(path, tracks, tempo_map, total, metre, keys, program=0, tpb=480):
         tr.append(mido.MetaMessage('track_name', name=name, time=0))
         tr.append(mido.Message('program_change', channel=ch % 16, program=prog.get(name, prog.get(re.sub(r'-(upper|lower|div\d+)$', '', name), prog.get('', 0))), time=0))
         evs = []
-        for s, d, p in notes:
-            evs.append((int(round(s * tpb)), 1, p)); evs.append((int(round((s + d) * tpb)) - 1, 0, p))
+        for s, e, p in one_at_a_time([(int(round(s * tpb)), int(round((s + d) * tpb)) - 1, p) for s, d, p in notes]):
+            evs.append((s, 1, p)); evs.append((e, 0, p))
         last = 0
         for tick, on, p in sorted(evs, key=lambda e: (e[0], e[1])):
             # a note without pitch (--unpitched, a percussion staff) sounds as a drum on the percussion channel
