@@ -674,7 +674,8 @@ def main():
     playing_order.with_rests(fused, answers)
     said_order, order_notes = playing_order.said_order(answers.get('order'), fused['systems'])
     bars, per_voice, marks, accomp = build(fused, voices, a.tempo, said_order)
-    order = playing_order.bar_order(bars, said_order)
+    order_cut = []
+    order = playing_order.bar_order(bars, said_order, order_cut)
     a.unpitched = a.unpitched or answers.get('unpitched')
     # timbres: piano unless said otherwise; a group's timbre goes to its voices, a voice's own setting wins
     prog = {'': gm.program(a.program)}
@@ -867,10 +868,13 @@ def main():
     rep['systems_joined_by_hand'] = [dict(page=x['page'], system=x['system'] + 1, of=x['joined_by_hand']) for x in fused['systems'] if x.get('joined_by_hand')]
     # the playing order, where the user set it or the pages print words about it: how it is played, what is not followed
     left = playing_order.unanswered(voices.get('directions'), answers.get('order'))
-    if left or any(said_order.values()) or order_notes:
+    if left or any(said_order.values()) or order_notes or order_cut:
         rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.not_done(order, said_order),
                                     repeats_after_a_jump=sorted({'taken' if j['repeats'] else 'not taken (the convention)' for j in said_order['jumps']}),
-                                    printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left])
+                                    printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left],
+                                    **({'stopped_at': dict(bar=order_cut[0] + 1, page=bars[order_cut[0]]['page'])} if order_cut else {}))
+    if order_cut:
+        print(f'CHECK bar {order_cut[0] + 1} (page {bars[order_cut[0]]["page"]}): the playing order goes round in a circle and was stopped there', file=sys.stderr)
     missing = playing_order.rests_open(voices, fused['systems'], answers.get('rests'))
     if missing:     # signs for several bars of rest nobody gave a number for: those bars are not in the files
         rep['rests_missing'] = [dict(page=fused['systems'][si]['page'], system=fused['systems'][si]['system'] + 1, side=r['side'], signs=r['signs'],

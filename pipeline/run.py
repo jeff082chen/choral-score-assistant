@@ -432,6 +432,13 @@ def main():
     finish(a.out, exported, text_said(a.lang))
 
 
+def order_stopped(x):
+    """export's playing_order "stopped_at", in words: for the report and its questions"""
+    return (f'the playing order was not worked out to its end: it goes round in a circle and was stopped at bar {x["bar"]} (page {x["page"]}). '
+            'The files hold the bars up to there, the circle several times over. Say in your answer in which order the bars are played, '
+            'or take back what you said about it ("after bar N no jump", "repeat A-B x2")')
+
+
 def finish(out, exported, text=None):
     """the report, the lines of the audio and the text in run.log, and the exit code where export made no audio it was
     asked for (NO_AUDIO), tesseract read no text (text: what it lacks; NO_TEXT), or both"""
@@ -594,6 +601,7 @@ def report(out, text=None):
     if exp.get('playing_order'):
         x = exp['playing_order']
         L += ['', '## Playing order', '', f'The bars are played in this order: {x["bars"]}.' + (f' Repeats after a jump: {"; ".join(x["repeats_after_a_jump"])}.' if x['repeats_after_a_jump'] else '')]
+        L += [f'- NOT FINISHED: {order_stopped(x["stopped_at"])}'] if x.get('stopped_at') else []
         L += [f'- NOT APPLIED: {n}' for n in x['not_applied']]
         L += [f'- page {d["page"]}: "{d["text"]}" is printed and not followed' for d in x['printed_not_followed']]
     if exp.get('rests_missing'):
@@ -609,7 +617,9 @@ def report(out, text=None):
     L += [f'- bar {x["bar"]} (page {x["page"]}): {x["why"]}' for x in exp.get('bar_lengths_to_check') or []] or ['- none']
     qpath = os.path.join(out, 'work', 'questions.json')
     qs = json.load(open(qpath)) if os.path.exists(qpath) else []
-    L += ['', '## Questions (out/questions.md shows each with its system)', ''] + [f'- page {q["page"]}: {q["note"]}' for q in qs] or ['- none']
+    # known only now, after questions.md was written
+    late = [f'- page {x["page"]}: {order_stopped(x)}' for x in [(exp.get('playing_order') or {}).get('stopped_at')] if x]
+    L += ['', '## Questions (out/questions.md shows each with its system)', ''] + late + [f'- page {q["page"]}: {q["note"]}' for q in qs] or ['- none']
     L += ['', '## Layout notes', ''] + [f'- page {f["page"]}: {f["note"]}' for f in voices['flags']] or ['- none']
     L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' for s in fused['systems'] for c in s['conflicts']]
     L += [f'- page {x["page"]} system {x["system"] + 1}: {questions.said_aside(x)}' for x in fused.get('set_aside') or []]

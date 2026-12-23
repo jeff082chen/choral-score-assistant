@@ -283,6 +283,13 @@ register('other-reading',
          '(judged without knowing which were listed: on scores not seen before 15 of 30 such bars were wrong, of 30 bars not listed 1; '
          'on the development scores 12 of 30, 3 of them in the score that gave the idea; the notes of the other fusion were right in 3 of the 12)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='prompt', follows=['cut-short', 'past-end', 'not-filled', 'length-other'])
+register('order-bound',
+         'the order the bars are played in is worked out in a bounded number of steps: between two moves to another bar every step is at a '
+         'later bar, a repeat sign sends back one time less than it is played (anew at most once for each jump), and a jump moves once and once more '
+         'to its coda; so bars x ((jumps + 1) x repeats taken + 2 x jumps + 1) steps are enough for any piece and any answer. An order that needs '
+         'more goes round in a circle: it is stopped there and said. No reading of a page changes it, and it cannot be switched off',
+         thresholds=[('steps', 1, 'the most steps the bars, their repeats and the jumps of the answer can need',
+                      'an upper bound derived from the input, not measured')], reads=['adopted'], evidence=['answers'], makes='prompt')
 
 
 

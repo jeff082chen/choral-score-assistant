@@ -12,6 +12,7 @@ them the number every bar is counted by (numbers). answers.json "rests", by the 
 """
 import collections, re
 import bars as BAR
+import rules
 
 MOST_TIMES = 10
 MOST_RESTS = 200
@@ -308,16 +309,33 @@ def repeats_set(bars, said):
         bars[b].update(repeat_end=n > 1, times=n, back=a)
 
 
-def bar_order(bars, said=None):
+def most_steps(bars, said=None):
+    """the most steps bar_order can need, from the bars and the answer alone. Between two moves to another bar every step
+    is at a later bar, so there are at most as many steps as bars. A repeat sign sends back one time less than it is
+    played; the count begins again at most once for each jump; a jump moves once, and once more to its coda"""
+    jumps = len((said or {}).get('jumps') or [])
+    back = sum(max(0, b.get('times', 2) - 1) for b in bars if b['repeat_end'])
+    return rules.value('order-bound', 'steps') * len(bars) * ((jumps + 1) * back + 2 * jumps + 1)
+
+
+def bar_order(bars, said=None, cut=None):
     """indices of the bars in playing order: repeats, first endings (played every time but the last), and the jumps
     the user wrote out. A jump is taken once, when the repeats that end at its bar are done; on the way from the
     bar it goes back to, repeats are not taken again and first endings are left out (the convention), unless the user
-    says so. The convention holds up to the bar jumped from, or to the coda: what comes after is new."""
+    says so. The convention holds up to the bar jumped from, or to the coda: what comes after is new.
+    An order that takes more steps than it can need goes round in a circle: it is stopped there, and cut (a list) gets
+    the index of the bar it stopped at"""
     jumps = list((said or {}).get('jumps') or [])
     order, i, start, played = [], 0, 0, collections.Counter()
     now, free = None, True          # the jump under way; whether repeats are taken
     again = lambda e: free and played[e] < bars[e].get('times', 2) - 1
+    most, steps = most_steps(bars, said), 0
     while i < len(bars):
+        steps += 1
+        if steps > most:
+            if cut is not None:
+                cut.append(i)
+            break
         b = bars[i]
         if b['repeat_start']:
             start = i
