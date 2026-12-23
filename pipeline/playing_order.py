@@ -378,6 +378,8 @@ _N = {w: n for ws, n in (('two', 2), ('three', 3), ('four', 4), ('five', 5), ('s
                          ('third 3rd', 3), ('fourth 4th', 4), ('fifth 5th', 5), ('sixth 6th', 6)) for w in ws.split()}
 # "three times", "4 times", "3rd time": how often a repeat is played. Not "3x" or "x 4" (on 001-121 these were lyrics and
 # notes read as text), nor "2nd time only", which changes who sings and not how often.
+# "repeat 2 times" has two meanings, 2 times in all or 2 more after the first (036 and 037 print it where the full score of
+# the same piece, 033, has "three times through"), so both are put to the user.
 TIMES_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(two|three|four|five|six|seven|eight|nine|ten|10|[2-9])\s+times|(third|3rd|fourth|4th|fifth|5th|sixth|6th)\s+time)(?![A-Za-z])')
 # D.S. and D.C. only together with where they end: a note is easily read as "dS"
 JUMP_WORDS = re.compile(r'(?i)(?<![A-Za-z])(d\s?[.,]\s?s\b\.?|ds\.?|dal\s+segno|d\s?[.,]\s?c\b\.?|dc\.?|da\s+capo)\s+al\s+(fine|coda)(?![A-Za-z])')
@@ -412,12 +414,15 @@ def printed(words_by_page, systems):
         text, first = '', []
         for w in words or []:
             first.append(len(text)); text += w[0] + ' '
-        def of(m):
-            return [w for w, a in zip(words, first) if a < m.end() and a + len(w[0]) > m.start()]
+        def of(m, start=None):
+            return [w for w, a in zip(words, first) if a < m.end() and a + len(w[0]) > (m.start() if start is None else start)]
         for m in TIMES_WORDS.finditer(text):
             if _on_a_line(of(m)):
                 n = (m.group(1) or m.group(2)).lower()
-                out.append(dict(kind='times', page=page, text=m.group(0), times=_N.get(n) or int(n)))
+                again = m.group(1) and re.search(r'(?i)(?<![A-Za-z])repeat\s+$', text[:m.start()])
+                again = again if again and _on_a_line(of(m, again.start())) else None
+                out.append(dict(kind='times', page=page, text=(again.group(0) if again else '') + m.group(0), times=_N.get(n) or int(n),
+                                **(dict(again=True) if again else {})))
         for m in JUMP_WORDS.finditer(text):
             ws = of(m)
             if _on_a_line(ws):
@@ -460,6 +465,7 @@ def asked(directions, systems, repeats, order):
     times = [d for d in open_ if d['kind'] == 'times']
     if times:
         n = max(d['times'] for d in times); pages = {d['page'] for d in times}
+        more = next((d for d in times if d.get('again')), None)
         near = [(a, b) for a, b in repeats if pages & set(range(page_of(a), page_of(b) + 1))] or [(a, b) for a, b in repeats if page_of(a) in {p + 1 for p in pages}]
         si = next((i for i, f in enumerate(firsts) if near and f <= near[0][0] < f + counts[i]), None)
         si = next((i for i, s in enumerate(systems) if s['page'] == times[0]['page']), 0) if si is None else si
@@ -468,6 +474,7 @@ def asked(directions, systems, repeats, order):
                             + (f'The repeat of bars {", ".join(f"{a + 1}-{b + 1}" for a, b in near)} is played twice. If {n} times is meant for '
                                f'{"it" if len(near) == 1 else "one of them"}, answer "repeat {near[0][0] + 1}-{near[0][1] + 1} x{n}"'
                                if near else f'No repeat was read there. If a repeat is printed, answer "repeat A-B x{n}", with its first and last bar')
+                            + (f'. "{more["text"]}" can also mean {more["times"]} times more after the first, {more["times"] + 1} in all: then answer x{more["times"] + 1}' if more else '')
                             + f'; otherwise no answer is needed. {COUNTED}'))
     for d in [d for d in open_ if d['kind'] == 'jump'][:1]:
         si = d.get('system', next((i for i, s in enumerate(systems) if s['page'] == d['page']), 0)); bar = where(d)

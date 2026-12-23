@@ -197,6 +197,17 @@ def test_the_question_about_how_often_names_the_repeat_and_is_not_asked_again():
     assert asked(words, dict(order=dict(times=[1]))) == [] and len(asked(words, dict(order=dict(jumps=[1])))) == 1
 
 
+def test_repeat_n_times_has_two_meanings_and_both_are_put_to_the_user():
+    q, = asked({1: line('repeat 2 times', 100, 1500)}, starts=[6], ends=[9])
+    assert '"repeat 2 times"' in q['note'] and '"repeat 6-9 x2"' in q['note'] and '2 times more after the first, 3 in all: then answer x3' in q['note']
+    q, = asked({1: line('repeat four times', 100, 1500)})
+    assert '"repeat four times" can also mean' in q['note'] and '5 in all: then answer x5' in q['note']
+    for words in (line('three times', 100, 1500), line('Sing the repeated section three times', 100, 1500), line('repeat third time', 100, 1500),
+                  line('repeat', 100, 1400) + line('2 times', 100, 1500)):
+        q, = asked({1: words}, starts=[6], ends=[9])
+        assert 'can also mean' not in q['note'] and '"repeat ' not in q['note'].split('.')[0]
+
+
 def test_the_question_about_a_jump_gives_what_was_read_and_leaves_open_what_was_not():
     words = {1: line('Fine', 400, 340), 2: line('D.S. al Fine', 700, 340)}
     q, = asked(words)
