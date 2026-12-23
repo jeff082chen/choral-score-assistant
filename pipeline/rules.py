@@ -339,9 +339,11 @@ register('note-between',
          thresholds=[('many', 10, 'systems of the piece with such a note, for the same voices: from here on one item for all',
                       'set without a measurement (UNMEASURED), after the development scores had been seen: there no staff has more than 6. It changes how much is listed, never a note')], reads=['adopted'], evidence=['voices'], makes='mark')
 register('own-note-first',
-         'where a voice that is not divided has two notes at once and a single line has to leave one out (a track of all.mid), its own note stays '
-         'and a note it has besides from the chord of a shared staff (note-between) goes: the outer note is the line of that voice, the one between was '
-         'added to it. The file of the voice keeps both, and they are listed. Of two notes that are both its own the lowest stays, as before',
+         'where a single line (a track of all.mid, a file of a divided voice) has to leave a note of the voice out, the own notes of the voice stay '
+         'whole and a note it has besides from the chord of a shared staff (note-between) goes: the outer note is the line of that voice, the one '
+         'between was added to it. An added note is in a line only while no own note is left out or shorter for it; else the lines are those of the own '
+         'notes alone. In the file of the voice too an added note tied on neither breaks off nor takes away an own one of the same pitch. That file '
+         'keeps both, and they are listed. Of notes that are all its own the lowest stays in one line, as before',
          thresholds=[], reads=['adopted'], evidence=['voices'], makes='mark')
 
 

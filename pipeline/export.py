@@ -333,7 +333,8 @@ def flatten(bars, order, bar_events, off=()):
 def sung(bars, order, events, off=()):
     """what flatten gives, for a voice. A tie is joined by its pitch alone, so a note the voice has besides its own (added), tied on, takes
     the place of an own note of that pitch, or the other way round, and one of them breaks off or is gone. What the own notes give by
-    themselves is put back whole, for the pieces of it, and so is an added note that nothing holds (rules: own-note-first)"""
+    themselves is put back whole, for the pieces of it, and so is an added note that nothing holds (rules: own-note-first).
+    This part is here only because flatten joins ties by pitch alone. Once it joins them on the same staff only, see whether it can go"""
     notes, ferm, total = flatten(bars, order, events, off)
     if not rules.on('own-note-first') or not any(e.get('added') for b in events for e in b):
         return notes, ferm, total
