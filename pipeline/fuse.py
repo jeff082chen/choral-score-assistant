@@ -58,7 +58,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
 import decisions  # noqa: E402
 import bar_text  # noqa: E402
 import bars as BAR  # noqa: E402
-from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew
+from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew, other_side
 from jsonio import dump_atomic  # noqa: E402
 
 
@@ -1146,6 +1146,8 @@ def main():
         seen = fermatas(work, sy) if rules.on('fermata-image') else 0
     tidied = sum((tidy(s) for s in sy), collections.Counter())
     tidied['fermata the image shows'] = seen
+    if rules.on('repeat-other-side'):
+        tidied['repeat sign on the other side of its line'] = other_side(work, sy)
     if rules.on('slur-new-word'):
         with decisions.watch('slur-new-word', sy):
             tidied['slur with a new word, not a tie'] = sung_anew(sy)

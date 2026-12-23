@@ -217,6 +217,10 @@ register('line-tie',
 register('fermata-image',
          'a fermata the image shows and no engine read is set, also one over a bar line',
          thresholds=[('on_bar_line', 0.8, 'staff spacing', UNMEASURED), ('to_note', 1.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:fermata', 'extents'], makes='mark')
+register('repeat-other-side',
+         'a bar line an engine read as a repeat sign on one side, with dots on its other side in the image, is a repeat sign on both',
+         thresholds=[('staves', 0.25, 'staves of the system that show the dots (two at least, where there are two)', UNMEASURED)],
+         reads=['audiveris', 'homr'], evidence=['image:repeat-dots', 'extents'], makes='mark')
 register('grace-both',
          'a grace note stands only where both engines read one before the same note',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='mark')
@@ -421,6 +425,17 @@ detector('repeat-sign', 'page_image.repeat_glyph', "whether a bar holds nothing 
                      ('diagonal', 0.65, 'ink of the stroke along its diagonal', UNMEASURED),
                      ('neighbours', 8, 'pixels around one', CONVENTION)],
          reads=['gray'], used_by=['repeat-sign'])
+detector('repeat-dots', 'page_image.repeat_dots', 'the two dots of a repeat sign beside a bar line, and on which side of it they stand',
+         thresholds=[GREY, ('high', 1.5, 'staff spacing above and below the staff', UNMEASURED), ('wide', 9, 'staff spacing either side of the line', UNMEASURED),
+                     ('lines', 2.5, 'staff spacing: the least length of a staff line', UNMEASURED),
+                     ('speck', 0.12, 'staff spacing: the side of what is taken off the blobs', UNMEASURED), ('speck_px', 2, 'pixels: its least side', UNMEASURED),
+                     ('dot', 0.22, 'staff spacing: the least side of a dot', UNMEASURED), ('dot_max', 0.75, 'staff spacing: its largest side; and the least distance of the two', UNMEASURED),
+                     ('fill', 0.55, 'the box of a dot', UNMEASURED), ('bar_line', 3.2, 'staff spacing: the least height of a bar line', UNMEASURED),
+                     ('apart', 1.25, 'staff spacing: the largest distance of the two dots', UNMEASURED), ('over', 0.2, 'staff spacing sideways', UNMEASURED),
+                     ('middle', 0.45, 'staff spacing off the middle of the staff', UNMEASURED), ('near', 5, 'staff spacing from where the line was read', UNMEASURED),
+                     ('beside', 0.3, 'staff spacing from the dots to their line', UNMEASURED), ('beside_max', 1.6, 'staff spacing', UNMEASURED),
+                     ('neighbours', 8, 'pixels around one', CONVENTION)],
+         reads=['gray'], used_by=['repeat-other-side'])
 detector('tie-arrives', 'page_image.tie_arrives', 'whether a curve arrives at a notehead from the left and ends there',
          thresholds=[GREY, ('back', 6, 'staff spacing left of the head, and either side to tell the lines', UNMEASURED),
                      ('ahead', 3, 'staff spacing right of the head', UNMEASURED),
