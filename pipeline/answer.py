@@ -228,7 +228,7 @@ def joined_systems(said, fused, out, tops):
             return ' '
         out['joins'] = sorted(set(out.get('joins') or []) | {joins})
         # what was said before about a place on this page counted its systems as they were: it is taken back
-        gone = [(kind, k) for kind in ('staves', 'bars', 'swaps', 'notes') for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
+        gone = [(kind, k) for kind in ('staves', 'bars', 'swaps', 'notes', 'rests') for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
         for kind, k in gone:
             del out[kind][k]
         for kind, given in (out.get('order') or {}).items():       # the playing order: an entry that names a bar of this page
@@ -252,11 +252,14 @@ def bar_changes(said, fused, voices, out):
     first bar of the piece, as the questions list them. -> ([what was understood], [what could not be placed],
     the answer without them)"""
     fb = questions.first_bars(fused); told, bad = [], []
+    no = playing_order.numbers(fused['systems']); every = playing_order.slots(fused['systems'])
 
     def system_of(n):
         si = next((i for i in range(len(fb) - 1, -1, -1) if fb[i] <= n), None)
-        if si is None or n >= fb[si] + fused['systems'][si]['ncol']:
-            bad.append(f'no bar {n} in this piece (it has {fb[-1] + fused["systems"][-1]["ncol"] - 1} bars as counted here)'); return None, None
+        if si is None or n > len(every):
+            bad.append(f'no bar {n} in this piece (it has {len(every)} bars as counted here)'); return None, None
+        if n not in no[si]:
+            bad.append(f'bar {n} is a bar of rest an answer put in: nothing can be changed there'); return None, None
         return si, fused['systems'][si]
 
     def standing(si, col):
@@ -282,7 +285,7 @@ def bar_changes(said, fused, voices, out):
         n = int(m.group('n') or m.group('n2')); si, s = system_of(n)
         if s is None:
             return ' '
-        v = staff_name(m.group('voice')); col = n - fb[si]
+        v = staff_name(m.group('voice')); col = no[si].index(n)
         now = standing(si, col)
         k = next((k for k, vs in enumerate(now) if v in vs), None)
         k = next((k for k, vs in enumerate(now) if any(v.startswith(x) or x.startswith(v) for x in vs)), None) if k is None else k
@@ -315,7 +318,7 @@ def bar_changes(said, fused, voices, out):
         if len(names) != len(s['staves']):
             bad.append(f'the system with bar {n} (page {s["page"]}) has {len(s["staves"])} staves, the answer names {len(names)} '
                        f'({", ".join(names)}): say what each staff is, top to bottom'); return ' '
-        col = n - fb[si]; nth = m.group('nth'); on = F(0); where = ''
+        col = no[si].index(n); nth = m.group('nth'); on = F(0); where = ''
         if nth:
             # the note is counted on the topmost staff whose voices change
             has_notes = lambda k: any(not e['rest'] and e['pitches'] for e in BAR.adopted(s['staves'][k]['bars'][col]))
@@ -327,7 +330,7 @@ def bar_changes(said, fused, voices, out):
                 return ' '
             where = f' note {nth} of staff {k + 1} (beat {on + 1})'
         out.setdefault('bars', {})[f'p{s["page"]}.s{s["system"]}.b{col}' + (f'@{on}' if on else '')] = names
-        told.append(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{fb[si] + s["ncol"] - 1}) -> {" | ".join(names)}')
+        told.append(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{(fb + [len(every) + 1])[si + 1] - 1}) -> {" | ".join(names)}')
         return ' '
     def pitches(text):
         out = []
@@ -340,7 +343,7 @@ def bar_changes(said, fused, voices, out):
         n = int(m.group('n') or m.group('n2')); si, s = system_of(n)
         if s is None:
             return ' '
-        v = staff_name(m.group('voice')); col = n - fb[si]
+        v = staff_name(m.group('voice')); col = no[si].index(n)
         now = standing(si, col)
         k = next((k for k, vs in enumerate(now) if v in vs), None)
         k = next((k for k, vs in enumerate(now) if any(v.startswith(x) or x.startswith(v) for x in vs)), None) if k is None else k
@@ -433,7 +436,7 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    fused = BAR.rules(work); voices = json.load(open(os.path.join(work, 'voices.json')))
+    fused = playing_order.with_rests(BAR.rules(work), questions.load_answers(a.job)); voices = json.load(open(os.path.join(work, 'voices.json')))
     qp = os.path.join(work, 'questions.json')
     pp = os.path.join(work, 'percussion.json')
     percussion = [i['name'] for i in json.load(open(pp)).get('instruments', [])] if os.path.exists(pp) else []
@@ -445,11 +448,13 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('layouts') or {}, out.get('staves') or {}, out.get('bars') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of()
     aside_told, aside_bad, said = set_aside(a.said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
+    rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
+    order_told, order_bad = rest_told + order_told, rest_bad + order_bad
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
     bar_told, bar_bad = aside_told + join_told + order_told + bar_told, aside_bad + join_bad + order_bad + bar_bad
     written, rest = written_out(said, voices)
@@ -506,6 +511,8 @@ def main():
             out['timbres'][x['staff']] = x['sound']; placed.append(f'percussion staff {x["staff"]} sounds as {x["sound"]}')
     out['reading_options'] = sorted(set(ans['reading_options']) & set(omr.SWITCHES))
     ans['unclear'] += [f'setting {b}' for b in questions.take_settings(out, ans.get('settings'))]
+    anew = playing_order.rests_done(fused, out)          # the last thing done: every number above is one of the old count
+    placed += [anew] if anew else []
     # an answer that changes settings is shown back before the run goes on: only a bare "yes" confirms
     changed = state_of() != before
     out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed

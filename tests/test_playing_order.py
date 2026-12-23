@@ -78,6 +78,8 @@ def test_after_a_jump_repeats_are_left_out_and_first_endings_with_them_unless_th
         assert played(b(), s)[0] == '1-4, 2-3, 5-8, 1-4, 2-3, 5-6'
     # back into the middle of a repeat, taken again: from the start of that repeat
     assert played(b(), 'after bar 8 go back to bar 3, stop at bar 6, with repeats')[0] == '1-4, 2-3, 5-8, 3-4, 2-3, 5-6'
+    # ... also where another repeat has begun since
+    assert played(bars(9, [2, 6], [4, 7]), 'after bar 9 go back to bar 3, stop at bar 5, with repeats')[0] == '1-4, 2-7, 6-9, 3-4, 2-5'
 
 
 def test_the_jump_waits_for_the_repeat_that_ends_at_its_bar():

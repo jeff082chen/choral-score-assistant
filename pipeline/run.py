@@ -45,7 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import questions  # noqa: E402
+import playing_order, questions  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -115,7 +115,7 @@ IO = {
                   ['work/questions.json', 'out/questions.md', 'out/questions']),
     'export': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/percussion.json', 'answers.json', 'job.json'],
                ['out/export_report.json', 'out/midi', 'out/audio', 'out/score.musicxml']),
-    'review': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/pages', 'work/rect', 'job.json'],
+    'review': (['work/fused.json', 'work/adopted.json', 'work/voices.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
                ['out/review']),
 }
 ARGS_AS_SUCH = ('--jobs',)
@@ -518,7 +518,8 @@ def whole(a):
 
 
 def report(out, text=None):
-    fused = BAR.fusion(os.path.join(out, 'work'))
+    fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), questions.load_answers(os.path.join(out, 'job.json')))
+    no = playing_order.numbers(fused['systems'])
     adoption = BAR.state(os.path.join(out, 'work'))
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
@@ -526,7 +527,6 @@ def report(out, text=None):
     from readings import said_missing
     audio = audio_said(exp['audio'])
     st = collections.Counter(); unc = []
-    bar0 = 0
     for si, s in enumerate(fused['systems']):
         for k, x in enumerate(s['staves']):
             role = voices['systems'][si]['staves'][k]
@@ -535,8 +535,7 @@ def report(out, text=None):
             for c, b in enumerate(x['bars']):
                 st[b['status']] += 1
                 if b['status'] in ('prior', 'single-invalid', 'missing'):
-                    unc.append((bar0 + c + 1, '+'.join(role['voices']), s['page'], b['status']))
-        bar0 += s['ncol']
+                    unc.append((no[si][c], '+'.join(role['voices']), s['page'], b['status']))
     n = sum(st.values())
     L = ['# Run report', '',
          f'- Voices: {", ".join(voices["voices"])}', f'- Bars: {exp["bars"]} written, {exp["bars_played"]} played with repeats',
@@ -573,7 +572,8 @@ def report(out, text=None):
               + (' The model could not be asked for the rest.' if gc.get('stopped') else '')]
     if fused.get('not_arbitrated'):
         L += ['', '## Not shown to the local model (no picture of the place could be cut from the page)', '']
-        L += [f'- bar {x["bar"]} (page {x["page"]}, system {x["system"]}, staff {x["staff"]}), {x["what"]}: {x["why"]}; '
+        number = [n for row in no for n in row]           # grace_check.py counts the bars read
+        L += [f'- bar {number[x["bar"] - 1]} (page {x["page"]}, system {x["system"]}, staff {x["staff"]}), {x["what"]}: {x["why"]}; '
               'it stays as the rules left it' for x in fused['not_arbitrated']]
     if exp.get('systems_joined_by_hand'):
         L += ['', '## Systems put together by your answer (the page was read as separate systems there)', '']
@@ -596,6 +596,10 @@ def report(out, text=None):
         L += ['', '## Playing order', '', f'The bars are played in this order: {x["bars"]}.' + (f' Repeats after a jump: {"; ".join(x["repeats_after_a_jump"])}.' if x['repeats_after_a_jump'] else '')]
         L += [f'- NOT APPLIED: {n}' for n in x['not_applied']]
         L += [f'- page {d["page"]}: "{d["text"]}" is printed and not followed' for d in x['printed_not_followed']]
+    if exp.get('rests_put_in'):
+        L += ['', '## Bars of rest put in by your answer', '', 'No voice, piano or percussion sounds in them. Each is as long as the time signature before it says:', '']
+        L += [f'- bars {x["first"]}-{x["last"]} (page {x["page"]}): {x["bars"]} bars of {x["length"]} quarter notes' + (f'; the bar after them is in {x["then"]}: if that began before the rest, its length is wrong' if x['then'] else '')
+              for x in exp['rests_put_in']]
     L += ['', '## Bar lengths to check (one wrong length shifts every bar after it)', '']
     L += [f'- bar {x["bar"]} (page {x["page"]}): {x["why"]}' for x in exp.get('bar_lengths_to_check') or []] or ['- none']
     qpath = os.path.join(out, 'work', 'questions.json')

@@ -12,7 +12,7 @@ def staff(top):
 
 
 def system(n, *tops):
-    return dict(page=1, system=n, staves=[staff(t) for t in tops])
+    return dict(page=1, system=n, ncol=1, staves=[staff(t) for t in tops])
 
 
 def line(y, strokes=0, rests=0):
@@ -45,7 +45,7 @@ def test_a_line_inside_a_five_line_staff_and_one_found_twice_are_said():
 
 def test_the_review_lists_unsolved_empty_and_unsure(tmp_path):
     work = tmp_path / 'work'; work.mkdir()
-    fused = dict(systems=[dict(page=3, system=0), dict(page=3, system=1)])
+    fused = dict(systems=[dict(page=3, system=0, ncol=4), dict(page=3, system=1, ncol=4)])
     (work / 'percussion.json').write_text(json.dumps(dict(
         instruments=[], unsolved=[dict(page=3, system=1, staff='Drum', bar=6, note='1 notes and 0 rests found do not fill a bar of 4 quarters')],
         empty_bars=[dict(page=3, system=0, staff='Drum', bar=1), dict(page=3, system=0, staff='Drum', bar=2)],

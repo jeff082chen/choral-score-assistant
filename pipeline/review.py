@@ -45,7 +45,7 @@ from bar_text import text
 from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import export, questions, readings, rules  # noqa: E402
+import export, playing_order, questions, readings, rules  # noqa: E402
 from corrections import left_out, other_reading, played, said_left_out  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
@@ -77,16 +77,17 @@ def percussion_items(work, fused):
     pj = json.load(open(path))
     systems = fused['systems']
     items, notes = [], []
+    number = [n for row in playing_order.numbers(systems) for n in row]       # percussion.json counts the bars read
 
     def item(iid, page, system, part, bar, why):
         return dict(id=iid, page=page, system=system, staff=None, bar_in_system=None, bar=bar, role='percussion', part=part,
                     reason='percussion', why=why, verdict=None, correction=None)
     for u in pj.get('unsolved') or []:
-        items.append(item(f'perc.p{u["page"]}.b{u["bar"] + 1}', u['page'], systems[u['system']]['system'] + 1, u['staff'], u['bar'] + 1,
+        items.append(item(f'perc.p{u["page"]}.b{u["bar"] + 1}', u['page'], systems[u['system']]['system'] + 1, u['staff'], number[u['bar']],
                           'the strokes read do not fill the bar: ' + u['note']))
     empty = collections.defaultdict(list)     # one item for a staff of a system, its empty bars named
     for u in pj.get('empty_bars') or []:
-        empty[(u['system'], u['page'], u['staff'])].append(u['bar'] + 1)
+        empty[(u['system'], u['page'], u['staff'])].append(number[u['bar']])
     for (si, page, staff), bars in empty.items():
         system = systems[si]['system'] + 1
         why = (f'nothing was read in bar{"s" if len(bars) > 1 else ""} {", ".join(map(str, bars))} of this staff, not even a rest: '
@@ -106,16 +107,15 @@ def percussion_items(work, fused):
 def length_items(fused):
     """the bars two readings of a page take to be of different lengths (fuse.merge, length_other): one item for a bar,
     whatever its staves -> [(item, system, column)]"""
-    out, n = [], 0
-    for s in fused['systems'] if rules.on('length-other') else []:
+    out = []
+    for s, no in zip(fused['systems'], playing_order.numbers(fused['systems'])) if rules.on('length-other') else []:
         for c, other in enumerate(s.get('length_other') or []):
             if other is not None:
                 L = F(s['lengths'][c])
                 out.append((dict(id=f'p{s["page"]}.s{s["system"]}.b{c}', page=s['page'], system=s['system'] + 1, staff=None, bar_in_system=c + 1,
-                                 bar=n + c + 1, unit='bar', role=None, part=None, reason='length-other',
+                                 bar=no[c], unit='bar', role=None, part=None, reason='length-other',
                                  why=f'{WHY["length-other"]}: {L} quarter notes was taken, the other reading gives {F(other)}',
                                  length=str(L), length_other=str(F(other)), verdict=None, correction=None), s, c))
-        n += s['ncol']
     return out
 
 
@@ -181,22 +181,22 @@ def main():
     a = ap.parse_args()
     import cv2
     work = os.path.join(a.job_dir, 'work')
-    fused = BAR.fusion(work); vj = json.load(open(os.path.join(work, 'voices.json')))
+    fused = playing_order.with_rests(BAR.fusion(work), questions.load_answers(os.path.join(a.job_dir, 'job.json'))); vj = json.load(open(os.path.join(work, 'voices.json')))
     want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest', 'reading-gap', 'other-reading'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
-    first = {}
+    first = {}; no = playing_order.numbers(fused['systems'])
     for si, s in enumerate(fused['systems']):
         for k, st in enumerate(s['staves']):
-            first[id(st)] = bar0 + 1
+            first[id(st)] = no[si]
         bar0 += s['ncol']
-    bar0_end, bar0 = bar0, 0
+    bar0_end = bar0
 
     over = {}         # (staff, bar) -> its notes that end after the end of the bar, as the export plays them
     if rules.on('past-end'):
         gbars, per_voice, _, _ = export.build(fused, vj, None)
-        at = [(s, c) for s in fused['systems'] for c in range(s['ncol'])]
+        at = {no[si][c] - 1: (s, c) for si, s in enumerate(fused['systems']) for c in range(s['ncol'])}
         over = {(id(at[i][0]['staves'][k]), at[i][1]): (notes, gbars[i]['L'])
                 for i, by in export.past_end(gbars, per_voice).items() for k, (_, notes) in by.items()}
 
@@ -271,7 +271,7 @@ def main():
                 L = F(b['L']) if b.get('L') else None
                 clef = st['clef'] or ['G', 2, 0]
                 iid = f'p{s["page"]}.s{s["system"]}.st{k}.b{c}'
-                it = dict(id=iid, page=s['page'], system=s['system'] + 1, staff=k + 1, bar_in_system=c + 1, bar=bar0 + c + 1,
+                it = dict(id=iid, page=s['page'], system=s['system'] + 1, staff=k + 1, bar_in_system=c + 1, bar=no[si][c],
                           role=sv['role'], part='/'.join(sv['voices']) or None, reason=status, why=WHY[status],
                           clef='bass' if clef[0] == 'F' else 'treble, sounding an octave lower' if st.get('shift') == -1 else 'treble',
                           key_fifths=b.get('key', st.get('key')) or 0, time=f'{L.numerator}/{4 * L.denominator}' if L else None,
@@ -283,7 +283,7 @@ def main():
                     it['why'] = said_left_out(b)
                     it['left_out'] = [dict(at_beat=str(F(e['onset']) + 1), reading=text([e])) for e in left_out(b)]
                 if copied:
-                    it['copied_from'] = dict(bar=first[id(src[0])] + src[1], reason=own_status(*src))
+                    it['copied_from'] = dict(bar=first[id(src[0])][src[1]], reason=own_status(*src))
                     it['why'] += f' (bar {it["copied_from"]["bar"]}, listed as {own_status(*src)})'
                 if (id(st), c) in over:
                     notes, length = over[id(st), c]
@@ -318,7 +318,6 @@ def main():
                         it['why'] += '; the local model was not shown it: ' + b['not_arbitrated']
                 picture(it, s, c, [st])
                 items.append(it)
-        bar0 += s['ncol']
     notes = [dict(page=s['page'], system=s['system'] + 1, note=c) for s in fused['systems'] for c in (s.get('conflicts') or [])]
     notes += [dict(page=x['page'], system=x['system'] + 1, note=questions.said_aside(x)) for x in fused.get('set_aside') or []]
     for it, s, c in length_items(fused):

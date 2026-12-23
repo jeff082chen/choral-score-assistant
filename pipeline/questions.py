@@ -169,7 +169,7 @@ def first_bars(fused):
     """-> per system, the number of its first bar, counted from 1 at the first bar of the piece"""
     out, n = [], 1
     for s in fused['systems']:
-        out.append(n); n += s['ncol']
+        out.append(n); n += sum(sum(playing_order.put_in(s, c)[:2]) + 1 for c in range(s['ncol']))
     return out
 
 
@@ -224,6 +224,7 @@ def find(fused, voices, answers, tops=None):
     # A voice that has words under it in a good part of its systems sings: a stretch without words is then a held
     # vowel or a vocalise ("Ah" with a line after it, humming), not a line without pitch or an instrument.
     sung = collections.Counter(); busy = collections.Counter()
+    firsts = first_bars(dict(systems=systems + [dict(ncol=0)]))
     for si, s in enumerate(systems):
         ev = (vs[si].get('evidence') or {}).get('staves') or []
         for k, x in enumerate(s['staves']):
@@ -235,6 +236,7 @@ def find(fused, voices, answers, tops=None):
     spans = collections.defaultdict(list); bar0 = 0
     for si, s in enumerate(systems):
         ev = (vs[si].get('evidence') or {}).get('staves') or []
+        bar0, ends = firsts[si] - 1, firsts[si + 1] - 1
         worded = any(e.get('lyrics', 0) >= 2 for e in ev)
         for k, x in enumerate(s['staves']):
             role = vs[si]['staves'][k]
@@ -247,10 +249,9 @@ def find(fused, voices, answers, tops=None):
                     and ev[k].get('ink', 0) < max(3, n / 2)):
                 r = spans[role['voices'][0]]
                 if r and r[-1][1] == bar0:
-                    r[-1][1] = bar0 + s['ncol']
+                    r[-1][1] = ends
                 else:
-                    r.append([bar0, bar0 + s['ncol'], si, k])
-        bar0 += s['ncol']
+                    r.append([bar0, ends, si, k])
     for v, r in spans.items():
         qs.append(dict(kind='no words', voice=v, system=r[0][2], page=systems[r[0][2]]['page'], staff=r[0][3],
                        bars=[[a + 1, b] for a, b, _, _ in r],
@@ -303,10 +304,12 @@ def repeat_votes(s, c):
 def repeats_read(systems):
     """-> [(first bar, last bar)] of the repeats read, bars counted from 0 through the piece"""
     out, start = [], 0
-    for i, (s, c) in enumerate((s, c) for s in systems for c in range(s['ncol'])):
+    for s, c, n in ((s, c, n) for s, row in zip(systems, playing_order.numbers(systems)) for c, n in enumerate(row)):
+        i = n - 1
         starts, ends = repeat_votes(s, c) if s.get('repeats') else (False, False)
         start = i if starts else start
         if ends:
+            i += max(0, playing_order.put_in(s, c)[2] - 1)        # the sign of a rest: its last bar
             out.append((start, i)); start = i + 1
     return out
 
@@ -380,7 +383,7 @@ def main():
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
-    fused = BAR.rules(work); voices = json.load(open(os.path.join(work, 'voices.json')))
+    fused = playing_order.with_rests(BAR.rules(work), load_answers(a.job)); voices = json.load(open(os.path.join(work, 'voices.json')))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
     for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions
@@ -396,6 +399,11 @@ def main():
     fb = first_bars(fused)
     L += ['Systems page by page, top to bottom, each with the number of its first bar as counted here: '
           + '; '.join(f'p{p}: {" ".join(f"{i} (bar {fb[si]})" for _, si, i in ss)}' for p, ss in where.items()), '']
+    if any(s.get('rests') for s in fused['systems']):
+        no = playing_order.numbers(fused['systems'])
+        L += ['Bars of rest put in by your answer are counted with the others: ' + '; '.join(
+            ' and '.join([f'{b} before bar {no[si][c]}'] * (b > 0) + [f'{h + bool(sign)} from bar {no[si][c] + (not sign)} on'] * (h > 0 or sign > 0))
+            for si, s in enumerate(fused['systems']) for c in sorted(s.get('rests') or {}) for b, h, sign in [playing_order.put_in(s, c)]) + '.', '']
     L += ['If a layout is wrong, say in your answer what each staff is, top to bottom. In your own words (the local model reads them), '
           'or written out, which is taken as it stands: `L2: S+A, T+B, piano, piano` for every system of layout L2, '
           '`L2 p8 s3: T, B, piano, piano` for the third system on page 8. Names: a voice (S, A1, Tenor Solo), two voices on one '
@@ -410,7 +418,10 @@ def main():
           'Where bars are not played in the order they are printed: `repeat 113-120 x3` (these bars are played three times in all), '
           '`after bar 72 go back to bar 10, stop at bar 49` (D.S. or D.C. al Fine), `after bar 40 go back to bar 1, after bar 20 go to bar 41` '
           '(al Coda), with `with repeats` behind it if the repeats are taken again after the jump; `after bar 72 no jump` takes one back. '
-          'Bars are counted as above, or named as `page 2 system 3 bar 1`.', '']
+          'Bars are counted as above, or named as `page 2 system 3 bar 1`.', '',
+          'Where one sign stands for several bars of rest (a thick line with a number over it): `before bar 20 rest 16 bars`, `after bar 20 rest 16 bars` '
+          'at the end of the piece, or `bar 20 is 16 bars of rest` if the sign itself was counted as bar 20. The bars after it are counted anew '
+          'afterwards; all bar numbers of one answer are the ones of the list above.', '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
     import cv2
     for n, q in enumerate(qs, 1):

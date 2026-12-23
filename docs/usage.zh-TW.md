@@ -59,6 +59,15 @@ python pipeline/run.py SCORE.pdf OUT_DIR --pages 3-12    # 指定頁碼，當成
    - `bar 12 note 3 A set G4 E4`（把那個音改成這兩個音）、`bar 12 note 3 A drop`（刪掉那個音）
    - `bar 12 beat 2.5 A insert E4 len 0.5`（那一拍原本沒有音，插入半拍的 E4）
    - 上下線分反了：`bar 12 swap A`。中文寫法「第 12 小節 第 3 個音 A 加 E4」也可以。
+
+   不照印的順序演奏的地方，和一個記號代表好幾小節休止的地方，也直接寫進 `--answer`：
+   - `repeat 113-120 x3`（第 113 到 120 小節總共奏 3 次）。中文：「第 113-120 小節奏 3 次」。
+   - `after bar 72 go back to bar 10, stop at bar 49`（D.S. 或 D.C. al Fine）。中文：「第 72 小節後回到第 10 小節，停在第 49 小節」。
+   - `after bar 40 go back to bar 1, after bar 20 go to bar 41`（al Coda）。中文：「第 40 小節後回到第 1 小節，第 20 小節後跳到第 41 小節」。
+   - 跳回去之後，反覆不再做、直接走最後一次的結尾，這是慣例。要照反覆就在後面加 `with repeats`（「照反覆」）。取消跳躍寫 `after bar 72 no jump`（「第 72 小節後不跳」）。
+   - `before bar 20 rest 16 bars`（在第 20 小節前補 16 小節休止）。曲尾用 `after bar 20 rest 16 bars`；那個記號本身已經被算成第 20 小節時，寫 `bar 20 is 16 bars of rest`。中文：「第 20 小節前休 16 小節」「第 20 小節是 16 小節休止」。寫 0 就取消。
+   - 小節可以寫編號，也可以寫 `page 2 system 3 bar 1`（「第 2 頁第 3 系統第 1 小節」）。編號是本程式數的，可能和譜上印的不同。
+   - 補了休止之後，後面的小節會重新編號。同一次回答裡的編號，一律指回答當時 `questions.md` 列的編號；要指到補進去的小節，等下一次回答再寫。
 3. 直接編輯 `OUT_DIR/answers.json`（格式寫在 `pipeline/questions.py` 開頭），把 `confirmed` 設為 `true`。
 
 整份 PDF 有好幾首時，回答是對其中一首說的，所以要給那一首：資料夾用 `OUT_DIR/NN-標題`，並加上那一首的 `--pages`。流程結束時會列出在等的每一首和它的指令。對整份 PDF 加 `--answer` 會停下來列出各首的指令，不會執行任何一首；只有一首時照常接受。都確認之後，對整份 PDF 加 `--go`。

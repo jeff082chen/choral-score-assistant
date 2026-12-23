@@ -5,10 +5,15 @@ about (questions.py); nothing is done on their account alone, because the sign a
 What the user says is kept in answers.json "order", by places of the pages, which stay the same however bars are counted:
   {"times": [{"from": "p20.s0.b1", "to": "p20.s1.b2", "times": 3}],
    "jumps": [{"after": "p11.s0.b2", "to": "p4.s0.b0", "stop": "p8.s0.b0", "coda_from": null, "coda_to": null, "repeats": false}]}
+
+Also here: the bars of rest the user puts in where one sign stands for several bars (a thick line with a number), and with
+them the number every bar is counted by (numbers). answers.json "rests", by the place of a bar read from the page:
+  {"p2.s1.b2": {"before": 16}}      16 bars of rest before that bar ("after": behind it; "is": the bar read is the sign)
 """
 import collections, re
 
 MOST_TIMES = 10
+MOST_RESTS = 200
 
 # a bar as the user names it: its number as counted by this program, or page, system (from 1 down the page) and bar of
 # the system
@@ -30,10 +35,58 @@ _NO_JUMP = [re.compile(r'(?i)(?<![A-Za-z])after\s+(' + _BAR + r')\s*,?\s*(?:no|d
             re.compile(r'(' + _BAR + r')\s*[之以]?後\s*不跳')]
 
 
+def with_rests(fused, answers):
+    """the systems with the bars of rest the user put in, as s["rests"] {bar of the system: {"before" | "after" | "is": how
+    many}}: every count of bars (slots, numbers, export.build) goes by it"""
+    for s in fused['systems']:
+        s.pop('rests', None)
+        here = {c: r for c in range(s['ncol']) for r in [((answers or {}).get('rests') or {}).get(f'p{s["page"]}.s{s["system"]}.b{c}')] if r}
+        if here:
+            s['rests'] = here
+    return fused
+
+
+def put_in(s, c):
+    """(bars of rest before bar c of a system, bars of rest behind it, how many bars bar c itself stands for as the sign of
+    a rest: 0 where it is no such sign; the bars behind it begin with the rest of these)"""
+    r = (s.get('rests') or {}).get(c) or {}
+    return r.get('before', 0), r.get('after', 0) + max(0, r.get('is', 0) - 1), r.get('is', 0)
+
+
 def slots(systems):
     """the bars of the piece in the order they are printed, each by its place: 'p3.s0.b2', the third bar of the first
-    system of page 3. The number a bar is counted by is its position in this list, from 1."""
-    return [f'p{s["page"]}.s{s["system"]}.b{c}' for s in systems for c in range(s['ncol'])]
+    system of page 3; a bar of rest put in before it 'p3.s0.b2<1', behind it 'p3.s0.b2>1'. The number a bar is counted
+    by is its position in this list, from 1."""
+    out = []
+    for s in systems:
+        for c in range(s['ncol']):
+            at = f'p{s["page"]}.s{s["system"]}.b{c}'; before, behind, _ = put_in(s, c)
+            out += [f'{at}<{k}' for k in range(1, before + 1)] + [at] + [f'{at}>{k}' for k in range(1, behind + 1)]
+    return out
+
+
+def numbers(systems):
+    """-> for every system the number of each of its bars read from the page, counted from 1 through the piece with the
+    bars of rest put in"""
+    out, n = [], 0
+    for s in systems:
+        row = []
+        for c in range(s['ncol']):
+            before, behind, _ = put_in(s, c)
+            row.append(n + before + 1); n += before + 1 + behind
+        out.append(row)
+    return out
+
+
+def recount(text, old, new):
+    """bar numbers in a text ("9-40") as counted before a change of the rests, as they are counted after it"""
+    def one(m):
+        n = int(m.group(0))
+        if not 1 <= n <= len(old):
+            return m.group(0)
+        key = old[n - 1]
+        return str(new.index(key if key in new else re.split('[<>]', key)[0]) + 1)
+    return re.sub(r'\d+', one, text)
 
 
 def named(text, systems, at):
@@ -120,18 +173,77 @@ def take(said, systems, out):
     return told, bad, said
 
 
+_REST = [re.compile(r'(?i)(?<![A-Za-z])(?P<side>before|after)\s+(?P<bar>' + _BAR + r')\s*,?\s*(?:rest\s+(?:for\s+)?(?P<n>\d+)\s*bars?|(?P<n2>\d+)\s*bars?\s+(?:of\s+)?rest)(?![A-Za-z])'),
+         re.compile(r'(?P<bar>' + _BAR + r')\s*[之以]?(?P<side>前|後)\s*[,，]?\s*休(?:息|止)?\s*(?P<n>\d+)\s*(?:個)?小節')]
+_IS_REST = [re.compile(r'(?i)(?<![A-Za-z])(?P<bar>' + _BAR + r')\s+is\s+(?P<n>\d+)\s*bars?\s+(?:of\s+)?rest(?![A-Za-z])'),
+            re.compile(r'(?P<bar>' + _BAR + r')\s*是\s*(?P<n>\d+)\s*(?:個)?小節(?:的)?休止')]
+
+
+def take_rests(said, systems, out):
+    """the bars of rest the user puts in:
+        before bar 20 rest 16 bars          (第 20 小節前休 16 小節)      also 'after bar 20 rest 16 bars' (at the end of the piece)
+        bar 20 is 16 bars of rest           (第 20 小節是 16 小節休止)    the bar read there is the sign itself
+    0 takes them back. Kept in out["rests"]; the bars go on being counted as before until all of the answer is read
+    (rests_done). -> ([understood], [what could not be placed], the answer without them)"""
+    told, bad, at = [], [], slots(systems)
+
+    def put(m):
+        what = ' '.join(m.group(0).split()); g = m.groupdict(); n = int(g['n'] or g.get('n2')); key, why = named(g['bar'], systems, at)
+        side = {'before': 'before', '前': 'before', 'after': 'after', '後': 'after'}[g['side'].lower()] if g.get('side') else 'is'
+        why = why or (f'bar {at.index(key) + 1} is itself a bar of rest an answer put in' if re.search('[<>]', key) else
+                      f'0 to {MOST_RESTS} bars of rest can be put in' if n > MOST_RESTS else None)
+        if why:
+            bad.append(f'{what}: {why}'); return ' '
+        rests = out.setdefault('rests', {}); here = {k: v for k, v in (rests.pop(key, None) or {}).items() if k != side}
+        if n:
+            here[side] = n
+        if here:
+            rests[key] = here
+        told.append((f'bar {at.index(key) + 1} is ' if side == 'is' else f'{side} bar {at.index(key) + 1}: ')
+                    + (f'{n} bar{"s" * (n != 1)} of rest' if n else 'no bars of rest' if side != 'is' else 'a bar as it was read'))
+        return ' '
+    for pat in _IS_REST + _REST:
+        said = pat.sub(put, said)
+    return told, bad, said
+
+
+def rests_done(fused, out):
+    """count the bars anew after an answer about rests: the ranges of bars kept as numbers go with it. -> a line for the
+    user, or None where nothing changed"""
+    old = slots(fused['systems']); new = slots(with_rests(fused, out)['systems'])
+    if old == new:
+        return None
+    for v in (out.get('voices') or {}).values():
+        if v.get('bars'):
+            v['bars'] = recount(v['bars'], old, new)
+    if out.get('unpitched'):
+        out['unpitched'] = ','.join(v + sep + recount(r, old, new) for v, sep, r in (x.partition(':') for x in out['unpitched'].split(',')))
+    first = next((i for i, (a, b) in enumerate(zip(old, new)) if a != b), min(len(old), len(new)))
+    return (f'the bars are counted anew from bar {first + 1} on: the piece now has {len(new)} bars (before: {len(old)}). All of this answer was read by '
+            'the numbers as they were; the next one goes by the new list in questions.md')
+
+
 def said_order(order, systems):
     """answers.json "order" as indices of the bars -> (dict(times=[(first, last, times)], jumps=[...]), [what no longer
     fits the bars as they are read now])"""
     at = {k: i for i, k in enumerate(slots(systems))}; bad = []; said = dict(times=[], jumps=[])
+    signs = {}          # the bar that is the sign of a rest -> the last bar of that rest
+    for s in systems:
+        for c in s.get('rests') or {}:
+            sign = put_in(s, c)[2]; place = f'p{s["page"]}.s{s["system"]}.b{c}'
+            if sign:
+                signs[place] = f'{place}>{sign - 1}' if sign > 1 else place
     for kind in ('times', 'jumps'):
         for x in (order or {}).get(kind) or []:
             keys = {k: v for k, v in x.items() if k not in ('times', 'repeats') and v}
+            for k in ('to' if kind == 'times' else 'after', 'stop', 'coda_from'):      # what ends with the sign of a rest ends with its last bar
+                if keys.get(k) in signs:
+                    keys[k] = signs[keys[k]]
             gone = [v for v in keys.values() if v not in at]
             if gone:
                 bad.append(f'the answer about the playing order at {", ".join(gone)} is not applied: there is no such bar as the pages are read now')
             elif kind == 'times':
-                said['times'].append((at[x['from']], at[x['to']], x['times']))
+                said['times'].append((at[keys['from']], at[keys['to']], x['times']))
             else:
                 said['jumps'].append(dict({k: at[v] for k, v in keys.items()}, repeats=x.get('repeats', False)))
     return said, bad
@@ -289,9 +401,7 @@ def asked(directions, systems, repeats, order):
     """the questions about the words found: one for how often a repeat is played, one for a jump. repeats: [(first bar,
     last bar)] as read, from 0"""
     qs = []; open_ = unanswered(directions, order); at = slots(systems)
-    firsts, n = [], 0
-    for s in systems:
-        firsts.append(n); n += s['ncol']
+    counts = [sum(sum(put_in(s, c)[:2]) + 1 for c in range(s['ncol'])) for s in systems]; firsts = [sum(counts[:i]) for i in range(len(systems))]
     where = lambda d: at.index(f'p{systems[d["system"]]["page"]}.s{systems[d["system"]]["system"]}.b{d["col"]}') + 1 if 'system' in d else None
     page_of = lambda i: next(s['page'] for s, a in zip(reversed(systems), reversed(firsts)) if a <= i)
     said = lambda ds: '; '.join(f'page {p}: ' + ', '.join(dict.fromkeys(f'"{d["text"]}"' for d in ds if d['page'] == p)) for p in dict.fromkeys(d['page'] for d in ds))
@@ -299,7 +409,7 @@ def asked(directions, systems, repeats, order):
     if times:
         n = max(d['times'] for d in times); pages = {d['page'] for d in times}
         near = [(a, b) for a, b in repeats if pages & set(range(page_of(a), page_of(b) + 1))] or [(a, b) for a, b in repeats if page_of(a) in {p + 1 for p in pages}]
-        si = next((i for i, f in enumerate(firsts) if near and f <= near[0][0] < f + systems[i]['ncol']), None)
+        si = next((i for i, f in enumerate(firsts) if near and f <= near[0][0] < f + counts[i]), None)
         si = next((i for i, s in enumerate(systems) if s['page'] == times[0]['page']), 0) if si is None else si
         qs.append(dict(kind='playing order', system=si, page=systems[si]['page'],
                        note=f'Words about how often something is played were read ({said(times)}). '

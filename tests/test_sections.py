@@ -187,7 +187,7 @@ def _bar(*durs):
 
 def _system(lengths, staves, metre=None, **more):
     n = len(lengths)
-    return dict(page=1, system=0, lengths=[str(F(x)) for x in lengths], metre_a=[metre] * n, metre_h=[None] * n,
+    return dict(page=1, system=0, ncol=n, lengths=[str(F(x)) for x in lengths], metre_a=[metre] * n, metre_h=[None] * n,
                 staves=[dict(bars=b) for b in staves], **more)
 
 

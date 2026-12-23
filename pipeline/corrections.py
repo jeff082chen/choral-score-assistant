@@ -9,6 +9,7 @@ from fractions import Fraction as F
 import bars as BAR
 from bar_text import text
 import decisions
+import playing_order
 import rules
 from page_image import tie_arrives, ottava_marks, fermata_marks, repeat_dots
 from readings import fill_of, notes_of
@@ -272,19 +273,15 @@ def said_left_out(bar):
 def cut_short(systems):
     """the bars listed under cut-short, and the bars that play one of them by the sign 'repeat the bar before'
     -> [dict(bar, page, system, staff, length, why)], counted from 1, bars through the piece"""
-    origin, out, n = played(systems), [], 0
-    number = {}
-    for s in systems:
-        for st in s['staves']:
-            number[id(st)] = n
-        n += len(s['staves'][0]['bars']) if s['staves'] else 0
+    origin, out = played(systems), []
+    number = {id(st): row for s, row in zip(systems, playing_order.numbers(systems)) for st in s['staves']}
     for s in systems:
         for k, st in enumerate(s['staves']):
             for c, b in enumerate(st['bars']):
                 src, col = origin.get((id(st), c), (st, c))
                 if left_out(src['bars'][col]):
-                    of = f' (it plays bar {number[id(src)] + col + 1} by the repeat sign)' if (src, col) != (st, c) else ''
-                    out.append(dict(bar=number[id(st)] + c + 1, page=s['page'], system=s['system'] + 1, staff=k + 1, length=str(b['L']),
+                    of = f' (it plays bar {number[id(src)][col]} by the repeat sign)' if (src, col) != (st, c) else ''
+                    out.append(dict(bar=number[id(st)][c], page=s['page'], system=s['system'] + 1, staff=k + 1, length=str(b['L']),
                                     why=f'system {s["system"] + 1}, staff {k + 1}{of}: {said_left_out(src["bars"][col])}'))
     return out
 

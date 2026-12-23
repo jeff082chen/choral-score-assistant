@@ -11,7 +11,7 @@ asked for and not made is said in export_report.json "audio" and on stderr, and 
 A voice whose staff holds two notes at once (divisi) also gets <voice>-upper and <voice>-lower (three or more
 lines: <voice>-div1 ... from the top).
 """
-import argparse, collections, glob, json, os, re, shutil, subprocess, sys
+import argparse, collections, glob, itertools, json, os, re, shutil, subprocess, sys
 from fractions import Fraction as F
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import questions
@@ -141,6 +141,37 @@ def sections(names, apart=()):
     return parts, {n: v for v, ps in parts.items() for n in ps}
 
 
+def put_rests_in(systems, bars, events, tempo_marks):
+    """the bars of rest the user put in (playing_order.with_rests), among the bars read, in place: silent, each as long as the
+    time signature in force before them says. The bar that is itself the sign for the rest falls silent and takes that
+    length; a repeat that ends at it ends with the last bar of the rest. A tempo (not a rit. or accel.) found over the bar behind
+    a rest is taken to begin with the rest: the sign has no bar of its own to stand over.
+    events: lists of what sounds in each bar"""
+    old, marks = list(bars), dict(tempo_marks); was = [list(x) for x in events]; new = []
+    for x in [bars, tempo_marks] + events:
+        x.clear()
+    at = [(s, c) for s in systems for c in range(s['ncol'])]
+    for i, (b, (s, c)) in enumerate(zip(old, at)):
+        before, behind, sign = playing_order.put_in(s, c)
+        like = old[i - 1] if i and (before or sign) else b          # the bar whose time signature is in force there
+        L = F(4 * like['metre'][0], like['metre'][1]) if like.get('metre') else like['L']
+        rest = lambda: dict(L=L, metre=like['metre'], key=like.get('key'), repeat_start=False, repeat_end=False, ending=None, ending_starts=[],
+                            page=b['page'], system=b['system'], ferm=[], put_in=True)
+        if marks.get(i):
+            first = [e for e in marks[i] if before and e['kind'] not in RAMP]; own = [e for e in marks[i] if e not in first]
+            for k, es in ((len(bars), first), (len(bars) + before, own)):
+                if es:
+                    tempo_marks.setdefault(k, []).extend(es)
+        bars += [rest() for _ in range(before)]
+        if sign:
+            b = {**rest(), 'repeat_start': b['repeat_start'], 'repeat_end': b['repeat_end'] and sign == 1, 'ending_starts': b['ending_starts']}
+        bars += [b] + [rest() for _ in range(behind)]
+        if sign > 1 and old[i]['repeat_end']:
+            bars[len(bars) - behind + sign - 2]['repeat_end'] = True
+        for x, y in zip(events, was):
+            x += [[] for _ in range(before)] + [[] if sign else y[i]] + [[] for _ in range(behind)]
+
+
 def build(fused, voices, default_tempo, said=None):
     """said: what the user wrote about the playing order (playing_order.said_order)"""
     systems = fused['systems']
@@ -219,12 +250,15 @@ def build(fused, voices, default_tempo, said=None):
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
                                                      spell={midi_pitch(p): p for p in pitches}, staff=sk, grace=pitches is not e['pitches'],
                                                      sure=st['bars'][c].get('status') == 'agree' or written is not BAR.adopted(st['bars'][c])))
+    if any(s.get('rests') for s in systems):
+        put_rests_in(systems, bars, [*per_voice.values(), *accomp.values()], tempo_marks)
     playing_order.repeats_set(bars, said)
     # A first ending is the bar or bars under a bracket numbered 1 that close with a repeat sign; a bracket seen
     # anywhere else is not one (the engines take other lines for brackets).
     for i, b in enumerate(bars):
         if b['repeat_end']:
-            for j in range(i, max(-1, i - ENDING_BARS), -1):
+            near = itertools.takewhile(lambda j: sum(not x.get('put_in') for x in bars[j:i + 1]) <= ENDING_BARS, range(i, -1, -1))
+            for j in near:
                 if j < i and (bars[j]['repeat_end'] or bars[j + 1]['repeat_start']):
                     break
                 if '1' in bars[j]['ending_starts']:
@@ -452,7 +486,7 @@ def doubtful_lengths(fused):
     """Bars whose length rests on little: unlike most bars of their system, with no time signature read for it and no
     staff that both engines read with that length; or longer than the others against the metre in force (bars run
     together where a bar line was missed). -> [dict(bar, page, length, why)], bars counted from 1 through the piece"""
-    out, n = [], 0
+    out, numbers = [], playing_order.numbers(fused['systems'])
     fill = lambda ev: max([F(e['onset']) + F(e['dur']) for e in ev] or [F(0)])
     notes = lambda ev: bool(ev) and any(not e['rest'] for e in ev)
     def after(si, c):
@@ -468,6 +502,8 @@ def doubtful_lengths(fused):
         usual = max(set(ls), key=ls.count) if ls else F(0)
         doubted, loose = set(), []
         for c, L in enumerate(ls):
+            if playing_order.put_in(s, c)[2]:       # the user has said what this bar is
+                continue
             force = {F(4 * t[0], t[1]) for t in ((s.get('metre_a') or [None] * len(ls))[c], (s.get('metre_h') or [None] * len(ls))[c]) if t}
             agreed = any(notes(BAR.reading(st['bars'][c], 'audiveris')) and notes(BAR.reading(st['bars'][c], 'homr'))
                          and fill(BAR.reading(st['bars'][c], 'audiveris')) == fill(BAR.reading(st['bars'][c], 'homr')) == L
@@ -492,17 +528,16 @@ def doubtful_lengths(fused):
             elif other is not None and others[other] > fits:
                 why = f'{L} quarter notes, but {others[other]} parts fill {other} and {fits} fill {L}'
             if why:
-                out.append(dict(bar=n + c + 1, page=s['page'], length=str(L), why=why)); doubted.add(c)
+                out.append(dict(bar=numbers[si][c], page=s['page'], length=str(L), why=why)); doubted.add(c)
             elif L not in force:
                 loose.append(c)
         # In a system of three or more bar lengths where one bar is already in doubt, the others cannot be told right
         # by being like their neighbours: those no time signature read there explains are in doubt with it (after a
         # missed bar line the bars that follow are read one place off).
         if doubted and len(set(ls)) >= 3:
-            out += [dict(bar=n + c + 1, page=s['page'], length=str(ls[c]),
+            out += [dict(bar=numbers[si][c], page=s['page'], length=str(ls[c]),
                          why=f'{ls[c]} quarter notes in a system of changing metre where another bar is in doubt, and no time signature read for it')
                     for c in loose]
-        n += len(ls)
     return out
 
 
@@ -636,6 +671,7 @@ def main():
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     import gm, questions
     answers = questions.load_answers(a.job)        # what the user answered (pipeline/questions.py, answer.py)
+    playing_order.with_rests(fused, answers)
     said_order, order_notes = playing_order.said_order(answers.get('order'), fused['systems'])
     bars, per_voice, marks, accomp = build(fused, voices, a.tempo, said_order)
     order = playing_order.bar_order(bars, said_order)
@@ -735,17 +771,17 @@ def main():
         write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, metre, keys, prog)
         files.append(f'{v}_guide')
     # percussion staves (pipeline/percussion.py): each its own file, sounding as the drum its name stands for
-    perc = {}
+    perc = {}; number = [n for row in playing_order.numbers(fused['systems']) for n in row]
     for inst in percussion:
         said_key = wished.get(inst['name'])
         if said_key and not gm.drum(said_key):
             sys.exit(f'no percussion sound "{said_key}" for {inst["name"]} (a key 35-81 or a name such as: hand clap, cowbell, low conga, cabasa, tambourine)')
         ev = [[] for _ in bars]
-        for b, strokes in inst['bars'].items():
-            if int(b) < len(bars):
+        for b, strokes in inst['bars'].items():         # by the bars read, without the rests put in
+            if int(b) < len(number) and not bars[number[int(b)] - 1].get('put_in'):
                 for on, du, place in strokes:
                     key = gm.drum(said_key, place) if said_key else gm.drum(inst['name'], place)
-                    ev[int(b)].append(dict(onset=F(on), dur=F(du), fermata=False, notes=[(-(key or 38), False)]))
+                    ev[number[int(b)] - 1].append(dict(onset=F(on), dur=F(du), fermata=False, notes=[(-(key or 38), False)]))
         notes, _, _ = flatten(bars, order, ev)
         if notes:
             perc[inst['name']] = notes
@@ -835,6 +871,12 @@ def main():
         rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.not_done(order, said_order),
                                     repeats_after_a_jump=sorted({'taken' if j['repeats'] else 'not taken (the convention)' for j in said_order['jumps']}),
                                     printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left])
+    put = [i for i, b in enumerate(bars) if b.get('put_in')]
+    if put:         # the bars of rest the user put in, a run of them in one line
+        runs = [[i for _, i in g] for _, g in itertools.groupby(enumerate(put), key=lambda x: x[1] - x[0])]
+        after = lambda r: bars[r[-1] + 1]['metre'] if r[-1] + 1 < len(bars) else None
+        rep['rests_put_in'] = [dict(first=r[0] + 1, last=r[-1] + 1, bars=len(r), page=bars[r[0]]['page'], length=str(bars[r[0]]['L']),
+                                    then='/'.join(map(str, after(r))) if after(r) and after(r) != bars[r[0]]['metre'] else None) for r in runs]
     rep['notes_by_hand'] = [dict(bar=i + 1, page=b['page'], voices=b['by_hand']) for i, b in enumerate(bars) if b.get('by_hand')]
     rep['bar_lengths_to_check'] = sorted(odd_lengths(bars, per_voice) + doubtful_lengths(fused) + cut_short(fused['systems']), key=lambda x: x['bar'])
     for x in rep['bar_lengths_to_check']:
