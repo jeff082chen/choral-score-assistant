@@ -310,6 +310,7 @@ def find(fused, voices, answers, tops=None):
                             + ', '.join(f'{note} "tempo {opening[0]["printed"] * q:g}"' for note, q in NOTES_COUNTED) + '; otherwise no answer is needed.'))
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
+        qs += playing_order.only_asked(playing_order.only_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
         qs += playing_order.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
     return qs
 

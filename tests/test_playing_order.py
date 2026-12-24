@@ -129,7 +129,7 @@ def test_other_answers_are_left_as_they_are():
 
 def test_a_place_that_is_no_longer_there_is_told():
     order, gone = P.said_order(dict(times=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b9', 'times': 3}]), [dict(page=1, system=0, ncol=4)])
-    assert order == dict(times=[], jumps=[], endings=[]) and 'p1.s0.b9' in gone[0]
+    assert order == dict(times=[], jumps=[], endings=[], only=[]) and 'p1.s0.b9' in gone[0]
 
 
 def test_an_end_the_bars_never_come_to_is_told():

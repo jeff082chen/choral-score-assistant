@@ -5,7 +5,9 @@ about (questions.py); nothing is done on their account alone, because the sign a
 What the user says is kept in answers.json "order", by places of the pages, which stay the same however bars are counted:
   {"times": [{"from": "p20.s0.b1", "to": "p20.s1.b2", "times": 3}],
    "jumps": [{"after": "p11.s0.b2", "to": "p4.s0.b0", "stop": "p8.s0.b0", "coda_from": null, "coda_to": null, "repeats": false}],
-   "endings": [{"from": "p5.s0.b3", "to": "p6.s1.b1"}]}          the first ending of the repeat that ends with bar "to"; "from" null: it has none
+   "endings": [{"from": "p5.s0.b3", "to": "p6.s1.b1"}],         the first ending of the repeat that ends with bar "to"; "from" null: it has none
+  "only": [{"from": "p2.s0.b0", "to": "p2.s1.b0", "voices": ["S"], "times": [2]}]}     bars these voices sing only some of the times
+                                                                they are played ("last" for the last time); in the others they rest (resting)
 
 Also here: the bars of rest the user puts in where one sign stands for several bars (a thick line with a number), and with
 them the number every bar is counted by (numbers). answers.json "rests", by the place of a bar read from the page:
@@ -39,6 +41,16 @@ _NO_JUMP = [re.compile(r'(?i)(?<![A-Za-z])after\s+(' + _BAR + r')\s*,?\s*(?:no|d
 
 _ENDING = [re.compile(r'(?i)(?<![A-Za-z])(?P<first>' + _BAR + r')(?:\s*(?:-|–|to)\s*(?P<last>' + _BAR + r'))?\s+(?:is|are)\s+(?P<no>not\s+(?:the\s+|a\s+)?|no\s+)?(?:the\s+|a\s+)?(?:first|1st)\s+ending(?![A-Za-z])'),
            re.compile(r'(?:第\s*(?P<first>\d+)\s*[-–到至]\s*(?P<last>\d+)\s*小節|(?P<one>' + _BAR + r')(?:\s*[-–到至]\s*(?P<to>' + _BAR + r'))?)\s*(?P<no>不)?是\s*第\s*[一1]\s*(?:個)?\s*結尾')]
+
+
+_VOICE = r"[A-Z][A-Za-z0-9.'-]*(?:\s+(?:Solo|[12]))*"
+_VOICES = _VOICE + r'(?:\s*(?:\+|,|，|、|&|and|和|與|跟)\s*' + _VOICE + r')*'
+_NTH = r'(?:\d+\s*(?:st|nd|rd|th)?|first|second|third|fourth|last)'
+_ONLY = [re.compile(r'(?<![A-Za-z])(?P<v>' + _VOICES + r')\s+(?i:sings?)\s+(?i:(?P<lo>' + _BAR + r'))(?:\s*(?:-|–|to)\s*(?i:(?P<hi>' + _BAR + r')))?\s*,?\s*(?i:(?:(?P<all>every\s+time)|only\s+(?:on\s+)?(?:the\s+)?(?P<n>'
+                    + _NTH + r'(?:\s*(?:,|and|&)\s*(?:the\s+)?' + _NTH + r')*)\s+times?))(?![A-Za-z0-9])'),
+         re.compile(r'(?P<v>' + _VOICES + r')\s*[唱的]?\s*(?:第\s*(?P<first>\d+)\s*[-–到至]\s*(?P<last>\d+)\s*小節|(?P<lo>' + _BAR + r')(?:\s*[-–到至]\s*(?P<hi>' + _BAR + r'))?)\s*[,，]?\s*'
+                    r'(?:(?P<all>每次都)|只在?\s*(?P<n>(?:第?\s*[\d一二兩三四五六七八九十]+\s*(?:[、,，和]\s*)?)+|最後一)\s*[次遍])\s*唱?')]
+_NTHS = dict(first=1, second=2, third=3, fourth=4)
 
 
 def with_rests(fused, answers):
@@ -109,6 +121,14 @@ def named(text, systems, at):
     return f'p{page}.s{here[nth - 1]["system"]}.b{bar - 1}', None
 
 
+def said_times(times):
+    """[2] -> 'the 2nd time'"""
+    if times == 'last':
+        return 'the last time'
+    names = [f'{n}{"th" if 10 < n % 100 < 14 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")}' for n in times]
+    return f'the {" and ".join([", ".join(names[:-1])] * (len(names) > 1) + names[-1:])} time'
+
+
 def take(said, systems, out):
     """what the user wrote about the playing order, in the forms questions.md gives:
         repeat 113-120 x3                                            (第 113-120 小節奏 3 次)
@@ -117,6 +137,8 @@ def take(said, systems, out):
     'with repeats' (照反覆) behind a jump: the repeats are taken again after it. 'after bar 72 no jump' (第 72 小節後不跳)
     takes a jump back.
         bars 36-45 are the first ending                              (第 36-45 小節是第一結尾)
+        S sings bars 7-10 only the 2nd time                          (S 第 7-10 小節只在第 2 次唱)      also 'the last time' (最後一次);
+    'S sings bars 7-10 every time' (每次都唱) takes it back.
     'bars 36-45 are no first ending' (不是第一結尾): the repeat that ends there has none. A bar is a number as counted here, or 'page 2 system 3 bar 1' (第 2 頁第 3 系統第 1 小節).
     -> ([understood], [what could not be placed], the answer without them)"""
     told, bad, at = [], [], slots(systems)
@@ -189,7 +211,26 @@ def take(said, systems, out):
         told.append(f'the repeat that ends with bar {number(b)} has no first ending' if g['no'] else
                     (f'bars {number(a)}-{number(b)} are' if a != b else f'bar {number(b)} is') + ' the first ending, left out the last time')
         return ' '
-    for pats, do in ((_NO_JUMP, no_jump), (_JUMP, jump), (_TIMES, times), (_ENDING, ending)):
+    def only(m):
+        what = ' '.join(m.group(0).split()); g = m.groupdict(); a = g['lo'] or g['first']; b = g['hi'] or g.get('last') or a
+        got = bars_of(what, a, b)
+        if got is None:
+            return ' '
+        a, b = got; vs = [' '.join(v.split()) for v in re.split(r'\s*(?:\+|,|，|、|&|\band\b|和|與|跟)\s*', g['v']) if v]
+        if number(a) > number(b):
+            bad.append(f'{what}: bar {number(b)} comes before bar {number(a)}'); return ' '
+        n = None if g['all'] else 'last' if re.search('(?i)last|最後', g['n']) else \
+            sorted({_NTHS.get(x.lower()) or _ZH.get(x) or int(x) for x in re.findall(r'(?i)\d+|first|second|third|fourth|[一二兩三四五六七八九十]', g['n'])})
+        if n not in (None, 'last') and not 1 <= n[0] <= n[-1] <= MOST_TIMES:
+            bad.append(f'{what}: the times are counted from 1 to {MOST_TIMES}'); return ' '
+        order = out.setdefault('order', {}); bars = f'bars {number(a)}-{number(b)}' if a != b else f'bar {number(a)}'; left = []
+        for x in order.get('only') or []:           # what was said before of these voices in any of these bars no longer holds
+            rest = [v for v in x['voices'] if v not in vs] if x['from'] in at and x['to'] in at and number(x['from']) <= number(b) and number(a) <= number(x['to']) else x['voices']
+            left += [dict(x, voices=rest)] if rest else []
+        order['only'] = left + ([{'from': a, 'to': b, 'voices': vs, 'times': n}] if n else [])
+        told.append(f'{", ".join(vs)}: {bars} ' + (f'only {said_times(n)} they are played; the other times there is silence in this voice' if n else 'every time they are played'))
+        return ' '
+    for pats, do in ((_ONLY, only), (_NO_JUMP, no_jump), (_JUMP, jump), (_TIMES, times), (_ENDING, ending)):
         for pat in pats:
             said = pat.sub(do, said)
     return told, bad, said
@@ -297,18 +338,18 @@ def rests_asked(voices, systems, rests):
 
 
 def said_order(order, systems):
-    """answers.json "order" as indices of the bars -> (dict(times=[(first, last, times)], jumps=[...], endings=[(first or None, last)]),
+    """answers.json "order" as indices of the bars -> (dict(times=[(first, last, times)], jumps=[...], endings=[(first or None, last)], only=[dict(from, to, voices, times)]),
     [what no longer fits the bars as they are read now])"""
-    at = {k: i for i, k in enumerate(slots(systems))}; bad = []; said = dict(times=[], jumps=[], endings=[])
+    at = {k: i for i, k in enumerate(slots(systems))}; bad = []; said = dict(times=[], jumps=[], endings=[], only=[])
     signs = {}          # the bar that is the sign of a rest -> the last bar of that rest
     for s in systems:
         for c in s.get('rests') or {}:
             sign = put_in(s, c)[2]; place = f'p{s["page"]}.s{s["system"]}.b{c}'
             if sign:
                 signs[place] = f'{place}>{sign - 1}' if sign > 1 else place
-    for kind in ('times', 'jumps', 'endings'):
+    for kind in ('times', 'jumps', 'endings', 'only'):
         for x in (order or {}).get(kind) or []:
-            keys = {k: v for k, v in x.items() if k not in ('times', 'repeats') and v}
+            keys = {k: v for k, v in x.items() if k not in ('times', 'repeats', 'voices') and v}
             for k in ('after' if kind == 'jumps' else 'to', 'stop', 'coda_from'):      # what ends with the sign of a rest ends with its last bar
                 if keys.get(k) in signs:
                     keys[k] = signs[keys[k]]
@@ -317,6 +358,8 @@ def said_order(order, systems):
                 bad.append(f'the answer about the playing order at {", ".join(gone)} is not applied: there is no such bar as the pages are read now')
             elif kind == 'times':
                 said['times'].append((at[keys['from']], at[keys['to']], x['times']))
+            elif kind == 'only':
+                said['only'].append(dict(x, **{k: at[v] for k, v in keys.items()}))
             elif kind == 'endings':
                 said['endings'].append((at[keys['from']] if 'from' in keys else None, at[keys['to']]))
             else:
@@ -473,6 +516,41 @@ def not_done(order, said):
     return out
 
 
+def singers(name, voices):
+    """the voices of the files a name in an answer speaks of: that voice, or its numbered parts (S: S1, S2)"""
+    return [v for v in voices if v == name or re.fullmatch(re.escape(name) + r'\d+', v)]
+
+
+def passes(order, a, b):
+    """which time each played bar of bars a to b belongs to: [(position in the playing order, time from 1)]. A time begins where the
+    order comes into these bars, or goes back inside them. The bars are not counted one by one: a first ending is left out the last
+    time, so its only time would be its last"""
+    out, n = [], 0
+    for p, i in enumerate(order):
+        if a <= i <= b:
+            n += p == 0 or not a <= order[p - 1] <= b or i <= order[p - 1]
+            out.append((p, n))
+    return out
+
+
+def resting(order, said, voices):
+    """what the user said is sung only some of the times -> ({voice: the positions of the playing order at which it rests}, [what of
+    it does not come about])"""
+    out, bad = collections.defaultdict(set), []
+    for x in (said or {}).get('only') or []:
+        turns = passes(order, x['from'], x['to']); last = turns[-1][1] if turns else 0; on = {last} if x['times'] == 'last' else set(x['times'])
+        what = f'{", ".join(x["voices"])}, bars {x["from"] + 1}-{x["to"] + 1} only {said_times(x["times"])}'
+        gone = [v for v in x['voices'] if not singers(v, voices)]
+        if gone:
+            bad.append(f'{what}: there is no voice {", ".join(gone)} (voices: {", ".join(voices)})')
+        if not on & {n for _, n in turns}:
+            bad.append(f'{what}: these bars are played {last} time{"s" * (last != 1)}; the voices sing them each time'); continue
+        for v in x['voices']:
+            for w in singers(v, voices):
+                out[w] |= {p for p, n in turns if n not in on}
+    return dict(out), bad
+
+
 def spans(order):
     """[0, 1, 2, 1, 2, 3] -> '1-3, 2-4': the bars as they are played, counted from 1"""
     runs = []
@@ -493,6 +571,8 @@ _N = {w: n for ws, n in (('two', 2), ('three', 3), ('four', 4), ('five', 5), ('s
 # "repeat 2 times" has two meanings, 2 times in all or 2 more after the first (036 and 037 print it where the full score of
 # the same piece, 033, has "three times through"), so both are put to the user.
 TIMES_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(two|three|four|five|six|seven|eight|nine|ten|10|[2-9])\s+times|(third|3rd|fourth|4th|fifth|5th|sixth|6th)\s+time)(?![A-Za-z])')
+# "2nd time only", "2x only", "only the last time": who sings, some of the times. "for rehearsal only" is none
+ONLY_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(?P<n>1st|ist|lst|2nd|3rd|4th|first|second|third|fourth|last|[1-9o]\s?x)\s*(?:time)?\s*only|only\s+(?:for\s+|on\s+)?(?:the\s+)?(?P<m>1st|2nd|3rd|4th|first|second|third|fourth|last)\s+time)(?![A-Za-z])')
 # D.S. and D.C. only together with where they end: a note is easily read as "dS"
 JUMP_WORDS = re.compile(r'(?i)(?<![A-Za-z])(d\s?[.,]\s?s\b\.?|ds\.?|dal\s+segno|d\s?[.,]\s?c\b\.?|dc\.?|da\s+capo)\s+al\s+(fine|coda)(?![A-Za-z])')
 
@@ -515,6 +595,16 @@ def _over(w, systems, page):
             ext = s.get('extents') or []
             return si, max([c for c, (a, _) in enumerate(ext) if a <= x] or [0])
     return None
+
+
+def _staff_under(w, systems, page):
+    """the staff a word stands over, any of a system: the first one down the page from it, within 9 staff spaces -> (system, staff, bar)"""
+    y, x = (w[3] + w[5]) / 2, (w[2] + w[4]) / 2
+    under = [(st['top'], si, k) for si, s in enumerate(systems) if s['page'] == page for k, st in enumerate(s.get('staves') or []) if st['top'] - 9 * st['spacing'] < y < st['top']]
+    if not under:
+        return None
+    _, si, k = min(under)
+    return si, k, max([c for c, (a, _) in enumerate(systems[si].get('extents') or []) if a <= x] or [0])
 
 
 def printed(words_by_page, systems):
@@ -542,6 +632,15 @@ def printed(words_by_page, systems):
                 here = _over(whole, systems, page)
                 out.append(dict(kind='jump', page=page, text=m.group(0), to='start' if re.match(r'(?i)d\W*c|da\s', m.group(1)) else 'sign',
                                 then=m.group(2).lower(), **(dict(system=here[0], col=here[1]) if here else {})))
+        for m in ONLY_WORDS.finditer(text):
+            ws = of(m)
+            if not _on_a_line(ws):
+                continue
+            here = _staff_under((None, None, min(w[2] for w in ws), min(w[3] for w in ws), max(w[4] for w in ws), max(w[5] for w in ws)), systems, page)
+            n = (m.group('n') or m.group('m')).lower(); n = re.sub(r'\s?x$', '', n)
+            if here:
+                out.append(dict(kind='only', page=page, text=m.group(0), system=here[0], staff=here[1], col=here[2],
+                                times='last' if n == 'last' else _NTHS.get(n) or (int(n[0]) if n[0].isdigit() else 1 if n in ('ist', 'lst') else None)))
     if any(d['kind'] == 'jump' for d in out):
         for page, words in sorted(words_by_page.items()):
             for w in words or []:
@@ -564,6 +663,54 @@ def unanswered(directions, order):
     """the printed words the user has not said anything about yet"""
     done = {k for k, x in (('times', 'times'), ('jump', 'jumps')) if (order or {}).get(x)}
     return [d for d in directions or [] if d['kind'] in ('times', 'jump') and d['kind'] not in done]
+
+
+def only_open(directions, systems, voices, repeats, order):
+    """the printed words about who sings some of the times that the user has not said anything about yet: [(the words, the voices of that
+    staff, the bar they stand at, the bar the program suggests as the last one, or None)], bars from 0. It suggests the bar of the next
+    such words over the same staff (they stand again where it ends), or the one before where they name another time; else the end of
+    the repeat. Staves with the same words over the same bars are one entry"""
+    at = {k: i for i, k in enumerate(slots(systems))}; bar = lambda d: at[f'p{systems[d["system"]]["page"]}.s{systems[d["system"]]["system"]}.b{d["col"]}']
+    found = []
+    for d in directions or []:
+        if d['kind'] == 'only':
+            import questions
+            vs = questions.role_at(voices['systems'][d['system']]['staves'][d['staff']], d['col'], systems[d['system']]['lengths'][d['col']])['voices']
+            if vs and not any(b == bar(d) and v == vs for _, v, b in found):
+                found.append((d, vs, bar(d)))
+    said = [(at[x['from']], at[x['to']], x['voices']) for x in (order or {}).get('only') or [] if x['from'] in at and x['to'] in at]
+    out, closed = [], set()
+    for n, (d, vs, b) in enumerate(found):
+        if n in closed or any(lo <= b <= hi and set(vs) & {w for v in names for w in singers(v, vs)} for lo, hi, names in said):
+            continue
+        end = min([y for x, y in repeats if y >= b], default=None)
+        i = min([i for i, (_, v, x) in enumerate(found) if x > b and v == vs and (end is None or x <= end)], key=lambda i: found[i][2], default=None)
+        if i is not None:
+            again = found[i][0]['times'] in (d['times'], None); end = found[i][2] - (not again); closed |= {i} if again else set()
+        same = next((x for x in out if (x[0]['system'], x[0]['times'], x[2], x[3]) == (d['system'], d['times'], b, end)), None)
+        if same:
+            same[1].extend(v for v in vs if v not in same[1])
+        else:
+            out.append((d, list(vs), b, end))
+    return out
+
+
+def only_asked(open_, systems):
+    """the questions about them"""
+    places = slots(systems); qs = []
+
+    def said(i):
+        m = re.match(r'p(\d+)\.s(\d+)\.b(\d+)', places[i]); page = int(m.group(1))
+        return f'{i + 1} (page {page} system {[s["system"] for s in systems if s["page"] == page].index(int(m.group(2))) + 1} bar {int(m.group(3)) + 1})'
+    for d, vs, b, end in open_:
+        n = d['times']; nth = said_times(n if n == 'last' else [n]) if n else 'the Nth time'; who = ', '.join(vs)
+        qs.append(dict(kind='playing order', system=d['system'], page=d['page'], only=[b, end],
+                       note=f'"{d["text"]}" is printed over the staff of {who} at bar {said(b)}. The files sing these bars every time. If {who} should sing them only '
+                            f'then, answer "{who} sing{"s" * (len(vs) == 1)} bar{"" if end == b else "s"} {b + 1}{"" if end == b else f"-{end + 1}" if end is not None else "-M"} only {nth}"' + ('' if n else ', with N the number printed')
+                            + (f'. Please look where it ends: bar {said(end)} is only a suggestion, and such a suggestion was right at 3 of the 5 places it was tried on. '
+                               'Put the last bar that is meant in its place' if end is not None else ', with M the last bar that is meant')
+                            + f'. Without an answer nothing is changed. {COUNTED}'))
+    return qs
 
 
 def asked(directions, systems, repeats, order):

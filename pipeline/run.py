@@ -640,6 +640,7 @@ def whole(a):
 def report(out, text=None):
     answers, left_out = places.in_force(questions.load_answers(os.path.join(out, 'job.json')), os.path.join(out, 'work'))
     fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), answers)
+    left_out = {**left_out, **places.no_voice(answers, json.load(open(os.path.join(out, 'work', 'voices.json')))['voices'])}
     no = playing_order.numbers(fused['systems'])
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
@@ -715,6 +716,8 @@ def report(out, text=None):
         L += ['', '## Playing order', '', f'The bars are played in this order: {x["bars"]}.' + (f' Repeats after a jump: {"; ".join(x["repeats_after_a_jump"])}.' if x['repeats_after_a_jump'] else '')]
         L += [f'- NOT FINISHED: {order_stopped(x["stopped_at"])}'] if x.get('stopped_at') else []
         L += [f'- NOT APPLIED: {n}' for n in x['not_applied']]
+        L += [f'- {", ".join(o["voices"])}: bar{"s" * (o["last"] > o["first"])} {playing_order.spans(range(o["first"] - 1, o["last"]))} {"are" if o["last"] > o["first"] else "is"} sung only {o["times"]} they are played, in the MIDI and the sound. The score file (score.musicxml) prints them once, as the page does, and does not say so'
+              for o in x.get('only') or []]
         L += [f'- page {d["page"]}: "{d["text"]}" is printed and not followed' for d in x['printed_not_followed']]
     if exp.get('first_endings_unsure'):
         L += ['', '## First endings of more bars than one bracket shows', ''] + [f'- page {x["page"]}: {x["why"]}' for x in exp['first_endings_unsure']]

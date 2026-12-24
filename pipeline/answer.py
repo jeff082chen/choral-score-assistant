@@ -109,12 +109,15 @@ are played, that bars of rest are missing, or who is on one staff of one system.
   before bar A rest N bars                   N bars of rest stand before bar A
   after bar A rest N bars
   bar A is N bars of rest                    the bar read as bar A is the sign for N bars of rest itself
+  V sings bars A-B only the Nth time         voice V sings those bars only one of the times they are played ("the last time"; "the
+                                             1st and 3rd time"); V by its short name, as below; several: S, A
+  V sings bars A-B every time
   page P system S staff K is NAME            who is on one staff of one system, all counted from the top. NAME: a voice by its
                                              short name (S, A, T1, B2, S Solo; S+A for two on one staff), piano, an instrument, or skip
 Add ", with repeats" behind a jump only if the user says the repeats are taken again after it. A bar may also be named as
 "page 2 system 3 bar 1" if the user does so. Bar numbers come from the user's words, or from the questions below where the
 user plainly answers one of them. Never work out or guess a number: if one is missing, or the part speaks of something else
-(who sings without saying which page, system and staff, notes, tempo, words, whether a bar is sung only on one of the times), its form is "".
+(who sings without saying which page, system and staff, notes, tempo, words), its form is "".
 
 The questions the user was asked:
 {questions}
@@ -149,7 +152,7 @@ def in_forms(parts, said, qs, systems, out, ask):
     not one, or that names a bar neither the user nor a question named, is not used.
     -> ([what was understood], [the parts still not understood])"""
     notes = [q['note'].replace(playing_order.COUNTED, '').strip() for q in qs if q['kind'] in ('playing order', 'bars of rest')]
-    known = number_words(said) | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)', n) for x in ab if x}
+    known = number_words(said) | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)|only the (\d+)(?:st|nd|rd|th) time', n) for x in ab if x}
     got = ask(FORMS.replace('{questions}', '\n'.join('- ' + n for n in notes) or '(none)').replace('{said}', said)
               .replace('{parts}', '\n'.join(f'{i}. {p}' for i, p in enumerate(parts, 1))), FORMS_SCHEMA)
     forms = {f['part']: f['form'].strip() for f in got['forms']}; told, left = [], []

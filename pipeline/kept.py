@@ -102,14 +102,15 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True):
     # the answers kept by place. One whose place is not the same is not used, also with --go: the run stops once to say so, and --go goes on
     # without it. Where it is not known which systems it was given for it is used where it can be, and the user is asked to look
     now_there = places.found(os.path.join(out_dir, 'work')) or {}; at_place, lost, unknown, out = {}, {}, {}, []
+    no_voice = places.no_voice(answers, now['voices'])
     for name, (value, where) in places.entries(answers).items() if now_there else ():
         at = places.given_for(was or {}, name, value, where)
-        why = places.misfit(value, where, now_there, at); seen = was and was.get('shown') == now_there
+        why = places.misfit(value, where, now_there, at) or no_voice.get(name); seen = was and was.get('shown') == now_there and was['reading']['voices'] == now['voices']
         known = why or all(places.system_of(p) in at for p in where)
         if not known and go and seen and name in was['stopped']:
             known, at = True, {s: now_there[s] for s in map(places.system_of, where)}
         if why and not (seen and (name in was.get('passed_over', ()) or go and name in was['stopped'])):
-            lost[name] = places.told(name, value, where, why, at)
+            lost[name] = no_voice.get(name) or places.told(name, value, where, why, at)
         elif not known:
             unknown[name] = places.told(name, value, where, 'it is not known which reading of the pages this was given for', now_there)
         at_place[name] = dict(said=value, at=at)

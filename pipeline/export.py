@@ -299,14 +299,17 @@ def first_endings(bars, said=None):
     playing_order.lengthen(bars, said)
 
 
-def flatten(bars, order, bar_events):
-    """-> [(start, duration, pitch)] in quarter notes on the played timeline; ties joined; plus fermata spans"""
+def flatten(bars, order, bar_events, off=()):
+    """off: the positions of the playing order at which these are silent (playing_order.resting); a tie into one ends there.
+    -> [(start, duration, pitch)] in quarter notes on the played timeline; ties joined; plus fermata spans"""
     t = F(0); played = []
     for k, i in enumerate(order):
-        played.append((t, i)); t += bars[i]['L']
+        played.append((t, i if k not in off else None)); t += bars[i]['L']
     notes, open_ties, ferm = [], {}, []
     for t_bar, i in played:
-        for e in sorted(bar_events[i], key=lambda e: e['onset']):
+        if i is None:
+            notes += [(s0, d0, pitch) for pitch, (s0, d0) in open_ties.items()]; open_ties = {}
+        for e in sorted(bar_events[i] if i is not None else (), key=lambda e: e['onset']):
             st = t_bar + e['onset']
             if e['fermata']:
                 ferm.append((st, st + e['dur']))
@@ -327,14 +330,14 @@ def flatten(bars, order, bar_events):
     return sorted(notes), ferm, t
 
 
-def sung(bars, order, events):
+def sung(bars, order, events, off=()):
     """what flatten gives, for a voice. A tie is joined by its pitch alone, so a note the voice has besides its own (added), tied on, takes
     the place of an own note of that pitch, or the other way round, and one of them breaks off or is gone. What the own notes give by
     themselves is put back whole, for the pieces of it, and so is an added note that nothing holds (rules: own-note-first)"""
-    notes, ferm, total = flatten(bars, order, events)
+    notes, ferm, total = flatten(bars, order, events, off)
     if not rules.on('own-note-first') or not any(e.get('added') for b in events for e in b):
         return notes, ferm, total
-    some = lambda own: flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if (n[0] in (e.get('added') or ())) != own]) for e in b] for b in events])[0]
+    some = lambda own: flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if (n[0] in (e.get('added') or ())) != own]) for e in b] for b in events], off)[0]
     held = lambda n, by: any(m[2] == n[2] and m[0] <= n[0] and n[0] + n[1] <= m[0] + m[1] for m in by)
     own, added = some(True), some(False); begins = {(n[0], n[2]) for n in own + added}
     notes = [n for n in notes if (n[0], n[2]) in begins]       # not the rest of one broken off, which would be struck again
@@ -454,7 +457,7 @@ def between_listed(bars):
     return out
 
 
-def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True):
+def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True, off=()):
     """the lines of a voice, top to bottom, each a single line of melody: one where it does not divide, else those of split_divisi. Where
     more sounds than the lines hold, one of its notes is left out of them (the voice's own file keeps them all).
     A note between that is not known to be the voice's (two voices have it, the page not saying whose it is; or the engines do not read
@@ -468,7 +471,7 @@ def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True):
         return got if len(got) > 1 or not overlaps(ns) else lines_of(ns, 1)
     if not rules.on('own-note-first') or not any(e.get('added') for i in order for e in (events[i] if events else ())):
         return lines(notes)
-    without = lambda out: lines(flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if n[0] not in e[out]]) for e in b] for b in events])[0])
+    without = lambda out: lines(flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if n[0] not in e[out]]) for e in b] for b in events], off)[0])
     own, got = without('added'), without('unsure')
     held = lambda n: any(m[2] == n[2] and m[0] <= n[0] and n[0] + n[1] <= m[0] + m[1] for g in got for m in g)
     return got if all(held(n) for l in own for n in l) else own
@@ -782,7 +785,7 @@ def single_lines(names, numbered, voice_of):
     return [x for v in names if v not in numbered for x in (lines.get(v) or [v])]
 
 
-def tracks_of(parts, per_voice, bars, order, numbered, divide=True):
+def tracks_of(parts, per_voice, bars, order, numbered, divide=True, off=None):
     """parts: {voice: all it sings, as played} -> ({name: notes} of the files: every voice, and the lines of one that divides on its
     staff; {line: its voice}; [(name, notes)] of all.mid, each a single line)"""
     tracks = dict(parts)
@@ -802,7 +805,7 @@ def tracks_of(parts, per_voice, bars, order, numbered, divide=True):
             t += bars[i]['L']
         if v in numbered:
             continue
-        lines = voice_lines(notes, bars, order, per_voice.get(v), crossed, sure, divide)
+        lines = voice_lines(notes, bars, order, per_voice.get(v), crossed, sure, divide, (off or {}).get(v, ()))
         if len(lines) == 1:
             single[v] = lines[0]
         else:
@@ -878,6 +881,7 @@ def main():
     bars, per_voice, marks, accomp = build(fused, voices, a.tempo, said_order)
     order_cut = []
     order = playing_order.bar_order(bars, said_order, order_cut)
+    off, off_notes = playing_order.resting(order, said_order, list(per_voice))      # sung only some of the times the bars are played
     a.unpitched = a.unpitched or answers.get('unpitched')
     # timbres: piano unless said otherwise; a group's timbre goes to its voices, a voice's own setting wins
     prog = {'': gm.program(a.program)}
@@ -897,7 +901,7 @@ def main():
     profile, base, tempo_source = tempo_profile(bars, marks, a.tempo)
     parts, total, ferms = {}, F(0), []
     for v, bar_events in per_voice.items():
-        notes, ferm, total = sung(bars, order, bar_events)
+        notes, ferm, total = sung(bars, order, bar_events, off.get(v, ()))
         parts[v] = notes; ferms += ferm
     t = F(0)
     for i in order:
@@ -906,8 +910,8 @@ def main():
     tmap = {}
     t = F(0)
     for i in order:
-        for off, bpm in profile[i]:
-            tmap[t + off] = bpm
+        for at, bpm in profile[i]:
+            tmap[t + at] = bpm
         t += bars[i]['L']
     # the time signature of every played bar, written where it changes: a notation program opening the MIDI file then
     # bars it as the score does (without any, it assumes 4/4 throughout)
@@ -930,7 +934,7 @@ def main():
         tmap[s] = tempo_at(s) / FERMATA_FACTOR; tmap[e] = tempo_at(e)
     tempo_map = sorted(tmap.items())
     numbered, section_of = sections(list(parts), together(voices))
-    tracks, voice_of, leaves = tracks_of(parts, per_voice, bars, order, numbered, not a.no_divisi)
+    tracks, voice_of, leaves = tracks_of(parts, per_voice, bars, order, numbered, not a.no_divisi, off)
     mark_left_out(bars, order, parts, voice_of, leaves)
     files = []
     names = list(parts)
@@ -1053,8 +1057,10 @@ def main():
     rep['systems_joined_by_hand'] = [dict(page=x['page'], system=x['system'] + 1, of=x['joined_by_hand']) for x in fused['systems'] if x.get('joined_by_hand')]
     # the playing order, where the user set it or the pages print words about it: how it is played, what is not followed
     left = playing_order.unanswered(voices.get('directions'), answers.get('order'))
+    left += [d for d, *_ in playing_order.only_open(voices.get('directions'), fused['systems'], voices, questions.repeats_read(fused['systems']), answers.get('order'))]
     if left or any(said_order.values()) or order_notes or order_cut:
-        rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.endings_not_done(bars, said_order) + playing_order.not_done(order, said_order),
+        rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.endings_not_done(bars, said_order) + playing_order.not_done(order, said_order) + off_notes,
+                                    **({'only': [dict(voices=x['voices'], first=x['from'] + 1, last=x['to'] + 1, times=playing_order.said_times(x['times'])) for x in said_order['only']]} if said_order['only'] else {}),
                                     repeats_after_a_jump=sorted({'taken' if j['repeats'] else 'not taken (the convention)' for j in said_order['jumps']}),
                                     printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left],
                                     **({'stopped_at': dict(bar=order_cut[0] + 1, page=bars[order_cut[0]]['page'])} if order_cut else {}))

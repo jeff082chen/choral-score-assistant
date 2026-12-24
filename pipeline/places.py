@@ -7,11 +7,12 @@ given for (work/kept.json), and every step takes only the answers whose place is
 lies over the staff it lay over then, more than over any other of the page. What is left out is told: the run stops for it
 once, and the report says it first."""
 import json, os, re
+import playing_order
 
 FILE = 'systems.json'
 KEPT = 'kept.json'
 BY_BAR = ('swaps', 'notes', 'rests')
-WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars of rest', times='how often bars are played', jumps='a jump', endings='a first ending')
+WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars of rest', times='how often bars are played', jumps='a jump', endings='a first ending', only='bars sung only some of the times')
 
 
 def slot(s):
@@ -106,6 +107,16 @@ def misfit(value, places, now, at):
     return None
 
 
+def no_voice(answers, voices):
+    """the answers about voices the reading does not have (order "only"), {name: what the user is told}: they do nothing"""
+    out = {}
+    for name, (value, places) in entries(answers).items():
+        gone = [v for v in value['voices'] if not playing_order.singers(v, voices)] if name.startswith('only ') else []
+        if gone:
+            out[name] = told(name, value, places, f'there is no voice {", ".join(gone)} now. The voices are {", ".join(voices)}')
+    return out
+
+
 def told(name, value, places, why, at=None):
     """an answer without a place, for the user: which, what it says, and why. at: the systems it was given for, for their numbers"""
     kind, _, k = name.partition(' ')
@@ -113,7 +124,8 @@ def told(name, value, places, why, at=None):
         names = ', '.join(x or '(as read)' for x in value.get('staves') or [])
         return f'{said(k, at)}: ' + '; '.join([names] * bool(names) + [f'staff {c["staff"] + 1} from bar {int(re.search(r"[0-9]+", c["from"]).group(0)) + 1} of the system on: {c["voices"]}'
                                                                   for c in value.get('changes') or []]) + f' - {why}'
-    return f'{WHAT[kind]}, {", ".join(said(p, at) for p in places)} - {why}'
+    more = f' ({", ".join(value["voices"])}: {playing_order.said_times(value["times"])})' if kind == 'only' else ''
+    return f'{WHAT[kind]}{more}, {", ".join(said(p, at) for p in places)} - {why}'
 
 
 def in_force(answers, work, now=None):
