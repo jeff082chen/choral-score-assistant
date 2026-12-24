@@ -325,3 +325,23 @@ def test_an_answer_that_lost_its_place_given_again_in_the_same_words_is_used_aga
     assert places.in_force(mine, str(work))[1]
     monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), 'page 1 system 2 staff 2 is T']); answer.main()
     assert json.loads((tmp_path / 'answers.json').read_text())['systems'] == mine['systems'] and places.in_force(mine, str(work))[1] == {}
+
+
+@pytest.mark.parametrize('form, done', [('page 8 system 2 staff 1 is A, page 8 system 2 staff 2 is S', True), ('page 8 system 2 staff 2 is S', False), ('page 8 system 2 staff 1 is A', False)])
+def test_two_staves_that_change_places_are_not_put_right_by_halves(form, done):
+    said = '第 8 頁第 2 系統的第一行和第二行寫反了，應該是女低音在上、女高音在下'; out = {}
+    told, left = answer.in_forms([said], said, [], SCORE['systems'], VOICES, out, lambda *_: dict(forms=[dict(part=1, form=form)]))
+    assert bool(told) == done == bool(out) and bool(left) != done
+
+
+def test_two_staves_told_in_two_parts_are_taken_together():
+    said = '第 8 頁第 2 系統第 1 行是女低音，第 8 頁第 2 系統第 2 行是女高音'; out = {}
+    told, left = answer.in_forms(said.split('，'), said, [], SCORE['systems'], VOICES, out, lambda *_: dict(forms=[dict(part=1, form='page 8 system 2 staff 1 is A'), dict(part=2, form='page 8 system 2 staff 2 is S')]))
+    assert len(told) == 2 and left == []
+
+
+def test_the_bottom_staff_may_be_named_behind_another():
+    said = 'page 8 system 2: the top staff is a mezzo, the bottom staff a baritone'; out = {}
+    told, left = answer.in_forms([said], said, [], SCORE['systems'], VOICES, out, lambda *_: dict(forms=[dict(part=1, form='page 8 system 2 staff 1 is Mz, page 8 system 2 staff last is Bar')]))
+    row = next(iter(out['systems'].values()))['staves']
+    assert left == [] and len(out['systems']) == 1 and row[0] == 'Mz' and row[-1] == 'Bar' and not any(row[1:-1])

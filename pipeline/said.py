@@ -111,8 +111,13 @@ def as_said(form, said, asked):
     spoken = voices_called(said); there = places(said); notes = ' '.join(asked)
     pages, systems = ({int(x) for x in re.findall(rf'(?i)\b{k} (\d+)', form)} or None for k in ('page', 'system'))
     bars = {int(x) for ab in re.findall(r'(?i)(?:\bstaff \w+|\bsings) bars? (\d+)(?:-(\d+))?', form) for x in ab if x}
-    return ((not spoken or set(_SHORT.findall(form)) <= spoken | voices_called(notes)) and not number_lost([form], said) and not ('every time' in form and not _EVERY.search(said))
+    return ((not spoken or set(_SHORT.findall(form)) <= spoken | voices_called(notes)) and not number_lost([form], said) and not ('staff' in form and solo_lost([form], said)) and not ('every time' in form and not _EVERY.search(said))
             and not (pages and elsewhere(pages, systems, said)) and bars <= there['bar'] | {int(x) for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?', notes) for x in ab if x})
+
+
+def every_staff(forms, said):
+    """do the forms made of an answer speak of every staff the user numbers? One of two that change places, put right alone, is wrong"""
+    return places(said)['staff'] <= {int(x) for f in forms for x in re.findall(r'(?i)\bstaff (\d+)', f)}
 
 
 def one_row(said):

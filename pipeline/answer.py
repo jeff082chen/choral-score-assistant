@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gm, guide, names_over, omr, places, playing_order, questions
 from jsonio import dump_atomic  # noqa: E402
-from said import as_said, elsewhere, number_words, one_row, other_than_said  # noqa: E402
+from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said  # noqa: E402
 from said import places as said_places  # noqa: E402
 import bars as BAR  # noqa: E402
 
@@ -126,6 +126,7 @@ are played, that bars of rest are missing, or who is on one staff of one system.
                                              the word last, for any other its number. NAME: a voice by its
                                              short name (女高音 S, 次女高音 Mz, 女低音 A, 男高音 T, 男中音 Bar, 男低音 B;
                                              soprano S, mezzo Mz, alto A, tenor T, baritone Bar, bass B; S Solo; T+B for two on one staff; T2 only if the user says second tenor), piano, an instrument, or skip
+                                             Two staves: "page 5 system 3 staff 2 is T, page 5 system 3 staff 3 is A"
   page P system S staff K bars A-B are NAME  who sings a part of that staff (only bar A: "bar A is NAME")
 Add ", with repeats" behind a jump only if the user says the repeats are taken again after it. A bar may also be named as
 "page 2 system 3 bar 1" if the user does so. Bar numbers come from the user's words, or from the questions below where the
@@ -152,19 +153,24 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
     known = number_words(said) | said_places(said)['time'] | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)|only the (\d+)(?:st|nd|rd|th) time|page (\d+) system (\d+) staff (\d+)', n) for x in ab if x}
     got = ask(FORMS.replace('{questions}', '\n'.join('- ' + n for n in notes) or '(none)').replace('{said}', said)
               .replace('{parts}', '\n'.join(f'{i}. {p}' for i, p in enumerate(parts, 1))), FORMS_SCHEMA)
-    forms = {f['part']: f['form'].strip() for f in got['forms']}; told, left = [], []
+    commas = lambda form: re.sub(r'^(?:(?:S|A|T|B|Bar|Mz)\d?[ +,]+)+(?=\S+ sings\b)', lambda m: re.sub(r'[ +,]+', ', ', m.group(0)), form.strip())
+    forms = {f['part']: commas(f['form']) for f in got['forms']}; told, left = [], []; whole = every_staff(forms.values(), said)
     for i, p in enumerate(parts, 1):
         form = forms.get(i, ''); trial = copy.deepcopy(out); last = None
-        m = re.match(r'(?i)page (\d+) system (\d+) staff (last|\d+)\b', form)
-        there = [s for s in systems if m and s['page'] == int(m.group(1)) and s['system'] == int(m.group(2)) - 1]
-        if there and re.search(r'(?i)最[下底]|\b(?:bottom|lowest|last)\b', said):       # the bottom staff: its number is the page's, not the user's
-            last = len(there[0]['staves']); form = form[:m.start(3)] + str(last) + form[m.end():] if m.group(3).lower() == 'last' else form
+        def lowest(m):          # the bottom staff: its number is the page's, not the user's
+            nonlocal last
+            there = [s for s in systems if s['page'] == int(m.group(2))][int(m.group(3)) - 1:int(m.group(3))]
+            if not there:
+                return m.group(0)
+            last = len(there[0]['staves']); return m.group(1) + (str(last) if m.group(4).lower() == 'last' else m.group(4))
+        if re.search(r'(?i)最[下底]|\b(?:bottom|lowest|last)\b', said):
+            form = re.sub(r'(?i)(page (\d+) system (\d+) staff )(last|\d+)\b', lowest, form)
         a, bad, rest = playing_order.take_rests(form, systems, trial)
         b, bad2, rest = playing_order.take(rest, systems, trial)
         d, bad4, rest = names_over.take(rest, systems, voices, trial, staff_name, NAME.match)
         c, bad3, rest = one_staff(rest, dict(systems=systems), trial); c, bad3 = d + c, bad4 + bad3
         named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
-        sure = not re.search(r'\w', rest) and named <= known | {last} and as_said(form, said, notes)
+        sure = not re.search(r'\w', rest) and named <= known | {last} and as_said(form, said, notes) and (whole or not re.search(r'(?i)\bstaff\b', form))
         if (a or b or c) and not (bad or bad2 or bad3) and sure:
             out.clear(); out.update(trial); told += [f'"{p}" -> {t}' for t in a + b + c]
         else:

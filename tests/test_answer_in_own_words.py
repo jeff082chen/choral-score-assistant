@@ -142,6 +142,7 @@ def test_a_correction_holds_where_the_user_says(pages, systems, said, other):
 
 
 @pytest.mark.parametrize('said, form, ok', [
+    ('page 8 system 2 staff 1 is the baritone solo', 'page 8 system 2 staff 1 is Bar', False), ('page 8 system 2 staff 1 is the baritone solo', 'page 8 system 2 staff 1 is Bar Solo', True),
     ('13 小節：女低音第一遍不唱', 'A sings bars 1-13 only the 2nd time', False), ('13 小節：女低音第一遍不唱', 'A sings bar 13 only the 2nd time', True), ('第 5 頁第 3 系統第 2 行是男高音', 'page 3 system 5 staff 2 is T', False),
     ('第 5 頁第 3 系統第 2 行是男高音', 'page 5 system 3 staff 2 is T', True), ('第 5 頁第 3 系統第 2 行 7 小節是男高音', 'page 5 system 3 staff 2 bars 2-7 are T', False), ('第 5 頁第 3 系統最下面那行 7 小節是男高音', 'page 5 system 3 staff last bar 7 is T', True)])
 def test_a_form_keeps_each_number_in_its_place(said, form, ok):
@@ -152,6 +153,12 @@ def test_a_form_keeps_each_number_in_its_place(said, form, ok):
                                             ('第 5 小節女低音第一遍才唱', 'A sings bar 5 only the 2nd time', False), ('第 5 小節女低音第三遍不唱', 'A sings bar 5 only the 2nd time', False)])
 def test_not_the_first_time_is_the_second(said, form, ok):
     assert (forms(said, form)[2] == []) == ok
+
+
+@pytest.mark.parametrize('form', ['A+B sings bar 13 only the 2nd time', 'A B sings bar 13 only the 2nd time', 'A, B sings bar 13 only the 2nd time'])
+def test_voices_the_model_writes_without_a_comma_are_several(form):
+    out, told, left, _ = forms('13 小節：女低音跟男低音第一遍不唱', form)
+    assert left == [] and [sorted(x['voices']) for x in out['order']['only']] == [['A', 'B']]
 
 
 def test_the_answer_step_asks_again_only_about_what_was_unclear(tmp_path, monkeypatch, capsys):
