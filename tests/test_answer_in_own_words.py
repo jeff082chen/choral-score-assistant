@@ -185,3 +185,5 @@ def test_the_answer_step_asks_again_only_about_what_was_unclear(tmp_path, monkey
     a, out = run('bars 13 to 20 five times', dict(first, confirmed=False, unclear=['bars 13 to 20 five times']), dict(forms=[dict(part=1, form='repeat 13-20 x5')]))
     assert 'What this answer changes (before -> now):\n  bars 13-20: bars 13-20 played 3 times -> bars 13-20 played 5 times\n' in out and not a['confirmed']
     a, out = run('yes', dict(first, unclear=[])); assert '(before -> now):\n  nothing\n' in out and a['confirmed']
+    a, out = run('staff 2 is a mezzo', dict(first, unclear=[], settings=dict(lyrics_language='hakka', romanise='auto')))
+    assert 'NOT APPLIED: lyrics_language = hakka, which the answer does not speak of' in out and 'romanise = ' not in out and not a.get('settings') and not a['confirmed']

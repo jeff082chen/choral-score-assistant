@@ -124,3 +124,19 @@ def one_row(said):
     """does an answer speak of one staff of one system, by its page, its system and its row?"""
     rows = _PLACES['staff'].findall(said) + re.findall('(?i)' + _LOWEST, said)
     return len(rows) == 1 and bool(re.search(r'(?i)頁|页|\bp(?:age)?\b', said) and re.search(r'(?i)系統|系统|\bsystem\b', said))
+
+
+_SPEAKS_OF = {k: re.compile('(?i)' + p) for k, p in dict(         # the words by which an answer speaks of a setting (questions.py SETTINGS)
+    lyrics_language=r'[語语話话文詞词]|客家|\blanguages?\b|\blyrics\b|\b(?:words|text|sung|sing|pronounced?|pronunciation)\b.*\bin\b',
+    hakka_accent=r'[腔調调]|四[縣县]|海[陸陆]|大埔|[饒饶]平|[詔诏]安|\baccent\b|\bdialect\b|\bhakka\b',
+    romanise=r'[羅罗][馬马]|拼音|注音|標音|标音|roman|\bpinyin\b|\btransliterat|\bpeh',
+    note_names=r'音名|唱名|[簡简][譜谱]|首[調调]|固定|\bdo\b|\bsol-?fa\b|\bsolf|\bnote names?\b|\bletters?\b|\bjianpu\b|\bnumbers?\b|\bnumbered\b',
+    tempo=r'速|快|慢|拍|\btemp[oi]s?\b|\bbpm\b|\bfast|\bslow|\bspeed\b|\bbeats?\b|\bper minute\b|[♩=]').items()}
+
+
+def settings_said(settings, said):
+    """the settings the model made of an answer -> (those the answer speaks of, the others): a mezzo is no Hakka"""
+    named = lambda k, v: k not in _SPEAKS_OF or _SPEAKS_OF[k].search(said) or len(v) > 2 and v.lower() in said.lower()
+    given = {k: str(v).strip() for k, v in (settings or {}).items() if str(v or '').strip()}
+    kept = {k: v for k, v in given.items() if named(k, v)}
+    return kept, {k: v for k, v in given.items() if k not in kept}
