@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gm, guide, names_over, omr, places, playing_order, questions, was_is
 from jsonio import dump_atomic  # noqa: E402
-from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said  # noqa: E402
+from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said  # noqa: E402
 from said import places as said_places  # noqa: E402
 import bars as BAR  # noqa: E402
 
@@ -569,7 +569,7 @@ def main():
     staff_told, staff_bad, said = one_staff(said, fused, out); staff_told, staff_bad = part_told + staff_told, part_bad + staff_bad
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
     bar_told, bar_bad = aside_told + join_told + order_told + staff_told + bar_told, aside_bad + join_bad + order_bad + staff_bad + bar_bad
-    written, rest = written_out(said, voices)
+    written, rest = written_out(said, voices); unasked = {}
     if (written or bar_told or bar_bad) and not re.search(r'\w', rest):
         # all of the answer is corrections written out: nothing is left for the model to read
         ans = dict(voices=[], renames=[], reading_options=out['reading_options'], settings={}, confirmed=False, unclear=[])
@@ -580,6 +580,7 @@ def main():
                                                           + (f'. One of: {", ".join(d["values"])}' if d['values'] else '') for k, d in questions.SETTINGS.items()))
                         .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
                         a.timeout, SCHEMA, None, 3000)
+        ans['settings'], unasked = settings_said(ans.get('settings'), rest)
         if ans['renames'] and OF_BARS.search(rest) and not any(v.get('bars') and v['kind'] not in ('sung', 'not mentioned') for v in ans['voices']):
             # it names bars, and a whole system was made of it: said of a part of one, it is read once more
             ans['renames'], ans['unclear'] = [], [rest.strip()]
@@ -644,6 +645,7 @@ def main():
             out['timbres'][x['staff']] = x['sound']; placed.append(f'percussion staff {x["staff"]} sounds as {x["sound"]}')
     out['reading_options'] = sorted(set(ans['reading_options']) & set(omr.SWITCHES))
     ans['unclear'] += [f'setting {b}' for b in questions.take_settings(out, ans.get('settings'))]
+    ans['unclear'] += [f'NOT APPLIED: {k} = {v}, which the answer does not speak of' for k, v in unasked.items() if v != questions.setting(out, k)]
     changes = was_is.lines(earlier, out, fused['systems'], voices)      # in the bar numbers the answer was given in
     anew = playing_order.rests_done(fused, out)          # the last thing done: every number above is one of the old count
     placed += [anew] if anew else []

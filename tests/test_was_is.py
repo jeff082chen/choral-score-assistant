@@ -5,6 +5,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pipeline"))
 import was_is  # noqa: E402
+from said import settings_said  # noqa: E402
 
 
 def system(page, k, ncol=4, staves=3):
@@ -102,3 +103,12 @@ def test_what_is_written_by_hand():
     assert told({}, dict(notes={'p1.s0.b1@0': [dict(staff=0)]})) == ['page 1 system 1 bar 2, notes written by hand: 0 -> 1']
     assert told(dict(swaps={'p1.s0.b1@0': ['staff:0']}), {}) == ['page 1 system 1 bar 2, lines that cross: 1 -> 0']
     assert told({}, dict(joins=['p5.st0-5'])) == ['page 5, staves 0-5 counted from 0: two systems -> one system']
+
+
+@pytest.mark.parametrize('said, setting, value, kept', [
+    ('5 頁的 1 系統，2 行：次女高音', 'lyrics_language', 'hakka', False), ('歌詞是客語', 'lyrics_language', 'hakka', True), ('這首是拉丁文', 'lyrics_language', 'latin', True),
+    ("It's Latin", 'lyrics_language', 'latin', True), ('they sing in German', 'lyrics_language', 'de', True), ('用海陸腔', 'hakka_accent', 'hailu', True), ('第二行是男高音', 'hakka_accent', 'hailu', False),
+    ('不要印羅馬拼音', 'romanise', 'off', True), ('bar 8 is wrong', 'romanise', 'off', False), ('音名改用簡譜', 'note_names', 'jianpu', True), ('movable do please', 'note_names', 'movable', True),
+    ('第 9 頁女高音獨唱', 'note_names', 'fixed', False), ('速度 80', 'tempo', '80', True), ('a bit slower, 72', 'tempo', '72', True), ('♩=72', 'tempo', '72', True), ('第 80 小節是女高音', 'tempo', '80', False)])
+def test_a_setting_is_taken_only_where_the_answer_speaks_of_it(said, setting, value, kept):
+    assert settings_said({setting: value, 'romanise' if setting != 'romanise' else 'tempo': ''}, said) == (({setting: value}, {}) if kept else ({}, {setting: value}))
