@@ -15,7 +15,7 @@
 | `page_image.py` | 直接從頁面影像找記號（8va、延長記號、換行的連結線、叉形符頭） |
 | `rules.py` | 所有規則的名稱與一句話說明，可逐條關閉 |
 | `voices.py`、`percussion.py` | 找出並命名聲部；單線打擊譜 |
-| `questions.py`、`answer.py` | 向使用者提問；把使用者的回答轉成設定 |
+| `questions.py`、`answer.py`、`said.py` | 向使用者提問；把使用者的回答轉成設定，並核對轉出來的頁、系統、小節、聲部是不是使用者說的 |
 | `grace_check.py` | 本地模型看圖確認 homr 讀到的倚音 |
 | `export.py`、`gm.py` | MIDI 與音檔 |
 | `review.py` | 列出證據不足的小節與截圖 |

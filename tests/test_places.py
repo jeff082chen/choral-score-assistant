@@ -147,6 +147,8 @@ def test_said_of_a_whole_layout_it_is_kept_for_each_of_its_systems_and_for_one_s
 # ---- who is on one staff, in words
 SCORE = dict(systems=[dict(page=8, system=k, ncol=3, staves=[{}] * 3) for k in (0, 2)])         # the one between is left out of the piece
 
+VOICES = dict(systems=[dict(staves=[dict(role='voice', voices=[v]) for v in 'SAT']) for _ in range(2)])
+
 
 @pytest.mark.parametrize('said', ['page 8 system 2 staff 3 is T', 'p8 s2 staff 3: tenor.', '第 8 頁第 2 系統第 3 行是 T', '第8頁的第2個系統，第3行譜表是Tenor。'])
 def test_one_staff_is_named_by_page_system_and_staff(said):
@@ -169,7 +171,7 @@ def test_what_is_no_name_is_left_to_be_read_otherwise():
 def test_a_sentence_about_one_staff_is_put_in_the_form_and_its_numbers_must_be_the_user_s():
     ask = lambda form: lambda *_: dict(forms=[dict(part=1, form=form)])
     for said, form, taken in (('在第八頁第二個系統，由上數來第三行是男高音', 'page 8 system 2 staff 3 is T', True), ('the third staff there is the tenor', 'page 8 system 2 staff 3 is T', False)):
-        out = {}; told, left = answer.in_forms([said], said, [], SCORE['systems'], out, ask(form))
+        out = {}; told, left = answer.in_forms([said], said, [], SCORE["systems"], VOICES, out, ask(form))
         assert bool(told) == taken == bool(out) and (left == []) == taken
 
 
@@ -293,7 +295,8 @@ def test_answers_about_one_system_after_another_do_not_undo_each_other():
 
 def test_a_form_that_names_a_staff_that_is_not_there_is_not_taken_by_halves():
     form = 'page 8 system 2 staff 3 is T, page 8 system 2 staff 7 is B'; out = {}
-    assert answer.in_forms([form], form, [], SCORE['systems'], out, lambda *_: dict(forms=[dict(part=1, form=form)])) == ([], [form]) and out == {}
+    told, left = answer.in_forms([form], form, [], SCORE["systems"], VOICES, out, lambda *_: dict(forms=[dict(part=1, form=form)]))
+    assert told == [] and left[0].startswith(form + ' (read as ') and 'has 3 staves, not 7' in left[0] and out == {}
 
 
 def test_only_answers_given_anew_lose_what_was_kept_of_them(tmp_path, monkeypatch):

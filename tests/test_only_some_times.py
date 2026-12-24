@@ -46,7 +46,7 @@ def test_what_cannot_be_is_told(said, why):
 def test_in_other_words_the_bars_and_the_times_must_be_the_user_s_or_the_question_s():
     q = dict(kind='playing order', note='If S should sing them only then, answer "S sings bars 2-6 only the 2nd time". Please look where it ends: bar 6 ')
     def forms(said, form, qs=()):
-        out = {}; answer.in_forms([said], said, list(qs), SYSTEMS, out, lambda *_: dict(forms=[dict(part=1, form=form)])); return (out.get('order') or {}).get('only')
+        out = {}; answer.in_forms([said], said, list(qs), SYSTEMS, dict(systems=[dict(staves=[]) for _ in SYSTEMS]), out, lambda *_: dict(forms=[dict(part=1, form=form)])); return (out.get('order') or {}).get('only')
     form = 'S sings bars 2-6 only the 2nd time'
     assert forms('女高音第二到第六小節反覆那一次才唱，也就是第二次', form) and forms('the sopranos join when it is repeated', form, [q])
     assert not forms('the sopranos sing 2 to 6 on the repeat', 'S sings bars 2-6 only the 3rd time') and not forms('the sopranos, second time', form)

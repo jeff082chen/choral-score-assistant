@@ -17,8 +17,10 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import gm, guide, omr, places, playing_order, questions
+import gm, guide, names_over, omr, places, playing_order, questions
 from jsonio import dump_atomic  # noqa: E402
+from said import as_said, elsewhere, number_words, one_row, other_than_said  # noqa: E402
+from said import places as said_places  # noqa: E402
 import bars as BAR  # noqa: E402
 
 SCHEMA = dict(type='object', required=['voices', 'renames', 'reading_options', 'settings', 'confirmed', 'unclear'], properties=dict(
@@ -71,12 +73,17 @@ Return JSON:
   "names": what the user says each staff IS, top to bottom: the corrected names, not the names it has now. Exactly
   as many as the layout has staves, one name for each staff. Write a voice by its usual short name with its number
   (Soprano -> S, Soprano 1 -> S1, Alto 2 -> A2, Tenor -> T, Baritone I -> Bar1, Bass 2 -> B2), or as the user
-  calls it when it is none of these (Solo, Tenor Solo, Lead, EnsembleMen). Two voices sharing one staff are ONE
+  calls it when it is none of these (Solo, Tenor Solo, Lead, EnsembleMen). A soloist keeps the word Solo
+  (女高音獨唱, a solo soprano: S Solo; 男低音獨唱: B Solo). The men or the women together (男聲,
+  Women) are Men, Women: not one of their voices. Two voices sharing one staff are ONE
   name joined by + (S+A, T+B, Bar2+B). Each staff of the piano is "piano". Another instrument is its name
   ("double bass", "cello", "drum"). A staff that is not music to be played (an ossia, a table of ranges, an
   example) is "skip". Only a staff the user's correction does not touch keeps the name it has now.
   "pages": the pages the correction is limited to ("8", "5-6", "3,7"), or "" when it holds for every system of the
-  layout. "systems": the systems on those pages it is limited to, counted from the top of the page ("2", "2-3"),
+  layout. A part that says who sings a staff only in certain bars, or which of the times a bar is played a voice
+  sings, or who is on ONE staff of one system (its page, system and staff given, nothing said of the other staves),
+  gives no entry: a whole system is not meant. It goes to "unclear", quoted whole, with its page, system and bars.
+  "systems": the systems on those pages it is limited to, counted from the top of the page ("2", "2-3"),
   or "" for all of them. The list of systems page by page above tells which layout a system has. One entry holds
   for the named systems on EACH of its pages, so "the third system of page 5 and all systems of page 6" are two
   entries (pages "5" systems "3"; pages "6" systems ""). When the user says the same layout is one thing on some
@@ -111,13 +118,19 @@ are played, that bars of rest are missing, or who is on one staff of one system.
   bar A is N bars of rest                    the bar read as bar A is the sign for N bars of rest itself
   V sings bars A-B only the Nth time         voice V sings those bars only one of the times they are played ("the last time"; "the
                                              1st and 3rd time"); V by its short name, as below; several: S, A
-  V sings bars A-B every time
-  page P system S staff K is NAME            who is on one staff of one system, all counted from the top. NAME: a voice by its
-                                             short name (S, A, T1, B2, S Solo; S+A for two on one staff), piano, an instrument, or skip
+                                             "not the first time, only from the second" is "only the 2nd time" where they are played
+                                             twice, and "not the second time" is "only the 1st time" there.
+                                             One bar is "bar 13", not "bars 1-13"
+  V sings bars A-B every time                only if the user takes such a limit back
+  page P system S staff K is NAME            who is on one staff of one system, all counted from the top; for the bottom staff K is
+                                             the word last, for any other its number. NAME: a voice by its
+                                             short name (女高音 S, 次女高音 Mz, 女低音 A, 男高音 T, 男中音 Bar, 男低音 B;
+                                             soprano S, mezzo Mz, alto A, tenor T, baritone Bar, bass B; S Solo; T+B for two on one staff; T2 only if the user says second tenor), piano, an instrument, or skip
+  page P system S staff K bars A-B are NAME  who sings a part of that staff (only bar A: "bar A is NAME")
 Add ", with repeats" behind a jump only if the user says the repeats are taken again after it. A bar may also be named as
 "page 2 system 3 bar 1" if the user does so. Bar numbers come from the user's words, or from the questions below where the
 user plainly answers one of them. Never work out or guess a number: if one is missing, or the part speaks of something else
-(who sings without saying which page, system and staff, notes, tempo, words), its form is "".
+(who sings without saying which page, system and staff, single notes, tempo, words), its form is "".
 
 The questions the user was asked:
 {questions}
@@ -128,44 +141,34 @@ Its parts:
 {parts}
 
 Return JSON "forms": for every part its number and its form.'''
-_WORD_NUMBERS = dict(zip('one two three four five six seven eight nine ten eleven twelve'.split(), range(1, 13)))
 
 
-def number_words(text):
-    """every number a text names, in figures or in words (thirteen and more in figures or Chinese only)"""
-    out = {int(x) for x in re.findall(r'\d+', text)} | {n for w, n in _WORD_NUMBERS.items() if re.search(rf'(?i)\b{w}\b', text)}
-    digit = {c: i for i, c in enumerate('零一二三四五六七八九')} | {'兩': 2, '〇': 0}
-    for x in re.findall('[零〇一二兩三四五六七八九十百]+', text):
-        n = part = 0
-        for c in x:
-            if c in '十百':
-                n += (part or 1) * (10 if c == '十' else 100); part = 0
-            else:
-                part = digit[c]
-        out.add(n + part)
-    return out
-
-
-def in_forms(parts, said, qs, systems, out, ask):
+def in_forms(parts, said, qs, systems, voices, out, ask):
     """the parts of an answer the settings have no place for, read once more as sentences about the playing order and bars of
     rest and who is on a staff: the model writes them in the forms the user could have written, and those are read as if the user had. A form that is
-    not one, or that names a bar neither the user nor a question named, is not used.
-    -> ([what was understood], [the parts still not understood])"""
-    notes = [q['note'].replace(playing_order.COUNTED, '').strip() for q in qs if q['kind'] in ('playing order', 'bars of rest')]
-    known = number_words(said) | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)|only the (\d+)(?:st|nd|rd|th) time', n) for x in ab if x}
+    not one, or that names a bar or a voice neither the user nor a question named, is not used.
+    -> ([what was understood], [the parts still not understood, with the reason where one was understood and cannot be done])"""
+    notes = [q['note'].replace(playing_order.COUNTED, '').strip() for q in qs if q['kind'] in ('playing order', 'bars of rest', 'who sings')]
+    known = number_words(said) | said_places(said)['time'] | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)|only the (\d+)(?:st|nd|rd|th) time|page (\d+) system (\d+) staff (\d+)', n) for x in ab if x}
     got = ask(FORMS.replace('{questions}', '\n'.join('- ' + n for n in notes) or '(none)').replace('{said}', said)
               .replace('{parts}', '\n'.join(f'{i}. {p}' for i, p in enumerate(parts, 1))), FORMS_SCHEMA)
     forms = {f['part']: f['form'].strip() for f in got['forms']}; told, left = [], []
     for i, p in enumerate(parts, 1):
-        form = forms.get(i, ''); trial = copy.deepcopy(out)
+        form = forms.get(i, ''); trial = copy.deepcopy(out); last = None
+        m = re.match(r'(?i)page (\d+) system (\d+) staff (last|\d+)\b', form)
+        there = [s for s in systems if m and s['page'] == int(m.group(1)) and s['system'] == int(m.group(2)) - 1]
+        if there and re.search(r'(?i)最[下底]|\b(?:bottom|lowest|last)\b', said):       # the bottom staff: its number is the page's, not the user's
+            last = len(there[0]['staves']); form = form[:m.start(3)] + str(last) + form[m.end():] if m.group(3).lower() == 'last' else form
         a, bad, rest = playing_order.take_rests(form, systems, trial)
         b, bad2, rest = playing_order.take(rest, systems, trial)
-        c, bad3, rest = one_staff(rest, dict(systems=systems), trial)
+        d, bad4, rest = names_over.take(rest, systems, voices, trial, staff_name, NAME.match)
+        c, bad3, rest = one_staff(rest, dict(systems=systems), trial); c, bad3 = d + c, bad4 + bad3
         named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
-        if (a or b or c) and not (bad or bad2 or bad3) and not re.search(r'\w', rest) and named <= known:
+        sure = not re.search(r'\w', rest) and named <= known | {last} and as_said(form, said, notes)
+        if (a or b or c) and not (bad or bad2 or bad3) and sure:
             out.clear(); out.update(trial); told += [f'"{p}" -> {t}' for t in a + b + c]
         else:
-            left.append(p)
+            left.append(p + (f' (read as "{form}": {"; ".join(bad + bad2 + bad3)})' if sure and (bad or bad2 or bad3) else ''))
     return told, left
 
 
@@ -453,6 +456,7 @@ def bar_changes(said, fused, voices, out):
 
 
 NAME = re.compile(r'[A-Z]|piano$|instrument|skip$')         # a name of a voice begins with a capital letter: "is wrong" names none
+OF_BARS = re.compile(r'(?i)小節|\b(?:bars?|measures?|mm?\.)\s*\d')
 _STAFF = [re.compile(r'(?i)(?<![A-Za-z])p(?:age)?\.?\s*(?P<page>\d+)[\s,，]*s(?:ystem)?\.?\s*(?P<system>\d+)[\s,，]*staff\s*(?P<staff>\d+)\s*(?:is|[:：=]|->|→)\s*(?:an?\s+)?(?P<name>[^\n,，;；。]+?)(?=\.(?:\s|$)|[\n,，;；。]|$)'),
           re.compile(r'第?\s*(?P<page>\d+)\s*頁[\s,，的]*第?\s*(?P<system>\d+)\s*個?系統[\s,，的]*第?\s*(?P<staff>\d+)\s*行(?:譜表?)?\s*(?:是|唱|[:：=])\s*(?P<name>[^\n,，;；。]+?)(?=[\n,，;；。]|$)')]
 
@@ -519,6 +523,14 @@ def place_rename(r, voices, out):
     return f'layout {ids[key]} "{key}" ({scope}) -> {" | ".join(names)}', None
 
 
+def nothing_of(ans, options, bars=False):
+    """has the model made nothing at all of an answer, neither a setting nor a yes nor a part it did not understand? (That a voice
+    is sung is nothing where the user speaks of certain bars: what was said of them is lost)"""
+    return not (ans['confirmed'] or ans['unclear'] or ans['renames'] or any(x.get('sound') for x in ans.get('percussion') or []) or any((ans.get('settings') or {}).values())
+                or set(ans['reading_options']) - set(options) or set(options) - set(ans['reading_options'])
+                or any(v['kind'] not in (('not mentioned', 'sung') if bars else ('not mentioned',)) or v.get('group') or v.get('timbre') or v.get('bars') and not bars for v in ans['voices']))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('said'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M')
@@ -547,7 +559,8 @@ def main():
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
     order_told, order_bad = rest_told + order_told, rest_bad + order_bad
-    staff_told, staff_bad, said = one_staff(said, fused, out)
+    part_told, part_bad, said = names_over.take(said, fused['systems'], voices, out, staff_name, NAME.match)
+    staff_told, staff_bad, said = one_staff(said, fused, out); staff_told, staff_bad = part_told + staff_told, part_bad + staff_bad
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
     bar_told, bar_bad = aside_told + join_told + order_told + staff_told + bar_told, aside_bad + join_bad + order_bad + staff_bad + bar_bad
     written, rest = written_out(said, voices)
@@ -561,10 +574,27 @@ def main():
                                                           + (f'. One of: {", ".join(d["values"])}' if d['values'] else '') for k, d in questions.SETTINGS.items()))
                         .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
                         a.timeout, SCHEMA, None, 3000)
+        if ans['renames'] and OF_BARS.search(rest) and not any(v.get('bars') and v['kind'] not in ('sung', 'not mentioned') for v in ans['voices']):
+            # it names bars, and a whole system was made of it: said of a part of one, it is read once more
+            ans['renames'], ans['unclear'] = [], [rest.strip()]
+            ans['voices'] = [v for v in ans['voices'] if not v.get('bars')]
+        astray = [r for r in ans['renames'] if place_rename(r, voices, copy.deepcopy(out))[1]]
+        if astray and rest.strip() not in ans['unclear']:
+            # a layout that is not there, or has another number of staves: what was said may be of one staff
+            ans['renames'] = [r for r in ans['renames'] if r not in astray]; ans['unclear'].append(rest.strip())
+        if any(other_than_said(r['names'], rest) or elsewhere(numbers(r.get('pages')), numbers(r.get('systems')), rest) for r in ans['renames']):
+            ans['renames'], ans['unclear'] = [], [rest.strip()]
+        if ans['renames'] and one_row(rest) and not OF_BARS.search(rest):
+            # it speaks of one staff, and a whole system was made of it: read as what it says of that staff
+            ans['renames'], ans['unclear'] = [], [rest.strip()]
+        if nothing_of(ans, out['reading_options'], bool(OF_BARS.search(rest))):          # and it does not say so itself
+            ans['unclear'] = [rest.strip()]
         if ans['unclear']:
-            told, ans['unclear'] = in_forms(ans['unclear'], rest.strip(), qs, fused['systems'], out,
+            told, ans['unclear'] = in_forms(ans['unclear'], rest.strip(), qs, fused['systems'], voices, out,
                                             lambda prompt, schema: guide.ask(a.host, a.model, prompt, a.timeout, schema, None, 1000))
             bar_told += told
+            if astray and rest.strip() in ans['unclear']:        # no: then the user is told why it could not be placed
+                ans['unclear'].remove(rest.strip()); ans['renames'] += astray
     # what the user wrote out stands; the model's reading of the rest does not touch those layouts
     ans['renames'] = written + [r for r in ans['renames'] if r['layout'] not in {w['layout'] for w in written}]
     if os.environ.get('CSA_DEBUG'):

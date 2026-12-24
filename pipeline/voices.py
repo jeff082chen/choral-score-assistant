@@ -19,6 +19,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import rules  # noqa: E402
 import ocr  # noqa: E402
+import names_over  # noqa: E402
 import playing_order  # noqa: E402
 from page_image import rest_signs  # noqa: E402
 
@@ -457,7 +458,7 @@ def analyse(job_path, fused, lang='eng'):
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     os.makedirs(os.path.dirname(mpath), exist_ok=True)
     dump_atomic(margins, mpath, ensure_ascii=False)
-    return info, playing_order.printed(words_by_page, systems)
+    return info, playing_order.printed(words_by_page, systems) + names_over.printed(words_by_page, systems)
 
 
 # words under a staff on a page the text reading reads well; systems that must agree on the keyboard; the share of

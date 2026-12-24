@@ -30,7 +30,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import places, playing_order  # noqa: E402
+import names_over, places, playing_order  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
@@ -311,6 +311,7 @@ def find(fused, voices, answers, tops=None):
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
         qs += playing_order.only_asked(playing_order.only_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
+        qs += names_over.asked(names_over.open_(voices['directions'], systems, voices), systems, voices)
         qs += playing_order.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
     return qs
 
@@ -383,7 +384,7 @@ def advice(q, s, ids):
     layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
     if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
         return ['If this is right, no answer is needed.', '']
-    if q['kind'] == 'playing order':                    # its note says when none is needed
+    if q['kind'] in ('playing order', 'who sings'):                    # its note says when none is needed
         return []
     if q['kind'] == 'bars of rest':
         return ['If there is no such sign in the picture, no answer is needed.', '']
