@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import gm, guide, names_over, omr, places, playing_order, questions
+import gm, guide, names_over, omr, places, playing_order, questions, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -559,7 +559,7 @@ def main():
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
     state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
-    before = state_of(); was = places.entries(out)
+    before = state_of(); was = places.entries(out); earlier = copy.deepcopy(out)
     aside_told, aside_bad, said = set_aside(a.said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
@@ -644,6 +644,7 @@ def main():
             out['timbres'][x['staff']] = x['sound']; placed.append(f'percussion staff {x["staff"]} sounds as {x["sound"]}')
     out['reading_options'] = sorted(set(ans['reading_options']) & set(omr.SWITCHES))
     ans['unclear'] += [f'setting {b}' for b in questions.take_settings(out, ans.get('settings'))]
+    changes = was_is.lines(earlier, out, fused['systems'], voices)      # in the bar numbers the answer was given in
     anew = playing_order.rests_done(fused, out)          # the last thing done: every number above is one of the old count
     placed += [anew] if anew else []
     now = places.entries(out)
@@ -668,6 +669,9 @@ def main():
         print(f'  {k}: {questions.setting(out, k) or d.get("shown", "")}' + ('' if (out.get('settings') or {}).get(k) else ' (default)'))
     for u in ans['unclear']:
         print(f'  NOT understood: {u}')
+    print('What this answer changes (before -> now):')
+    for c in changes or ['nothing']:
+        print('  ' + c)
     for w in still_open(fused, out):
         print(f'  STILL OPEN: {w}')
     print('  confirmed: go on' if out['confirmed'] else '  settings changed: check the lines above, then run with --go, or answer again' if changed

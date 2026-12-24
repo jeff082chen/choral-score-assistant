@@ -181,3 +181,7 @@ def test_the_answer_step_asks_again_only_about_what_was_unclear(tmp_path, monkey
     a, out = run('bars 5 to 8 three times', dict(first, unclear=['three times']), dict(forms=[dict(part=1, form='repeat 5-8 x3')]))
     assert a['order']['times'][-1]['from'] == 'p1.s0.b4' and 'The whole answer: "bars 5 to 8 three times"' in calls[1]
     run('yes', dict(first, unclear=[])); assert len(calls) == 1
+    # what the answer changes is told with what stood there before; it is shown, and not gone on with
+    a, out = run('bars 13 to 20 five times', dict(first, confirmed=False, unclear=['bars 13 to 20 five times']), dict(forms=[dict(part=1, form='repeat 13-20 x5')]))
+    assert 'What this answer changes (before -> now):\n  bars 13-20: bars 13-20 played 3 times -> bars 13-20 played 5 times\n' in out and not a['confirmed']
+    a, out = run('yes', dict(first, unclear=[])); assert '(before -> now):\n  nothing\n' in out and a['confirmed']
