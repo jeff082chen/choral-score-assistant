@@ -663,6 +663,7 @@ def assign(fused, info):
                 full = [n for n in cnt if len(n) == 1 and n[0][:-1] == name[0] and n[0][-1].isdigit()]
                 if full:
                     cnt[max(full, key=lambda n: cnt[n])] += cnt.pop(name)
+    own = [lab for _, lab, _ in per]                     # the names read beside the staves of the system itself
     per = [(vst, [list(top_label(by_layout[len(vst)][k], l)) for k, l in enumerate(lab)], clefs) for vst, lab, clefs in per]
     doubted = [si for si, (vst, lab, clefs) in enumerate(per) if credible(lab, clefs) != lab]
     per = [(vst, credible(lab, clefs), clefs) for vst, lab, clefs in per]
@@ -690,20 +691,31 @@ def assign(fused, info):
             flags.append(dict(system=si, page=systems[si]['page'], note=f'no staff names printed: assumed {["+".join(x) for x in piece]} by position'))
     flat = [x for vs in piece for x in vs]
     names_seen = list(dict.fromkeys(flat))
-    for si, (s, (vst, lab, clefs)) in enumerate(zip(systems, per)):
+    # Which voices each system names, or where they follow from its names; None: more staves (or other ones) than that settles
+    settled = []
+    for vst, lab, clefs in per:
         # a name without a number in a piece whose voices of that name are numbered does not say which one it is
         lab = [[] if len(l) == 1 and l[0] not in flat and any(v[:-1] == l[0] and v[-1].isdigit() for v in flat) else l for l in lab]
         if lab and all(lab):
             cur = lab                                              # every voice staff is named in print
         elif len(vst) == len(piece):
             cur = piece                                            # the full layout
-        elif any(l in piece for l in lab) and align([l if l in piece else [] for l in lab], clefs, piece):
-            cur = align([l if l in piece else [] for l in lab], clefs, piece)   # some staves are named: the others follow in order
-        else:
-            cur = spread(flat, clefs)
+        else:                                                      # some staves are named: the others follow in order
+            part = [l if l in piece else [] for l in lab]
+            cur = align(part, clefs, piece) if any(part) else None
+        settled.append((lab, cur))
+    # a solo printed on the staff next to a voice's says on which side of that voice another staff stands
+    beside = {x for inf, here, (vst, _, clefs), (_, cur) in zip(info, solo, per, settled) if cur for x in solos_beside(inf, here, vst, clefs, cur)}
+    for si, (s, (vst, _, clefs)) in enumerate(zip(systems, per)):
+        lab, cur = settled[si]
+        if cur is None:
+            printed = [l if l == o else [] for l, o in zip(lab, own[si])]
+            cur = spread_between(flat, printed, clefs, () if solo[si] else beside) if rules.on('staff-left-over') else spread(flat, clefs)
+            left = [v for vs in cur for v in vs if v not in flat and [v] not in printed]
             if vst:
                 flags.append(dict(system=si, page=s['page'], uncertain=True,
-                                  note=f'{len(vst)} voice staves of {len(piece)} without printed names: assumed {cur}'))
+                                  note=f'{len(vst)} voice staves of {len(piece)} without printed names: assumed {cur}'
+                                       + (f'. More staves than voices to sing them: {", ".join(left)} {"is" if len(left) == 1 else "are"} only a name for a staff left over, where a solo is printed elsewhere' if left else '')))
         for vs in cur:
             for x in vs:
                 if x not in names_seen:
@@ -852,10 +864,51 @@ def default_names(clefs):
     return out
 
 
-def spread(voices, clefs):
+def solos_beside(inf, here, vst, clefs, cur):
+    """the voices of a system that a printed solo stands next to -> {(voice, 'above' or 'below')}. A solo that names its voice (S-solo) stands over or under
+    that voice's staff; 'Solo' alone is that of the voice on the staff below it. Both only on staves of one kind of clef.
+    here: {staff: name of the solo}; cur: the voices of the staves vst"""
+    out = set(); at = {k: (vs[0], pool_of_clef(c)) for k, vs, c in zip(vst, cur, clefs) if len(vs) == 1}
+    for k, name in here.items():
+        if not solo_name(inf['staves'][k]['label']):
+            continue
+        pool = pool_of_clef(inf['staves'][k]['clef'])
+        for j, side in ((k + 1, 'above'), (k - 1, 'below')):
+            v, p = at.get(j, (None, None))
+            if p == pool and (name == f'{v}-solo' or side == 'above' and name.startswith('Solo')):
+                out.add((v, side))
+    return out
+
+
+def spread_between(voices, lab, clefs, beside=()):
+    """known voices onto a different number of staves, some of them named in print (lab): a name that is printed holds, and the staves between two
+    names take the voices between them (spread). Where the names do not stand in the order of the voices, or a voice would have no staff between its
+    neighbours, the staves without a name share all the voices that are left"""
+    named = [i for i, l in enumerate(lab) if l]; said = {v for l in lab for v in l}
+    free = lambda a, b: [i for i in range(a, b) if i not in named]; left = lambda a, b: [v for v in voices[a:b] if v not in said]
+    marks = [(-1, -1, -1)] + [(i, voices.index(l[0]), voices.index(l[-1])) for i, l in enumerate(lab) if l and all(v in voices for v in l)] + [(len(lab), len(voices), len(voices))]
+    parts = [(free(i + 1, j), left(b + 1, c)) for (i, _, b), (j, c, _) in zip(marks, marks[1:])]
+    if any(b > c for (_, _, b), (_, c, _) in zip(marks, marks[1:])) or any(vs and not idx for idx, vs in parts):
+        parts = [(free(0, len(lab)), left(0, len(voices)))]
+    out = [list(l) for l in lab]
+    for idx, vs in parts:
+        got = spread(vs, [clefs[i] for i in idx], beside, voices)
+        for i, g in zip(idx, got):
+            out[i] = g
+    # no voice of its clef stands between the names there: it shares the one named next to it
+    pool = [pool_of_clef(c) for c in clefs]
+    for i in range(len(lab)):
+        if not out[i]:
+            near = [j for j in [*range(i - 1, -1, -1), *range(i + 1, len(lab))] if j in named and pool[j] == pool[i]]
+            out[i] = list(out[near[0]]) if near else []
+    return out
+
+
+def spread(voices, clefs, beside=(), taken=()):
     """known voices (top to bottom) onto a different number of staves: a voice goes to a staff whose clef suits it
     (S A to treble, T to treble-8 or else to bass, Bar B to bass; voices with no staff of their clef rest), and the voices of a
-    pool share its staves evenly in order"""
+    pool share its staves evenly in order: more voices than staves stand together, and with more staves than voices one is written on several, unless the
+    page says which staff is left over (by_page)"""
     pools = [pool_of_clef(c) for c in clefs]
     if 'tenor' not in pools and any(pool_of_voice(v) == 'tenor' for v in voices):
         hi = [i for i, p in enumerate(pools) if p == 'high']
@@ -872,11 +925,24 @@ def spread(voices, clefs):
     for p in dict.fromkeys(pools):
         idx = [i for i, q in enumerate(pools) if q == p]
         vs = want.get(p, [])
-        # more voices than staves share them; more staves than voices: a voice is written on several (divisi)
-        groups = split_even(vs, len(idx)) if len(vs) >= len(idx) else \
+        groups = split_even(vs, len(idx)) if len(vs) >= len(idx) else by_page(vs, len(idx), beside, taken or voices) or \
             [[vs[i * len(vs) // len(idx)]] if vs else [] for i in range(len(idx))]
         out += list(zip(idx, groups))
     return [g for _, g in sorted(out)]
+
+
+def by_page(vs, n, beside, taken):
+    """n staves of one clef, more than the voices vs -> the names for each, where the page says which staff is left over; None where it does not. It says so
+    for one staff more than voices, when a solo is printed next to one of them elsewhere in the piece (beside): the staff on that side of that voice has a
+    name of its own, S' next to S. taken: the names it may not have"""
+    at = [(v, side) for v, side in beside if v in vs]
+    if n != len(vs) + 1 or len(at) != 1:
+        return None
+    (v, side), own = at[0], at[0][0] + "'"
+    while own in taken:
+        own += "'"
+    k = vs.index(v) + (side == 'below')
+    return [[x] for x in [*vs[:k], own, *vs[k:]]]
 
 
 def split_even(items, n):

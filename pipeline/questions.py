@@ -215,23 +215,28 @@ NOTES_COUNTED = (('an eighth note', 0.5), ('a quarter note', 1), ('a dotted quar
 def find(fused, voices, answers, tops=None):
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
-    asked = {}
+    asked = collections.defaultdict(list); number = numbers_down(systems); place = lambda si: f'p{systems[si]["page"]} s{number[si]}'
+    clefs = lambda si: [(x.get('clef') or ['?'])[0] for x in (vs[si].get('evidence') or {}).get('staves') or []]
+    fits = lambda a, b: all('?' in (x, y) or x == y for x, y in zip(a, b))         # a clef that was not read fits any
     for f in voices.get('flags', []):
         si = f.get('system')
         if si is None or answered(si):
             continue
         key = layout_key(vs[si]['staves'])
-        if key in asked:            # one question for a layout, however many systems have it
-            asked[key]['systems'] += 1
+        # one question for a layout, however many systems have it, but not where their clefs differ: staves with other clefs are not the same staves
+        same = next((x for x in asked[key] if fits(clefs(x[1][0]), clefs(si))), None)
+        if same:
+            same[1].append(si)
             continue
-        asked[key] = dict(kind='layout' if f.get('uncertain') else 'names', system=si, page=f['page'], note=f['note'],
-                          layout=key, systems=1)
-        qs.append(asked[key])
-    for q in qs:
-        q['note'] += f' (the same in {q["systems"]} systems)' if q['systems'] > 1 else ''
+        q = dict(kind='layout' if f.get('uncertain') else 'names', system=si, page=f['page'], note=f['note'], layout=key)
+        asked[key].append((q, [si])); qs.append(q)
+    for q, at in (x for xs in asked.values() for x in xs):
+        q['systems'] = len(at); q['note'] += f' (the same in {len(at)} systems)' if len(at) > 1 else ''
+        if len(asked[q['layout']]) > 1:
+            q['here'] = [place(si) for si in at]
     # What the user said of every system read like one, and a system read like it that was not there then: the answer is kept by
     # the places of the systems and does not reach it. It is asked about, with that answer to copy
-    given = answers.get('systems') or {}; new = collections.OrderedDict(); number = numbers_down(systems)
+    given = answers.get('systems') or {}; new = collections.OrderedDict()
     for si, s in enumerate(systems):
         like = next((g for g in given.values() if g.get('every') and g['every'] == vs[si].get('layout_read')), None)
         if like and places.slot(s) not in given:
@@ -411,8 +416,11 @@ def advice(q, s, ids):
                 f'answer "page {s["page"]} system {q["number"]} staff {q["staff"] + 1} is an instrument". If it is sung on pitch without words, '
                 'no answer is needed.', '']
     if 'layout' in q:
-        return [f'Taken as: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
-                '(two voices on one staff: "S+A"; a staff that is no music: "skip"), for all systems of the layout or for a page or system.', '']
+        i = ids.get(q['layout'], '?')
+        return [f'Taken as: {q["layout"]} (layout {i}). If that is wrong, say what each staff is, top to bottom '
+                '(two voices on one staff: "S+A"; a staff that is no music: "skip"), '
+                + (f'for each of these systems by its place: {", ".join(f"{i} {x}" for x in q["here"])}. Other systems of this layout have other clefs and are asked about by themselves.' if q.get('here') else
+                   'for all systems of the layout or for a page or system.'), '']
     return []
 
 

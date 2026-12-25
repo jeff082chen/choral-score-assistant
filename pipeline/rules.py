@@ -368,6 +368,14 @@ register('direction-order',
          words=[('numbers', ('two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', '10', '[2-9]'), WORDS_SEEN + '. Not "3x" or "x 4": lyrics and notes were read as these'),
                 ('nth', ('third', '3rd', 'fourth', '4th', 'fifth', '5th', 'sixth', '6th'), WORDS_SEEN),
                 ('jumps', (r'd\s?[.,]\s?s\b\.?', r'ds\.?', r'dal\s+segno', r'd\s?[.,]\s?c\b\.?', r'dc\.?', r'da\s+capo'), 'the usual terms of notation and their abbreviations; only together with al Fine or al Coda, since notes are read as "dS"')])
+register('staff-left-over',
+         'where a system has more staves of a clef than the piece has voices for them, a staff with a name printed before it in this system keeps that name, and the staves between two names take the '
+         "voices between them. A staff left over has a name of its own (S' next to S) only where the page says which one it is: there is one staff more than voices, and elsewhere in the piece a solo is "
+         'printed on the staff next to one of these voices, above or below it; it is the staff on that side. In all other cases a voice is written on two staves as before. It is asked about either way, and the answer decides. '
+         "(On the development scores 12 systems of 6 scores had more staves than voices and were wrong or named by a custom of print; the condition was written down, and what it does with each, before it was "
+         'run. That a staff without a name is a solo because one is printed elsewhere was not measured on pages of its own: 6 systems of 2 scores, all rightly. An earlier form, the uppermost treble or the lowest '
+         'bass staff, moved printed names to other staves and was wrong on scores not seen before)',
+         thresholds=[], reads=[], evidence=['page-text', 'other-systems', 'clef'], makes='layout')
 register('direction-only',
          'words over a staff such as "2nd time only" say that its voice sings there some of the times only, while the files sing it every time: they are put to '
          'the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on one line and belong to the first staff down the page. '
