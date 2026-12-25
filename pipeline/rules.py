@@ -434,6 +434,13 @@ register('direction-who',
                  WORDS_SEEN + ': what may stand beside the names'),
                 ('of its own', ('ten', 'alt', 'bar'), 'words that mean something else too (ten. is tenuto): a name only beside another one')])
 
+register('keyboard-braced',
+         "a brace at the left of two staves that neither has the name of a voice nor words under it: they are a keyboard's, also where neither engine reads the brace. A brace alone "
+         'does not say so: two parts of one voice are braced too, and a bracket beside a staff that was not found can look like one. (In the development scores 76 pairs taken for something else had a '
+         'brace, 43 of them a keyboard on the page; with the two conditions 30 are left, in five scores, all a keyboard. The conditions were chosen after those that are none had been '
+         'seen, so this has to be tried on scores not looked at. Known cost: where a piano has a third staff for a few bars, that staff is taken for a voice, and one score has 24 more bars to look at for it)',
+         thresholds=[('words', 2, 'words of lyrics under a staff from which on it is sung', UNMEASURED)], reads=[], evidence=['page-text', 'image:brace'], makes='layout')
+
 
 # The detectors: what the page image shows, measured where the engines do not tell or do not agree (pipeline/page_image.py,
 # and staves.py for the staves). A rule that looks at one names it in its evidence as image:<name>. A detector is
@@ -514,6 +521,15 @@ detector('systems', 'page_image.group_systems', 'the staves of a page that one l
                      ('reach', 3, 'staff spacing left of where the staves begin; and the least width of the dilation, pixels', UNMEASURED),
                      ('widen', 4, 'staff spacing over the width of the dilation', UNMEASURED)],
          reads=['gray', 'staves'], used_by=['fuse_page'])
+detector('brace', 'page_image.braces', 'the brace at the left of two staves: a stroke through the gap between them with its tip to the left',
+         thresholds=[('SWING', 0.2, 'staff spacing the tip stands left of both arms', 'the middle of the empty stretch (0.10 to 0.28) between the pairs that are a keyboard and the others, in the first development scores'),
+                     ('inset', 0.2, 'staff spacing left out at either end of the gap', UNMEASURED), ('left', 3.5, 'staff spacing left of the staves', UNMEASURED),
+                     ('right', 3, 'staff spacing right of where the staves begin; pixels, the least width; a third of the spacing, the breaks closed', UNMEASURED),
+                     ('ends', 0.5, 'staff spacing the stroke may fall short at either end', UNMEASURED),
+                     ('narrow', 0.3, 'staff spacing: its least width', UNMEASURED), ('wide', 2.5, 'staff spacing: its largest width', UNMEASURED),
+                     ('parts', 15, 'the stroke is measured in so many parts; and pixels, the least height', UNMEASURED),
+                     ('tip_from', 5, 'the first part the tip may be in', UNMEASURED), ('tip_to', 9, 'the last', UNMEASURED), ('neighbours', 8, 'pixels around one', CONVENTION)],
+         reads=['binary', 'staves'], used_by=['keyboard-braced'])
 detector('barlines', 'page_image.image_barlines', 'the bar lines of a system: ink down every staff from top line to bottom line at one x',
          thresholds=[('THR', 0.95, 'height of a staff the line covers', UNMEASURED),
                      ('near', 0.3, 'staff spacing: how far a line may stand from staff to staff', UNMEASURED),

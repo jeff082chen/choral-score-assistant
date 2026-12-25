@@ -52,6 +52,35 @@ def group_systems(img, staves):
     return systems, binimg
 
 
+SWING = 0.2         # staff spacing: how far the tip of a brace stands left of its two arms
+
+
+def braces(binimg, staves):
+    """k for each pair of staves k and k + 1 with a brace at their left. Looked for in the gap between the two, where no clef and no staff
+    line stands: one stroke from top to bottom whose tip, about half-way, stands left of what is above it and of what is below it. A bracket
+    and the line of the system are straight"""
+    import cv2, numpy as np
+    out = []
+    for k, (a, b) in enumerate(zip(staves, staves[1:])):
+        sp = a['spacing']; x0 = min(a['x0'], b['x0'])
+        w = binimg[int(a['bottom'] + 0.2 * sp):int(b['top'] - 0.2 * sp), int(max(0, x0 - 3.5 * sp)):int(x0 + 3 * sp)].astype('uint8')
+        if w.shape[0] < 15 or w.shape[1] < 3:
+            continue
+        w = cv2.morphologyEx(w, cv2.MORPH_CLOSE, np.ones((max(3, int(sp / 3) | 1), 1), 'uint8'))       # a stroke broken by the scan
+        n, blob, box, _ = cv2.connectedComponentsWithStats(w, connectivity=8)
+        for i in range(1, n):
+            _, y, wide, h, _ = box[i]
+            if y > 0.5 * sp or y + h < w.shape[0] - 0.5 * sp or not 0.3 * sp <= wide <= 2.5 * sp:
+                continue
+            middle = [np.flatnonzero(r).mean() if r.any() else np.nan for r in blob[y:y + h] == i]
+            part = [np.nanmedian(middle[j * h // 15:(j + 1) * h // 15]) for j in range(15)]
+            tip = int(np.nanargmin(part))
+            if 5 <= tip <= 9 and min(max(part[:tip]), max(part[tip + 1:])) - part[tip] >= SWING * sp:
+                out.append(k)
+                break
+    return out
+
+
 EIGHT = (2.3, 3.25)     # how far under the bottom line the ink of a treble clef with an 8 ends, in staff spaces
 
 
