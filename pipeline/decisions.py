@@ -33,6 +33,9 @@ work/decisions.json holds the decisions of fuse.py in three parts:
              back by a later merge; with a single reading there is none.
   decisions  every step after the last merge (tidy and the rules of fuse.main), about the score as written to
              fused.json.
+What a staff was taken for (voice, keyboard, which voice) is found once for each fusion, by the rules of voices.py. Where one of them
+changed it, the record (step voices, field kind) is among the decisions of that fusion, at its system and
+staff. The last time, on fused.json itself, is written in voices.json under decisions.
 Where a bar of fused.json comes from: going through the merges in order, the fusion the last second-reading
 decision of field a names, at the bar or, for a page taken whole, at its system (after: the fusion's reading, as
 written in fusions); with none, the main fusion. Its history is that fusion's decisions at its place, then the
@@ -124,6 +127,19 @@ def collect(systems, to_json=str, mark=False):
             for c, b in enumerate(st['bars']):
                 take(b, dict(page=s['page'], system=s['system'], staff=k, col=c))
     return out
+
+
+def handed_on(systems, rows):
+    """the decisions kept on the records of the staves (rows, per system; voices.layout_note) are from here on kept on the staves"""
+    for s, row in zip(systems, rows):
+        for st, r in zip(s['staves'], row):
+            if r.get(KEY):
+                st.setdefault(KEY, []).extend(r.pop(KEY))
+
+
+def of_rows(systems, rows):
+    """the decisions kept on the records of the staves, taken off, with where they are"""
+    return collect([dict(page=s['page'], system=s['system'], staves=[dict({KEY: r.pop(KEY, [])}, bars=[]) for r in row]) for s, row in zip(systems, rows)])
 
 
 def clear(systems):

@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
+import decisions  # noqa: E402
 import rules  # noqa: E402
 import ocr  # noqa: E402
 import names_over  # noqa: E402
@@ -413,6 +414,13 @@ def line_by_line(words):
     return [w for row in rows for w in sorted(row, key=lambda w: w[2])]
 
 
+def layout_note(row, rule, field, before, after):
+    """a rule changed what a staff is taken for (row: its record in analyse's result): a decision, kept on the row. fuse.py finds the voices once for each
+    fusion and puts it on that fusion's staff (decisions.json); the ones of the last time are in voices.json"""
+    if before != after:
+        decisions.note(row, rule, field, before, after, rules.REGISTRY[rule].reads + rules.REGISTRY[rule].evidence, step='voices')
+
+
 def analyse(job_path, fused, lang='eng'):
     from common import load_job, wpath
     job = load_job(job_path); work = wpath(job)
@@ -456,7 +464,8 @@ def analyse(job_path, fused, lang='eng'):
                 ink_by_page[p] = binarize(gray_by_page[p])
             for k in braces(ink_by_page[p], s['staves']):
                 if not any(r['lyrics'] >= rules.value('keyboard-braced', 'words') or label_voices(r['label']) or solo_name(r['label']) for r in rec[k:k + 2]):
-                    rec[k]['kind'] = rec[k + 1]['kind'] = 'keyboard'
+                    for r in rec[k:k + 2]:
+                        layout_note(r, 'keyboard-braced', 'kind', r['kind'], 'keyboard'); r['kind'] = 'keyboard'
         top = s['staves'][0]
         above = [w for w in W if top['top'] - 9 * top['spacing'] < (w[3] + w[5]) / 2 < top['top'] - 1 * top['spacing']]
         # tempo: metronome marks found by shape, tempo words from the text; each at the bar it stands over
@@ -896,6 +905,7 @@ def main():
     fused = json.load(open(a.fused)) if a.fused else BAR.rules(work)
     info, directions = analyse(a.job, fused, a.lang)       # directions: words about the playing order
     rows, names, flags = assign(fused, info)
+    made = decisions.of_rows(fused['systems'], [i['staves'] for i in info])
     import places, questions        # what the user answered about the staves replaces what was found
     raw = [questions.layout_key(r) for r in rows]      # the layouts as read: what "every" in answers.json "systems" speaks of
     answers, left_out = places.in_force(questions.load_answers(a.job), work)
@@ -906,7 +916,7 @@ def main():
     tempos = [(s['page'], s['system'], e['col'], e.get('printed', e['kind'])) for s, i in zip(fused['systems'], info) for e in i['tempo']]
     res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i, layout_read=k)
                                       for s, r, i, k in zip(fused['systems'], rows, info, raw)], flags=flags, tempos=tempos,
-               **(dict(directions=directions) if directions else {}))
+               **(dict(directions=directions) if directions else {}), **(dict(decisions=made) if made else {}))
     dump_atomic(res, a.out or os.path.join(work, 'voices.json'), ensure_ascii=False, indent=1)
     print('voices:', names, '| tempo marks:', tempos)
     print('layouts:', dict(collections.Counter(' '.join((x['role'][0] + ':' + '+'.join(x['voices'])) if x['voices'] else x['role'][0]

@@ -1070,6 +1070,7 @@ def run(job_path, pages=None, lang='eng'):
     for s, r in zip(systems, rows):
         for st, role in zip(s['staves'], r):
             st['role'] = role['role']
+    decisions.handed_on(systems, [i['staves'] for i in info])
     lengths_from_later(systems)
     for s in systems:
         decide(s)
