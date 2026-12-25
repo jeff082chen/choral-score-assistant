@@ -186,7 +186,11 @@ def read_audiveris(job_work, page, staves):
 
 def read_homr(job_work, page, staves):
     """-> {staff index: dict(clef, events=[event with pos, bar id], kind)}"""
-    d = os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}')
+    return homr_in(os.path.join(job_work, 'omr', 'homr', f'p-{page:03d}'), staves)
+
+
+def homr_in(d, staves):
+    """what homr wrote into folder d, on these staves (read_homr)"""
     mx = sorted(glob.glob(os.path.join(d, '*.musicxml')))
     if not mx:
         return {}

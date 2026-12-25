@@ -158,6 +158,18 @@ register('cross-heads',
 register('usual-length',
          "the system's usual bar length holds wherever two staves show it",
          thresholds=[('staves', 2, 'staves of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
+register('read-again',
+         'where notes of a bar as it is taken end after the end of the bar, homr reads that system once more, cut out of the page (reread.py). The lengths '
+         'of the notes are taken from that reading in this bar alone, and only where it fills the bar exactly and has the same notes in the same order; the bar stays on the '
+         'review list, which says so. Nothing else of that reading is used: in bars both engines had read alike it broke about one in a hundred, so it is no '
+         'reading to put in the place of a whole system. '
+         '(The three conditions were set down before the measurement. In two groups of the development scores: 23 bars of 15 scores and 22 of 9 were made right, none wrong, 5 and 3 '
+         'stayed wrong; enlarging the cut besides made no more right. The cost: half of the systems are read in under 6 seconds, the longest took 19. '
+         'A system that is not read in the time given, or on which homr fails, keeps what it has, and the report says so)',
+         thresholds=[('margin', 8, 'staff spacings of the page kept above and below the system, up to the middle to its neighbour', 'as measured with; no other was tried'),
+                     ('timeout', 120, 'seconds', 'six times the longest seen'),
+                     ('late', 2, 'systems of a piece that took longer than that: the others are not tried', UNMEASURED)],
+         reads=['homr', 'adopted'], evidence=['length'], makes='length')
 register('homr-silent',
          'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='fill')

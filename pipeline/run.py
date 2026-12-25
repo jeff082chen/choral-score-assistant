@@ -26,6 +26,8 @@ work/omr there or run anew):
   3 read the pages with Audiveris         pipeline/omr.py run --engine audiveris
   4 read the pages with homr              pipeline/omr.py run --engine homr
   5 fuse the two readings by rule         pipeline/fuse.py
+  5c read the systems with notes past the  pipeline/reread.py        (homr once more, on the system alone; then 5 again)
+     end of a bar once more
   6 find and name the voices              pipeline/voices.py        (tesseract)
   5b one-line percussion staves           pipeline/percussion.py    (when each stroke falls; "continue until m. N")
   6b questions about voices, instruments  pipeline/questions.py     (out/questions.md is shown and the run waits;
@@ -111,6 +113,7 @@ IO = {
     'audiveris-rect': (['work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-rect']),
     'audiveris-heads': (['work/pages', 'work/rect', 'work/page_info.json', 'job.json'], ['work/omr/audiveris-heads']),
     'homr': (['work/pages', 'work/page_info.json', 'job.json'], ['work/omr/homr'], ('CSA_HOMR',)),
+    'homr-again': (['work/fused.json', 'work/pages', 'job.json'], ['work/omr/homr-again'], ('CSA_HOMR',)),
     'fuse': (['work/omr', 'work/staves.json', 'work/page_info.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
              ['work/fused.json', 'work/decisions.json', 'work/systems.json'], ('CSA_TESSDATA',)),
     'percussion': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'answers.json', 'job.json'], ['work/percussion.json'], ('CSA_TESSDATA',)),
@@ -240,7 +243,7 @@ def engine_now(key, env, before):
     """the version of the engine a step reads with. Where it cannot be told it is not taken for another one: it is the version
     of the last time (unknown where that has none), and the run says so"""
     import omr, tools
-    v = tools.homr_number((env or os.environ).get('CSA_HOMR') or omr.find_homr()) if key == 'homr' else tools.audiveris_number(omr.find_audiveris())
+    v = tools.homr_number((env or os.environ).get('CSA_HOMR') or omr.find_homr()) if key.startswith('homr') else tools.audiveris_number(omr.find_audiveris())
     if v is None:
         print(f'== the version of {key} cannot be told: not compared with the one of the last run', flush=True)
         return (before or {}).get('engine') or 'unknown'
@@ -258,7 +261,7 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
         if 'rules' in code_of(os.path.basename(cmd[1])[:-3]):
             names = (*names, 'CSA_USE_RULES', 'CSA_SKIP_RULES')
         now = dict(code_of_the_step=code_digest(cmd), cmd=said(cmd, env, names), input=digest(ins))
-        if key in FORCE:
+        if key in FORCE or key == 'homr-again':     # (which keeps by itself what it read with the same version)
             now['engine'] = engine_now(key, env, before)
         if key in OCR_KEYS and '--lang' in cmd:
             import ocr
@@ -424,6 +427,15 @@ def main():
     def settings():     # what the user set in their answer: answers.json "settings" (questions.py SETTINGS)
         return questions.load_answers(job).get('settings') or {}
 
+    def over_long():
+        # Notes that end after the end of their bar: homr reads that system once more, alone, and fuse.py takes from that reading the lengths in
+        # that bar where they fill it (reread.py).
+        import reread, rules
+        if not rules.on('read-again') or not reread.wanted(BAR.rules(os.path.join(a.out, 'work'))['systems']):
+            return
+        step('5c homr on the systems with notes past the end of a bar', [py, os.path.join(HERE, 'reread.py'), job], env, key='homr-again')
+        step('5 fuse once more', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
+
     def read():
         sw = ['--switches', ','.join(options())]
         # a page an engine cannot read is reported by exit code 1; the other engine still covers it.
@@ -448,6 +460,7 @@ def main():
                  '--tag', 'heads', '--jobs', str(a.jobs), '--switches', ','.join(options() + ['crossHeads']),
                  '--pages', ','.join(map(str, crosses))], env, ok_codes=(0, 1), key='audiveris-heads')
             step('5 fuse again', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
+        over_long()
         step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
         step('6 voices', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
 
@@ -462,6 +475,7 @@ def main():
             read()
         else:                       # the lines of music follow the staves as the user names them (corrections.name_lines)
             step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
+            over_long()
             step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
             step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
     ask = [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')]
@@ -638,6 +652,15 @@ def whole(a):
     sys.exit(1 if failed else WAITING if waiting else partial(no_audio, no_text or (not DRY and bool(text_said(a.lang)))))
 
 
+def read_again_said(tried):
+    """the report's lines on the systems read once more for their over-long bars (reread.fill): what came of it, and those that could not be read"""
+    if not tried:
+        return []
+    L = ['', '## Notes past the end of their bar', '', f'- {sum(x["over"] for x in tried)} bars of one staff in {len(tried)} systems held notes that end after the end of the bar. '
+         f'These systems were read once more, each alone; {sum(x["filled"] for x in tried)} of the bars were filled by the lengths read then. All of them are in the list of bars to check.']
+    return L + [f'- page {x["page"]} system {x["system"] + 1} could not be read again ({x["why"]}): its bars stay as they were.' for x in tried if x['why']]
+
+
 def report(out, text=None):
     answers, unread = questions.read_answers(os.path.join(out, 'job.json')); answers, left_out = places.in_force(answers, os.path.join(out, 'work'))
     fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), answers)
@@ -680,6 +703,7 @@ def report(out, text=None):
         L += [f'- page {m["page"]}: {said_missing(m)}' for m in miss]
         for m in miss:
             print(f'page {m["page"]}: {said_missing(m)}')
+    L += read_again_said(fused.get('read_again') or [])
     part = {p: n for p, n in (exp.get('bars_read') or {}).items() if n['both'] < n['bars']}
     if part:
         L += ['', '## Bars both engines read, by page (pages where that is not every bar; the others have nothing to be checked against)', '',

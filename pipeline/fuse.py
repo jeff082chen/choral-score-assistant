@@ -59,6 +59,7 @@ import decisions  # noqa: E402
 import bar_text  # noqa: E402
 import bars as BAR  # noqa: E402
 import places  # noqa: E402
+import reread  # noqa: E402
 from answer_form import JOINS  # noqa: E402
 from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew, tied_without_a_curve, other_side
 from jsonio import dump_atomic  # noqa: E402
@@ -1160,6 +1161,12 @@ def main():
             tidied['note under an 8va'] = ottavas(work, sy)
     tidied.update(settle(sy))      # chord-tie and tied-pitch again, after the rest (corrections.settle)
     tidied['system with twice the usual staves, noted'] = crowded(sy)
+    if rules.on('read-again'):          # last: the second reading of a system bears on nothing but the lengths in its over-long bars
+        with decisions.watch('read-again', sy):
+            read = reread.fill(work, sy)
+        tidied['over-long bar filled by reading its system again'] = sum(x['filled'] for x in read)
+        if read:
+            res['read_again'] = read
     print('tidied:', dict(tidied))
     out = a.out or os.path.join(work, 'fused.json')
     made = decisions.collect(res['systems'], to_json)

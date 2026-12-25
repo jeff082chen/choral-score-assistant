@@ -5,7 +5,7 @@ an earlier run's answers by mistake."""
 import ast, os
 
 PIPELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline')
-RULES = {'percussion.py', 'kept.py', 'voices.py', 'answer.py', 'questions.py', 'grace_check.py', 'run.py'}   # before the model
+RULES = {'percussion.py', 'kept.py', 'voices.py', 'answer.py', 'questions.py', 'grace_check.py', 'run.py', 'reread.py'}   # before the model
 FUSION = {'export.py', 'review.py', 'lyrics.py', 'annotate.py', 'guide.py', 'roman.py', 'run.py'}  # after it
 # 'fused.json' written out elsewhere: fuse.py's output path; run.py's step table (what the steps read and write) and
 # its check that a piece has been fused

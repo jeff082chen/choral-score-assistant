@@ -12,6 +12,7 @@ from test_run_plan import _folder  # noqa: E402
 WRITES = {'1 render': ['work/page_info.json', 'work/pages/p-001.png'], '2 staves': ['work/staves.json'],
           '3 audiveris': ['work/omr/audiveris/p-001/a.mxl'], '3b audiveris on the straightened pages': ['work/omr/audiveris-rect/p-001/a.mxl'],
           '4 homr': ['work/omr/homr/p-001/a.musicxml', 'work/omr/homr/p-001/run.log'], '5 fuse': ['work/fused.json'], '5b percussion staves': ['work/percussion.json'],
+          '5c homr on the systems with notes past the end of a bar': ['work/omr/homr-again/status.json'],
           '6 voices': ['work/voices.json'], '6b questions': ['work/questions.json', 'out/questions.md'],
           '8 export': ['out/export_report.json', 'out/midi/all.mid', 'out/score.musicxml'], '8b list the bars that need review': ['out/review/review.json']}
 
@@ -22,6 +23,7 @@ def run_once(out, monkeypatch, args=('--go',), codes=None):
     ran = []
 
     key_of = {'1 render': 'render', '2 staves': 'staves', '3 audiveris': 'audiveris', '4 homr': 'homr', '5 fuse': 'fuse',
+              '5c homr on the systems with notes past the end of a bar': 'homr-again',
               '5b percussion staves': 'percussion', '6 voices': 'voices', '6b questions': 'questions', '8 export': 'export',
               '8b list the bars that need review': 'review'}
 
@@ -73,6 +75,14 @@ def test_a_second_run_with_nothing_changed_skips_every_step_of_the_table(tmp_pat
     assert run_once(out, monkeypatch) == []
     assert set(json.load(open(out / 'work' / 'steps.json'))) == {'render', 'staves', 'audiveris', 'homr', 'fuse', 'percussion',
                                                                  'voices', 'questions', 'export', 'review'}
+
+
+def test_a_system_with_notes_past_the_end_of_a_bar_is_read_once_more_and_fused_again(tmp_path, monkeypatch):
+    import reread
+    out = _piece(tmp_path); again = ['5c homr on the systems with notes past the end of a bar', '5 fuse once more']
+    monkeypatch.setattr(reread, 'wanted', lambda systems: [1]); assert run_once(out, monkeypatch) == ALL[:5] + again + ALL[5:]
+    assert run_once(out, monkeypatch) == []
+    monkeypatch.setenv('CSA_SKIP_RULES', 'read-again'); import rules; monkeypatch.setattr(rules, 'SKIP', {'read-again'}); assert again[0] not in run_once(out, monkeypatch, ('--go', '--lang', 'deu'))
 
 
 def test_a_changed_page_image_runs_again_what_reads_it_and_the_engines_read_anew(tmp_path, monkeypatch):

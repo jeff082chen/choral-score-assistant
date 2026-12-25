@@ -17,6 +17,7 @@ NOT_BARS = {
     ('evaluate.py', 'm', 'events'): "a bar of the reference score read from its MusicXML (mxl.py)",
     ('evaluate.py', 'gm[bar0 + c]', 'events'): "a bar of the reference score read from its MusicXML (mxl.py)",
     ('evaluate_lyrics.py', 'm', 'events'): "a bar of the reference score read from its MusicXML (mxl.py)",
+    ('reread.py', 'r', 'events'): "homr's reading of one staff of a system read once more (readings.homr_in)",
     ('mxl.py', 'mm', 'events'): "the bar mxl.py is building from a MusicXML file",
 }
 KEYS = {'a', 'h', 'events'}
