@@ -212,13 +212,6 @@ def staves_joined(upper, lower, tops):
 NOTES_COUNTED = (('an eighth note', 0.5), ('a quarter note', 1), ('a dotted quarter note', 1.5), ('a half note', 2))
 
 
-def silent_staves(system, voices):
-    """the staves of a system taken for a voice's that have notes and not one word under them: a staff of an instrument may be among them"""
-    read = (voices.get('evidence') or {}).get('staves') or []
-    return [k for k, (e, x) in enumerate(zip(read, voices['staves'])) if x['role'] == 'voice' and e.get('lyrics') == 0
-            and any(ev['pitches'] for b in system['staves'][k]['bars'] for ev in BAR.adopted(b) or [])]
-
-
 def find(fused, voices, answers, tops=None):
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
@@ -241,9 +234,6 @@ def find(fused, voices, answers, tops=None):
         q['systems'] = len(at); q['note'] += f' (the same in {len(at)} systems)' if len(at) > 1 else ''
         if len(asked[q['layout']]) > 1:
             q['here'] = [place(si) for si in at]
-        silent = [f'{place(si)} staff {k + 1}' for si in at for k in silent_staves(systems[si], vs[si])] if q['kind'] == 'layout' else []
-        if silent:
-            q['silent'] = silent
     # What the user said of every system read like one, and a system read like it that was not there then: the answer is kept by
     # the places of the systems and does not reach it. It is asked about, with that answer to copy
     given = answers.get('systems') or {}; new = collections.OrderedDict()
@@ -430,8 +420,7 @@ def advice(q, s, ids):
         return [f'Taken as: {q["layout"]} (layout {i}). If that is wrong, say what each staff is, top to bottom '
                 '(two voices on one staff: "S+A"; a staff that is no music: "skip"), '
                 + (f'for each of these systems by its place: {", ".join(f"{i} {x}" for x in q["here"])}. Other systems of this layout have other clefs and are asked about by themselves.' if q.get('here') else
-                   'for all systems of the layout or for a page or system.')
-                + (f' Notes and no words were read on: {", ".join(q["silent"])}. Look whether these are staves of a voice.' if q.get('silent') else ''), '']
+                   'for all systems of the layout or for a page or system.'), '']
     return []
 
 

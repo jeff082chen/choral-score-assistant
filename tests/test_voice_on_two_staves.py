@@ -1,5 +1,5 @@
 """More staves of a clef than voices to sing them (voices.spread): a voice has two staves only where the page prints 1 and 2 before them; a staff left
-over has a name of its own. The questions about layouts: one for staves with the same clefs, and which staves have notes and no words."""
+over has a name of its own. The questions about layouts: one for staves with the same clefs."""
 import os, sys
 import numpy as np
 import pytest
@@ -111,42 +111,20 @@ def test_the_number_is_read_with_the_page_or_in_the_margin_alone(tmp_path, monke
 
 
 # ---- the questions
-NOTE = [dict(onset='0', dur='1', rest=False, pitches=[60], tie=[])]
-
-
-def asked(*systems, sounds=()):
-    """systems: (clefs, words under each staff)"""
-    f = fused(*[c for c, _ in systems]); vs = []
-    for i, (c, w) in enumerate(systems):
-        r = read(c)
-        for x, n in zip(r['staves'], w):
-            x['lyrics'] = n
-        vs.append(dict(page=1, system=i, staves=[dict(role='voice', voices=[v]) for v in 'SATBXY'[:len(c)]], evidence=r))
-        for k in range(len(c)):
-            f['systems'][i]['staves'][k]['bars'] = [dict(status='agree', events=NOTE if (i, k) in sounds else [])] * 2
+def asked(*systems):
+    """systems: the clefs of each"""
+    f = fused(*systems)
+    vs = [dict(page=1, system=i, staves=[dict(role='voice', voices=[v]) for v in 'SATB'[:len(c)]], evidence=read(c)) for i, c in enumerate(systems)]
     v = dict(voices=list('SAT'), systems=vs, flags=[dict(system=i, page=1, uncertain=True, note='assumed') for i in range(len(systems))], tempos=[])
     return [q for q in questions.find(f, v, {}) if q['kind'] == 'layout'], v
 
 
 def test_systems_with_other_clefs_are_asked_about_by_themselves():
-    qs, v = asked(([G, G], (3, 3)), ([G, F], (3, 3)), ([G, G], (3, 3))); assert [q['systems'] for q in qs] == [2, 1] and [q['here'] for q in qs] == [['p1 s1', 'p1 s3'], ['p1 s2']]
+    qs, v = asked([G, G], [G, F], [G, G]); assert [q['systems'] for q in qs] == [2, 1] and [q['here'] for q in qs] == [['p1 s1', 'p1 s3'], ['p1 s2']]
     text = questions.advice(qs[0], v['systems'][0], questions.layout_ids(v)[0])[0]
     assert '(the same in 2 systems)' in qs[0]['note'] and 'by its place: L1 p1 s1, L1 p1 s3. Other systems of this layout have other clefs' in text and 'for all systems' not in text
 
 
 def test_a_clef_not_read_fits_any_and_the_same_clefs_are_one_question():
-    qs, _ = asked(([G, G], (3, 3)), ([None, G], (3, 3)), ([G, G], (3, 3))); assert len(qs) == 1 and qs[0]['systems'] == 3 and 'here' not in qs[0]
-    text = questions.advice(qs[0], None, {})[0]; assert 'for all systems of the layout' in text and 'no words' not in text
-
-
-def test_staves_with_notes_and_no_words_are_named():
-    qs, _ = asked(([G, G], (3, 0)), ([G, G], (0, 0)), sounds={(0, 0), (0, 1), (1, 1)}); assert qs[0]['silent'] == ['p1 s1 staff 2', 'p1 s2 staff 2']
-    assert 'Notes and no words were read on: p1 s1 staff 2, p1 s2 staff 2. Look whether these are staves of a voice.' in questions.advice(qs[0], None, {})[0]
-    assert 'silent' not in asked(([G, G], (3, 0)))[0][0] and 'silent' not in asked(([G, G], (3, 1)), sounds={(0, 0), (0, 1)})[0][0]
-
-
-def test_a_staff_that_is_no_voice_is_not_named():
-    f = fused([G, G]); r = read([G, G], lyrics=0)
-    for st in f['systems'][0]['staves']:
-        st['bars'] = [dict(status='agree', events=NOTE)] * 2
-    assert questions.silent_staves(f['systems'][0], dict(evidence=r, staves=[dict(role='voice'), dict(role='keyboard')])) == [0]
+    qs, _ = asked([G, G], [None, G], [G, G]); assert len(qs) == 1 and qs[0]['systems'] == 3 and 'here' not in qs[0]
+    text = questions.advice(qs[0], None, {})[0]; assert 'for all systems of the layout' in text
