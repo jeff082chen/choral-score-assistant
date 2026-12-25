@@ -477,7 +477,9 @@ def main():
     L += ['Settings (say what you want changed in your answer, or set "settings" in answers.json):', '']
     L += [f'- {k}: {setting(ans, k) or d.get("shown", "")}' + ('' if (ans.get('settings') or {}).get(k) else ' (default)') + f'. {d["about"]}'
           for k, d in SETTINGS.items()] + ['']
-    L += ['Answer in your own words (--answer "..."), or write answers.json next to job.json; then run the same command with --go.']
+    L += ['Answer in your own words (--answer "..."), or write answers.json next to job.json; then run the same command with --go. '
+          'The sentences given above can be copied, with your own pages, bars and names in them: those are taken as they stand. Other words are read by the '
+          'local model, which can misread them: look at every line under "What this answer changes" before you run it with --go.']
     open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
     dump_atomic(qs, os.path.join(work, 'questions.json'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(questions=len(qs), kinds=dict(collections.Counter(q['kind'] for q in qs)))))
