@@ -167,7 +167,10 @@ register('read-again',
          'has none of these, so a bar they touched does not match and stays as it was: 4 bars of 3 development scores. '
          '(The three conditions were set down before the measurement. In two groups of the development scores, as run: 26 bars and 27 were made right, no right one wrong, 8 and 5 '
          'stayed wrong, 2 could not be told; enlarging the cut made no more right. The cost: half of the systems are read in 4 seconds, the longest took 10, and 19 in the measurement before. '
-         'A system that is not read in the time given, or on which homr fails, keeps what it has, and the report says so)',
+         'On scores kept out of the development the group is too small to tell: 14 bars of 9 scores were changed, 12 made right, no right one wrong, 2 stayed wrong, and the '
+         'criterion asks for 15 bars; not one place there became worse, and nothing else changed. A score took 32 seconds more there (median), 2 minutes 39 at most. '
+         'A system that is not read in the time given, or on which homr fails, keeps what it has, and the report says so: a failure was seen on 2 systems of the development '
+         'scores, the time running out only in the tests)',
          thresholds=[('margin', 8, 'staff spacings of the page kept above and below the system, up to the middle to its neighbour', 'as measured with; no other was tried'),
                      ('timeout', 120, 'seconds', 'six times the longest seen, 19'),
                      ('late', 2, 'systems of a piece that took longer than that: the others are not tried', UNMEASURED)],
