@@ -157,10 +157,14 @@ def better_evidence(by, bx, heads_win=False):
       has, and a whole bar read in the wrong clef can share them by chance. So a bar of the other fusion that it decided
       replaces nothing, and one of this fusion that it decided gives way to a bar whose length, or both engines, decide.
     - rule-length when the two fusions give the bar different lengths: the length decided that reading against another
-      length than this fusion's. Both engines alike (agree) still count, since their agreement bears out the length."""
-    if by['status'] == 'rule-doubling' or (by['status'] == 'rule-length' and by['L'] != bx['L']):
+      length than this fusion's. Both engines alike (agree) still count, since their agreement bears out the length.
+    A bar in which a reading was placed by its edges alone (bar-by-edges) counts as what it would be without that reading;
+    of two that are alike then, the one it fills is the better, and it fills no bar of another length."""
+    new, old = (b.get('placed') or b['status'] for b in (by, bx))
+    if new == 'rule-doubling' or ((new == 'rule-length' or by.get('placed')) and by['L'] != bx['L']):
         return False
-    return RANK.get(by['status'], 9) < RANK.get(bx['status'], 9) + heads_win
+    new, old = (RANK.get(new, 9), not by.get('placed')), (RANK.get(old, 9), not bx.get('placed'))
+    return new < old or bool(heads_win) and new == old
 
 
 def taken_before(obj, field, otherwise):
@@ -239,10 +243,25 @@ def merge(main, alt, heads=False, variants=('', ''), twice=()):
     return dict(main, systems=out, merge=dict(note), set_aside=[aside[k] for k in sorted(aside)])
 
 
+def by_edges(a, ext, sp):
+    """the bars of an Audiveris reading of a staff that has another number of bars than the system, by the place of their two edges:
+    {column: (events, key)}, for the columns that have a bar with both edges there, but not one read as the sign 'repeat the bar before'.
+    ext: the edges of the columns"""
+    if not a.get('extents') or len(a['extents']) != len(a['bars']):
+        return {}
+    near = rules.value('bar-by-edges', 'edge') * sp; out = {}
+    for c, (xa, xb) in enumerate(ext):
+        i = next((i for i, (p, q) in enumerate(a['extents']) if abs(p - xa) <= near and abs(q - xb) <= near), None)
+        if i is not None and not a['again'][i]:
+            out[c] = (a['bars'][i], a['keys'][i])
+    return out
+
+
 def doubted_there(bx, by):
     """what the two fusions of a bar, and those merged into bx before, had taken where they could not settle it: [dict(reason, taken)],
     one for each such fusion. The review list names the bar where the fusion kept settled it otherwise (corrections.other_reading)"""
-    return list(bx.get('doubted_there') or []) + [dict(reason=r, taken=copied(b.get('events') or [])) for b in (bx, by) for r in [doubted(b)] if r]
+    return list(bx.get('doubted_there') or []) + [dict(reason=r, taken=copied((BAR.reading(b, 'homr') if b.get('placed') else b.get('events')) or []))
+                                                 for b in (bx, by) for r in [doubted(b)] if r]
 
 
 def read_twice(first, second, variant):
@@ -549,6 +568,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         for pos, j in enumerate(idx):
             a = A.get(j); h = H.get(j)
             a_bars = a['bars'] if a and len(a['bars']) == ncol else None
+            placed = by_edges(a, ext, staves[j]['spacing']) if a and a_bars is None and rules.on('bar-by-edges') else {}
             h_bars = homr_bars(h['events'], ext, own) if h else None
             outside += in_no_bar(h['events'], h_bars, ext, pos) if h else []
             slot = (page, si, pos)
@@ -565,7 +585,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                             aside[c].append((k, bs[c]))
                 a_bars = a_bars and [[] if g else b for b, g in zip(a_bars, sign)]
                 h_bars = h_bars and [[] if g else b for b, g in zip(h_bars, sign)]
-            rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars, sign=sign, aside=aside))
+            rows.append(dict(staff=j, slot=slot, a=a, h=h, a_bars=a_bars, h_bars=h_bars, sign=sign, aside=aside, placed={c: x for c, x in placed.items() if not sign[c]}))
         sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], length_by=[], repeats=[], endings=[], conflicts=[])
         # the place of its first group of staves as the image shows them (no longer read: answers.json "joins" names staves)
         sysrec['group'] = first_group[si]
@@ -662,25 +682,36 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 # Audiveris misses the small 8 of an octave clef on some pages, or the whole clef (its notes are then
                 # at written pitch): bring those to the slot's usual reading
                 da = shift - (a_oct or 0) if shifts is not None and r['slot'] in shifts else 0
+                usual = lambda evs: [octaves(e, da) for e in evs] if da else evs
                 if ea is not None and da:
-                    ea = [octaves(e, da) for e in ea]
+                    ea = usual(ea)
                     if ea:
                         octave['audiveris'] = da
                 if is_breve(eh, ea, L, [b[c] for q in rows if q is not r for b in (q['a_bars'], q['h_bars']) if b and b[c]]):
                     why.append(('breve', 'homr', eh, [dict(eh[0], dur=type(eh[0]['dur'])(L))], ('homr', 'audiveris', 'other-staves')))
                     eh = why[-1][3]
-                if eh is not None and not eh and ea and rules.on('homr-silent'):
-                    why.append(('homr-silent', 'homr', eh, None, ('homr', 'audiveris')))
-                    eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 if eh and rules.on('undot'):
                     why.append(('undot', 'homr', eh, undot(img, eh, L, staves[r['staff']]['spacing']), ('homr', 'image:dots')))
                     eh = why[-1][3]
+                # a bar of a staff Audiveris counts other bars on, placed by its edges: only where homr read nothing or what it read does not
+                # fill the bar, and only if it has notes and fills the length found without it
+                put = r['placed'].get(c)
+                if put and (eh and valid(eh, L) or not notes_of(put[0]) or fill_of(put[0]) != L):
+                    put = None
+                if put:
+                    ea = usual(put[0]); why.append(('bar-by-edges', 'audiveris', None, ea, ('audiveris', 'image:barlines', 'length', 'homr')))
+                    if da:
+                        octave['audiveris'] = da
+                if eh is not None and not eh and ea and rules.on('homr-silent'):
+                    why.append(('homr-silent', 'homr', eh, None, ('homr', 'audiveris')))
+                    eh = None                       # homr has nothing in this bar: no reading, not an empty one
                 heads = [x for x in (cross_head(img, e['pos'][0], e['pos'][1], staves[r['staff']]['spacing'])
                                      for e in eh or [] if not e['rest'] and e.get('pos')) if x is not None]
                 # from here on the two readings stay as they are (frozen.py): what is adopted is a copy (decide)
-                bars.append(dict(a=freeze(ea), h=freeze(eh), a_key=r['a']['keys'][c] if r['a'] and r['a_bars'] else None,
+                bars.append(dict(a=freeze(ea), h=freeze(eh), a_key=put[1] if put else r['a']['keys'][c] if r['a'] and r['a_bars'] else None,
                                  L=L, heads=(sum(heads), len(heads)),
-                                 again=bool(r['sign'][c] or r['a_bars'] and r['a']['again'][c]), sign=r['sign'][c]))
+                                 again=bool(r['sign'][c] or r['a_bars'] and r['a']['again'][c]), sign=r['sign'][c],
+                                 **(dict(placed='single-invalid' if eh else 'missing') if put else {})))
                 for k, evs in r['aside'].get(c, ()):
                     decisions.reading(bars[-1], 'repeat-sign', k, evs, [], (k, 'image:repeat-sign'))
                 for rule, k, old, new, origin in why:
@@ -781,7 +812,7 @@ def decide(system):
         others = set()
         for o in system['staves']:
             ob = o['bars'][c]
-            if o is st or ob['a'] is None or ob['h'] is None:
+            if o is st or ob['a'] is None or ob['h'] is None or ob.get('placed'):
                 continue
             for t, d, s_, al, _ in notes_of(ob['a']) & notes_of(ob['h']):
                 others.add((t, s_, al))
@@ -870,7 +901,7 @@ def system_key(systems):
         return st.get('key_h')
 
     def placed(st):           # Audiveris' key at the start of the staff, where its reading of the staff was placed in bars
-        return next((b['a_key'] for b in st['bars'] if b.get('a_key') is not None), None)
+        return next((b['a_key'] for b in st['bars'] if b.get('a_key') is not None and not b.get('placed')), None)
 
     def at(st, c, engine):    # the key an engine read in bar c of a staff (homr: most of the notes of the bar)
         if engine == 'audiveris':
@@ -896,7 +927,7 @@ def system_key(systems):
     for s in systems:
         sts = [st for st in s['staves'] if pitched(st)]
         cons.append(vote(sts, lambda st: (placed(st), opening(st))))
-        cols.append([vote(sts, lambda st: (at(st, c, 'audiveris'), at(st, c, 'homr'))) for c in range(s['ncol'])])
+        cols.append([vote(sts, lambda st: (None if st['bars'][c].get('placed') else at(st, c, 'audiveris'), at(st, c, 'homr'))) for c in range(s['ncol'])])
     # A key that changes inside a system: the key the last bar that decides one has, where it is not the key the
     # system opens with and the next system (with a key decided) opens in it, or there is none; from the first bar
     # that decides it on. It holds to the end of the system: a bar that goes back to the old key on its own is no

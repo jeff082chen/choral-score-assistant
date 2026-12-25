@@ -248,8 +248,9 @@ DOUBTED = ('missing', 'single-invalid', 'prior', 'vote')      # the statuses of 
 
 
 def doubted(bar):
-    """why a bar is on the review list by its own readings: cut-short, one of DOUBTED, or None"""
-    return 'cut-short' if left_out(bar) else bar.get('status') if bar.get('status') in DOUBTED else None
+    """why a bar is on the review list by its own readings: cut-short, one of DOUBTED, or None. A bar a reading was placed in by its edges
+    alone and taken (placed_taken) is in doubt for what it would be without that reading"""
+    return 'cut-short' if left_out(bar) else bar['placed'] if placed_taken(bar) else bar.get('status') if bar.get('status') in DOUBTED else None
 
 
 def other_reading(bar):
@@ -261,6 +262,13 @@ def other_reading(bar):
     heads = lambda evs: sorted((F(e['onset']), F(e['dur']), *map(str, p)) for e in evs or [] if not e['rest'] for p in e['pitches'])
     kept = heads(BAR.adopted(bar))
     return next((x for x in reversed(bar.get('doubted_there') or []) if heads(x['taken']) != kept), None)
+
+
+def placed_taken(bar):
+    """a bar of a staff on which Audiveris counts other bars than the system has: its reading was placed here by the edges of the bar alone
+    (fuse.by_edges; placed: the status it would have without), it was taken, and its notes are not those homr read"""
+    heads = lambda evs: sorted((F(e['onset']), F(e['dur']), *map(str, p)) for e in evs or [] if not e['rest'] for p in e['pitches'])
+    return bool(bar.get('placed')) and bar.get('source') == 'audiveris' and heads(BAR.adopted(bar)) != heads(BAR.reading(bar, 'homr'))
 
 
 def said_left_out(bar):

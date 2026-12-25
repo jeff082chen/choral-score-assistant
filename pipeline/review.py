@@ -27,6 +27,9 @@ Reasons, strongest first:
                    staves, where the other staff sounds there, the item says so and comes after the others
   other-reading    the page was fused twice, the other fusion could not settle the bar and had taken other notes in it
                    (corrections.other_reading); not listed where length-other names the whole bar
+  bar-placed       Audiveris reads another number of bars on this staff than the system has, its reading of this bar was placed by the
+                   edges of the bar alone and taken, as homr read nothing here or what does not fill the bar (corrections.placed_taken). A bar listed for
+                   another reason keeps that reason and is told this as well
   ending-longer    another bracket numbered 1 was read inside a repeat, before the bar its first ending is taken to begin at
                    (playing_order.longer_endings): one item for the bar of that bracket, all staves (unit "bar"). Where
                    it is the only other one the ending is played from it
@@ -51,7 +54,7 @@ from page_image import crop_of
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import export, playing_order, questions, readings, rules  # noqa: E402
-from corrections import left_out, other_reading, played, said_left_out  # noqa: E402
+from corrections import left_out, other_reading, placed_taken, played, said_left_out  # noqa: E402
 
 WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'single-invalid': 'only one engine read this bar and its reading does not fill the bar',
@@ -62,6 +65,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'not-filled': 'the notes and rests kept do not fill the bar exactly',      # and by how much: main
        'drum-rest': 'only one engine read this bar of a percussion staff, and read no note in it: strokes or a repeat sign may be printed there',
        'other-reading': 'another reading of the page left this bar in doubt, with other notes than those kept',
+       'bar-placed': 'the number of bars read on this staff is not that of the system; only the place of this one bar fits',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
        'ending-longer': 'the first ending of a repeat is played from this bar, or may begin at it',      # which of the two: ending_items
        'note-between': 'notes stand between the voices of one staff',      # and which: between_items
@@ -215,7 +219,7 @@ def main():
     import cv2
     work = os.path.join(a.job_dir, 'work')
     fused = playing_order.with_rests(BAR.fusion(work), questions.answers_in_force(os.path.join(a.job_dir, 'job.json'), work)); vj = json.load(open(os.path.join(work, 'voices.json')))
-    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest', 'reading-gap', 'other-reading'} | set(filter(None, a.include.split(',')))
+    want = {'missing', 'single-invalid', 'prior', 'vote', 'cut-short', 'past-end', 'not-filled', 'drum-rest', 'reading-gap', 'other-reading', 'bar-placed'} | set(filter(None, a.include.split(',')))
     pdir = a.pages or os.path.join(work, 'pages')
     out = os.path.join(a.job_dir, 'out', 'review'); os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     items, pages, bar0 = [], {}, 0
@@ -281,6 +285,8 @@ def main():
             return 'drum-rest'
         if (id(st), c) in gaps:
             return 'reading-gap'
+        if placed_taken(b):
+            return 'bar-placed'
         if (id(st), c) not in whole_bar and other_reading(b):
             return 'other-reading'
         return b.get('status') or ('missing' if not BAR.adopted(b) and BAR.reading(b, 'audiveris') is None and BAR.reading(b, 'homr') is None else None)
@@ -329,6 +335,8 @@ def main():
                     it['why'] = ((it['why'] + '; ') if status != 'past-end' else '') + (
                         f'the bar is taken to be {length} quarter notes long, and these notes end after that: '
                         + '; '.join(f'beat {x["at_beat"]}: {x["reading"]}' for x in it['past_end']))
+                if placed_taken(b) and status != 'bar-placed':
+                    it['why'] += '; ' + WHY['bar-placed']
                 if status == 'not-filled':
                     x = it['not_filled'] = unfilled[id(st), c]
                     it['why'] += f': they last {x["ends"]} quarter notes and the bar is taken to be {x["length"]}' + (f'. {OTHER_STAFF[0].upper()}{OTHER_STAFF[1:]}' if x['other_staff_fills'] else '')

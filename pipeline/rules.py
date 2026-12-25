@@ -158,6 +158,17 @@ register('cross-heads',
 register('usual-length',
          "the system's usual bar length holds wherever two staves show it",
          thresholds=[('staves', 2, 'staves of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
+register('bar-by-edges',
+         'where Audiveris counts other bars on a staff than the system has, its whole reading of the staff has no place. A bar of it whose two edges stand where '
+         'those of a bar of the system stand is that bar: it fills a gap, that is, it is used only where homr read nothing in the bar or what it read does not fill it, '
+         'and only if it has notes and fills exactly the length found without it. In all else it counts as not there: it has no say in any length or key, supports no '
+         'other bar, and in a merge the bar counts as what it would be without it. The bar stays on the review list, as before, unless the two engines read the same notes. '
+         '(That it must fill the bar and has no say in the length was thought of after a first try had been seen, in which bars half read made whole systems too short. '
+         'That it only fills gaps was decided after a second one had been seen: set beside a reading of homr that fills the bar, 4 such readings of 37 were right, so a '
+         'reading matched by its place is no measure of another. On the development scores, in two groups, 10 wrong bars were made right and none stayed wrong, and '
+         '9 were made right and 7 stayed wrong, these empty before and with wrong notes now; no right one was made wrong. The place of the edge was not measured: 1 staff '
+         'spacing finds fewer bars, 3 the same. All this says only that nothing got worse; whether it is right on other scores is to be seen on those)',
+         thresholds=[('edge', 2, 'staff spacing', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'length'], makes='fill')
 register('homr-silent',
          'a bar homr left empty is no reading of homr, not a reading of silence (the bar stays unsure)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=[], makes='fill')
