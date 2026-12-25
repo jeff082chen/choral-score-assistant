@@ -573,6 +573,32 @@ _N = {w: n for ws, n in (('two', 2), ('three', 3), ('four', 4), ('five', 5), ('s
 TIMES_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(' + '|'.join(rules.words('direction-order', 'numbers')) + r')\s+times|(' + '|'.join(rules.words('direction-order', 'nth')) + r')\s+time)(?![A-Za-z])')
 # "2nd time only", "2x only", "only the last time": who sings, some of the times. "for rehearsal only" is none
 ONLY_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(?P<n>' + '|'.join(rules.words('direction-only', 'before')) + r')\s*(?:time)?\s*only|only\s+(?:for\s+|on\s+)?(?:the\s+)?(?P<m>' + '|'.join(rules.words('direction-only', 'after')) + r')\s+time)(?![A-Za-z])')
+
+
+_HAN = '\u3040-\u30ff\u4e00-\u9fff\uff11-\uff19'
+
+
+def _ways(name):
+    """the ways to print one kind of such words (rules.py, direction-only) as one pattern; which time it is stands in a group n0, n1 ..."""
+    out = []
+    for i, w in enumerate([w for n in (name, f'{name}, unverified') if ('direction-only', n) in rules.WORDS for w in rules.words('direction-only', n)]):
+        w = w.replace('{n}', f'(?P<n{i}>' + '|'.join(rules.words('direction-only', 'nth')) + ')').replace('{x}', f'n{i}')
+        # between Han characters and kana the text reading may put blanks
+        out.append(re.sub(f'(\\[[^\\]]*[{_HAN}][^\\]]*\\]|[{_HAN}])(\\?)?', lambda m: f'(?:{m.group(1)}\\s*)' + (m.group(2) or ''), w))
+    return re.compile(r'(?i)(?<![A-Za-z0-9])(?:' + '|'.join(out) + r')(?![A-Za-z])')
+
+
+MORE_WORDS = [(k, _ways(k)) for k in ('rests', 'that time', 'on the repeat', 'after the jump', 'every time', 'that time, alone')]
+_NTH_OF = {w: n for ws, n in (('first ist lst prima ersten premiere première 一', 1), ('second seconda zweiten deuxieme deuxième seconde 二 兩 两', 2),
+                              ('third terza dritten troisieme troisième 三', 3), ('fourth 四', 4), ('last ultima letzten derniere dernière 最後', 'last')) for w in ws.split()}
+
+
+def _nth(text):
+    """which time a word names: 1 ... 9, 'last', or None where it was read as something else"""
+    t = re.sub(r'\s?x$', '', text.lower().strip())
+    return _NTH_OF.get(t) or (int(t[0]) if t[0].isdigit() else None)
+
+
 # D.S. and D.C. only together with where they end: a note is easily read as "dS"
 JUMP_WORDS = re.compile(r'(?i)(?<![A-Za-z])(' + '|'.join(rules.words('direction-order', 'jumps')) + r')\s+al\s+(fine|coda)(?![A-Za-z])')
 
@@ -580,6 +606,12 @@ JUMP_WORDS = re.compile(r'(?i)(?<![A-Za-z])(' + '|'.join(rules.words('direction-
 def _on_a_line(ws, line):
     h = max(1.0, max(w[5] - w[3] for w in ws)); y = [(w[3] + w[5]) / 2 for w in ws]
     return max(y) - min(y) < line * h
+
+
+def _beside(ws, words, line):
+    """whether another word stands on the line of these, nearer than two of their heights"""
+    h = max(1.0, max(w[5] - w[3] for w in ws)); y = (min(w[3] for w in ws) + max(w[5] for w in ws)) / 2; a, b = min(w[2] for w in ws), max(w[4] for w in ws)
+    return any(re.search(r'[^\W\d_]{2}', v[0]) and v not in ws and abs((v[3] + v[5]) / 2 - y) < line * h and max(v[2] - b, a - v[4]) < rules.value('direction-only', 'alone') * h for v in words)
 
 
 def _over(w, systems, page):
@@ -633,15 +665,18 @@ def printed(words_by_page, systems):
                 here = _over(whole, systems, page)
                 out.append(dict(kind='jump', page=page, text=m.group(0), to='start' if re.match(r'(?i)d\W*c|da\s', m.group(1)) else 'sign',
                                 then=m.group(2).lower(), **(dict(system=here[0], col=here[1]) if here else {})))
-        for m in ONLY_WORDS.finditer(text) if only else ():
-            ws = of(m)
-            if not _on_a_line(ws, line_only):
-                continue
-            here = _staff_under((None, None, min(w[2] for w in ws), min(w[3] for w in ws), max(w[4] for w in ws), max(w[5] for w in ws)), systems, page)
-            n = (m.group('n') or m.group('m')).lower(); n = re.sub(r'\s?x$', '', n)
-            if here:
-                out.append(dict(kind='only', page=page, text=m.group(0), system=here[0], staff=here[1], col=here[2],
-                                times='last' if n == 'last' else _NTHS.get(n) or (int(n[0]) if n[0].isdigit() else 1 if n in ('ist', 'lst') else None)))
+        taken = []
+        for kind, pattern in [('only', ONLY_WORDS), *MORE_WORDS] if only else ():
+            for m in pattern.finditer(text):
+                ws = of(m)
+                if not _on_a_line(ws, line_only) or any(m.start() < b and a < m.end() for a, b in taken) or kind == 'that time, alone' and _beside(ws, words, line_only):
+                    continue
+                taken.append((m.start(), m.end()))
+                here = _staff_under((None, None, min(w[2] for w in ws), min(w[3] for w in ws), max(w[4] for w in ws), max(w[5] for w in ws)), systems, page)
+                n = next((_nth(x) for x in m.groupdict().values() if x), None)
+                times = {'on the repeat': 2, 'after the jump': 'last', 'every time': 'every', 'that time, alone': _nth(m.group(0).split()[0]), 'rests': {1: 2, 2: 1}.get(n)}.get(kind, n)
+                if here:
+                    out.append(dict(kind='only', page=page, text=m.group(0).strip(), system=here[0], staff=here[1], col=here[2], times=times, **(dict(rests=n) if kind == 'rests' else {})))
     if any(d['kind'] == 'jump' for d in out):
         for page, words in sorted(words_by_page.items()):
             for w in words or []:
@@ -682,7 +717,7 @@ def only_open(directions, systems, voices, repeats, order):
     said = [(at[x['from']], at[x['to']], x['voices']) for x in (order or {}).get('only') or [] if x['from'] in at and x['to'] in at]
     out, closed = [], set()
     for n, (d, vs, b) in enumerate(found):
-        if n in closed or any(lo <= b <= hi and set(vs) & {w for v in names for w in singers(v, vs)} for lo, hi, names in said):
+        if n in closed or d['times'] == 'every' or any(lo <= b <= hi and set(vs) & {w for v in names for w in singers(v, vs)} for lo, hi, names in said):
             continue
         end = min([y for x, y in repeats if y >= b], default=None)
         i = min([i for i, (_, v, x) in enumerate(found) if x > b and v == vs and (end is None or x <= end)], key=lambda i: found[i][2], default=None)
@@ -705,9 +740,11 @@ def only_asked(open_, systems):
         return f'{i + 1} (page {page} system {[s["system"] for s in systems if s["page"] == page].index(int(m.group(2))) + 1} bar {int(m.group(3)) + 1})'
     for d, vs, b, end in open_:
         n = d['times']; nth = said_times(n if n == 'last' else [n]) if n else 'the Nth time'; who = ', '.join(vs)
+        then = f'If {who} should sing them only then' if 'rests' not in d else f'If {who} should rest there {said_times([d["rests"]]) if d["rests"] and d["rests"] != "last" else "that time"}' \
+            + (' and the bars are played twice' if n else '')
         qs.append(dict(kind='playing order', system=d['system'], page=d['page'], only=[b, end],
-                       note=f'"{d["text"]}" is printed over the staff of {who} at bar {said(b)}. The files sing these bars every time. If {who} should sing them only '
-                            f'then, answer "{who} sing{"s" * (len(vs) == 1)} bar{"" if end == b else "s"} {b + 1}{"" if end == b else f"-{end + 1}" if end is not None else "-M"} only {nth}"' + ('' if n else ', with N the number printed')
+                       note=f'"{d["text"]}" is printed over the staff of {who} at bar {said(b)}. The files sing these bars every time. {then}'
+                            f', answer "{who} sing{"s" * (len(vs) == 1)} bar{"" if end == b else "s"} {b + 1}{"" if end == b else f"-{end + 1}" if end is not None else "-M"} only {nth}"' + ('' if n else (', with N the number printed' if 'rests' not in d else ', with N the times it does sing'))
                             + (f'. Please look where it ends: bar {said(end)} is only a suggestion, and such a suggestion was right at 3 of the 5 places it was tried on. '
                                'Put the last bar that is meant in its place' if end is not None else ', with M the last bar that is meant')
                             + f'. Without an answer nothing is changed. {COUNTED}'))

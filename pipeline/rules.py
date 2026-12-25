@@ -351,6 +351,8 @@ register('own-note-first',
          'keeps both, and they are listed. Of notes that are all its own the lowest stays in one line, as before',
          thresholds=[], reads=['adopted'], evidence=['voices'], makes='mark')
 
+LOOKED_UP = 'listed before the pages were looked through for them, and found described in public: '
+FROM_KNOWLEDGE = 'UNVERIFIED: common ways to print it as far as is known, for which no public description was found; listed before the pages were looked through for them'
 WORDS_SEEN = 'put together after the pages of the development scores had been seen, and scores later looked at for this too: it says how those print it, not how every score does'
 register('direction-order',
          'words on a page about how often a repeat is played or where to jump ("three times", "D.S. al Fine") say an order the files do not play by '
@@ -371,12 +373,36 @@ register('direction-only',
          'the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on one line and belong to the first staff down the page. '
          'Where it ends is not printed: the bar in the question is a suggestion and is said to be one '
          '(on all the scores looked at 6 such passages in 5 scores were known from the pages, and 5 of them are asked about, the other being a footnote in Japanese that was not read; '
-         '6 questions in all, 1 of them needless: there the words speak of a slide. The suggested end was right at 3 of 5, and its rule was chosen after these were seen)',
+         '6 questions in all, 1 of them needless: there the words speak of a slide. The suggested end was right at 3 of 5, and its rule was chosen after these were seen. '
+         'The other ways to print it, in six languages, were added later: on the development scores they ask nothing more, one of the questions names one more staff with the same words, and there is no example of any of them. '
+         'Whether they are of use is not known: tried on drawn pages alone. Chinese and Japanese are read only where the language of the run (--lang) has them)',
          thresholds=[('line', 1, 'height of the tallest of the words: how far their middles may lie apart on one line', UNMEASURED),
-                     ('over', 9, 'staff spacing above a staff: how far up a direction over it stands', UNMEASURED)],
+                     ('over', 9, 'staff spacing above a staff: how far up a direction over it stands', UNMEASURED),
+                     ('alone', 2, 'height of the words: another word nearer than this stands beside them', UNMEASURED)],
          reads=['adopted'], evidence=['page-text', 'voices', 'answers'], makes='prompt',
          words=[('before', ('1st', 'ist', 'lst', '2nd', '3rd', '4th', 'first', 'second', 'third', 'fourth', 'last', r'[1-9o]\s?x'), WORDS_SEEN + '; ist, lst and ox are readings of 1st and of 2x'),
-                ('after', ('1st', '2nd', '3rd', '4th', 'first', 'second', 'third', 'fourth', 'last'), WORDS_SEEN)])
+                ('after', ('1st', '2nd', '3rd', '4th', 'first', 'second', 'third', 'fourth', 'last'), WORDS_SEEN),
+                # {n}: which time, one of 'nth' (between it and the word behind it a blank may be missing, and stand between any two Han characters or kana)
+                ('nth', (r'[1-9]\s?(?:st|nd|rd|th)', r'[1-9]\s?[ªº°]', r'[1-9]\s?(?:a|da|e|me|re|ere|er|eme|ère|ème)\b', r'[1-9]\s?\.', 'first', 'second', 'third', 'fourth', 'last', 'prima', 'seconda', 'terza', 'ultima',
+                         'ersten', 'zweiten', 'dritten', 'letzten', 'premi[eè]re', 'deuxi[eè]me', 'seconde', 'troisi[eè]me', 'derni[eè]re', '[1-9１-９]', '[一二兩两三四]', '最後'), 'numbers and ordinals of the languages, with the ending of a figure as it may be printed or read; which of them stand in such words was not looked up: UNVERIFIED'),
+                ('rests', (r'(?:tacet|tacit)\s+(?:on\s+)?(?:the\s+)?{n}\s*times?', r'{n}\s*times?,?\s+(?:tacet|tacit)', r'(?:tacet|tacit)\s+(?P<{x}>[1-9])\s?x', r'(?P<{x}>[1-9])\s?x\s*(?:tacet|tacit)'),
+                 LOOKED_UP + '"tacet 1st time", "1x tacet", "2x tacet" (learnmusictheory.net on repeat signs, the MuseScore forum, Kotobank)'),
+                ('rests, unverified', (r'tacet\s+(?:la\s+)?{n}\s*volta', r'(?:la\s+)?{n}\s*volta,?\s+tacet',        # Italian
+                                       r'{n}\s*mal\s+tacet', r'tacet\s+(?:beim\s+)?{n}\s*mal', r'tacet\s+(?:[aà]\s+)?(?:la\s+)?{n}\s*fois', r'(?:la\s+)?{n}\s*fois,?\s+tacet',        # German, French
+                                       r'第?{n}(?:次|遍)不(?:要)?(?:唱|奏)', r'第?{n}(?:次|遍)(?:休息|休止)', r'{n}回目(?:は|わ)?(?:休み|休止|tacet)'), FROM_KNOWLEDGE),
+                ('that time', (r'(?:(?:al)?la\s+)?{n}\s*volta', r'{n}回目(?:のみ|だけ)'),
+                 LOOKED_UP + 'prima and seconda volta as the first and second time (the glossary of beethoven.de, Merriam-Webster), the Japanese for "2nd time only" (glossaries for wind bands)'),
+                ('that time, unverified', (r'(?:play|sing|solo|enter)s?\s+(?:only\s+)?(?:on\s+)?(?:the\s+)?{n}\s*times?', r'on\s+(?:the\s+)?{n}\s*times?',        # English
+                                           r'(?:solo|solamente|soltanto)\s+(?:(?:al)?la\s+)?{n}\s*volta', r'(?:(?:al)?la\s+)?{n}\s*volta\s+(?:sola|solo|soltanto)', r'(?:nur\s+|erst\s+)?beim\s+{n}\s*mal',        # Italian, German
+                                           r'(?:seulement\s+)?(?:[aà]\s+)?(?:la\s+)?{n}\s*fois(?:\s+seulement)?',        # French
+                                           r'第{n}(?:次|遍)(?:才|再)?(?:唱|奏(?!\s*完)|加入)', r'(?:只|僅|仅)(?:在)?(?:唱|奏)?第{n}(?:次|遍)', r'{n}回目から'), FROM_KNOWLEDGE),
+                ('that time, alone, unverified', (r'(?:2\s?nd|second|last)\s+time',), FROM_KNOWLEDGE + '. Only where no other word stands beside it: words of lyrics too. Not "1st time", which names a first ending, nor the third and later ones, which say how often'),
+                ('on the repeat, unverified', (r'(?:(?:play|sing|enter|only)s?\s+)?on\s+(?:the\s+)?repeat', r'repeat\s+only', r'(?:nur\s+|erst\s+)?bei\s+(?:der\s+)?wiederholung', r'(?:seulement\s+)?[aà]\s+la\s+reprise(?:\s+seulement)?',
+                                               r'(?:反覆|反復|反复)(?:時|时)(?:才)?(?:加入|唱|奏)', r'(?:繰り?返し?|くり返し?|くりかえし|リピート)(?:時|のとき|の時)(?:のみ|だけ)?'), FROM_KNOWLEDGE),
+                ('after the jump, unverified', (r'(?<!repeat )(?<!repeats )(?:(?:play|sing|only)\s+)?on\s+(?:the\s+)?d\s?\.?\s?[sc]\b\.?', r'd\s?\.\s?[sc]\s?\.?\s+only'),
+                 FROM_KNOWLEDGE + '. Not "no repeats on D.S.", which says how the bars are played and not who sings'),
+                ('every time, unverified', (r'both\s+times', r'(?:le\s+)?due\s+volte', r'beide\s+male', r'les\s+deux\s+fois', r'(?:兩|两|二)(?:次|遍)(?:都|皆|均)(?:唱|奏)'),
+                 FROM_KNOWLEDGE + '. Asks nothing: it says that such words before it over the same staff no longer hold')])
 register('direction-who',
          'a name of a voice printed over a staff inside a line of music says that somebody else sings from there, or joins: where the staff is not given to '
          'that voice, it is put to the user with an answer to copy, and without an answer nothing is changed. A text is such a name only where nothing stands beside the names but the words '

@@ -55,6 +55,7 @@ WAITING = 3      # exit code: the reading is shown, the run waits for the user
 NO_AUDIO = 4     # exit code (export.NO_AUDIO, and the run's): all is written but the audio asked for (out/report.md says why)
 NO_TEXT = 5      # exit code: all is written, but tesseract lacks the language pack of --lang: no text was read (ocr.py)
 NO_AUDIO_NO_TEXT = 6
+HAN_WORDS = 'Words such as "2nd time only" are asked about in Chinese and Japanese too, but such words are read only where --lang has the language they are printed in (for example --lang eng+chi_tra, --lang eng+jpn).'
 OCR_KEYS = ('fuse', 'percussion', 'voices')      # the steps of the table that read text with tesseract in --lang
 
 
@@ -740,7 +741,7 @@ def report(out, text=None):
     qs = json.load(open(qpath)) if os.path.exists(qpath) else []
     # known only now, after questions.md was written
     late = [f'- page {x["page"]}: {order_stopped(x)}' for x in [(exp.get('playing_order') or {}).get('stopped_at')] if x]
-    L += ['', '## Questions (out/questions.md shows each with its system)', ''] + late + [f'- page {q["page"]}: {q["note"]}' for q in qs] or ['- none']
+    L += ['', '## Questions (out/questions.md shows each with its system)', '', HAN_WORDS, ''] + late + [f'- page {q["page"]}: {q["note"]}' for q in qs] or ['- none']
     L += ['', '## Layout notes', ''] + [f'- page {f["page"]}: {f["note"]}' for f in voices['flags']] or ['- none']
     L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' for s in fused['systems'] for c in s['conflicts']]
     L += [f'- page {x["page"]} system {x["system"] + 1}: {questions.said_aside(x)}' for x in fused.get('set_aside') or []]

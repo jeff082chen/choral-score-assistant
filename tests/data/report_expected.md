@@ -62,6 +62,8 @@ More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and
 
 ## Questions (out/questions.md shows each with its system)
 
+Words such as "2nd time only" are asked about in Chinese and Japanese too, but such words are read only where --lang has the language they are printed in (for example --lang eng+chi_tra, --lang eng+jpn).
+
 - page 1: which voice is on staff 2?
 
 ## Layout notes
