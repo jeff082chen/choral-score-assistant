@@ -83,6 +83,11 @@ def slots(systems):
     return out
 
 
+def nth_time(x):
+    """', time 2 it is played' for a place in a bar that is played more than once (export.written_at), else nothing"""
+    return f', time {x["time"]} it is played' if x.get('time') else ''
+
+
 def numbers(systems):
     """-> for every system the number of each of its bars read from the page, counted from 1 through the piece with the
     bars of rest put in"""

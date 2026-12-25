@@ -504,6 +504,19 @@ def overlaps(notes):
     return sorted(set(out))
 
 
+def written_at(times, bars, order):
+    """the bars of the score that sound at these moments of the played time: [{bar (from 1), page}], and `time` where the
+    bar is played more than once: which of those times this is"""
+    out, starts, t = [], [], F(0)
+    for i in order:
+        starts.append(t); t += bars[i]['L']
+    for at in times:
+        k = max(n for n, start in enumerate(starts) if start <= at)      # by its place in the playing, not by its number: after a repeat the higher numbers have sounded
+        i = order[k]
+        out.append(dict(bar=i + 1, page=bars[i]['page'], **({'time': order[:k + 1].count(i)} if order.count(i) > 1 else {})))
+    return out
+
+
 def lines_of(notes, k, crossed=()):
     """The k lines of a part, top to bottom, each a single line of melody: no line holds two notes at a time. What the
     part sings undivided every line sings. Notes that begin together go to the lines that are free then, from the
@@ -1047,14 +1060,10 @@ def main():
                                  zip(tempo_map, tempo_map[1:] + [(total, 0)]) if t0 < total), 2))
     # Every voice file that is not a section's or a divided voice's whole is one line of melody. Where one still holds
     # two notes at a time (a chord one engine alone read, taken for a stray note), the place is listed.
-    starts, t = [], F(0)
-    for i in order:
-        starts.append((t, i)); t += bars[i]['L']
-    rep['two_notes_in_one_line'] = [
-        dict(voice=v, bar=max(i for t0, i in starts if t0 <= t) + 1 if starts else 1, page=bars[max(i for t0, i in starts if t0 <= t)]['page'] if starts else None)
-        for v in parts if v not in numbered and v not in voice_of.values() for t in overlaps(parts[v])]
+    rep['two_notes_in_one_line'] = [dict(voice=v, **x) for v in parts if v not in numbered and v not in voice_of.values()
+                                    for x in written_at(overlaps(parts[v]), bars, order)]
     for x in rep['two_notes_in_one_line']:
-        print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} holds two notes at once', file=sys.stderr)
+        print(f'CHECK bar {x["bar"]} (page {x["page"]}{playing_order.nth_time(x)}): {x["voice"]} holds two notes at once', file=sys.stderr)
     rep['systems_joined_by_hand'] = [dict(page=x['page'], system=x['system'] + 1, of=x['joined_by_hand']) for x in fused['systems'] if x.get('joined_by_hand')]
     # the playing order, where the user set it or the pages print words about it: how it is played, what is not followed
     left = playing_order.unanswered(voices.get('directions'), answers.get('order'))

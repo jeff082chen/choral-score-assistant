@@ -737,7 +737,7 @@ def report(out, text=None):
     if exp.get('tracks_share_a_channel'):
         L += ['', 'More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and a note both hold is cut when either ends).']
     L += ['', '## Voices that hold two notes at once (every voice file should be one line)', '']
-    L += [f'- bar {x["bar"]} (page {x["page"]}): {x["voice"]}' for x in exp.get('two_notes_in_one_line') or []] or ['- none']
+    L += [f'- bar {x["bar"]} (page {x["page"]}{playing_order.nth_time(x)}): {x["voice"]}' for x in exp.get('two_notes_in_one_line') or []] or ['- none']
     if exp.get('playing_order'):
         x = exp['playing_order']
         L += ['', '## Playing order', '', f'The bars are played in this order: {x["bars"]}.' + (f' Repeats after a jump: {"; ".join(x["repeats_after_a_jump"])}.' if x['repeats_after_a_jump'] else '')]
