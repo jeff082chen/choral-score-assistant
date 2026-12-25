@@ -5,7 +5,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules  # noqa: E402
 
-NAMES = {'note-between', 'own-note-first', 'tie-no-curve', 'rest-asked', 'first-ending', 'ending-longer', 'order-bound', 'reading-gap', 'other-reading', 'fermata-homr', 'cut-short', 'past-end', 'length-other', 'not-filled', 'drum-rest', 'staff-from-engine', 'join-groups', 'percussion-system', 'several-lines', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'first-column', 'repeat-sign', 'usual-carried',
+NAMES = {'direction-order', 'direction-only', 'direction-who', 'note-between', 'own-note-first', 'tie-no-curve', 'rest-asked', 'first-ending', 'ending-longer', 'order-bound', 'reading-gap', 'other-reading', 'fermata-homr', 'cut-short', 'past-end', 'length-other', 'not-filled', 'drum-rest', 'staff-from-engine', 'join-groups', 'percussion-system', 'several-lines', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'first-column', 'repeat-sign', 'usual-carried',
          'both-read-length', 'cut-to-metre', 'single-reading-length', 'keyboard-no-cross', 'usual-length', 'homr-silent',
          'undot', 'tenor-octave', 'octave-clef-image', 'clef-vote', 'second-reading', 'length', 'rest-or-notes', 'doubling',
          'fermata-vote', 'silent-bar', 'tie-union', 'slur-new-word', 'chord-tie', 'page-tie', 'voice-lines', 'ottava',
@@ -97,3 +97,23 @@ def test_the_rules_in_use_are_worked_out_from_the_environment():
     said = lambda **env: subprocess.run([sys.executable, '-c', "import rules; print(rules.on('rest-asked'), rules.on('doubling'))"], capture_output=True, text=True,
                                         env=dict({k: v for k, v in os.environ.items() if not k.startswith('CSA_')}, PYTHONPATH=os.path.dirname(rules.__file__), **env)).stdout.split()
     assert said() == ['False', 'True'] and said(CSA_USE_RULES='rest-asked') == ['True', 'True'] and said(CSA_SKIP_RULES='doubling') == ['False', 'False']
+
+
+@pytest.mark.parametrize('bad', [('names', ('a',)), ('names', ('a',), ''), ('', ('a',), 'seen'), ('names', (), 'seen'), ('names', 'abc', 'seen')])
+def test_a_list_of_words_without_words_or_without_a_source_is_refused(bad):
+    with pytest.raises(ValueError):
+        rules.register('test-rule', **dict(GOOD, words=[bad]))
+    assert 'test-rule' not in rules.REGISTRY
+
+
+def test_every_registered_list_of_words_is_the_one_the_code_uses():
+    import names_over, playing_order
+    of = lambda rule: {k: '|'.join(v) for (r, k), v in rules.WORDS.items() if r == rule}
+    who, order, only = of('direction-who'), of('direction-order'), of('direction-only')
+    assert {r for r, _ in rules.WORDS} == {'direction-who', 'direction-order', 'direction-only'}
+    assert dict(names_over._NAMES) == {k: v for k, v in who.items() if k not in ('beside', 'of its own')} and len(who) == 8
+    assert all(f'(?P<{k}>{v})' in names_over._WORD.pattern for k, v in names_over._NAMES)
+    assert f"(?:{who['beside']})*$" in names_over._WITH.pattern and names_over.SHORT == set(who['of its own'].split('|'))
+    assert f"({order.pop('numbers')})" in playing_order.TIMES_WORDS.pattern and f"({order.pop('nth')})" in playing_order.TIMES_WORDS.pattern
+    assert f"({order.pop('jumps')})" in playing_order.JUMP_WORDS.pattern and not order
+    assert f"(?P<n>{only.pop('before')})" in playing_order.ONLY_WORDS.pattern and f"(?P<m>{only.pop('after')})" in playing_order.ONLY_WORDS.pattern and not only

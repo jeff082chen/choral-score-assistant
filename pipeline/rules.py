@@ -28,6 +28,8 @@ A rule is registered with
   departs     (only where it is so) how the code departs from the reason, and why it is left so for now
   off         (only where it is so) why the rule is not in use unless asked for (CSA_USE_RULES=name,name): what was
               measured against it. The code and its tests stay, for when it is mended
+  words       (only where it looks for words on the page) every list of words it uses: (name, the words as patterns,
+              where they come from). The code takes them from here (words())
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
               of them off it decides more (the decisions that then appear under its name are expected)
 Where two readings of a bar differ and no rule decides between them (prefer-homr off), the reading that stands is
@@ -45,11 +47,11 @@ WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else
 FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
 EVIDENCE = WHERE | FIELDS | {'lyrics', 'page-text', 'time-signature', 'answers', 'model', 'voices'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave', 'prompt'}
-Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows off')
+Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows off words')
 REGISTRY = {}
 
 
-def register(name, why, thresholds, reads, evidence, makes, departs=None, follows=(), off=None):
+def register(name, why, thresholds, reads, evidence, makes, departs=None, follows=(), off=None, words=()):
     """enter a rule in the registry; anything missing or unknown is refused"""
     if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', name) or name in REGISTRY:
         raise ValueError(f'rule name {name!r}: empty, malformed or registered twice')
@@ -71,10 +73,13 @@ def register(name, why, thresholds, reads, evidence, makes, departs=None, follow
         raise ValueError(f'{name}: where the code departs from its reason, say how and why')
     if off is not None and (not isinstance(off, str) or not off.strip()):
         raise ValueError(f'{name}: a rule not in use says why')
+    for w in words:
+        if len(w) != 3 or not all(isinstance(x, str) and x.strip() for x in (w[0], w[2])) or not isinstance(w[1], tuple) or not w[1]:
+            raise ValueError(f'{name}: a list of words needs a name, the words and where they come from: {w!r}')
     if not set(follows) <= set(REGISTRY):
         raise ValueError(f'{name}: follows rules not registered before it: {sorted(set(follows) - set(REGISTRY))}')
     REGISTRY[name] = Rule(name, why, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(evidence), makes, departs,
-                          tuple(follows), off)
+                          tuple(follows), off, tuple(words))
 
 
 register('staff-from-engine',
@@ -346,6 +351,53 @@ register('own-note-first',
          'keeps both, and they are listed. Of notes that are all its own the lowest stays in one line, as before',
          thresholds=[], reads=['adopted'], evidence=['voices'], makes='mark')
 
+WORDS_SEEN = 'put together after the pages of the development scores had been seen, and scores later looked at for this too: it says how those print it, not how every score does'
+register('direction-order',
+         'words on a page about how often a repeat is played or where to jump ("three times", "D.S. al Fine") say an order the files do not play by '
+         'themselves: they are put to the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on '
+         'one line. "Fine" is a word of lyrics too: it counts only in a piece that prints a jump, over a system and with no other word beside it '
+         '(4 development scores print such words that were read, and nothing else was taken for them; the patterns were set on the same scores, so that is no test. '
+         'On the other scores looked at 2 print a jump that was read; what was missed there was not counted)',
+         thresholds=[('line', 1, 'height of the tallest of the words: how far their middles may lie apart on one line', UNMEASURED),
+                     ('over', 9, 'staff spacing above the first staff of a system: how far up a direction over it stands', UNMEASURED),
+                     ('clear', 1, 'staff spacing above the first staff: nearer than this it does not stand over it', UNMEASURED),
+                     ('alone', 2, 'height of the word Fine: a word nearer than this stands beside it', UNMEASURED)],
+         reads=[], evidence=['page-text', 'answers'], makes='prompt',
+         words=[('numbers', ('two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', '10', '[2-9]'), WORDS_SEEN + '. Not "3x" or "x 4": lyrics and notes were read as these'),
+                ('nth', ('third', '3rd', 'fourth', '4th', 'fifth', '5th', 'sixth', '6th'), WORDS_SEEN),
+                ('jumps', (r'd\s?[.,]\s?s\b\.?', r'ds\.?', r'dal\s+segno', r'd\s?[.,]\s?c\b\.?', r'dc\.?', r'da\s+capo'), 'the usual terms of notation and their abbreviations; only together with al Fine or al Coda, since notes are read as "dS"')])
+register('direction-only',
+         'words over a staff such as "2nd time only" say that its voice sings there some of the times only, while the files sing it every time: they are put to '
+         'the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on one line and belong to the first staff down the page. '
+         'Where it ends is not printed: the bar in the question is a suggestion and is said to be one '
+         '(on all the scores looked at 6 such passages in 5 scores were known from the pages, and 5 of them are asked about, the other being a footnote in Japanese that was not read; '
+         '6 questions in all, 1 of them needless: there the words speak of a slide. The suggested end was right at 3 of 5, and its rule was chosen after these were seen)',
+         thresholds=[('line', 1, 'height of the tallest of the words: how far their middles may lie apart on one line', UNMEASURED),
+                     ('over', 9, 'staff spacing above a staff: how far up a direction over it stands', UNMEASURED)],
+         reads=['adopted'], evidence=['page-text', 'voices', 'answers'], makes='prompt',
+         words=[('before', ('1st', 'ist', 'lst', '2nd', '3rd', '4th', 'first', 'second', 'third', 'fourth', 'last', r'[1-9o]\s?x'), WORDS_SEEN + '; ist, lst and ox are readings of 1st and of 2x'),
+                ('after', ('1st', '2nd', '3rd', '4th', 'first', 'second', 'third', 'fourth', 'last'), WORDS_SEEN)])
+register('direction-who',
+         'a name of a voice printed over a staff inside a line of music says that somebody else sings from there, or joins: where the staff is not given to '
+         'that voice, it is put to the user with an answer to copy, and without an answer nothing is changed. A text is such a name only where nothing stands beside the names but the words '
+         'listed here. How far it holds is not printed: the last bar in the question is a suggestion and is said to be one '
+         '(on all the scores looked at 13 questions in 4 scores, none needless: the staff was given to a wrong voice at each. 9 of the 11 places known from the pages are asked about, at the other 2 '
+         'the names were not read. 1 more place is missed: a name was read over a staff given to a wrong voice, and nothing is asked. '
+         'Names, words and the rule for the end were set after these scores had been seen, so none needless is no test)',
+         thresholds=[('join_back', 0.3, 'height of a word: how far the next word may begin before the end of the one before', UNMEASURED),
+                     ('join', 1.2, 'height of the words: the widest gap between two words of one text', UNMEASURED),
+                     ('line', 0.5, 'height of the words: how far their middles may lie apart on one line', UNMEASURED),
+                     ('two_lines', 2, 'height of the upper line: how far the second line of a name in two lines may stand below it, and to the side of its left end', UNMEASURED),
+                     ('above', 10, 'staff spacing above the first staff of a system, where no staff stands over it: names further up are not looked at', UNMEASURED),
+                     ('slack', 1, 'staff spacing: how far a name may stand to the right of the note it begins at, or to the left of its bar', UNMEASURED)],
+         reads=['adopted'], evidence=['page-text', 'voices', 'answers'], makes='prompt',
+         words=[('S', (r'sopr?(?:ano|ani)?s?',), WORDS_SEEN), ('Mz', (r'mezzos?(?:\s*-?\s*sopr?(?:ano)?s?)?',), WORDS_SEEN), ('A', (r'alt(?:o|i|us)?s?', r'contraltos?'), WORDS_SEEN),
+                ('T', (r'ten(?:or|ore|ori)?s?',), WORDS_SEEN), ('Bar', (r'barit?(?:one?)?s?',), WORDS_SEEN), ('B', (r'bass(?:es|i|o|us)?',), WORDS_SEEN),
+                ('beside', (r"[\s/&,+().:;'’\[\]-]", r'and\b', r'e\b', r'und\b', r'et\b', r'high\b', r'low\b', r'solo\b', r'soli\b', r'tutti\b', r'all\b', r'only\b', r'div\b', r'unis\b', r'legato\b',
+                            r'dolce\b', r'espress\b', r'cresc\b', r'dim\b', r'non\b', r'vib(?:rato)?\b', r'sempre\b', r'marcato\b', r'parts?\b', r'mp\b', r'mf\b', r'p\b', r'f\b', r'pp\b', r'ff\b', r'\d+\b'),
+                 WORDS_SEEN + ': what may stand beside the names'),
+                ('of its own', ('ten', 'alt', 'bar'), 'words that mean something else too (ten. is tenuto): a name only beside another one')])
+
 
 # The detectors: what the page image shows, measured where the engines do not tell or do not agree (pipeline/page_image.py,
 # and staves.py for the staves). A rule that looks at one names it in its evidence as image:<name>. A detector is
@@ -587,6 +639,7 @@ check_detectors()
 
 
 VALUES = {(r.name, t[0]): t[1] for r in REGISTRY.values() for t in r.thresholds}
+WORDS = {(r.name, w[0]): w[1] for r in REGISTRY.values() for w in r.words}
 RULES = {r.name: r.why for r in REGISTRY.values()}      # name -> reason, as dev/ablate.py lists them
 
 
@@ -603,6 +656,11 @@ SKIP = not_in_use(os.environ)
 def value(name, threshold):
     """the number a rule uses, from its registration: the one place it is written"""
     return VALUES[name, threshold]
+
+
+def words(name, which):
+    """a list of words a rule looks for, from its registration: the one place it is written"""
+    return WORDS[name, which]
 
 
 def on(name):

@@ -570,20 +570,20 @@ _N = {w: n for ws, n in (('two', 2), ('three', 3), ('four', 4), ('five', 5), ('s
 # notes read as text), nor "2nd time only", which changes who sings and not how often.
 # "repeat 2 times" has two meanings, 2 times in all or 2 more after the first (036 and 037 print it where the full score of
 # the same piece, 033, has "three times through"), so both are put to the user.
-TIMES_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(two|three|four|five|six|seven|eight|nine|ten|10|[2-9])\s+times|(third|3rd|fourth|4th|fifth|5th|sixth|6th)\s+time)(?![A-Za-z])')
+TIMES_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(' + '|'.join(rules.words('direction-order', 'numbers')) + r')\s+times|(' + '|'.join(rules.words('direction-order', 'nth')) + r')\s+time)(?![A-Za-z])')
 # "2nd time only", "2x only", "only the last time": who sings, some of the times. "for rehearsal only" is none
-ONLY_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(?P<n>1st|ist|lst|2nd|3rd|4th|first|second|third|fourth|last|[1-9o]\s?x)\s*(?:time)?\s*only|only\s+(?:for\s+|on\s+)?(?:the\s+)?(?P<m>1st|2nd|3rd|4th|first|second|third|fourth|last)\s+time)(?![A-Za-z])')
+ONLY_WORDS = re.compile(r'(?i)(?<![A-Za-z0-9])(?:(?P<n>' + '|'.join(rules.words('direction-only', 'before')) + r')\s*(?:time)?\s*only|only\s+(?:for\s+|on\s+)?(?:the\s+)?(?P<m>' + '|'.join(rules.words('direction-only', 'after')) + r')\s+time)(?![A-Za-z])')
 # D.S. and D.C. only together with where they end: a note is easily read as "dS"
-JUMP_WORDS = re.compile(r'(?i)(?<![A-Za-z])(d\s?[.,]\s?s\b\.?|ds\.?|dal\s+segno|d\s?[.,]\s?c\b\.?|dc\.?|da\s+capo)\s+al\s+(fine|coda)(?![A-Za-z])')
+JUMP_WORDS = re.compile(r'(?i)(?<![A-Za-z])(' + '|'.join(rules.words('direction-order', 'jumps')) + r')\s+al\s+(fine|coda)(?![A-Za-z])')
 
 
-def _on_a_line(ws):
+def _on_a_line(ws, line):
     h = max(1.0, max(w[5] - w[3] for w in ws)); y = [(w[3] + w[5]) / 2 for w in ws]
-    return max(y) - min(y) < h
+    return max(y) - min(y) < line * h
 
 
 def _over(w, systems, page):
-    """the system a word stands over, as a direction does: within 9 staff spaces over its first staff, and nearer to it
+    """the system a word stands over, as a direction does: not further up than one stands over its first staff, and nearer to it
     than to the system above -> (index of the system, the bar its middle stands over) or None"""
     y, x = (w[3] + w[5]) / 2, (w[2] + w[4]) / 2
     for si, s in enumerate(systems):
@@ -591,16 +591,16 @@ def _over(w, systems, page):
             continue
         top, sp = s['staves'][0]['top'], s['staves'][0]['spacing']
         before = max([o['staves'][-1]['bottom'] for o in systems if o['page'] == page and o.get('staves') and o['staves'][-1]['bottom'] < top], default=None)
-        if top - 9 * sp < y < top - sp and (before is None or top - y < y - before):
+        if top - rules.value('direction-order', 'over') * sp < y < top - rules.value('direction-order', 'clear') * sp and (before is None or top - y < y - before):
             ext = s.get('extents') or []
             return si, max([c for c, (a, _) in enumerate(ext) if a <= x] or [0])
     return None
 
 
 def _staff_under(w, systems, page):
-    """the staff a word stands over, any of a system: the first one down the page from it, within 9 staff spaces -> (system, staff, bar)"""
+    """the staff a word stands over, any of a system: the first one down the page from it, not further off than a direction stands -> (system, staff, bar)"""
     y, x = (w[3] + w[5]) / 2, (w[2] + w[4]) / 2
-    under = [(st['top'], si, k) for si, s in enumerate(systems) if s['page'] == page for k, st in enumerate(s.get('staves') or []) if st['top'] - 9 * st['spacing'] < y < st['top']]
+    under = [(st['top'], si, k) for si, s in enumerate(systems) if s['page'] == page for k, st in enumerate(s.get('staves') or []) if st['top'] - rules.value('direction-only', 'over') * st['spacing'] < y < st['top']]
     if not under:
         return None
     _, si, k = min(under)
@@ -611,30 +611,31 @@ def printed(words_by_page, systems):
     """the words about the playing order on the pages: words_by_page {page: [(text, confidence, x0, y0, x1, y1)]} ->
     [dict(kind 'times' | 'jump' | 'fine', page, text, and times | to, then | system, col)]. 'Fine' is looked for only in a
     piece that prints a jump, over a system and with no other word beside it: a word of the lyrics it can be too."""
-    out = []
+    out = []; order, only = rules.on('direction-order'), rules.on('direction-only')
+    line, line_only = rules.value('direction-order', 'line'), rules.value('direction-only', 'line')
     for page, words in sorted(words_by_page.items()):
         text, first = '', []
         for w in words or []:
             first.append(len(text)); text += w[0] + ' '
         def of(m, start=None):
             return [w for w, a in zip(words, first) if a < m.end() and a + len(w[0]) > (m.start() if start is None else start)]
-        for m in TIMES_WORDS.finditer(text):
-            if _on_a_line(of(m)):
+        for m in TIMES_WORDS.finditer(text) if order else ():
+            if _on_a_line(of(m), line):
                 n = (m.group(1) or m.group(2)).lower()
                 again = m.group(1) and re.search(r'(?i)(?<![A-Za-z])repeat\s+$', text[:m.start()])
-                again = again if again and _on_a_line(of(m, again.start())) else None
+                again = again if again and _on_a_line(of(m, again.start()), line) else None
                 out.append(dict(kind='times', page=page, text=(again.group(0) if again else '') + m.group(0), times=_N.get(n) or int(n),
                                 **(dict(again=True) if again else {})))
-        for m in JUMP_WORDS.finditer(text):
+        for m in JUMP_WORDS.finditer(text) if order else ():
             ws = of(m)
-            if _on_a_line(ws):
+            if _on_a_line(ws, line):
                 whole = (None, None, min(w[2] for w in ws), min(w[3] for w in ws), max(w[4] for w in ws), max(w[5] for w in ws))
                 here = _over(whole, systems, page)
                 out.append(dict(kind='jump', page=page, text=m.group(0), to='start' if re.match(r'(?i)d\W*c|da\s', m.group(1)) else 'sign',
                                 then=m.group(2).lower(), **(dict(system=here[0], col=here[1]) if here else {})))
-        for m in ONLY_WORDS.finditer(text):
+        for m in ONLY_WORDS.finditer(text) if only else ():
             ws = of(m)
-            if not _on_a_line(ws):
+            if not _on_a_line(ws, line_only):
                 continue
             here = _staff_under((None, None, min(w[2] for w in ws), min(w[3] for w in ws), max(w[4] for w in ws), max(w[5] for w in ws)), systems, page)
             n = (m.group('n') or m.group('m')).lower(); n = re.sub(r'\s?x$', '', n)
@@ -648,7 +649,7 @@ def printed(words_by_page, systems):
                     continue
                 h = max(1.0, w[5] - w[3])
                 beside = [v for v in words if v is not w and re.search(r'[^\W\d_]{2}', v[0]) and abs((v[3] + v[5]) / 2 - (w[3] + w[5]) / 2) < h
-                          and max(v[2] - w[4], w[2] - v[4]) < 2 * h]
+                          and max(v[2] - w[4], w[2] - v[4]) < rules.value('direction-order', 'alone') * h]
                 here = _over(w, systems, page)
                 if here and not beside:
                     out.append(dict(kind='fine', page=page, text='Fine', system=here[0], col=here[1]))

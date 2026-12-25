@@ -6,13 +6,14 @@ from fractions import Fraction as F
 
 import bars as BAR
 import places
+import rules
 
-_NAMES = (('S', r'sopr?(?:ano|ani)?s?'), ('Mz', r'mezzos?(?:\s*-?\s*sopr?(?:ano)?s?)?'), ('A', r'alt(?:o|i|us)?s?|contraltos?'), ('T', r'ten(?:or|ore|ori)?s?'), ('Bar', r'barit?(?:one?)?s?'), ('B', r'bass(?:es|i|o|us)?'))
+_NAMES = tuple((v, '|'.join(rules.words('direction-who', v))) for v in ('S', 'Mz', 'A', 'T', 'Bar', 'B'))
 _WORD = re.compile(r"(?i)(?P<plus>\+\s*(?:\d+\s+)?)?(?:(?<![A-Za-z])|(?<=sopr[jil|]))(?:(?P<nth>1st|Ist|2nd)\s+)?(?:" + '|'.join(f'(?P<{v}>{p})' for v, p in _NAMES) + r")(?=[jil|]alt|[^a-z]|$)[jil|]?[.,]?\s*(?P<n>[12](?![0-9]))?(?:['’]?s\b)?")
-_WITH = re.compile(r"(?i)^(?:[\s/&,+().:;'’\[\]-]|and\b|e\b|und\b|et\b|high\b|low\b|solo\b|soli\b|tutti\b|all\b|only\b|div\b|unis\b|legato\b|dolce\b|espress\b|cresc\b|dim\b|non\b|vib(?:rato)?\b|sempre\b|marcato\b|parts?\b|mp\b|mf\b|p\b|f\b|pp\b|ff\b|\d+\b)*$")     # what may stand beside the names
+_WITH = re.compile('(?i)^(?:' + '|'.join(rules.words('direction-who', 'beside')) + ')*$')     # what may stand beside the names
 _VOICE = re.compile('(?:' + '|'.join(f'(?P<{v}>{v}|(?i:{p}))' for v, p in _NAMES) + r')\s*(?P<n>[12])?(?![A-Za-z0-9])')        # a voice as answers and the program name it
 LEFT = re.compile(r'(?i)\W*(?:[SATB]|MS|CT|' + '|'.join(p for _, p in _NAMES) + r')(?![A-Za-z])')       # a name at the left end of a staff
-SHORT = {'ten', 'alt', 'bar'}        # a word of its own too (ten. = tenuto): a name only beside another one
+SHORT = set(rules.words('direction-who', 'of its own'))        # a word of its own too (ten. = tenuto): a name only beside another one
 
 
 def named(text):
@@ -27,17 +28,17 @@ def named(text):
 
 def runs(words):
     """the words of a page put together as they stand beside each other on a line -> [(text, x0, y0, x1, y1)]"""
-    out = []
+    back, gap, line, two = rules.value('direction-who', 'join_back'), rules.value('direction-who', 'join'), rules.value('direction-who', 'line'), rules.value('direction-who', 'two_lines'); out = []
     for w in sorted(words, key=lambda w: w[2]):
         h = w[5] - w[3]; y = (w[3] + w[5]) / 2
         for r in out:
-            if r[3] - 0.3 * h <= w[2] <= r[3] + 1.2 * max(h, r[4] - r[2]) and abs(y - r[5]) < 0.5 * max(h, r[4] - r[2]):
+            if r[3] - back * h <= w[2] <= r[3] + gap * max(h, r[4] - r[2]) and abs(y - r[5]) < line * max(h, r[4] - r[2]):
                 r[0] += ' ' + w[0]; r[2] = min(r[2], w[3]); r[4] = max(r[4], w[5]); r[3] = w[4]; r[5] = y; break
         else:
             out.append([w[0], w[2], w[3], w[4], w[5], y])
     out.sort(key=lambda r: r[2]); lines = []
     for r in out:           # a name in two lines ("TENORS / and BASSES")
-        over = next((o for o in lines if abs(o[1] - r[1]) < 2 * (o[4] - o[2]) and 0 < r[2] - o[2] < 2 * (o[4] - o[2]) and named(o[0]) and named(r[0])), None)
+        over = next((o for o in lines if abs(o[1] - r[1]) < two * (o[4] - o[2]) and 0 < r[2] - o[2] < two * (o[4] - o[2]) and named(o[0]) and named(r[0])), None)
         if over:
             over[0] += ' ' + r[0]; over[3] = max(over[3], r[3]); over[4] = r[4]
         else:
@@ -56,15 +57,17 @@ def same(name, voice):
 
 def printed(words_by_page, systems):
     """-> [dict(page, system, staff, col, x, text, names, joins)]: the names over each staff, from its left end on, nearer to it than to the staff above"""
+    if not rules.on('direction-who'):
+        return []
     out = []
     for si, s in enumerate(systems):
         for k, st in enumerate(s.get('staves') or []):
-            up = s['staves'][k - 1]['bottom'] if k else st['top'] - 10 * st['spacing']
+            up = s['staves'][k - 1]['bottom'] if k else st['top'] - rules.value('direction-who', 'above') * st['spacing']
             near = [w for w in words_by_page.get(s['page']) or [] if up < (w[3] + w[5]) / 2 < st['top'] and w[2] > st['x0'] and (not k or st['top'] - (w[3] + w[5]) / 2 < (w[3] + w[5]) / 2 - up)]
             for text, x0, y0, x1, y1 in runs(near):
                 got = named(text)
                 if got:
-                    out.append(dict(kind='who', page=s['page'], system=si, staff=k, x=x0, col=max([c for c, (a, _) in enumerate(s.get('extents') or []) if a <= x0 + st['spacing']] or [0]), text=text, names=got[0], joins=got[1]))
+                    out.append(dict(kind='who', page=s['page'], system=si, staff=k, x=x0, col=max([c for c, (a, _) in enumerate(s.get('extents') or []) if a <= x0 + rules.value('direction-who', 'slack') * st['spacing']] or [0]), text=text, names=got[0], joins=got[1]))
     return sorted(out, key=lambda d: (d['system'], d['staff'], d['x']))
 
 
@@ -79,7 +82,7 @@ def notes(s, k):
 
 def first_note(s, k, col, x):
     """the first note after printed words at x in bar col -> (bar, onset), None if none follows in the system. Without the places of the notes in the bar, its first one"""
-    slack = s['staves'][k]['spacing']
+    slack = rules.value('direction-who', 'slack') * s['staves'][k]['spacing']
     return next(((c, o) for c, o, _, at in notes(s, k) if c > col or c == col and (at is None or at > x - slack)), None)
 
 
