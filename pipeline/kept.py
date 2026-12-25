@@ -11,12 +11,13 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
   slots     every bar by its place, in the order it was counted (playing_order.slots)
   ranges    the ranges of bars kept by number, each with the places of the bars it was written for; stopped: those the run stopped for
   shown     the systems as fuse.py found them (places.py): how many bars, where the staves are, how they were read
-  places    every answer kept by its place, with the systems it was given for; passed_over: those not used that the user has let go
+  places    every answer kept by its place, with the systems it was given for; passed_over: those not used that the user has let go,
+            also the entries of answers.json in no form that is read (answer_form.py)
 
 No record means it is not known what was confirmed, which is taken as not confirmed."""
 import hashlib, json, os, re
 import bars as BAR
-import places, playing_order
+import answer_form, places, playing_order
 from jsonio import dump_atomic
 
 FILE = 'kept.json'
@@ -79,7 +80,7 @@ def moved(about, text, at, slots):
                                         f'The bars this was written for are counted {", ".join(map(str, now))} now')
 
 
-def check(out_dir, pages, answers, go=False, answered=False, keep=True):
+def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=()):
     """May the run go on? go: --go; answered: the user gave an answer in this run. -> (yes or no, what to tell the user where not)"""
     path = os.path.join(out_dir, 'work', FILE)
     was = json.load(open(path)) if os.path.exists(path) else None
@@ -115,16 +116,24 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True):
             unknown[name] = places.told(name, value, where, 'it is not known which reading of the pages this was given for', now_there)
         at_place[name] = dict(said=value, at=at)
         out += [name] if why and name not in lost else []
+    # the entries of answers.json in no form that is read (answer_form.split): the run stops once for each as it stands, whatever the pages are
+    odd = answer_form.told(unread, json.load(open(os.path.join(out_dir, 'work', 'voices.json'))), now_there, slots) if unread else {}
+    past = {k for k in odd if was and (k in was.get('passed_over', ()) or go and k in was['stopped'])}
+    out += past; odd = {k: v for k, v in odd.items() if k not in past}
     # the reading. An answer changed since then may have changed the reading: then only the pages are compared
     confirmed = bool(answers.get('confirmed')); same = bool(was) and was['answers'] == mine
     other = unlike(was['reading'], now, only_pages=not same) if was else []
     since = bool(was) and (was['passed'] or answered or not was['confirmed'])         # confirmed since the run last stopped
     right = go or confirmed and since and not other
-    yes = right and not (stop or lost or unknown)
+    yes = right and not (stop or lost or unknown or odd)
     if keep:
-        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown]), shown=now_there, places=at_place,
+        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd]), shown=now_there, places=at_place,
                          passed_over=sorted(out)), path, ensure_ascii=False, indent=1)
     said = []
+    if odd:
+        said += ['These entries of answers.json are NOT used, because the program does not read them as they are written:'] + [f'- {x}' for x in odd.values()] + [
+            *(['"confirmed" does not cover this: the reading above was made without them.'] if confirmed else []),
+            'Answer again where they still hold, or run with --go to go on without them. The file is left as it is.', '']
     if stop:
         said += ['Your answers name these bars by number, and the numbers may not be right any more:'] + [f'- {x}' for x in stop.values()] + [
             'Correct them in answers.json, or leave them if they are right as they stand; then run with --go.', '']

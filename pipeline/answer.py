@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import gm, guide, names_over, omr, places, playing_order, questions, was_is
+import answer_form, gm, guide, names_over, omr, places, playing_order, questions, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -552,7 +552,7 @@ def main():
     text = reading(fused, voices, qs, percussion)
     known = set(voices['voices'])
     # an answer whose place is not the same now (places.py) is held apart: what the user says now is not laid over it
-    out, lost = places.in_force(questions.load_answers(a.job), work); held = questions.load_answers(a.job)
+    out, lost = places.in_force(questions.load_answers(a.job), work); held, unread = questions.read_answers(a.job)
     state = '\n'.join(f'- {n}: kind "{v["kind"]}", group "{v.get("group", "")}", bars "{v.get("bars", "")}", timbre "{v.get("timbre", "")}"'
                       for n, v in (out.get('voices') or {}).items()) or '(none)'
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
@@ -656,7 +656,7 @@ def main():
     out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed
     out['unclear'] = ans['unclear']
     places.with_these(out, held, lost)
-    dump_atomic(out, os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
+    dump_atomic(answer_form.put_back(out, unread), os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
     print('Understood from your answer:')
     for name in voices['voices']:
         v = kinds.get(name)

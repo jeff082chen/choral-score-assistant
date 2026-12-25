@@ -48,7 +48,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import places, playing_order, questions  # noqa: E402
+import answer_form, places, playing_order, questions  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -418,10 +418,10 @@ def main():
     apath = os.path.join(a.out, 'answers.json')
 
     def options():      # kinds of notation Audiveris reads only when told to: answers.json "reading_options"
-        return sorted((json.load(open(apath)) if os.path.exists(apath) else {}).get('reading_options') or [])
+        return sorted(questions.load_answers(job).get('reading_options') or [])
 
     def settings():     # what the user set in their answer: answers.json "settings" (questions.py SETTINGS)
-        return (json.load(open(apath)) if os.path.exists(apath) else {}).get('settings') or {}
+        return questions.load_answers(job).get('settings') or {}
 
     def read():
         sw = ['--switches', ','.join(options())]
@@ -466,9 +466,9 @@ def main():
     ask = [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')]
     step('6b questions', ask, ok_codes=(0, 3), key='questions')
     import kept
-    answers = questions.load_answers(job)
+    answers, unread = questions.read_answers(job)
     # what was confirmed, and whether it is still what is there (kept.py). A dry run looks and keeps nothing
-    on, told = kept.check(a.out, a.pages, answers, a.go, bool(a.answer), keep=KEEP)
+    on, told = kept.check(a.out, a.pages, answers, a.go, bool(a.answer), keep=KEEP, unread=unread)
     if not on:
         if answers.get('confirmed'):    # the questions that a confirmed reading no longer lists are shown again
             step('6b questions', ask + ['--not-confirmed'], ok_codes=(0, 3))
@@ -638,7 +638,7 @@ def whole(a):
 
 
 def report(out, text=None):
-    answers, left_out = places.in_force(questions.load_answers(os.path.join(out, 'job.json')), os.path.join(out, 'work'))
+    answers, unread = questions.read_answers(os.path.join(out, 'job.json')); answers, left_out = places.in_force(answers, os.path.join(out, 'work'))
     fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), answers)
     left_out = {**left_out, **places.no_voice(answers, json.load(open(os.path.join(out, 'work', 'voices.json')))['voices'])}
     no = playing_order.numbers(fused['systems'])
@@ -658,7 +658,9 @@ def report(out, text=None):
                 if b['status'] in ('prior', 'single-invalid', 'missing'):
                     unc.append((no[si][c], '+'.join(role['voices']), s['page'], b['status']))
     n = sum(st.values())
-    L = ['# Run report', ''] + (['## ANSWERS OF YOURS THAT WERE NOT USED', '', 'The systems they were given for are not the same now. Give them again if they still hold:', '']
+    unread = answer_form.told(unread, voices, places.found(os.path.join(out, 'work')) or {}, playing_order.slots(fused['systems']))
+    L = ['# Run report', ''] + (['## ENTRIES OF answers.json THAT WERE NOT USED', '', 'The program does not read them as they are written. Answer again where they still hold:', '']
+                                + [f'- {x}' for x in unread.values()] + [''] + ([] if left_out else ['## The run', '']) if unread else []) + (['## ANSWERS OF YOURS THAT WERE NOT USED', '', 'The systems they were given for are not the same now. Give them again if they still hold:', '']
                                 + [f'- {x}' for x in left_out.values()] + ['', '## The run', ''] if left_out else []) + [
          f'- Voices: {", ".join(voices["voices"])}', f'- Bars: {exp["bars"]} written, {exp["bars_played"]} played with repeats',
          f'- Tempo: {exp["tempo"]} ({exp["tempo_source"]}); marks at bars {exp["tempo_marks"]}',

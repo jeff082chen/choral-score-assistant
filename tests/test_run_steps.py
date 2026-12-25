@@ -95,7 +95,7 @@ def test_a_changed_engine_reading_runs_again_what_reads_it_but_not_the_engine(tm
 def test_a_changed_answer_runs_again_from_the_fusion_on(tmp_path, monkeypatch):
     out = _piece(tmp_path)
     run_once(out, monkeypatch)
-    (out / 'answers.json').write_text(json.dumps(dict(staves={'p1': 'S'})))
+    (out / 'answers.json').write_text(json.dumps(dict(systems={'p1.s0': dict(staves=['S'])})))
     assert run_once(out, monkeypatch) == ['5 fuse', '5b percussion staves', '6 voices', '6b questions', '8 export',
                                           '8b list the bars that need review']
 

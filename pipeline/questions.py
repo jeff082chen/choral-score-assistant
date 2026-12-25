@@ -22,7 +22,7 @@ The answers go into answers.json next to JOB.json (voices.py and export.py read 
    "unpitched": "T2:9-40,B2:1-8",                                   voices without pitch, with written bars
    "settings": {"lyrics_language": "客語", "hakka_accent": "hailu"},  SETTINGS below; questions.md lists them with their values
    "confirmed": true}                                               the reading is right as it now stands: run.py goes on
-An answered question is not asked again.
+An answered question is not asked again. An entry in another form is not used, and the run stops once to say so (answer_form.py).
 """
 import argparse, glob, collections, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,7 +30,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import names_over, places, playing_order  # noqa: E402
+import answer_form, names_over, places, playing_order  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
@@ -80,8 +80,14 @@ def layout_key(row):
 
 
 def load_answers(job_path):
+    """the user's answers in the forms the program reads (answer_form.py)"""
+    return read_answers(job_path)[0]
+
+
+def read_answers(job_path):
+    """-> (the user's answers, the entries of answers.json that are in no form the program reads: answer_form.split)"""
     p = os.path.join(os.path.dirname(os.path.abspath(job_path)), 'answers.json')
-    return json.load(open(p)) if os.path.exists(p) else {}
+    return answer_form.split(json.load(open(p)) if os.path.exists(p) else {})
 
 
 def answers_in_force(job_path, work):

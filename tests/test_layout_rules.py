@@ -148,15 +148,6 @@ def test_an_answer_that_a_group_reaches_out_of_stops_the_run():
         with pytest.raises(fuse.JoinAnswer) as e:
             _told(sts, groups, said)
         assert said in str(e.value) and e.value.code
-    with pytest.raises(fuse.JoinAnswer):                               # the run stops with it: nothing is fused
-        fuse.joins_of({'joins': ['p1.st0-1', 'staves 0 to 1']}, 1)
-
-
-def test_an_answer_in_the_old_form_is_refused_with_how_to_write_it():
-    for page in (1, 5):                                                 # on every page, not only its own
-        with pytest.raises(fuse.JoinAnswer) as e:
-            fuse.joins_of({'joins': ['p5.st0-1', 'p5.g0']}, page)
-        assert "'p5.g0'" in str(e.value) and 'joins_to_staves' in str(e.value)
 
 
 # bar-count, image-bar-lines

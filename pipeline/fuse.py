@@ -59,6 +59,7 @@ import decisions  # noqa: E402
 import bar_text  # noqa: E402
 import bars as BAR  # noqa: E402
 import places  # noqa: E402
+from answer_form import JOINS  # noqa: E402
 from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew, tied_without_a_curve, other_side
 from jsonio import dump_atomic  # noqa: E402
 
@@ -313,26 +314,11 @@ def joins_held(joins, image_groups, idx, number=lambda j: j):
              ('image:barlines', 'image:staves')) for J in joins if set(J) <= set(idx)]
 
 
-JOINS = r'p(\d+)\.st(\d+)-(\d+)'      # answers.json "joins": page, first and last staff (staves.json, from 0)
-
-
 def joins_of(answers, page):
-    """answers.json "joins": ["p5.st0-5", ...] (the staves of page 5 from the first to the sixth are one system) ->
-    the answers about this page, (answer, first, last). One in the old form ("p5.g0", a group counted down the page,
-    which means another group when the groups found change) or in no form stops the run (JoinAnswer)"""
-    told = []
-    for j in (answers or {}).get('joins') or []:
-        m = re.fullmatch(JOINS, str(j))
-        if m:
-            if int(m.group(1)) == page:
-                told.append((j, int(m.group(2)), int(m.group(3))))
-        elif re.fullmatch(r'p\d+\.g\d+', str(j)):
-            raise JoinAnswer(f'answers.json "joins" {j!r} counts a group of staves down the page, which is another group '
-                             'when the groups found change: write it as the staves it joins ("p5.st0-5"), with '
-                             'dev/joins_to_staves.py at the commit the answer was given under')
-        else:
-            raise JoinAnswer(f'answers.json "joins" {j!r}: not a page and its staves ("p5.st0-5")')
-    return told
+    """answers.json "joins": ["p5.st0-5", ...] (the staves of page 5 from the first to the sixth are one system; in another
+    form it does not come here: answer_form.py) -> the answers about this page, (answer, first, last)"""
+    said = [(j, *map(int, re.fullmatch(JOINS, j).groups())) for j in (answers or {}).get('joins') or []]
+    return [(j, first, last) for j, p, first, last in said if p == page]
 
 
 def system_usual(col_votes, h_len, before, made):
