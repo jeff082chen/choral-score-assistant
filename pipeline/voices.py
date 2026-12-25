@@ -21,7 +21,8 @@ import rules  # noqa: E402
 import ocr  # noqa: E402
 import names_over  # noqa: E402
 import playing_order  # noqa: E402
-from page_image import rest_signs  # noqa: E402
+from common import binarize  # noqa: E402
+from page_image import braces, rest_signs  # noqa: E402
 
 EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
@@ -415,7 +416,7 @@ def line_by_line(words):
 def analyse(job_path, fused, lang='eng'):
     from common import load_job, wpath
     job = load_job(job_path); work = wpath(job)
-    words_by_page = {}; gray_by_page = {}
+    words_by_page = {}; gray_by_page = {}; ink_by_page = {}
     systems = fused['systems']
     info = []
     mpath = os.path.join(work, 'ocr', f'margins.{lang}.json')     # readings by ocr.key: what was read where
@@ -450,6 +451,12 @@ def analyse(job_path, fused, lang='eng'):
             rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'],
                             ink=text_row(gray_by_page[p], st['x0'], s['extents'][-1][1] if s.get('extents') else 10 ** 6, st['bottom'] + 1.0 * sp, nxt - 1.0 * sp, sp),
                             lyric_x=sorted(round(w[2]) for w in row)))
+        if rules.on('keyboard-braced') and gray_by_page[p] is not None:
+            if p not in ink_by_page:
+                ink_by_page[p] = binarize(gray_by_page[p])
+            for k in braces(ink_by_page[p], s['staves']):
+                if not any(r['lyrics'] >= rules.value('keyboard-braced', 'words') or label_voices(r['label']) or solo_name(r['label']) for r in rec[k:k + 2]):
+                    rec[k]['kind'] = rec[k + 1]['kind'] = 'keyboard'
         top = s['staves'][0]
         above = [w for w in W if top['top'] - 9 * top['spacing'] < (w[3] + w[5]) / 2 < top['top'] - 1 * top['spacing']]
         # tempo: metronome marks found by shape, tempo words from the text; each at the bar it stands over
