@@ -368,6 +368,16 @@ register('direction-order',
          words=[('numbers', ('two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', '10', '[2-9]'), WORDS_SEEN + '. Not "3x" or "x 4": lyrics and notes were read as these'),
                 ('nth', ('third', '3rd', 'fourth', '4th', 'fifth', '5th', 'sixth', '6th'), WORDS_SEEN),
                 ('jumps', (r'd\s?[.,]\s?s\b\.?', r'ds\.?', r'dal\s+segno', r'd\s?[.,]\s?c\b\.?', r'dc\.?', r'da\s+capo'), 'the usual terms of notation and their abbreviations; only together with al Fine or al Coda, since notes are read as "dS"')])
+register('voice-on-two-staves',
+         'where a system has more staves of a clef than the piece has voices for them, a voice has two staves only where the page prints the numbers of its parts: 1 and 2 (or I and II) '
+         'before two staves one under the other that have no name, in this system or in another one of the piece with as many staves and the same clefs. A staff left over has a name of its '
+         "own (S' next to S), and it is asked about; the answer decides. Which staff is the one left over is a custom of print and was not measured (UNMEASURED): the uppermost treble "
+         'staff, for a soloist stands above the choir, or the lowest bass staff, for instruments stand under it. '
+         '(On the development scores a voice was given two staves without a name on 19 systems of 6 scores, 7 of them rightly, and once more where a piano was not known for one. The numbers are printed for '
+         'the 7 and for none of the 13 others: but the 7 are all of one score, and that the two places to look were put together was decided after these had been seen, so it says no more than that nothing '
+         'speaks against it. Two other signs were tried and are none: a numbered part in the list of voices goes with none of the 7 and with 2 of the others; words under both staves go with 4 of the 7 and with '
+         'some of the others too)',
+         thresholds=[], reads=[], evidence=['page-text', 'other-systems', 'clef'], makes='layout')
 register('direction-only',
          'words over a staff such as "2nd time only" say that its voice sings there some of the times only, while the files sing it every time: they are put to '
          'the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on one line and belong to the first staff down the page. '

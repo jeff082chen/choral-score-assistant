@@ -377,6 +377,12 @@ def text_row(gray, x0, x1, y0, y1, sp):
     return best
 
 
+def part_number(text):
+    """the number of a part printed alone before a staff (1, 2, I, II; the name of the voice stands between the two staves): 1, 2 or None"""
+    m = re.fullmatch(r'[\W_]*(1|2|I|II)[\W_]*', text)
+    return {'1': 1, 'I': 1, '2': 2, 'II': 2}[m.group(1)] if m else None
+
+
 def margin_name(gray, st, lang='eng', kept=None):
     """the text left of one staff, read on its own as one line: a single letter (S, A, T, B) before a staff is
     passed over when the whole page is read. kept: readings already made, by ocr.key (added to)"""
@@ -443,11 +449,13 @@ def analyse(job_path, fused, lang='eng'):
                    and clean(w[0]).rstrip('.') not in {e.rstrip('.') for e in EXPRESSION}]
             lab = [w for w in W if w[4] < st['x0'] and st['top'] - 1.5 * sp < (w[3] + w[5]) / 2 < st['bottom'] + 1.5 * sp]
             label = ' '.join(w[0] for w in line_by_line(lab))
+            part = part_number(label)
             if label_voices(label) == [] and gray_by_page[p] is not None:      # no name read with the page: the margin alone
                 name = margin_name(gray_by_page[p], st, lang, margins) or ''        # None: not read (no language pack)
                 if label_voices(name):
                     label = name
-            rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'],
+                part = part or part_number(name)
+            rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'], **(dict(part=part) if part else {}),
                             ink=text_row(gray_by_page[p], st['x0'], s['extents'][-1][1] if s.get('extents') else 10 ** 6, st['bottom'] + 1.0 * sp, nxt - 1.0 * sp, sp),
                             lyric_x=sorted(round(w[2]) for w in row)))
         top = s['staves'][0]
@@ -683,6 +691,12 @@ def assign(fused, info):
             flags.append(dict(system=si, page=systems[si]['page'], note=f'no staff names printed: assumed {["+".join(x) for x in piece]} by position'))
     flat = [x for vs in piece for x in vs]
     names_seen = list(dict.fromkeys(flat))
+    # where 1 and 2 are printed before two staves one under the other: in the system itself, or in another one with as many
+    # staves and the same clefs on those of the voices
+    form = lambda s, clefs: (len(s['staves']), tuple((c or ['?'])[0] for c in clefs)); numbered = collections.defaultdict(set)
+    for s, inf, (vst, lab, clefs) in zip(systems, info, per):
+        part = [inf['staves'][k].get('part') for k in vst]
+        numbered[form(s, clefs)] |= {j for j in range(len(vst) - 1) if part[j:j + 2] == [1, 2] and vst[j + 1] == vst[j] + 1}
     for si, (s, (vst, lab, clefs)) in enumerate(zip(systems, per)):
         # a name without a number in a piece whose voices of that name are numbered does not say which one it is
         lab = [[] if len(l) == 1 and l[0] not in flat and any(v[:-1] == l[0] and v[-1].isdigit() for v in flat) else l for l in lab]
@@ -693,10 +707,12 @@ def assign(fused, info):
         elif any(l in piece for l in lab) and align([l if l in piece else [] for l in lab], clefs, piece):
             cur = align([l if l in piece else [] for l in lab], clefs, piece)   # some staves are named: the others follow in order
         else:
-            cur = spread(flat, clefs)
+            cur = spread(flat, clefs, numbered[form(s, clefs)]) if rules.on('voice-on-two-staves') else spread(flat, clefs, None)
+            left = [v for vs in cur for v in vs if v not in flat]
             if vst:
                 flags.append(dict(system=si, page=s['page'], uncertain=True,
-                                  note=f'{len(vst)} voice staves of {len(piece)} without printed names: assumed {cur}'))
+                                  note=f'{len(vst)} voice staves of {len(piece)} without printed names: assumed {cur}'
+                                       + (f'. More staves than voices to sing them: {", ".join(left)} {"is" if len(left) == 1 else "are"} only a name for a staff left over (a soloist, a part of a voice, an instrument)' if left else '')))
         for vs in cur:
             for x in vs:
                 if x not in names_seen:
@@ -845,10 +861,11 @@ def default_names(clefs):
     return out
 
 
-def spread(voices, clefs):
+def spread(voices, clefs, numbered=()):
     """known voices (top to bottom) onto a different number of staves: a voice goes to a staff whose clef suits it
     (S A to treble, T to treble-8 or else to bass, Bar B to bass; voices with no staff of their clef rest), and the voices of a
-    pool share its staves evenly in order"""
+    pool share its staves evenly in order. Where a pool has more staves than voices, a voice has two of them only where the page says so (numbered: j for
+    the staves j and j + 1 printed 1 and 2); a staff left over gets a name of its own, S' next to S. numbered None: every voice shares them all"""
     pools = [pool_of_clef(c) for c in clefs]
     if 'tenor' not in pools and any(pool_of_voice(v) == 'tenor' for v in voices):
         hi = [i for i, p in enumerate(pools) if p == 'high']
@@ -865,11 +882,35 @@ def spread(voices, clefs):
     for p in dict.fromkeys(pools):
         idx = [i for i, q in enumerate(pools) if q == p]
         vs = want.get(p, [])
-        # more voices than staves share them; more staves than voices: a voice is written on several (divisi)
-        groups = split_even(vs, len(idx)) if len(vs) >= len(idx) else \
-            [[vs[i * len(vs) // len(idx)]] if vs else [] for i in range(len(idx))]
+        # more voices than staves share them
+        if len(vs) >= len(idx):
+            groups = split_even(vs, len(idx))
+        elif not vs or numbered is None:
+            groups = [[vs[i * len(vs) // len(idx)]] if vs else [] for i in range(len(idx))]
+        else:
+            groups = left_over(vs, idx, numbered, p == 'low', voices)
         out += list(zip(idx, groups))
     return [g for _, g in sorted(out)]
+
+
+def left_over(vs, idx, numbered, below, voices):
+    """fewer voices vs than staves idx of their clef -> the names for each staff. Two staves printed 1 and 2 are one voice's. What is left over then has a name
+    of its own: the uppermost treble staves (a soloist stands above the choir), or the lowest bass staves (below: instruments stand under it)"""
+    units = []
+    for i in idx:
+        if units and units[-1] == [i - 1] and i - 1 in numbered:
+            units[-1].append(i)
+        else:
+            units.append([i])
+    if len(units) < len(vs):
+        units = [[i] for i in idx]           # the numbers are those of voices the list names one by one
+    own = []; v = vs[-1] if below else vs[0]
+    while len(own) < len(units) - len(vs):
+        v += "'"
+        if v not in voices:
+            own.append(v)
+    names = vs + own if below else own[::-1] + vs
+    return [[n] for n, u in zip(names, units) for _ in u]
 
 
 def split_even(items, n):
