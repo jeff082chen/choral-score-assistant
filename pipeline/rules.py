@@ -163,11 +163,13 @@ register('read-again',
          'of the notes are taken from that reading in this bar alone, and only where it fills the bar exactly and has the same notes in the same order; the bar stays on the '
          'review list, which says so. Nothing else of that reading is used: in bars both engines had read alike it broke about one in a hundred, so it is no '
          'reading to put in the place of a whole system. '
-         '(The three conditions were set down before the measurement. In two groups of the development scores: 23 bars of 15 scores and 22 of 9 were made right, none wrong, 5 and 3 '
-         'stayed wrong; enlarging the cut besides made no more right. The cost: half of the systems are read in under 6 seconds, the longest took 19. '
+         'The two are compared after the corrections that move a note by an octave (8va, the clef of a tenor) or give it an accidental (key, tie); the second reading '
+         'has none of these, so a bar they touched does not match and stays as it was: 4 bars of 3 development scores. '
+         '(The three conditions were set down before the measurement. In two groups of the development scores, as run: 26 bars and 27 were made right, no right one wrong, 8 and 5 '
+         'stayed wrong, 2 could not be told; enlarging the cut made no more right. The cost: half of the systems are read in 4 seconds, the longest took 10, and 19 in the measurement before. '
          'A system that is not read in the time given, or on which homr fails, keeps what it has, and the report says so)',
          thresholds=[('margin', 8, 'staff spacings of the page kept above and below the system, up to the middle to its neighbour', 'as measured with; no other was tried'),
-                     ('timeout', 120, 'seconds', 'six times the longest seen'),
+                     ('timeout', 120, 'seconds', 'six times the longest seen, 19'),
                      ('late', 2, 'systems of a piece that took longer than that: the others are not tried', UNMEASURED)],
          reads=['homr', 'adopted'], evidence=['length'], makes='length')
 register('homr-silent',
