@@ -138,6 +138,7 @@ CSA_SKIP_RULES=doubling,undot python pipeline/fuse.py JOB.json --out /tmp/withou
 |---|---|
 | `dev/snapshot.py make 基準資料夾 JOB.json ...` | 在每份樂譜的副本上重跑讀譜引擎之後的所有步驟（融合、打擊、聲部、提問、匯出、待檢視清單、歌詞），把寫出的每一個檔案存成可比對的形式（MIDI 展開成逐訊息的資料） |
 | `dev/snapshot.py compare 舊 新` | 逐份、逐檔列出差異；融合結果另外報出有幾個譜表小節不同。完全相同時結束碼為 0 |
+| `dev/midi_notes.py 舊 新 [--as A=A1 ...]` | 比對同一份樂譜兩個快照的 MIDI，逐檔列出少了、多了哪些發聲，響的時間是否一樣；`--as` 用在聲部改了名稱時。回歸用的比對工具都從這裡取音 |
 | `dev/model_tape.py record 帶子資料夾` | 架在流程與 Ollama 之間（流程加上 `--host http://127.0.0.1:11500`），把每一次問模型的完整請求與回答存下來 |
 | `dev/model_tape.py replay 帶子資料夾` | 不需要模型，只從帶子回答；帶子上沒有的請求會被拒絕並記入 `misses.jsonl`，代表問題的文字、圖片或選項變了 |
 | `dev/assign_cases.py 基準資料夾 OUT.json` | 從基準產生 `tests/data/assign_cases.json`：聲部判定的輸入（去掉音高與歌詞，只留數量與譜表名稱）與它的答案 |
