@@ -33,6 +33,7 @@ import lexicon, omr, rules
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import answer_form, names_over, places, playing_order, staff_hints  # noqa: E402
+from said import NAME_HERE, stand_in  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
@@ -583,7 +584,7 @@ def told_apart(x):
 
 def shown(q, s, ids):
     """the three blocks of a question, always in this order: what is asked; what was read in this score, with the picture; the line to fill in"""
-    p = asked_as(q, s, ids)
+    p = asked_as(q, s, ids); p['copy'] = [x for x in p['copy'] if not stand_in(x)]      # a line that still wants a name or a number is not one to copy
     return ['### Question', '', p['ask'], '', '### This score', '', *(f'- {x}' for x in p['here']), *([f'- {COPY}'] if p['copy'] else []), '', *(['```text', *p['copy'], '```', ''] if p['copy'] else []), f'![]({q["image"]})', '',
             '### Answer', '', *(['```text', *p['lines'], '```', ''] if p['lines'] else []), *(f'- {x}' for x in p['filling']), f'- {HOW}', '']
 
@@ -643,6 +644,8 @@ def laid_out(L):
 # what holds for every score. The lines in it are examples: a page handed in whole is read without what is printed on it (answer.py, filled_in)
 GENERAL = '''In your own words (the local model reads them), or written out as below, which is taken as it stands. A line of a question can be copied with your own names, pages and bars in it. You can also hand in this whole page filled in: only what you wrote into it is read. What is offered to be copied counts only once you have copied it to the line under Answer.
 
+In a line to fill in, a capital letter where a number belongs (bars A-B, xN) and the word {name} stand for what you put there. A line handed in with one of them still in it is not used, and you are told.
+
 Other words are read by the local model, which can misread them: look at every line under "What this answer changes" before you run it with --go.
 
 ### Without an answer
@@ -693,7 +696,7 @@ Where one sign stands for several bars of rest (a thick line with a number over 
 ### Numbers of bars
 
 Bars are counted by this program (the list above gives the first bar of every system) and can differ from the numbers printed in the score. A bar can also be named as `page 2 system 3 bar 1`.
-'''.split('\n')
+'''.replace('{name}', NAME_HERE).split('\n')
 
 
 def main():

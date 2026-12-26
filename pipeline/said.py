@@ -7,6 +7,33 @@ _WORD_NUMBERS = {w: n for words in ('one two three four five six seven eight nin
                  for n, w in enumerate(words.split(), 1)} | dict(top=1, topmost=1)
 
 
+NAME_HERE = 'NAME'          # what stands for a name in a line that says how to write something; a capital letter stands for a number there
+_L = r'(?-i:[A-HJ-Z])(?!\w)'
+_LETTER = [re.compile('(?i)' + p) for p in (        # a letter where a number belongs. "staff S" is no such place: it can be the staff of S
+    rf'\b(?:pages?|systems?|bars?|measures?|tempo)\s*[ =:]\s*({_L})', rf'\bstaff\s+(?![SATBM])({_L})', rf'\brepeat\s+({_L})\s*[-–]', rf'\b(?:pages|systems|bars|measures|repeat)\s+\d+[-–+]({_L})',
+    rf'(?<=\d)\s*x\s?({_L})', rf'\b(?:is|rest)\s+({_L})\s+bars?\b', r'\b((?-i:N))th\s+time\b', rf'第\s*({_L})\s*(?:頁|個?系統|小節|行|次)')]
+
+
+def stand_in(line):
+    """what a line still holds of how it is to be written, where a name or a number was to be put in: "NAME", "N" ...; None where there is nothing of it"""
+    if re.search(rf'(?<!\w){NAME_HERE}(?!\w)', line):
+        return NAME_HERE
+    return next((m.group(1) for p in _LETTER for m in [p.search(line)] if m), None)
+
+
+def without_stand_ins(said):
+    """the lines of an answer in which every name and number is put in -> ([why the others are not used], the answer without them)"""
+    bad, kept = [], []
+    for line in said.split('\n'):
+        x = stand_in(line)
+        if x:
+            what = 'name' if x == NAME_HERE else 'number'
+            bad.append(f'"{line.strip()}" has {x} where a {what} belongs. The line is not used: please write the {what} in place of {x}')
+        else:
+            kept.append(line)
+    return bad, '\n'.join(kept)
+
+
 def number_words(text):
     """every number a text names, in figures or in words (thirteen and more in figures or Chinese only); the top staff is the first"""
     out = {int(x) for x in re.findall(r'\d+', text)} | {n for w, n in _WORD_NUMBERS.items() if re.search(rf'(?i)\b{w}\b', text)} | ({1} if re.search('最上|最頂|最顶', text) else set())

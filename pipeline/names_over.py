@@ -7,6 +7,7 @@ from fractions import Fraction as F
 import bars as BAR
 import places
 import rules
+from said import NAME_HERE
 
 _NAMES = tuple((v, '|'.join(rules.words('direction-who', v))) for v in ('S', 'Mz', 'A', 'T', 'Bar', 'B'))
 _WORD = re.compile(r"(?i)(?P<plus>\+\s*(?:\d+\s+)?)?(?:(?<![A-Za-z])|(?<=sopr[jil|]))(?:(?P<nth>1st|Ist|2nd)\s+)?(?:" + '|'.join(f'(?P<{v}>{p})' for v, p in _NAMES) + r")(?=[jil|]alt|[^a-z]|$)[jil|]?[.,]?\s*(?P<n>[12](?![0-9]))?(?:['’]?s\b)?")
@@ -151,7 +152,7 @@ def asked(found, systems, voices):
         bars = f'bar{"" if a == b else "s"} {a}' + ('' if a == b else f'-{b}') + (f' from note {note + 1}' if note else '')
         end = (last[1] + 1, F(0)) if last and last[0] == si else (s['ncol'], F(0))
         also = next(((v, j) for v in f['voices'] for j in [together(s, voices['systems'][si]['staves'], k, v, (col, on), end)] if j is not None), None)
-        are = 'are' if a != b else 'is'; answer = f'{head}{k + 1} {bars} {are} {who}'; second = f'{head}{also[1] + 1} {bars} {are} NAME' if also else ''
+        are = 'are' if a != b else 'is'; answer = f'{head}{k + 1} {bars} {are} {who}'; second = f'{head}{also[1] + 1} {bars} {are} {NAME_HERE}' if also else ''
         there = f'"{d["text"]}" is printed over staff {k + 1} of page {s["page"]} system {nth(systems, si)}, before bar {where(si, col)}{f", note {note + 1}" if note else ""}.'
         now, none = f'The files give these notes to {" and ".join(f["now"])}.', 'Without an answer nothing is changed.'
         ends = f'Please look where it ends: bar {where(*last)} is only a suggestion. Put the last bar that is meant in its place' if last else ''
@@ -159,8 +160,8 @@ def asked(found, systems, voices):
         qs.append(dict(kind='who sings', system=si, page=s['page'], staff=k, who=[start[si] + col, start[last[0]] + last[1] if last else None],
                        note=f'{there} {now} If {who} should sing them, answer "{answer}"' + (f'. {ends}' if last else ', with M the last bar that is meant')
                             + (f'. {both}, as "{second}"' if also else '') + f'. {none} {playing_order.COUNTED}',
-                       parts=playing_order.parts(f'Does {who} sing these notes?', [there, now, none], [answer, *([second] if also else [])],
-                                                 [f'If {who} should sing them, this is the line.', f'{ends}.' if last else 'M: the last bar that is meant.', *([f'{both}, in place of NAME.'] if also else [])], whole=bool(last))))
+                       parts=playing_order.parts(f'Does {who} sing these notes?', [there, now, none], [answer],
+                                                 [f'If {who} should sing them, this is the line.', f'{ends}.' if last else 'M: the last bar that is meant.', *([f'{both}, in the form "{second}", with the name in place of {NAME_HERE}.'] if also else [])], whole=bool(last))))
     return qs
 
 

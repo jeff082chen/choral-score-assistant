@@ -6,6 +6,7 @@ FORMS says what every key holds; the keys themselves are described in questions.
 empty says nothing and is passed over, whatever its key."""
 import json, re
 import omr, places, playing_order
+from said import NAME_HERE
 
 _SYSTEM, _BAR = r'p\d+\.s\d+', r'p\d+\.s\d+\.b\d+'
 _ONSET = r'(?:@\d+(?:/[1-9]\d*)?)?'
@@ -37,10 +38,11 @@ def _or_none(test):
     return lambda v: v is None or test(v)
 
 
+_who = lambda v: _text()(v) and NAME_HERE not in re.split(r'\W+', v)       # a name, and not what stands for one where it is told how to write it
 _flag, _any_text = (lambda v: isinstance(v, bool)), (lambda v: isinstance(v, str))
 _place = _text(_BAR + r'(?:[<>]\d+)?')
 _pitch = lambda v: isinstance(v, list) and len(v) == 3 and _text('[A-G]')(v[0]) and all(isinstance(x, int) for x in v[1:])
-_change = _made({'staff': _whole(), 'from': _text(r'b\d+' + _ONSET), 'voices': _text()}, {'to': _or_none(_text(r'b\d+'))})
+_change = _made({'staff': _whole(), 'from': _text(r'b\d+' + _ONSET), 'voices': _who}, {'to': _or_none(_text(r'b\d+'))})
 _edit = lambda v: _made(dict(staff=_whole(), op=lambda x: x in ('add', 'set', 'drop', 'insert')), dict(pitches=_list(_pitch), dur=_text(r'\d+(?:/[1-9]\d*)?')))(v)
 
 
@@ -55,7 +57,7 @@ def _setting(name, v):
 # key -> (how it is held, the test of one entry: of its value, or of its name and its value; what it should look like).
 # dict: an entry for every name; list: an entry for every item; None: one value
 FORMS = {
-    'systems': (dict, lambda k, v: _text(_SYSTEM)(k) and _made({}, dict(staves=_list(_or_none(_text())), blank=_list(_whole()), every=_text(), changes=_list(_change)))(v),
+    'systems': (dict, lambda k, v: _text(_SYSTEM)(k) and _made({}, dict(staves=_list(_or_none(_who)), blank=_list(_whole()), every=_who, changes=_list(_change)))(v),
                 '"p3.s1": {"staves": ["S", "A", null]}, places counted from 0'),
     'swaps': (dict, lambda k, v: _text(_BAR + _ONSET)(k) and _list(_text(r'(?:staff|voice):.+'))(v), '"p3.s1.b2@1": ["voice:S"]'),
     'notes': (dict, lambda k, v: _text(_BAR + _ONSET)(k) and _list(_edit)(v), '"p3.s1.b2@1": [{"staff": 0, "op": "add", "pitches": [["C", 0, 4]]}]'),

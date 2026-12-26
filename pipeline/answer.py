@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import answer_form, gm, guide, names_over, omr, places, playing_order, questions, rules, was_is
 from jsonio import dump_atomic  # noqa: E402
-from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of  # noqa: E402
+from said import NAME_HERE, as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of, stand_in, without_stand_ins  # noqa: E402
 from said import places as said_places  # noqa: E402
 import bars as BAR  # noqa: E402
 
@@ -122,12 +122,12 @@ are played, that bars of rest are missing, or who is on one staff of one system.
                                              twice, and "not the second time" is "only the 1st time" there.
                                              One bar is "bar 13", not "bars 1-13"
   V sings bars A-B every time                only if the user takes such a limit back
-  page P system S staff K is NAME            who is on one staff of one system, all counted from the top; for the bottom staff K is
-                                             the word last, for any other its number. NAME: a voice by its
+  page P system S staff K is {name}            who is on one staff of one system, all counted from the top; for the bottom staff K is
+                                             the word last, for any other its number. {name}: a voice by its
                                              short name (女高音 S, 次女高音 Mz, 女低音 A, 男高音 T, 男中音 Bar, 男低音 B;
                                              soprano S, mezzo Mz, alto A, tenor T, baritone Bar, bass B; S Solo; T+B for two on one staff; T2 only if the user says second tenor), piano, an instrument, or skip
                                              Two staves: "page 5 system 3 staff 2 is T, page 5 system 3 staff 3 is A"
-  page P system S staff K bars A-B are NAME  who sings a part of that staff (only bar A: "bar A is NAME")
+  page P system S staff K bars A-B are {name}  who sings a part of that staff (only bar A: "bar A is {name}")
 Add ", with repeats" behind a jump only if the user says the repeats are taken again after it. A bar may also be named as
 "page 2 system 3 bar 1" if the user does so. Bar numbers come from the user's words, or from the questions below where the
 user plainly answers one of them. Never work out or guess a number: if one is missing, or the part speaks of something else
@@ -141,7 +141,7 @@ The whole answer: "{said}"
 Its parts:
 {parts}
 
-Return JSON "forms": for every part its number and its form.'''
+Return JSON "forms": for every part its number and its form.'''.replace('{name}', NAME_HERE)
 
 
 def in_forms(parts, said, qs, systems, voices, out, ask):
@@ -170,7 +170,7 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
         d, bad4, rest = names_over.take(rest, systems, voices, trial, staff_name, NAME.match)
         c, bad3, rest = one_staff(rest, dict(systems=systems), trial); c, bad3 = d + c, bad4 + bad3
         named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
-        sure = not re.search(r'\w', rest) and named <= known | {last} and as_said(form, said, notes) and (whole or not re.search(r'(?i)\bstaff\b', form))
+        sure = not re.search(r'\w', rest) and named <= known | {last} and as_said(form, said, notes) and not stand_in(form) and (whole or not re.search(r'(?i)\bstaff\b', form))
         if (a or b or c) and not (bad or bad2 or bad3) and sure:
             out.clear(); out.update(trial); told += [places.Told(f'"{p}" -> {t}', **vars(t) if isinstance(t, places.Told) else {}) for t in a + b + c]
         else:
@@ -820,7 +820,8 @@ def main():
     out['reading_options'] = sorted(out.get('reading_options') or [])
     state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of(); was = places.entries(out); earlier = copy.deepcopy(out)
-    aside_told, aside_bad, said = set_aside(a.said, fused, out)
+    open_bad, said = without_stand_ins(a.said)
+    aside_told, aside_bad, said = set_aside(said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
@@ -833,7 +834,7 @@ def main():
     part_told, part_bad, said = names_over.take(said, fused['systems'], voices, out, staff_name, NAME.match)
     staff_told, staff_bad, said = one_staff(said, fused, out); staff_told, staff_bad = part_told + staff_told, part_bad + staff_bad
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
-    bar_told, bar_bad = aside_told + join_told + order_told + staff_told + bar_told, aside_bad + join_bad + order_bad + staff_bad + bar_bad
+    bar_told, bar_bad = aside_told + join_told + order_told + staff_told + bar_told, open_bad + aside_bad + join_bad + order_bad + staff_bad + bar_bad
     written, rest = written_out(said, voices); unasked = {}
     if (written or bar_told or bar_bad) and not re.search(r'\w', rest):
         # all of the answer is corrections written out: nothing is left for the model to read
