@@ -866,7 +866,8 @@ def printed(words_by_page, systems):
                 n = next((_nth(x) for x in m.groupdict().values() if x), None)
                 times = {'on the repeat': 2, 'after the jump': 'last', 'every time': 'every', 'that time, alone': _nth(m.group(0).split()[0]), 'rests': {1: 2, 2: 1}.get(n)}.get(kind, n)
                 if here:
-                    out.append(dict(kind='only', page=page, text=m.group(0).strip(), system=here[0], staff=here[1], col=here[2], times=times, **(dict(rests=n) if kind == 'rests' else {})))
+                    out.append(dict(kind='only', page=page, text=m.group(0).strip(), system=here[0], staff=here[1], col=here[2], times=times, **(dict(rests=n) if kind == 'rests' else {}),
+                                    **(dict(bracket=True) if any(b in ws[0][0] for b in '(（') else {}), **({} if _beside(ws, words, line_only) else dict(alone=True))))
     out += verses(words_by_page, systems) if rules.on('verses-numbered') else []
     if any(d['kind'] == 'jump' for d in out):
         for page, words in sorted(words_by_page.items()):
@@ -894,8 +895,8 @@ def unanswered(directions, order):
 
 def only_open(directions, systems, voices, repeats, order):
     """the printed words about who sings some of the times that the user has not said anything about yet: [(the words, the voices of that
-    staff, the bar they stand at, the bar they may hold to, or None)], bars from 0: that end only tells which words belong together and is not
-    shown to the user, being wrong too often. It is the bar of the next
+    staff, the bar they stand at, the bar they may hold to, or None, what is printed at that end: 'words', 'repeat' or None)], bars from 0. Only an end
+    that is printed is shown to the user (only-end); any other only tells which words belong together, being wrong too often. It is the bar of the next
     such words over the same staff (they stand again where it ends), or the one before where they name another time; else the end of
     the repeat. Staves with the same words over the same bars are one entry"""
     at = {k: i for i, k in enumerate(slots(systems))}; bar = lambda d: at[f'p{systems[d["system"]]["page"]}.s{systems[d["system"]]["system"]}.b{d["col"]}']
@@ -913,13 +914,19 @@ def only_open(directions, systems, voices, repeats, order):
             continue
         end = min([y for x, y in repeats if y >= b], default=None)
         i = min([i for i, (_, v, x) in enumerate(found) if x > b and v == vs and (end is None or x <= end)], key=lambda i: found[i][2], default=None)
+        printed_end = None
+        if rules.on('only-end') and d.get('alone') and 'rests' not in d and d['times']:
+            closes = i is not None and found[i][0].get('bracket') and not d.get('bracket') and found[i][0]['times'] in (d['times'], None)
+            printed_end = 'words' if closes else 'repeat' if end == b else None
         if i is not None:
             again = found[i][0]['times'] in (d['times'], None); end = found[i][2] - (not again); closed |= {i} if again else set()
         same = next((x for x in out if (x[0]['system'], x[0]['times'], x[2], x[3]) == (d['system'], d['times'], b, end)), None)
         if same:
             same[1].extend(v for v in vs if v not in same[1])
+            if same[4] != printed_end:      # the staves do not show the same end: it is left open
+                out[out.index(same)] = (*same[:4], None)
         else:
-            out.append((d, list(vs), b, end))
+            out.append((d, list(vs), b, end, printed_end))
     return out
 
 
@@ -930,11 +937,19 @@ def only_asked(open_, systems):
     def said(i):
         m = re.match(r'p(\d+)\.s(\d+)\.b(\d+)', places[i]); page = int(m.group(1))
         return f'{i + 1} (page {page} system {[s["system"] for s in systems if s["page"] == page].index(int(m.group(2))) + 1} bar {int(m.group(3)) + 1})'
-    for d, vs, b, _ in open_:
+    for d, vs, b, end, shown in open_:
         n = d['times']; nth = said_times(n if n == 'last' else [n]) if n else 'the Nth time'; who = ', '.join(vs)
         then = f'If {who} should sing them only then' if 'rests' not in d else f'If {who} should rest there {said_times([d["rests"]]) if d["rests"] and d["rests"] != "last" else "that time"}' \
             + (' and the bars are played twice' if n else '')
         s_ = 's' * (len(vs) == 1); there, now = f'"{d["text"]}" is printed over the staff of {who} at bar {said(b)}.', 'The files sing these bars every time.'
+        if shown:       # the end is printed: a line to copy
+            answer = f'{who} sing{s_} bar{"s" * (end > b)} {b + 1}{f"-{end + 1}" * (end > b)} only {nth}'
+            ends = f'Such words stand there again, in brackets, at bar {said(end)}: that is taken as the end.' if shown == 'words' else f'Bar {b + 1} is the last bar of the repeat: that is taken as the end.'
+            none = f'Without an answer {who} sing{s_} {"these bars" if end > b else "this bar"} every time {"they are" if end > b else "it is"} played.'
+            how = 'Where the words are only about how something is sung (a slide, a dynamic), no answer is needed. If it ends at another bar, write that bar in its place.'
+            qs.append(dict(kind='playing order', system=d['system'], page=d['page'], note=f'{there} {now} {ends} {then}, answer "{answer}". {none} {how} {COUNTED}',
+                           parts=parts(f'Are these bars sung by {who} only some of the times they are played?', [there, now, ends, none], [answer], [f'{then}, this is the line.', how], whole=True)))
+            continue
         answer = f'{who} sing{s_} bars {b + 1}-M only {nth}'; what = '' if n else 'the number printed' if 'rests' not in d else 'the times it does sing'
         last = 'the last bar that is meant (the program cannot tell where it ends: please look on the page)'
         none = f'Without an answer {who} sing{s_} these bars every time they are played.'; how = 'Where the words are only about how something is sung (a slide, a dynamic), no answer is needed.'

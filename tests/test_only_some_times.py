@@ -138,13 +138,49 @@ def test_the_question_leaves_the_end_open_and_says_what_happens_without_an_answe
 
 
 def test_the_end_is_the_next_mark_of_the_same_voice_or_the_repeat_or_not_known():
-    ends = lambda *m: [(v, a, b) for _, v, a, b in ask(*m)[0]]
+    ends = lambda *m: [(v, a, b) for _, v, a, b, _ in ask(*m)[0]]
     assert ends((0, 1, 2), (0, 4, 2)) == [(['S'], 1, 4)] == ends((0, 1, 2), (0, 4, None))           # the same words again: they stand where it ends
     assert ends((0, 1, 2), (0, 3, 2), (0, 5, 2)) == [(['S'], 1, 3), (['S'], 5, 6)]
     assert ends((0, 1, 2), (0, 4, 2), (1, 1, 2), (1, 4, 2)) == [(['S', 'A'], 1, 4)] and ends((0, 1, 2), (1, 1, 1)) == [(['S'], 1, 6), (['A'], 1, 6)]
     assert ends((0, 1, 1), (0, 4, 2), (1, 2, 2)) == [(['S'], 1, 3), (['S'], 4, 6), (['A'], 2, 6)] and ends((0, 7, 2)) == [(['S'], 7, None)]
     assert ends((0, 2, 2), (0, 7, 2))[0] == (['S'], 2, 6)                                    # the next one is behind the repeat
     q, = P.only_asked(*ask((0, 7, None))); assert 'S sings bars 8-M only the Nth time", with N the number printed, with M the last bar that is meant' in q['note']
+
+
+def ending(*marks, **more):
+    """what is printed at the end of each passage; marks as in reading, with what else was seen of the words"""
+    d, s, v, r = reading(*[m[:3] for m in marks]); [x.update(m[3]) for x, m in zip(d, marks)]; open_ = P.only_open(d, s, v, r, None); return [(vs, a, b, shown) for _, vs, a, b, shown in open_], open_, s
+
+
+ALONE, CLOSES = dict(alone=True), dict(alone=True, bracket=True)
+
+
+@pytest.mark.parametrize('marks, want', [
+    ([(0, 1, 2, ALONE), (0, 4, 2, CLOSES)], 'words'), ([(0, 1, 2, ALONE), (0, 4, None, CLOSES)], 'words'), ([(0, 6, 2, ALONE)], 'repeat'),
+    ([(0, 1, 2, ALONE), (0, 4, 2, ALONE)], None), ([(0, 1, 2, CLOSES), (0, 4, 2, CLOSES)], None),            # no brackets, or both in brackets: two passages it may be
+    ([(0, 1, 1, ALONE), (0, 4, 2, CLOSES)], None), ([(0, 1, 2, {}), (0, 4, 2, CLOSES)], None), ([(0, 6, 2, {})], None),     # another time; a word beside them
+    ([(0, 1, None, ALONE), (0, 4, None, CLOSES)], None), ([(0, 2, 2, ALONE)], None), ([(0, 7, 2, ALONE)], None), ([(0, 6, 2, dict(ALONE, rests=1))], None),
+    ([(0, 1, 2, ALONE), (0, 4, 2, CLOSES), (1, 1, 2, ALONE), (1, 4, 2, CLOSES)], 'words'), ([(0, 1, 2, ALONE), (0, 4, 2, CLOSES), (1, 1, 2, {}), (1, 4, 2, CLOSES)], None)])
+def test_an_end_is_known_only_where_it_is_printed(marks, want):
+    assert ending(*marks)[0][0][3] == want
+
+
+def test_a_printed_end_is_put_into_the_line_to_copy():
+    _, o, s = ending((0, 1, 2, ALONE), (0, 4, 2, CLOSES)); q, = P.only_asked(o, s); line, = q['parts']['copy']
+    assert line == 'S sings bars 2-5 only the 2nd time' and f'answer "{line}"' in q['note'] and 'in brackets, at bar 5 (page 1 system 2 bar 1)' in q['note'] and 'M' not in line and q['parts']['lines'] == ['?']
+    out = {}; assert not P.take(line, s, out)[1] and out['order']['only'] == [at('p1.s0.b1', 'p1.s2.b0', ['S'], [2])]
+    _, o, s = ending((0, 6, 1, ALONE), (1, 6, 1, ALONE)); q, = P.only_asked(o, s)
+    assert q['parts']['copy'] == ['S, A sing bar 7 only the 1st time'] and 'Bar 7 is the last bar of the repeat' in q['note'] and 'sing this bar every time it is played' in q['note']
+
+
+def test_without_the_rule_every_end_is_left_open(monkeypatch):
+    monkeypatch.setattr(P.rules, 'SKIP', P.rules.SKIP | {'only-end'}); assert ending((0, 6, 2, ALONE))[0] == [(['S'], 6, 6, None)]
+
+
+@pytest.mark.parametrize('text, alone, bracket', [('2nd time only', True, False), ('(2x only)', True, True), ('r-2xonly>', True, False), ('gliss. on 2nd time only', False, False), ('mp 2nd time only', False, False), ('*Ist time only', True, False)])
+def test_whether_the_words_stand_alone_and_in_brackets(text, alone, bracket):
+    s = [dict(page=1, system=0, ncol=2, lengths=['4', '4'], extents=[(0, 500), (500, 1000)], staves=staves(200, 320))]
+    d, = [d for d in P.printed({1: words(text, 520, 295)}, s) if d['kind'] == 'only']; assert (d.get('alone', False), d.get('bracket', False)) == (alone, bracket)
 
 
 def test_what_was_answered_is_not_asked_again_and_a_staff_without_a_voice_is_not_asked_about():

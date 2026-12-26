@@ -62,10 +62,14 @@ def double_whole_notes(ss, v, _):
     ss[0]['lengths'][0] = '4'; q, = breves.asked(ss); return q['parts']
 
 
+def some_times(ss, v, _):
+    d = dict(kind='only', page=1, text='2nd time only', system=0, staff=0, col=1, times=2, alone=True); q, = playing_order.only_asked(playing_order.only_open([d], ss, v, [(0, 1)], None), ss); return q['parts']
+
+
 asked_as = lambda q: lambda ss, v, _: questions.asked_as(dict(q, note='n', page=1), ss[0], {})
 CASES = {
     'double whole notes': (double_whole_notes, 1),
-    'all the verses of a repeat': (all_verses, 1),
+    'all the verses of a repeat': (all_verses, 1), 'only some of the times': (some_times, 1),
     'names, every system': (names(('', {0: 'T'})), 1), 'names, one system': (names((' p1 s2', {0: 'T', 1: 'piano'})), 1), 'the answer given before': (given, 2),
     'the end of a repeat': (end_of_repeat, 1), 'an 8 under the clef': (eights, 2), 'one staff': (asked_as(dict(kind='one staff', count=(1, 2))), 1),
     'no words': (asked_as(dict(kind='no words', voice='A', bars=[(1, 2)], number=1, staff=1)), 1), 'who sings': (over((2, 1, 10, 'Tenor'), (2, 1, 700, 'Alto')), 1),
@@ -104,4 +108,4 @@ def test_a_line_that_is_refused_alone_is_explained_with_the_other_one(tmp_path, 
 def test_every_place_that_offers_lines_to_copy_has_a_case_here():
     """a new kind of question with a line to copy belongs into CASES (questions.py has one more, whole=True of the notice about pages cut wrong, which offers no line)"""
     src = {f: open(os.path.join(HERE, '..', 'pipeline', f)).read() for f in os.listdir(os.path.join(HERE, '..', 'pipeline')) if f.endswith('.py') and f != 'export.py'}
-    assert {f: n for f, s in src.items() if (n := len(re.findall(r'\], whole=|copy=copy\)', s)))} == {'questions.py': 7, 'names_over.py': 1, 'playing_order.py': 3, 'breves.py': 1}
+    assert {f: n for f, s in src.items() if (n := len(re.findall(r'\], whole=|copy=copy\)', s)))} == {'questions.py': 7, 'names_over.py': 1, 'playing_order.py': 4, 'breves.py': 1}

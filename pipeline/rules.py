@@ -468,9 +468,9 @@ register('direction-order',
 register('direction-only',
          'words over a staff such as "2nd time only" say that its voice sings there some of the times only, while the files sing it every time: they are put to '
          'the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on one line and belong to the first staff down the page. '
-         'Where it ends is not printed: the question leaves it open and says what happens without an answer '
+         'Where it ends is mostly not printed: the question then leaves it open and says what happens without an answer '
          '(on all the scores looked at 6 such passages in 5 scores were known from the pages, and 5 of them are asked about, the other being a footnote in Japanese that was not read; '
-         '6 questions in all, 1 of them needless: there the words speak of a slide. The end the program used to suggest was right at 3 of 5, too few to copy: it is no longer shown and must not be offered as an answer again. Inside the program it still serves for one thing, to tell which of these words belong to one passage, so that each passage is asked about once. '
+         '6 questions in all, 1 of them needless: there the words speak of a slide. The end the program used to suggest for all of them was right at 3 of 5, too few to copy: only one that is printed is shown (only-end). Inside the program it still serves for one thing, to tell which of these words belong to one passage, so that each passage is asked about once. '
          'The other ways to print it, in six languages, were added later: on the development scores they ask nothing more, one of the questions names one more staff with the same words, and there is no example of any of them. '
          'Whether they are of use is not known: tried on drawn pages alone. Chinese and Japanese are read only where the language of the run (--lang) has them)',
          thresholds=[('line', 1, 'height of the tallest of the words: how far their middles may lie apart on one line', UNMEASURED),
@@ -500,6 +500,11 @@ register('direction-only',
                  FROM_KNOWLEDGE + '. Not "no repeats on D.S.", which says how the bars are played and not who sings'),
                 ('every time, unverified', (r'both\s+times', r'(?:le\s+)?due\s+volte', r'beide\s+male', r'les\s+deux\s+fois', r'(?:兩|两|二)(?:次|遍)(?:都|皆|均)(?:唱|奏)'),
                  FROM_KNOWLEDGE + '. Asks nothing: it says that such words before it over the same staff no longer hold')])
+register('only-end',
+         'where the end of such a passage (direction-only) is printed, it is put into the answer and the line can be copied: such words stand again over the same staff in brackets, or the '
+         'words stand in the last bar of the repeat. Not where another word stands beside the words. Everywhere else the end stays open '
+         '(chosen after the 5 passages of the development scores had been seen: 3 of them in 2 scores get their end and all 3 are right, the end of the other 2 stays open; not tested on other scores)',
+         thresholds=[], reads=['adopted'], evidence=['page-text', 'voices'], makes='prompt', follows=['direction-only'])
 register('verses-numbered',
          'numbers with a point behind them (1. 2. 3.) at the left of the words under a staff, under each other and rising, number the verses of a strophic passage. Where no '
          'repeat is read in that system the files play it once, and the user is asked how often it is sung; without an answer nothing is changed. The first number is 1 or 2 and '

@@ -73,13 +73,17 @@ def test_the_question_can_be_answered_with_the_last_bar_put_in():
     assert not P.only_open(read(line('2回目のみ')), SYSTEMS, VOICES, [(1, 3)], out['order'])
 
 
+def test_the_brackets_of_other_languages_close_a_passage_too():
+    q, = asked(line('2回目のみ'), line('（2回目のみ）', x=310)); assert q['parts']['copy'] == ['A sings bars 2-4 only the 2nd time'] and 'bracket' not in read(line('2回目のみ'))[0]
+
+
 def test_a_rest_is_asked_about_as_a_rest():
     q, = asked(line('tacet 1st time')); assert 'If A should rest there the 1st time and the bars are played twice, answer "A sings bars 2-M only the 2nd time"' in q['note']
     q, = asked(line('tacet last time')); assert 'If A should rest there that time, answer "A sings bars 2-M only the Nth time", with N the times it does sing' in q['note']
 
 
 def test_both_times_ends_a_passage_and_asks_nothing():
-    (_, vs, a, b), = P.only_open(read(line('beim 2. Mal'), line('both times', x=310)), SYSTEMS, VOICES, [(1, 3)], None); assert (vs, a, b) == (['A'], 1, 2)
+    (_, vs, a, b, _), = P.only_open(read(line('beim 2. Mal'), line('both times', x=310)), SYSTEMS, VOICES, [(1, 3)], None); assert (vs, a, b) == (['A'], 1, 2)
     assert not asked(line('both times'))
 
 
