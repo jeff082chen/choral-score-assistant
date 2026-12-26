@@ -478,7 +478,7 @@ def open_rows(q, ids):
     return ['| staff | clef | printed beside it | who is it? |', '|---|---|---|---|',
             *(f'| {k} | {clef_said(r["clef"])} | ' + (r['label'].replace('|', '/') or '(nothing read)') + ' | |' for k, r in enumerate(rows, 1)), '',
             f'Please say what each staff is, top to bottom. To write it out, copy this line and put a name in place of each "?": `{i}: {line}` '
-            '(two voices on one staff: "S+A"; the piano: "piano"; a staff that is no music: "skip"). '
+            '(two voices on one staff: "S+A"; between two staves a comma or a new line; the piano: "piano"; a staff that is no music: "skip"). '
             f'That line holds for every system of layout {i}.', '',
             *([f'The {len(q["at"])} systems of this layout need not all be the same. Where one is different, answer for it alone, with its page and its number on the page: '
                f'`{i} p{q["at"][0][0]} s{q["at"][0][1]}: {line}` for page {q["at"][0][0]}, system {q["at"][0][1]}. They are: '
@@ -516,7 +516,7 @@ def advice(q, s, ids):
         return open_rows(q, ids)
     if 'layout' in q:
         return [f'Taken as{" (guessed by position, not read from the page)" if q.get("asked_for") == "guess" else ""}: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
-                '(two voices on one staff: "S+A"; a staff that is no music: "skip"), for all systems of the layout or for a page or system.', '']
+                '(two voices on one staff: "S+A"; between two staves a comma or a new line; a staff that is no music: "skip"), for all systems of the layout or for a page or system.', '']
     return []
 
 

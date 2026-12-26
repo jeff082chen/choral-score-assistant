@@ -212,3 +212,60 @@ def test_the_report_of_a_run_lists_them_and_says_nothing_where_there_are_none(tm
     text = (tmp_path / 'out' / 'report.md').read_text()
     assert '## Staves you did not name' in text and f'staff 1 was not named in your answer, it stays as it was taken: {questions.now_named(s["staves"][0])}' in text
     f.write_text('{}'); run.report(str(tmp_path)); assert 'did not name' not in (tmp_path / 'out' / 'report.md').read_text()
+
+
+# ---- names of two words
+def of(body, n, own=()):
+    return answer.rows_named(body, n, own)
+
+
+@pytest.mark.parametrize('name', ['Tenor Solo', 'S Solo', 'A Solo 1', 'Solo', 'Bass II', 'Tenor 1', 'double bass', 'Ensemble Women', 'Men', 'Tenor', 'cello', 'piano', 'skip', 'S+A'])
+def test_one_name_is_one_staff_in_the_table_and_in_a_line(name):
+    assert of(name, 1) == ([name], None) and of(f'1={name}', 1) == ([name], None) and of(f'1=S 2={name} 3=B', 3) == (['S', name, 'B'], None)
+
+
+@pytest.mark.parametrize('body, n', [('S A T B', 4), ('Tenor Bass', 2), ('S A piano piano', 4), ('Solo S A T B piano piano', 7), ('S+A T+B', 2), ('S ? B', 3)])
+def test_names_without_commas_are_one_for_each_staff(body, n):
+    assert of(body, n) == ([None if x == '?' else x for x in body.split()], None)
+
+
+@pytest.mark.parametrize('body, n', [('S A', 1), ('the tenor', 1), ('the tenor', 2), ('S A T', 4), ('Tenor Solo', 3), ('Bass II', 2), ('1=S, A', 2), ('1=S 1=A', 2), ('S wrong', 2)])
+def test_what_is_neither_is_left_to_the_model(body, n):
+    assert of(body, n) == (None, None)
+
+
+def test_a_name_of_the_piece_is_known():
+    assert of('Coro grande', 1) == (None, None) and of('Coro grande', 1, {'Coro grande'}) == (['Coro grande'], None)
+
+
+@pytest.mark.parametrize('line', ['L1: Tenor Solo', 'L1: 1=Tenor Solo', 'L1:\nTenor Solo'])
+def test_a_layout_of_one_staff_takes_a_name_of_two_words_without_the_model(tmp_path, monkeypatch, capsys, line):
+    piece(tmp_path, rows=(('S',), ('S', 'A')), listed=('S', 'A'))
+    got = said(tmp_path, monkeypatch, line)
+    assert got['systems']['p1.s0']['staves'] == ['Tenor Solo'] and 'staff 1: S -> Tenor Solo' in capsys.readouterr().out
+
+
+def test_two_readings_are_told_and_none_is_taken(tmp_path, monkeypatch, capsys):
+    piece(tmp_path, rows=(('S', 'A'),), listed=('S', 'A'))
+    got = said(tmp_path, monkeypatch, 'L1: Tenor Solo'); out = capsys.readouterr().out
+    assert not got.get('systems') and not got['confirmed'] and len(got['unclear']) == 1
+    assert '"L1: Tenor, Solo"' in out and '"L1: 1=Tenor Solo"' in out and 'NOT APPLIED' in out
+    assert said(tmp_path, monkeypatch, 'L1: Tenor, Solo')['systems']['p1.s0']['staves'] == ['T', 'Solo']
+    assert said(tmp_path, monkeypatch, 'L1: 1=Tenor Solo')['systems']['p1.s0'] == dict(staves=['Tenor Solo', 'Solo'], every='v:S v:A', blank=[1])
+
+
+@pytest.mark.parametrize('text', ['L1:\nT\nTenor Solo\nB', 'L1: T\nTenor Solo\nB', 'L1:\n1=T\n2=Tenor Solo\n3=B', 'L1: T,\nTenor Solo,\nB\nL2: S, A, T, B'])
+def test_a_new_line_stands_between_staves_like_a_comma(tmp_path, monkeypatch, text):
+    assert said(tmp_path, monkeypatch, text)['systems']['p1.s0']['staves'] == ['T', 'Tenor Solo', 'B']
+
+
+def test_a_line_about_something_else_is_no_staff():
+    assert answer.on_one_line('L1: S, A\ntempo 80\nL2: S\nA\nT\nyes', {'L1': 3, 'L2': 3}) == 'L1: S, A\ntempo 80\nL2: S, A, T\nyes'
+    assert answer.on_one_line('L1: S, A, T\nB', {'L1': 3}) == 'L1: S, A, T\nB'
+    assert answer.on_one_line('L1: S\nthat is all\nA\nT', {'L1': 3}) == 'L1: S\nthat is all\nA\nT'
+
+
+def test_the_reply_goes_through_every_staff_also_where_the_model_read_it(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, '三行的系統是女高音、男高音、男高音', [dict(layout='L1', staves_now='', names=['S', 'T1', 'T'], pages='', systems='')])
+    out = capsys.readouterr().out
+    assert 'staff 1: S, as before' in out and 'staff 2: A -> T1' in out and 'staff 3: T, as before' in out

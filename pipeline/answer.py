@@ -234,15 +234,65 @@ def numbers(text):
     return out or None
 
 
+def one_name(text, own=()):
+    """is this the name of what is on one staff, as a whole: a voice ("Tenor", "Bass II"), a soloist ("Tenor Solo"), the men or the women,
+    the piano, an instrument, "skip", or a name the piece has (own)? Two voices behind one another ("S A") are none"""
+    import voices as V
+    t = re.sub(r'(?<=[A-Za-z.]) ?\b(II|I)\b', lambda m: f' {len(m.group(1))}', ' '.join(text.split())); low = t.lower(); alone = re.sub(r'(?i)\b(?:solo(?:ist)?|lead)\b\.?', ' ', t); found = V.label_voices(t)
+    parts = re.split(r'\s*[+&/]\s*', t)
+    if not t or len(parts) > 1:                 # two voices on one staff
+        return t in own or len(parts) > 1 and all(one_name(x, own) for x in parts)
+    if t in own or low in (*gm.NAMES, *gm.DRUMS.values(), 'double bass') or re.fullmatch(r'(?:ensemble ?)?(?:men|women)', low):
+        return True
+    if alone != t:                      # a soloist: of one voice, or of none that is named; maybe with a number
+        return bool(re.fullmatch(r'[\s\d]*', alone)) or len(V.label_voices(re.sub(r'\s\d+\s*$', '', alone)) or ()) == 1
+    return staff_name(t) in ('piano', 'skip', 'instrument') or found is None and ' ' not in t or len(found or ()) == 1
+
+
+def rows_named(body, n, own=()):
+    """the names of the n staves of a layout as the user wrote them -> (the names, None for a staff left open; None where they are not made
+    out), or, where the words can be one name or n of them, (None, [the n names]). A comma stands between two staves ("1=" too); without one
+    the words are one name if that is what they are, else one name each, if there is one for every staff and each is a name"""
+    left_open = lambda x: None if re.fullmatch(r'[?？_\s]*', x) else x
+    if re.search(r'\d\s*[=＝]', body):
+        parts = [x.strip(' ,，、|') for x in re.split(r'(?:^|(?<=[\s,，、|]))(?=\d+\s*[=＝])', body) if x.strip(' ,，、|')]
+        by_number = [re.fullmatch(r'(\d+)\s*[=＝]\s*([^,，、|]*)', x) for x in parts]; at = {int(x.group(1)): x.group(2) for x in by_number if x}
+        return ([left_open(at.get(k, '')) for k in range(1, n + 1)] if all(by_number) and len(at) == len(parts) and set(at) <= set(range(1, n + 1)) else None), None
+    if re.search(r'[,，、|]', body):
+        names = [x.strip() for x in re.split(r'[,，、|]', body)]
+        names = names if len(names) == n else [x for x in names if x]
+        return ([left_open(x) for x in names] if len(names) == n else None), None
+    words = body.split(); each = len(words) == n and all(left_open(x) is None or one_name(x, own) for x in words)
+    if n > 1 and each and one_name(body, own):
+        return None, words
+    return ([left_open(body)] if n == 1 and (each or one_name(body, own)) else [left_open(x) for x in words] if each else None), None
+
+
+def on_one_line(said, sizes, own=()):
+    """names written one under another, behind the short name of their layout, on one line with commas: as many as the layout has staves
+    (sizes: {'L1': 4}). A line that names no staff ends them"""
+    out = []; room = 0
+    for line in said.split('\n'):
+        head = re.match(r'\s*(L\d+)\b[^:：=]*[:：=]\s*(.*)$', line); t = line.strip(' \t,，、')
+        if head and head.group(1) in sizes:
+            rest = head.group(2).strip(' ,，、'); room = sizes[head.group(1)] - len([x for x in re.split(r'[,，、|]', rest) if x.strip()]); fresh = not rest
+            out.append(line.rstrip(' ,，、') if room > 0 else line)
+        elif room > 0 and t and (re.fullmatch(r'\d+\s*[=＝][^,，、|]*|[?？_]+', t) or one_name(t, own)):
+            out[-1] += (' ' if fresh else ', ') + t; room -= 1; fresh = False
+        else:
+            room = 0; out.append(line)
+    return '\n'.join(out)
+
+
 def written_out(said, voices):
     """Corrections the user wrote out in the sure form, which needs no model to be understood:
-        L3: Solo, S, A, T, B, piano, piano          every system of layout L3 (names by commas, or by spaces)
+        L3: Solo, S, A, T, B, piano, piano          every system of layout L3 (rows_named: names by commas, by new lines, or by spaces)
         L2 p8 s3: T, B, piano, piano                layout L2 on page 8, third system from the top (p5-6, s2-3)
         'v:S v:A k: k:' is T B piano piano          the layout quoted as it is shown
         L3: 1=S, 2=?, 3=T                           staff by staff, as questions.md writes it out; one left out, empty or "?" is not named
     -> ([rename entries as the model gives them], the answer without them)"""
-    ids, _ = questions.layout_ids(voices)
-    found = []
+    ids, _ = questions.layout_ids(voices); own = {questions.now_named(x) for v in voices['systems'] for x in v['staves']} | set(voices['voices'])
+    said = on_one_line(said, {i: len(k.split()) for k, i in ids.items()}, own); found = []
 
     def take(m):
         lay = m.group('id') or next((i for k, i in ids.items() if k == ' '.join(m.group('key').split())), None)
@@ -250,19 +300,10 @@ def written_out(said, voices):
             return m.group(0)
         n = len(next(k for k, i in ids.items() if i == lay).split())
         body = m.group('names').strip()
-        names = [x.strip() for x in re.split(r'[,，、|]', body)] if re.search(r'[,，、|]', body) else body.split()
-        by_number = [re.fullmatch(r'(\d+)\s*[=＝]\s*(.*)', x) for x in names if x]
-        if by_number and all(by_number):
-            at = {int(x.group(1)): x.group(2) for x in by_number}
-            if len(at) < len(by_number) or not set(at) <= set(range(1, n + 1)):
-                return m.group(0)
-            names = [at.get(k, '') for k in range(1, n + 1)]
-        elif len(names) != n:
-            names = [x for x in names if x]
-        names = [None if re.fullmatch(r'[?？_\s]*', x) else x for x in names]
-        if len(names) != n:
+        names, either = rows_named(body, n, own)
+        if names is None and not either:
             return m.group(0)               # not in the form: left to the model, which tells what it cannot place
-        found.append(dict(layout=lay, names=names, pages=m.group('pages') or '', systems=m.group('systems') or ''))
+        found.append(dict(layout=lay, names=names or [], pages=m.group('pages') or '', systems=m.group('systems') or '', **(dict(either=either) if either else {})))
         return ' '
     scope = r'(?:\s+p(?:ages?)?\.?\s*(?P<pages>\d+(?:\s*[-,]\s*\d+)*))?(?:\s+s(?:ystems?)?\.?\s*(?P<systems>\d+(?:\s*[-,]\s*\d+)*))?'
     names = r'(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)'
@@ -521,6 +562,10 @@ def place_rename(r, voices, out):
     key = next((k for k, i in ids.items() if i == r['layout'].strip() or k == r['layout'].strip()), None)
     if key is None:
         return None, f'no layout "{r["layout"]}"'
+    if r.get('either'):
+        w = r['either']
+        return None, (f'"{" ".join(w)}" can be the name of one staff, or of {len(w)}, and layout {ids[key]} has {len(w)} staves. For {len(w)} staves put commas between them: '
+                      f'"{ids[key]}: {", ".join(w)}"; for one, say which: "{ids[key]}: 1={" ".join(w)}"')
     names = [n and staff_name(n) for n in r['names']]; now = [questions.now_named(x) for x in next(v['staves'] for v in voices['systems'] if questions.layout_key(v['staves']) == key)]
     if len(names) != len(key.split()):
         return None, (f'layout {ids[key]} "{key}" has {len(key.split())} staves, the answer names {len(names)} '
@@ -541,10 +586,11 @@ def place_rename(r, voices, out):
         here.pop('blank', None); old = here.get('staves') or [None] * len(names)
         here.update(staves=[n or o for n, o in zip(names, old)], **(dict(every=reads(vs[si])) if reads(vs[si]) in whole and reads(vs[si]) else {}), **(dict(blank=blank) if blank else {}))
     stays = {k: ' / '.join(dict.fromkeys(out['systems'][places.slot(vs[si])]['staves'][k] or now[k] for si in hit)) for k in blank}
-    left = ''.join(f'\n    staff {k + 1}: not named in the answer, it stays as it was taken: {x}' for k, x in stays.items())
+    rows = ''.join(f'\n    staff {k + 1}: ' + (f'not named in the answer, it stays as it was taken: {stays[k]}' if k in stays else f'{now[k]} -> {n}' if n != now[k] else f'{n}, as before')
+                   for k, n in enumerate(names))
     scope = 'every system' if pages is None and nums is None else \
         ', '.join(f'page {vs[si]["page"]} system {next(n for n, sj, _ in where[vs[si]["page"]] if sj == si)}' for si in hit)
-    return f'layout {ids[key]} "{key}" ({scope}) -> {" | ".join(n or stays[k] for k, n in enumerate(names))}{left}', None
+    return f'layout {ids[key]} "{key}" ({scope}) -> {" | ".join(n or stays[k] for k, n in enumerate(names))}{rows}', None
 
 
 def nothing_of(ans, options, bars=False):
