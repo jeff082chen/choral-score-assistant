@@ -1320,3 +1320,11 @@
 
 - 開發組 174 個工作現在的頁面，可照抄的行 65 行，逐行單獨交回：改之前 1 行被退回（142），改之後 0 行。含「?」的行（沒有名稱的譜行留著）單獨交回會被接受，所以留著。
 - 測試 `test_copied_alone.py` 用真正產生題目的函式，九個會給照抄行的地方各至少一個例子；多了新的地方而沒有例子，測試會失敗。
+
+## 樂器名稱補齊（2026-12-26）
+
+- 補之前量的：Bass Clarinet、Tenor Sax、Bass Drum、Tenor Trombone、Soprano Recorder、Contrabass 這類都讀成「不認得的字」，那一行就當人聲、照位置給名稱；Alto Flute、Double Bass、Bass Guitar 已經是樂器。單獨的 Bass、Alto、Tenor 一直是人聲。
+- 補上整個字的寫法，和三個字母以上、不像歌詞的縮寫；strings、brass、continuo、accompaniment 這種泛稱，只在旁邊沒有別的字時才算。來源是記譜慣用語，除了 Perc. 都沒有開發組的例子，未驗。
+- 兩個字母的縮寫不加：有一份的女低音譜邊，雜訊讀成「. 2 (, fl」，加了 fl 那一行就會變成樂器。
+- 開發組譜邊的 17,441 段文字，讀法改變的只有 1 段（印著 DRUM 的一行，本來就給樂器）。
+- 沒有處理：「Solo Violin」照原來的規則是獨唱；「Tenor or Trumpet」這種人聲與樂器並列的算樂器，會出題。
