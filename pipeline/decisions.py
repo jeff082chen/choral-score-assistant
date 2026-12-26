@@ -17,6 +17,8 @@ What stands where no rule decided is recorded too, under the name no-rule (prefe
 which is no registered rule and cannot be switched off.
 Only a change is a decision: a rule that looks and leaves every value as it was records nothing, and the counts of
 the rules are counts of these records.
+The rule named is the first that held. Another may hold for the same value too, so switching the named one off need not
+change the result: the other then makes the change, under its own name.
 
 work/decisions.json holds the decisions of fuse.py in three parts:
   {"fusions": [{"reading": "audiveris-rect", "decisions": [...]}, {"reading": "audiveris", "decisions": [...]}, ...],
