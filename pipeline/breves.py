@@ -6,7 +6,7 @@ changed without an answer. The answer, "bars 12-13, 20 are 8 beats long", is kep
 
   "lengths": {"p2.s1.b0": 8}
 
-fuse.py takes that length for the bar in place of the one the staves show; a whole note alone in it is then a breve (rules: breve)."""
+fuse.py takes that length for the bar in place of the one the staves show; a whole note alone in it is then a breve (rules: breve, breve-answered)."""
 import re
 from fractions import Fraction as F
 import bars as BAR
@@ -42,18 +42,21 @@ def found(systems):
     return out
 
 
-def unfilled(system, c):
-    """whether no staff of a bar was read to fill eight quarters with several notes: a whole note alone in it is then not made a breve (rules: breve)"""
-    read = [r for b in (st['bars'][c] for st in system.get('staves') or [] if c < len(st.get('bars') or [])) for r in (BAR.reading(b, 'homr'), BAR.reading(b, 'audiveris'), BAR.adopted(b))]
-    return not any(len(r or []) > 1 and _notes(r) and _end(r) == LONG for r in read)
+def stays(staff):
+    """whether a staff's bar holds one whole note that stays four quarters long in a bar given eight (rules: breve, breve-answered): one that homr
+    did not read alone from the start of the bar, or in whose bar Audiveris reads a note"""
+    ev, h, a = (r or [] for r in (BAR.adopted(staff), BAR.reading(staff, 'homr'), BAR.reading(staff, 'audiveris'))); whole = rules.value('breve', 'whole')
+    alone = lambda r, *lengths: len(r) == 1 and not r[0]['rest'] and F(r[0]['onset']) == 0 and F(r[0]['dur']) in lengths
+    return alone(ev, whole) and not (alone(h, whole, LONG) and not _notes(a) and rules.on('breve') and rules.on('breve-answered'))
 
 
 def not_filled(ns, systems):
     """what the user is told about the bars given eight beats in which that is so ('' where there are none). ns: their numbers"""
-    at = {n: (s, c) for s, row in zip(systems, playing_order.numbers(systems)) for c, n in enumerate(row)}
-    xs = [n for n in ns if n in at and unfilled(*at[n])]
-    return '' if not xs else (f'in bar{"s" * (len(xs) > 1)} {listed(xs)} no staff was read to fill {LONG} beats with several notes, so a whole note read there still sounds 4 beats, '
-                              f'with silence behind it: only the bar is {LONG} beats long')
+    at = {n: (s, c) for s, row in zip(systems, playing_order.numbers(systems)) for c, n in enumerate(row)}; out = []
+    for n in [n for n in ns if n in at]:
+        s, c = at[n]; ks = [k + 1 for k, st in enumerate(s.get('staves') or []) if c < len(st.get('bars') or []) and stays(st['bars'][c])]
+        out += [f'bar {n} (staff {listed(ks)} from the top)'] if ks else []
+    return '' if not out else (f'in {", ".join(out)} the whole note stays 4 beats long, with silence behind it: Audiveris read a note there too, or homr did not read that note alone in the bar')
 
 
 def listed(ns):

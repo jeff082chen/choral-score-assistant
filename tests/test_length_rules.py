@@ -75,6 +75,13 @@ def test_no_breve_in_a_bar_of_another_length_or_for_another_note():
     assert not fuse.is_breve([note(0, 2), note(2, 2)], None, F(8), [EIGHT])
 
 
+def test_a_bar_the_user_says_is_eight_quarters_long_needs_no_other_part(monkeypatch):
+    assert fuse.is_breve([note(0, 4)], None, F(8), [], said=True) and fuse.is_breve([note(0, 4)], None, F(8), [[note(0, 4)]], said=True)
+    assert not fuse.is_breve([note(0, 4)], [note(0, 4)], F(8), [], said=True) and not fuse.is_breve([note(0, 2), note(2, 2)], None, F(8), [], said=True) and not fuse.is_breve([note(0, 4)], None, F(4), [], said=True)
+    monkeypatch.setattr(rules, 'SKIP', {'breve-answered'})
+    assert not fuse.is_breve([note(0, 4)], None, F(8), [], said=True) and fuse.is_breve([note(0, 4)], None, F(8), [EIGHT], said=True)
+
+
 def test_breve_off_reads_no_breve(monkeypatch):
     monkeypatch.setattr(rules, 'SKIP', {'breve'})
     assert not fuse.is_breve([note(0, 4)], None, F(8), [EIGHT])

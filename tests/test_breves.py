@@ -65,11 +65,25 @@ def test_what_cannot_be_done_is_said_and_changes_nothing(said):
     out = {}; told, bad, _ = B.take(said, piece((HOLDS,) * 3), out); assert not told and len(bad) == 1 and not out.get('lengths')
 
 
-def test_the_user_is_told_where_the_whole_notes_stay_four_beats_long():
-    s = piece((MOVES, HOLDS, HOLDS), (HOLDS,) * 3, (bar([], ev(4, 4), []), HOLDS, HOLDS), (bar(ev(4, 2, 1)), HOLDS, HOLDS), (bar(ev(8)), HOLDS, HOLDS), (bar(ev(4, 4, rest=True)), HOLDS, HOLDS))
-    told, _, _ = B.take('bars 1-6 are 8 beats long', s, {}); assert told[0].startswith('bars 1-6: 8 beats long. NOTE: in bars 2, 4-6 no staff') and 'still sounds 4 beats' in told[0]
-    assert B.take('bar 1 is 8 beats long', s, {})[0] == ['bar 1: 8 beats long'] and 'in bar 2 no staff' in B.take('bar 2 is 8 beats long', s, {})[0][0]
-    at = B.playing_order.slots(s); assert len(B.reported({'p1.s0.b0': 8}, at, s)) == 1 and B.reported({'p1.s0.b1': 8}, at, s)[1].startswith('- In bar 2 no staff was read')
+WHOLE_BY_A = bar([], ev(4), ev(4))       # Audiveris alone reads the whole note
+
+
+@pytest.mark.parametrize('staff, stays', [(HOLDS, False), (bar(ev(8), events=ev(4)), False), (bar(ev(4), a=ev(4)), True), (WHOLE_BY_A, True), (bar(ev(4), a=ev(4, rest=True)), False), (bar(ev(2, 2), a=ev(4), events=ev(4)), True),
+                                          (bar(ev(4, rest=True)), False), (bar([], ev(4, rest=True), ev(4, rest=True)), False), (bar([], [], ev(4, 4)[1:]), False), (MOVES, False), (bar([]), False), (bar(ev(4), a=ev(2, 2), events=ev(2, 2)), False)])
+def test_which_whole_notes_stay_four_beats_long(staff, stays):
+    assert B.stays(staff) is stays
+
+
+@pytest.mark.parametrize('name', ['breve-answered', 'breve'])
+def test_without_the_rule_every_whole_note_stays(monkeypatch, name):
+    monkeypatch.setattr(rules, 'SKIP', rules.SKIP | {name}); assert B.stays(HOLDS)
+
+
+def test_the_user_is_told_where_a_whole_note_stays_four_beats_long():
+    s = piece((MOVES, HOLDS, HOLDS), (HOLDS, WHOLE_BY_A, HOLDS), (HOLDS,) * 3, (WHOLE_BY_A, HOLDS, WHOLE_BY_A))
+    told, _, _ = B.take('bars 1-4 are 8 beats long', s, {}); assert told[0].startswith('bars 1-4: 8 beats long. NOTE: in bar 2 (staff 2 from the top), bar 4 (staff 1, 3 from the top) the whole note stays 4 beats long')
+    assert B.take('bars 1, 3 are 8 beats long', s, {})[0] == ['bars 1, 3: 8 beats long']
+    at = B.playing_order.slots(s); assert len(B.reported({'p1.s0.b0': 8}, at, s)) == 1 and B.reported({'p1.s0.b1': 8}, at, s)[1].startswith('- In bar 2 (staff 2 from the top) the whole note stays')
     out = dict(lengths={'p1.s0.b1': 8}); assert 'NOTE' not in B.take('bar 2 is 4 beats long', s, out)[0][0]
 
 

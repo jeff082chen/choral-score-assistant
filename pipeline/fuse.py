@@ -336,14 +336,15 @@ def system_usual(col_votes, h_len, before, made):
     return own_usual
 
 
-def is_breve(eh, ea, L, others):
+def is_breve(eh, ea, L, others, said=False):
     """homr has no note longer than a whole note: a whole note it reads alone in a bar twice as long is a breve, read
     as the longest note it knows (breve). Only where Audiveris reads no note in the bar (ea; where it does, the bar
     is a whole note and a rest homr missed: its reading stands), and where another part fills the eight quarters
-    with several notes (others: the other readings of the bar's column; the length is not this bar's own doing)."""
+    with several notes (others: the other readings of the bar's column; the length is not this bar's own doing).
+    Where the user gave the bar its length (said), that answer is evidence enough (breve-answered)."""
     return bool(eh and len(eh) == 1 and not eh[0]['rest'] and F(eh[0]['onset']) == 0 and F(eh[0]['dur']) == rules.value('breve', 'whole')
                 and L == rules.value('breve', 'bar') and not (ea and notes_of(ea)) and rules.on('breve')
-                and any(len(b) > 1 and notes_of(b) and fill_of(b) == L for b in others))
+                and (said and rules.on('breve-answered') or any(len(b) > 1 and notes_of(b) and fill_of(b) == L for b in others)))
 
 
 def with_engine_staves(staves, extra):
@@ -671,8 +672,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                     ea = [octaves(e, da) for e in ea]
                     if ea:
                         octave['audiveris'] = da
-                if is_breve(eh, ea, L, [b[c] for q in rows if q is not r for b in (q['a_bars'], q['h_bars']) if b and b[c]]):
-                    why.append(('breve', 'homr', eh, [dict(eh[0], dur=type(eh[0]['dur'])(L))], ('homr', 'audiveris', 'other-staves')))
+                others = [b[c] for q in rows if q is not r for b in (q['a_bars'], q['h_bars']) if b and b[c]]; filled = is_breve(eh, ea, L, others)
+                if filled or is_breve(eh, ea, L, others, c in breves.said_of(answers, page, si)):
+                    why.append(('breve' if filled else 'breve-answered', 'homr', eh, [dict(eh[0], dur=type(eh[0]['dur'])(L))], ('homr', 'audiveris', 'other-staves' if filled else 'answers')))
                     eh = why[-1][3]
                 if eh is not None and not eh and ea and rules.on('homr-silent'):
                     why.append(('homr-silent', 'homr', eh, None, ('homr', 'audiveris')))
