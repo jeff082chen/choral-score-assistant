@@ -39,12 +39,29 @@ def test_without_both_engines_or_a_height_all_sing_it(a, h):
 
 def test_two_notes_at_once_go_as_before():
     two = [NOTE(120), NOTE(100, voice='1', n='A')]
-    assert who(two + [REST(voice='3')], two + [REST(voice='3')]) == (['S', 'A'], None)
+    assert who(two + [REST(80, voice='3')], two + [REST(80, voice='3')]) == (['S', 'A'], None)
 
 
 def test_of_three_voices_only_the_outermost_rests():
     assert who([NOTE(), REST()], [NOTE(120), REST(100)], voices=('S', 'M', 'A'))[0] == ['M', 'A']
     assert who([NOTE(), REST()], [NOTE(100), REST(120)], voices=('S', 'M', 'A'))[0] == ['S', 'M']
+
+
+def test_the_parts_of_a_section_rest_with_it_and_it_is_noted_once():
+    x = system(1, [[[NOTE()]]], [['S', 'A']]); x[0]['staves'][0].update(top=100, bottom=140, spacing=10, clef=['G', 2, 0]); x[0]['staves'][0]['bars'][0].update(a=[NOTE(), REST()], h=[NOTE(), REST()])
+    bars, per, _, _ = export.build(dict(systems=[x[0]]), dict(voices=['S', 'A', 'S1', 'S2'], systems=[x[1]]), None)
+    assert [bool(per[v][0]) for v in ('S', 'S1', 'S2', 'A')] == [False, False, False, True] and [y['voice'] for y in bars[0]['beside_rest']] == ['S']
+
+
+def test_a_section_alone_on_its_staff_keeps_its_note_in_all_its_parts():
+    x = system(1, [[[NOTE()]]], [['S']]); x[0]['staves'][0].update(top=100, bottom=140, spacing=10, clef=['G', 2, 0]); x[0]['staves'][0]['bars'][0].update(a=[NOTE(), REST()], h=[NOTE(), REST()])
+    bars, per, _, _ = export.build(dict(systems=[x[0]]), dict(voices=['S', 'S1', 'S2'], systems=[x[1]]), None)
+    assert all(per[v][0] for v in ('S', 'S1', 'S2')) and 'beside_rest' not in bars[0]
+
+
+def test_what_the_user_wrote_by_hand_goes_to_all():
+    """the note the user put in stands; the readings say nothing about it"""
+    assert who([NOTE(), REST()], [NOTE(), REST()], edits=[dict(col=0, op='set', onset='0', pitches=[['F', 0, 4]])]) == (['S', 'A'], None)
 
 
 def test_a_voice_alone_on_its_staff_keeps_its_note():
@@ -73,6 +90,32 @@ def test_crossed_lines_are_told_by_the_user_only():
     """the note of A stands above the rest of S: the heights give it to S (a known limit); the answer that the lines cross puts it right"""
     a, h = [NOTE(), REST()], [NOTE(100), REST(120)]
     assert who(a, h)[0] == ['S'] and who(a, h, swaps=[dict(col=0, onset='0', voice='staff:0')])[0] == ['A']
+
+
+def written(root, a, h, monkeypatch):
+    """export and the report of a job of one bar -> (export_report.json, report.md)"""
+    import json, run
+    from test_export_twice import _job
+    job = _job(root, 0, (4, 4), 4); f = json.load(open(root / 'work' / 'fused.json')); v = json.load(open(root / 'work' / 'voices.json'))
+    f['systems'][0].update(ncol=1, lengths=['4'], repeats=[[0, 0]], metre_a=[[4, 4]], extents=[[0, 100]])
+    f['systems'][0]['staves'][0].update(top=100, bottom=140, spacing=10, clef=['G', 2, 0], bars=[dict(events=[e for e in h if not e['rest']], status='agree', L='4', a=a, h=h)])
+    v.update(voices=['S', 'A'], flags=[]); v['systems'][0]['staves'][0].update(voices=['S', 'A'], name='S+A')
+    json.dump(f, open(root / 'work' / 'fused.json', 'w')); json.dump(v, open(root / 'work' / 'voices.json', 'w'))
+    monkeypatch.setattr(sys, 'argv', ['x', job, '--no-audio', '--tempo', '96'])
+    try:
+        export.main()
+    except SystemExit as e:
+        assert e.code in (0, 3)
+    run.report(str(root))
+    return json.load(open(root / 'out' / 'export_report.json')), (root / 'out' / 'report.md').read_text()
+
+
+def test_every_place_is_in_the_report(tmp_path, monkeypatch):
+    exp, md = written(tmp_path / 'a', [NOTE(), REST()], [NOTE(), REST()], monkeypatch)
+    x, = exp['notes_beside_a_rest']; assert (x['bar'], x['page'], x['system'], x['staff'], x['voice'], x['onset'], x['note']) == (1, 1, 1, 1, 'S', '0', 'F4')
+    y, = exp['notes_beside_a_rest_listed']; assert '## Notes a voice does not sing because it rests' in md and f'- page 1, system 1: {y["why"]}' in md
+    exp, md = written(tmp_path / 'b', [NOTE()], [NOTE(), REST()], monkeypatch)
+    assert 'notes_beside_a_rest' not in exp and 'because it rests' not in md
 
 
 def test_the_report_has_one_line_for_a_voice_on_a_system():
