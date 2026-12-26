@@ -447,6 +447,67 @@ register('keyboard-braced',
          'brace, 43 of them a keyboard on the page; with the two conditions 30 are left, in five scores, all a keyboard. The conditions were chosen after those that are none had been '
          'seen, so this has to be tried on scores not looked at. Known cost: where a piano has a third staff for a few bars, that staff is taken for a voice, and one score has 24 more bars to look at for it)',
          thresholds=[('words', 2, 'words of lyrics under a staff from which on it is sung', UNMEASURED)], reads=[], evidence=['page-text', 'image:brace'], makes='layout')
+register('keyboard-same-clefs',
+         "a system with the clefs of other systems whose keyboard staves are known has its keyboard on the same staves: a brace is missed on one system and read on the next",
+         thresholds=[('systems', 2, 'systems with those clefs that agree on the keyboard staves', UNMEASURED),
+                     ('stray words', 5, 'words read under a staff, below which they can be stray (a dynamic, words of the staff above)', UNMEASURED),
+                     ('stray', 0.25, 'share of the most words under a voice of the system, below which they can be stray', UNMEASURED)],
+         reads=[], evidence=['clef', 'page-text', 'other-systems'], makes='layout')
+register('keyboard-same-count',
+         'on a page where few words are read under any staff neither the words nor the clefs read speak against a keyboard: the systems with as many staves decide, where they all agree',
+         thresholds=[('systems', 5, 'systems of that many staves with the keyboard on the same staves', UNMEASURED),
+                     ('words', 5, 'words under a staff on the average, below which the page is one the text reading reads badly', UNMEASURED)],
+         reads=[], evidence=['page-text', 'other-systems'], makes='layout', follows=['keyboard-same-clefs'])
+register('keyboard-wordless',
+         'in a piece with a keyboard, the two lowest staves of a kind of system, a treble over a bass clef, are the keyboard where they never have words while every staff above has some',
+         thresholds=[('systems', 5, 'systems with that many staves', UNMEASURED), ('share', 0.9, 'share of those systems without words there, and with these clefs', UNMEASURED),
+                     ('words', 5, 'words under each staff above in at least one of them', UNMEASURED)],
+         reads=[], evidence=['clef', 'page-text', 'other-systems'], makes='layout', follows=['keyboard-same-clefs', 'keyboard-same-count'])
+register('illustration-aside',
+         "a system of staves smaller than the piece's, over part of the width and without words, is an illustration (the ranges of the voices, an example), no music of the piece",
+         thresholds=[('size', 0.87, "the piece's usual staff spacing", UNMEASURED), ('width', 0.6, "the usual width of the piece's systems", UNMEASURED)],
+         reads=[], evidence=['extents', 'page-text', 'other-systems'], makes='layout')
+register('one-staff-aside',
+         'one staff alone over part of the width, in a piece whose systems have more, is an ossia, a boxed text or a line sung alone: the user is asked, and until then it is no part of the piece',
+         thresholds=[('width', 0.6, "the usual width of the piece's systems", UNMEASURED)], reads=[], evidence=['extents', 'other-systems'], makes='layout')
+register('roles-carried',
+         'a system for which no keyboard was found, with as many staves as the one before, which has one, is laid out as that one',
+         thresholds=[], reads=[], evidence=['other-systems'], makes='layout', follows=['keyboard-same-clefs', 'keyboard-same-count', 'keyboard-wordless'])
+register('percussion-clef', "a staff with a percussion clef has no pitch: it is an instrument's", thresholds=[], reads=[], evidence=['clef'], makes='layout')
+register('role-by-place',
+         "what a staff is taken for first: above the keyboard a voice, below it or without one a voice where words stand under it (or under another staff of the system) or a voice's name stands "
+         "before it, else an instrument; all of them instruments in a piece with words under hardly any system",
+         thresholds=[('sung', 0.2, "share of the piece's systems with words under a staff, below which nothing in it is sung", UNMEASURED)],
+         reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='layout', follows=['roles-carried', 'percussion-clef'],
+         departs='it cannot be left out: every staff has to be taken for something')
+register('instrument-named', "a staff with an instrument's name before it is no voice", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
+         departs='it cannot be left out: the names of the voices are found from the staves that are left')
+register('solo-told-apart',
+         "'Solo' alone does not say who sings: with two solo staves in a system one without a name is the solo of the voice below it, or the soloist who sang last; an unnamed staff goes on "
+         'as the solo of the last system with as many staves',
+         thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-staves', 'other-systems'], makes='layout')
+register('solo-numbered', 'two solo staves of one system that are still of one name are numbered from the second on', thresholds=[], reads=[], evidence=['page-text', 'other-staves'],
+         makes='layout', follows=['solo-told-apart'], departs='it cannot be left out: two staves of a system cannot have one name')
+register('number-alone', 'a part number stands only where another part of that voice is named in the piece: else a bar number or a full stop was read as one',
+         thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout')
+register('name-by-layout', 'a name before a staff that was missed or misread is the one most systems with as many voice staves have at that place',
+         thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout', follows=['number-alone'])
+register('name-not-credible', 'a name read before two staves of a system, or before a staff whose clef that voice is never written in, is a misreading',
+         thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-staves'], makes='layout')
+register('names-completed', 'the staves without a name in the system that names the most voices are the missing partner of a numbered name, or are named by their clef',
+         thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-staves'], makes='layout', departs='it cannot be left out: every voice needs a name')
+register('names-by-clef',
+         'in a piece without names the voices are named by clef and place in the fullest system; one treble and one bass staff are two voices each where they mostly hold two notes at a time',
+         thresholds=[('shared', 0.25, "share of a staff's bars with notes in which two sound together, above which it holds two voices", UNMEASURED)],
+         reads=['adopted'], evidence=['clef', 'other-staves', 'other-systems'], makes='layout', departs='it cannot be left out: every voice needs a name')
+register('name-without-number', 'a name without a number in a piece whose voices of that name are numbered does not say which one it is: it is not used',
+         thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout')
+register('names-of-the-piece', 'a system with as many voice staves as the piece has takes the voices of the piece in their order, unless every staff is named in print',
+         thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout', departs='it cannot be left out: every voice staff needs a voice')
+register('names-in-order', "in a system with fewer staves the named ones fix the place, and the others take the piece's voices between them that suit their clef",
+         thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-systems'], makes='layout', departs='it cannot be left out: every voice staff needs a voice')
+register('names-spread', "without a name to hold on to, the piece's voices are spread over the staves there are, by clef and in order",
+         thresholds=[], reads=[], evidence=['clef', 'other-systems'], makes='layout', departs='it cannot be left out: every voice staff needs a voice')
 
 
 # The detectors: what the page image shows, measured where the engines do not tell or do not agree (pipeline/page_image.py,

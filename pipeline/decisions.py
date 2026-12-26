@@ -34,7 +34,8 @@ work/decisions.json holds the decisions of fuse.py in three parts:
   decisions  every step after the last merge (tidy and the rules of fuse.main), about the score as written to
              fused.json.
 What a staff was taken for (voice, keyboard, which voice) is found once for each fusion, by the rules of voices.py. Where one of them
-changed it, the record (step voices, field kind) is among the decisions of that fusion, at its system and
+changed it, the record (step voices, field kind, role or voices, or piece_voices: a voice of the piece found at this staff;
+before null: what the staff is taken for first) is among the decisions of that fusion, at its system and
 staff. The last time, on fused.json itself, is written in voices.json under decisions.
 Where a bar of fused.json comes from: going through the merges in order, the fusion the last second-reading
 decision of field a names, at the bar or, for a page taken whole, at its system (after: the fusion's reading, as

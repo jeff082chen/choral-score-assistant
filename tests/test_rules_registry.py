@@ -5,7 +5,8 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules  # noqa: E402
 
-NAMES = {'read-again', 'keyboard-braced', 'direction-order', 'direction-only', 'direction-who', 'note-between', 'own-note-first', 'tie-no-curve', 'rest-asked', 'first-ending', 'ending-longer', 'order-bound', 'reading-gap', 'other-reading', 'fermata-homr', 'cut-short', 'past-end', 'length-other', 'not-filled', 'drum-rest', 'staff-from-engine', 'join-groups', 'percussion-system', 'several-lines', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'first-column', 'repeat-sign', 'usual-carried',
+NAMES = {'keyboard-same-clefs', 'keyboard-same-count', 'keyboard-wordless', 'illustration-aside', 'one-staff-aside', 'roles-carried', 'percussion-clef', 'role-by-place', 'instrument-named', 'solo-told-apart', 'solo-numbered', 'number-alone', 'name-by-layout', 'name-not-credible', 'names-completed', 'names-by-clef', 'name-without-number', 'names-of-the-piece', 'names-in-order', 'names-spread',
+         'read-again', 'keyboard-braced', 'direction-order', 'direction-only', 'direction-who', 'note-between', 'own-note-first', 'tie-no-curve', 'rest-asked', 'first-ending', 'ending-longer', 'order-bound', 'reading-gap', 'other-reading', 'fermata-homr', 'cut-short', 'past-end', 'length-other', 'not-filled', 'drum-rest', 'staff-from-engine', 'join-groups', 'percussion-system', 'several-lines', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'first-column', 'repeat-sign', 'usual-carried',
          'both-read-length', 'cut-to-metre', 'single-reading-length', 'keyboard-no-cross', 'usual-length', 'homr-silent',
          'undot', 'tenor-octave', 'octave-clef-image', 'clef-vote', 'second-reading', 'length', 'rest-or-notes', 'doubling',
          'fermata-vote', 'silent-bar', 'tie-union', 'slur-new-word', 'chord-tie', 'page-tie', 'voice-lines', 'ottava',

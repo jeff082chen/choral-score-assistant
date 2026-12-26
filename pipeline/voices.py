@@ -417,6 +417,8 @@ def line_by_line(words):
 def layout_note(row, rule, field, before, after):
     """a rule changed what a staff is taken for (row: its record in analyse's result): a decision, kept on the row. fuse.py finds the voices once for each
     fusion and puts it on that fusion's staff (decisions.json); the ones of the last time are in voices.json"""
+    as_kept = lambda v: list(v) if isinstance(v, (list, tuple)) else v
+    before, after = as_kept(before) or None, as_kept(after) or None         # before None: the first the staff is taken for
     if before != after:
         decisions.note(row, rule, field, before, after, rules.REGISTRY[rule].reads + rules.REGISTRY[rule].evidence, step='voices')
 
@@ -491,14 +493,6 @@ def analyse(job_path, fused, lang='eng'):
     return info, playing_order.printed(words_by_page, systems) + names_over.printed(words_by_page, systems)
 
 
-# words under a staff on a page the text reading reads well; systems that must agree on the keyboard; the share of
-# the systems in which a staff has no words for it to count as never sung
-WORDS_READ, AGREEING, WORDLESS = 5, 5, 0.9
-STRAY = 0.25        # words under a staff, as a share of the most under a staff of its system, below which they are stray
-SUNG = 0.2          # the share of a piece's systems with words under a staff below which it is an instrument's part
-SMALL, NARROW = 0.87, 0.6     # a system of staves under SMALL of the piece's size, under NARROW of its systems' width, is an illustration
-
-
 def assign(fused, info):
     """-> per system: list per staff of dict(role, voices) ; plus the piece's voice list and flags"""
     systems = fused['systems']
@@ -508,7 +502,7 @@ def assign(fused, info):
     # A piece is sung when words stand under its staves in more than a few systems: the odd words read in an
     # instrument's part (a cue, a heading between the staves) do not make its staves voices.
     with_words = sum(any(r['lyrics'] >= 2 for r in inf['staves']) for inf in info)
-    sung_anywhere = with_words >= SUNG * len(info) and with_words > 0
+    sung_anywhere = with_words >= rules.value('role-by-place', 'sung') * len(info) and with_words > 0
     # A brace the engine missed on one system: systems with the same staves (number and clefs) mostly agree on
     # which of them are the keyboard, and a staff with words under it is never one.
     shape = lambda inf: tuple((r['clef'] or ['?'])[0] for r in inf['staves'])
@@ -528,12 +522,12 @@ def assign(fused, info):
             # voice's name stands before it and the staves above have many times as many: a dynamic, a pedal mark,
             # words of the staff above)
             most = max([r['lyrics'] for r, kb in zip(inf['staves'], where) if not kb], default=0)
-            stray = lambda r: len(cnt) == 1 and r['lyrics'] < min(WORDS_READ, STRAY * most) \
+            stray = lambda r: len(cnt) == 1 and r['lyrics'] < min(rules.value('keyboard-same-clefs', 'stray words'), rules.value('keyboard-same-clefs', 'stray') * most) \
                 and not (label_voices(r['label']) or solo_name(r['label']))
-            if n >= 2 and all(r['lyrics'] < 2 or stray(r) for r, kb in zip(inf['staves'], where) if kb):
+            if rules.on('keyboard-same-clefs') and n >= rules.value('keyboard-same-clefs', 'systems') and all(r['lyrics'] < 2 or stray(r) for r, kb in zip(inf['staves'], where) if kb):
                 for r, kb in zip(inf['staves'], where):
                     if kb:
-                        r['kind'] = 'keyboard'
+                        layout_note(r, 'keyboard-same-clefs', 'kind', r['kind'], 'keyboard'); r['kind'] = 'keyboard'
     # What is left without a keyboard after that. Words under a staff speak against a keyboard, but where the text
     # reading finds few words under the other staves too (a page it reads badly), the few it finds are no evidence,
     # and neither are the clefs read there: the systems of the piece with as many staves decide, when there are
@@ -547,63 +541,65 @@ def assign(fused, info):
         if cnt and len(cnt) == 1 and not any(r['kind'] == 'keyboard' for r in inf['staves']):
             where, n = cnt.most_common(1)[0]
             others = [r['lyrics'] for r, kb in zip(inf['staves'], where) if not kb]
-            if n >= AGREEING and (not others or sum(others) < WORDS_READ * len(others)):
+            if rules.on('keyboard-same-count') and n >= rules.value('keyboard-same-count', 'systems') \
+                    and (not others or sum(others) < rules.value('keyboard-same-count', 'words') * len(others)):
                 for r, kb in zip(inf['staves'], where):
                     if kb:
-                        r['kind'] = 'keyboard'
+                        layout_note(r, 'keyboard-same-count', 'kind', r['kind'], 'keyboard'); r['kind'] = 'keyboard'
     # A piece with a keyboard whose brace no engine reports in the systems with the voices: there the two lowest
     # staves, a treble over a bass clef, never have words under them in all the systems of that size, while every
     # staff above them has words somewhere.
-    if any(r['kind'] == 'keyboard' for inf in info for r in inf['staves']):
+    if rules.on('keyboard-wordless') and any(r['kind'] == 'keyboard' for inf in info for r in inf['staves']):
         sizes = collections.defaultdict(list)
         for inf in info:
             sizes[len(inf['staves'])].append(inf)
         for n, group in sizes.items():
-            if n < 3 or len(group) < AGREEING or any(r['kind'] == 'keyboard' for inf in group for r in inf['staves']):
+            if n < 3 or len(group) < rules.value('keyboard-wordless', 'systems') or any(r['kind'] == 'keyboard' for inf in group for r in inf['staves']):
                 continue
             col = lambda k: [inf['staves'][k] for inf in group]
-            wordless = lambda k: sum(r['lyrics'] < 2 for r in col(k)) >= WORDLESS * len(group)
-            clefs = lambda k, c: sum((r['clef'] or ['?'])[0] == c for r in col(k)) >= WORDLESS * len(group)
+            wordless = lambda k: sum(r['lyrics'] < 2 for r in col(k)) >= rules.value('keyboard-wordless', 'share') * len(group)
+            clefs = lambda k, c: sum((r['clef'] or ['?'])[0] == c for r in col(k)) >= rules.value('keyboard-wordless', 'share') * len(group)
             if wordless(n - 2) and wordless(n - 1) and clefs(n - 2, 'G') and clefs(n - 1, 'F') \
-                    and all(any(r['lyrics'] >= WORDS_READ for r in col(k)) for k in range(n - 2)):
+                    and all(any(r['lyrics'] >= rules.value('keyboard-wordless', 'words') for r in col(k)) for k in range(n - 2)):
                 for inf in group:
-                    inf['staves'][n - 2]['kind'] = inf['staves'][n - 1]['kind'] = 'keyboard'
+                    for r in inf['staves'][n - 2:]:
+                        layout_note(r, 'keyboard-wordless', 'kind', r['kind'], 'keyboard'); r['kind'] = 'keyboard'
     # A system made only of staves smaller than the piece's, over part of the width of its systems and without words:
     # an illustration (the ranges of the voices, an example in a preface), not music of the piece.
     size = statistics.median([st['spacing'] for s in systems for st in s['staves'] if st.get('spacing')] or [0])
     width = lambda s: max(e[1] for e in s['extents']) - min(e[0] for e in s['extents']) if s.get('extents') else 0
     usual = statistics.median([width(s) for s in systems] or [0])
-    aside = lambda s, inf: size and usual and s['staves'] and all(st.get('spacing') and st['spacing'] < SMALL * size for st in s['staves']) \
-        and 0 < width(s) < NARROW * usual and all(r['lyrics'] < 2 for r in inf['staves'])
+    aside = lambda s, inf: rules.on('illustration-aside') and size and usual and s['staves'] and all(st.get('spacing') and st['spacing'] < rules.value('illustration-aside', 'size') * size for st in s['staves']) \
+        and 0 < width(s) < rules.value('illustration-aside', 'width') * usual and all(r['lyrics'] < 2 for r in inf['staves'])
     # One staff alone over part of the width, in a piece whose systems have more: an ossia, a boxed text read as a
     # staff, or a line sung alone. Nothing here tells these apart, so the user is asked (questions.py) and until then it
     # is no part of the piece: a bar too many moves every bar number after it.
-    # UNVERIFIED: NARROW was not set for this. Of the four one-staff systems of the development scores the two that are no
+    # UNVERIFIED: its width was not set for this. Of the four one-staff systems of the development scores the two that are no
     # music of the piece are 0.28 and 0.59 of the usual width, so one lies right at the limit; the other two are over 0.9.
     # The scores not seen before have no such system: no harm and no evidence.
     most = collections.Counter(len(s['staves']) for s in systems).most_common(1)[0][0] if systems else 0
-    alone = lambda s: len(s['staves']) == 1 and most > 1 and usual and 0 < width(s) < NARROW * usual
+    alone = lambda s: rules.on('one-staff-aside') and len(s['staves']) == 1 and most > 1 and usual and 0 < width(s) < rules.value('one-staff-aside', 'width') * usual
     named = lambda r: bool(label_voices(r['label']) or solo_name(r['label']))
     role = {}
     for si, inf in enumerate(info):
         if aside(systems[si], inf) or alone(systems[si]):
-            for k in range(len(inf['staves'])):
-                role[(si, k)] = 'skip'
+            for k, r in enumerate(inf['staves']):
+                role[(si, k)] = 'skip'; layout_note(r, 'illustration-aside' if aside(systems[si], inf) else 'one-staff-aside', 'role', r['kind'], 'skip')
             continue
         kinds = [r['kind'] for r in inf['staves']]
-        if 'keyboard' not in kinds and si and len(info[si - 1]['staves']) == len(kinds) \
+        if rules.on('roles-carried') and 'keyboard' not in kinds and si and len(info[si - 1]['staves']) == len(kinds) \
                 and any(role[(si - 1, k)] == 'keyboard' for k in range(len(kinds))):
             # the engine did not report the brace here, but the system has the same staves as the one before
-            for k in range(len(kinds)):
-                role[(si, k)] = role[(si - 1, k)]
+            for k, r in enumerate(inf['staves']):
+                role[(si, k)] = role[(si - 1, k)]; layout_note(r, 'roles-carried', 'role', None, role[(si, k)])
             continue
         first_kb = kinds.index('keyboard') if 'keyboard' in kinds else None
         any_lyrics = any(r['lyrics'] >= 2 for r in inf['staves'] if r['kind'] != 'keyboard')
         for k, r in enumerate(inf['staves']):
             if r['kind'] == 'keyboard':
                 role[(si, k)] = 'keyboard'
-            elif (r['clef'] or ['?'])[0] == 'percussion':        # a staff without pitch is an instrument's
-                role[(si, k)] = 'instrument'
+            elif rules.on('percussion-clef') and (r['clef'] or ['?'])[0] == 'percussion':        # a staff without pitch is an instrument's
+                role[(si, k)] = 'instrument'; layout_note(r, 'percussion-clef', 'role', r['kind'], 'instrument'); continue
             elif first_kb is not None and k > first_kb:
                 role[(si, k)] = 'voice' if sung_anywhere and r['lyrics'] >= 2 else 'instrument'
             elif first_kb is not None:
@@ -612,6 +608,8 @@ def assign(fused, info):
                 # (a staff with a voice's name before it is a voice, whatever was read of its words)
                 role[(si, k)] = 'voice' if sung_anywhere and (r['lyrics'] >= 2 or any_lyrics or named(r)
                                                               or (si and role.get((si - 1, k)) == 'voice')) else 'instrument'
+            if r['kind'] != 'keyboard':
+                layout_note(r, 'role-by-place', 'role', None, role[(si, k)])
     # The voices are a property of the piece, not of its first system: printed names where there are any, else the
     # fullest system's staves named by clef and position. Every system then places
     # those voices on the voice staves it has, on its own, so a system without voices (an introduction for the
@@ -628,7 +626,8 @@ def assign(fused, info):
     for si, (s, inf) in enumerate(zip(systems, info)):
         vst = [k for k in range(len(s['staves'])) if role[(si, k)] == 'voice']
         here = {k: solo_name(inf['staves'][k]['label']) for k in vst if solo_name(inf['staves'][k]['label'])}
-        if several:
+        read_as = {k: [v] for k, v in here.items()}          # as printed: what the rule solo-told-apart starts from
+        if several and rules.on('solo-told-apart'):
             for k in sorted(here):
                 if here[k] == 'Solo':
                     below = next((j for j in vst if j > k and j not in here), None)
@@ -639,16 +638,29 @@ def assign(fused, info):
                         here[k] = last
                 last = here[k]
         like = next((j for j in range(si - 1, -1, -1) if len(systems[j]['staves']) == len(s['staves'])), None)
-        if not here and like is not None and solo[like] \
+        if rules.on('solo-told-apart') and not here and like is not None and solo[like] \
                 and all(k in vst and not inf['staves'][k]['label'] for k in solo[like]):
             here = dict(solo[like])          # the solo goes on in a system with as many staves as the last such one, unnamed here
+        for k, v in here.items():
+            layout_note(inf['staves'][k], 'solo-told-apart', 'voices', read_as.get(k), [v])
         if len(set(here.values())) < len(here):
-            here = {k: f'{v}{i + 1}' if i else v for i, (k, v) in enumerate(sorted(here.items()))}
+            read_as = here; here = {k: f'{v}{i + 1}' if i else v for i, (k, v) in enumerate(sorted(here.items()))}
+            for k, v in here.items():
+                layout_note(inf['staves'][k], 'solo-numbered', 'voices', [read_as[k]], [v])
         solo.append(here)
         vst = [k for k in vst if k not in here]
         lab = [label_voices(inf['staves'][k]['label']) for k in vst]
+        for k, l in zip(vst, lab):
+            if l is None:
+                layout_note(inf['staves'][k], 'instrument-named', 'role', 'voice', 'instrument')
         vst, lab = [k for k, l in zip(vst, lab) if l is not None], [l for l in lab if l is not None]   # a named instrument is no voice
         per.append((vst, lab, [inf['staves'][k]['clef'] for k in vst]))
+    def renamed(rule, new):
+        """the names beside the staves as this rule leaves them, noted where it changed them"""
+        for inf, (vst, old, _), (_, lab, _) in zip(info, per, new):
+            for k, a, b in zip(vst, old, lab):
+                layout_note(inf['staves'][k], rule, 'voices', a, b)
+        return new
     # A part number stands only where another part of that voice is named somewhere in the piece (B1 with a B2), one
     # above 2 only with the part before it (B3 with a B2): a bar number printed before a staff, or the full stop
     # after the name, reads as a number otherwise. Not where the plain name stands on another staff of the system.
@@ -657,7 +669,8 @@ def assign(fused, info):
     lone = lambda v: numbered(v) and (v[:-1] + str(int(v[-1]) - 1) not in read if int(v[-1]) > 2
                                       else not any(x != v and numbered(x) and x[:-1] == v[:-1] for x in read))
     plain = lambda v, lab: v[:-1] if lone(v) and not any(v[:-1] in l for l in lab) else v
-    per = [(vst, [[plain(v, lab) for v in l] for l in lab], clefs) for vst, lab, clefs in per]
+    if rules.on('number-alone'):
+        per = renamed('number-alone', [(vst, [[plain(v, lab) for v in l] for l in lab], clefs) for vst, lab, clefs in per])
     # A staff name the text reading missed on one system is taken from the systems laid out the same way (same
     # number of voice staves), where most of them agree on it.
     by_layout = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
@@ -672,9 +685,11 @@ def assign(fused, info):
                 full = [n for n in cnt if len(n) == 1 and n[0][:-1] == name[0] and n[0][-1].isdigit()]
                 if full:
                     cnt[max(full, key=lambda n: cnt[n])] += cnt.pop(name)
-    per = [(vst, [list(top_label(by_layout[len(vst)][k], l)) for k, l in enumerate(lab)], clefs) for vst, lab, clefs in per]
-    doubted = [si for si, (vst, lab, clefs) in enumerate(per) if credible(lab, clefs) != lab]
-    per = [(vst, credible(lab, clefs), clefs) for vst, lab, clefs in per]
+    if rules.on('name-by-layout'):
+        per = renamed('name-by-layout', [(vst, [list(top_label(by_layout[len(vst)][k], l)) for k, l in enumerate(lab)], clefs) for vst, lab, clefs in per])
+    doubted = [si for si, (vst, lab, clefs) in enumerate(per) if credible(lab, clefs) != lab] if rules.on('name-not-credible') else []
+    if doubted:
+        per = renamed('name-not-credible', [(vst, credible(lab, clefs), clefs) for vst, lab, clefs in per])
     if doubted:
         flags.append(dict(system=doubted[0], page=systems[doubted[0]]['page'],
                           note='text beside the staves read as voice names that cannot be right there (a voice twice in one '
@@ -685,7 +700,9 @@ def assign(fused, info):
     named = max((x for x in per if any(x[1])), key=lambda x: (len({v for vs in x[1] for v in vs}), len(x[0])), default=None)
     piece = []
     if named:
-        piece = complete_names(named[1], named[2])
+        piece = complete_names(named[1], named[2]); si = next(i for i, x in enumerate(per) if x is named)
+        for k, l, vs in zip(named[0], named[1], piece):
+            layout_note(info[si]['staves'][k], 'names-completed', 'piece_voices', l, vs)
     else:
         most = max((len(v) for v, _, _ in per), default=0)
         si = next((i for i, (v, _, _) in enumerate(per) if len(v) == most), None)
@@ -696,23 +713,31 @@ def assign(fused, info):
                 full = [(s, vst) for s, (vst, _, _) in zip(systems, per) if len(vst) == 2]
                 pairs = [['S', 'A'], ['T', 'B']]
                 piece = [pairs[j] if shared(full, j) else piece[j] for j in range(2)]
+            for k, vs in zip(per[si][0], piece):
+                layout_note(info[si]['staves'][k], 'names-by-clef', 'piece_voices', None, vs)
             flags.append(dict(system=si, page=systems[si]['page'], note=f'no staff names printed: assumed {["+".join(x) for x in piece]} by position'))
     flat = [x for vs in piece for x in vs]
     names_seen = list(dict.fromkeys(flat))
     for si, (s, (vst, lab, clefs)) in enumerate(zip(systems, per)):
         # a name without a number in a piece whose voices of that name are numbered does not say which one it is
-        lab = [[] if len(l) == 1 and l[0] not in flat and any(v[:-1] == l[0] and v[-1].isdigit() for v in flat) else l for l in lab]
+        read_as = lab
+        lab = [[] if rules.on('name-without-number') and len(l) == 1 and l[0] not in flat and any(v[:-1] == l[0] and v[-1].isdigit() for v in flat) else l for l in lab]
+        for k, a, b in zip(vst, read_as, lab):
+            layout_note(info[si]['staves'][k], 'name-without-number', 'voices', a, b)
+        by = None
         if lab and all(lab):
             cur = lab                                              # every voice staff is named in print
         elif len(vst) == len(piece):
-            cur = piece                                            # the full layout
+            cur = piece; by = 'names-of-the-piece'                 # the full layout
         elif any(l in piece for l in lab) and align([l if l in piece else [] for l in lab], clefs, piece):
-            cur = align([l if l in piece else [] for l in lab], clefs, piece)   # some staves are named: the others follow in order
+            cur = align([l if l in piece else [] for l in lab], clefs, piece); by = 'names-in-order'   # some staves are named: the others follow in order
         else:
-            cur = spread(flat, clefs)
+            cur = spread(flat, clefs); by = 'names-spread'
             if vst:
                 flags.append(dict(system=si, page=s['page'], uncertain=True,
                                   note=f'{len(vst)} voice staves of {len(piece)} without printed names: assumed {cur}'))
+        for k, a, b in zip(vst, lab, cur) if by else ():
+            layout_note(info[si]['staves'][k], by, 'voices', a, b)
         for vs in cur:
             for x in vs:
                 if x not in names_seen:
@@ -741,12 +766,9 @@ def solo_name(text):
     return f'{rest[0]}-solo' if rest and len(rest) == 1 else 'Solo'
 
 
-SHARED = 0.25       # share of a staff's bars with two notes at a time above which it is taken to hold two voices
-
-
 def shared(full, j):
     """whether the j-th voice staff of these systems holds two voices: two notes sound together in more than
-    SHARED of its bars that have notes. full: (fused system, indices of its voice staves)"""
+    a share ('names-by-clef', 'shared') of its bars that have notes. full: (fused system, indices of its voice staves)"""
     bars = two = 0
     for s, vst in full:
         for b in s['staves'][vst[j]]['bars']:
@@ -755,7 +777,7 @@ def shared(full, j):
                 at[str(e['onset'])] += len(e['pitches'])
             if any(at.values()):
                 bars += 1; two += max(at.values()) >= 2
-    return bars > 0 and two > SHARED * bars
+    return bars > 0 and two > rules.value('names-by-clef', 'shared') * bars
 
 
 def credible(lab, clefs):
