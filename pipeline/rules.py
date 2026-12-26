@@ -309,12 +309,12 @@ register('breve-answered',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'length'], makes='length', follows=['breve'])
 register('breve-asked',
          'a bar taken to be four quarters long in which a staff of two notes or more fills eight, while homr reads one whole note or rest alone on every other staff that holds anything and Audiveris '
-         'no note there: double whole notes may be printed (breve). The user is asked once for the piece; without an answer the bar stays as it is '
+         'no note there: double whole notes may be printed (breve). The user is asked once for the piece; without an answer the bar stays as it is, and one the user says is four quarters long stays so and is not asked about again '
          '(33 bars, all in one score and all right; the condition was chosen after the bars had been seen, so that is no test)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves', 'length', 'answers'], makes='prompt')
 register('breve-alone',
          'a bar taken to be four quarters long under a time signature of eight, in which every staff with notes was read as one whole note alone: double whole notes may be printed on all of them. It is listed in the '
-         'question of breve-asked for the user to look at on the page, and is in no line to copy; without an answer it stays as it is '
+         'question of breve-asked for the user to look at on the page, and is in no line to copy; without an answer it stays as it is, and one the user says is four quarters long is not listed again '
          '(17 bars in 4 scores, 16 of them right and 1 wrong: there whole notes are printed; the condition was chosen after the bars had been seen, so that is no test)',
          thresholds=[], reads=['adopted'], evidence=['time-signature', 'length', 'answers'], makes='prompt', follows=['breve-asked'])
 register('grace-seen',

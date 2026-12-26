@@ -134,12 +134,52 @@ def test_it_is_taken_back_kept_by_place_and_shown_before_and_after():
     s = piece((HOLDS,) * 3, (HOLDS,) * 3); out = {}; B.take('bars 1-2 are 8 beats long', s, out); before = copy.deepcopy(out)
     v = dict(voices=[], systems=[dict(staves=[]) for _ in s])
     assert was_is.lines({}, out, s, v) == ['bars 1-2, length: as read -> 8 beats long'] and B.said_of(out, 1, 0) == {0, 1} and B.said_of(out, 2, 0) == set() == B.said_of(None, 1, 0)
-    B.take('bar 2 is 4 beats long', s, out); assert out['lengths'] == {'p1.s0.b0': 8} and was_is.lines(before, out, s, v) == ['bar 2, length: 8 beats long -> as read']
+    B.take('bar 2 is 4 beats long', s, out); assert out['lengths'] == {'p1.s0.b0': 8, 'p1.s0.b1': 4} and was_is.lines(before, out, s, v) == ['bar 2, length: 8 beats long -> as read, not asked about again']
     now = {'p1.s0': dict(bars=2, staves=[[0, 1]], read='', number=1)}
     assert places.misfit(8, ['p1.s0.b1'], now, {}) is None and 'there is no page 1 system 1 bar 3' in places.misfit(8, ['p1.s0.b2'], now, {})
     assert places.without(before, {'lengths p1.s0.b1'})['lengths'] == {'p1.s0.b0': 8}
 
 
-def test_only_eight_is_a_length_in_the_file():
-    for v in (6, '8', True, 8.0):
+def test_that_a_bar_is_as_long_as_read_is_an_answer():
+    yes, whole, other = (MOVES, HOLDS, HOLDS), (HOLDS,) * 3, (bar(ev(2, 2)),) * 3; s = signed(piece(yes, whole, yes, other), [4, 2], [4, 2], [4, 2], [4, 4]); at = B.playing_order.slots(s); v = dict(voices=[], systems=[dict(staves=[]) for _ in s])
+    now = lambda out: [dict(s[0], lengths=['8' if c in B.said_of(out, 1, 0) else '4' for c in range(4)]), s[1]]         # as fuse.py makes them
+    lines = lambda out: [(q['parts']['copy'], q.get('look')) for q in B.asked(now(out), out.get('lengths'))]; assert lines({}) == [(['bars 1, 3 are 8 beats long'], [2])]
+    assert '"bar N is 4 beats long" says so' in B.asked(s)[0]['note'] and '"bar N is 4 beats long" says so' in ' '.join(B.asked(s)[0]['parts']['filling'])
+    out = {}; told, bad, _ = B.take('bar 2 is 4 beats long', s, out); assert told == ['bar 2: as long as read, and not asked about again'] and not bad and out == dict(lengths={'p1.s0.b1': 4}) and answer_form.split(out) == (out, [])
+    assert lines(out) == [(['bars 1, 3 are 8 beats long'], None)] and B.said_of(out, 1, 0) == set() and was_is.lines({}, out, s, v) == ['bar 2, length: as read -> as read, not asked about again']
+    assert B.reported(out['lengths'], at, s) == ['- bar 2: as long as read. "bar 2 is 8 beats long" changes it for bar 2.']
+    told, _, _ = B.take('第 1 小節是 8 拍，第 3 小節是 4 拍', s, out); assert out['lengths'] == {'p1.s0.b0': 8, 'p1.s0.b1': 4, 'p1.s0.b2': 4} and len(told) == 2 and lines(out) == [] and B.said_of(out, 1, 0) == {0}
+    assert B.reported(out['lengths'], at, s) == ['- bar 1: 8 beats. "bar 1 is 4 beats long" takes it back for bar 1.', '- bars 2-3: as long as read. "bar 2 is 8 beats long" changes it for bar 2.']
+    before = copy.deepcopy(out); B.take('bar 1 is 4 beats long', s, out); B.take('bars 2-3 are 8 beats long', s, out); assert out['lengths'] == {'p1.s0.b0': 4, 'p1.s0.b1': 8, 'p1.s0.b2': 8} and lines(out) == []        # said otherwise later
+    assert was_is.lines(before, out, s, v) == ['bars 2-3, length: as read, not asked about again -> 8 beats long', 'bar 1, length: 8 beats long -> as read, not asked about again']
+
+
+def test_it_is_no_answer_for_a_bar_nobody_asked_about():
+    s = piece((MOVES, HOLDS, HOLDS), (bar(ev(2, 2)),) * 3); out = {}; told, bad, _ = B.take('bars 1-2 are 4 beats long', s, out)
+    assert out['lengths'] == {'p1.s0.b0': 4} and told == ['bar 1: as long as read, and not asked about again. NOTE: nothing changes for bar 2, not asked about and given no length before'] and not bad
+    out = {}; told, bad, _ = B.take('bar 2 is 4 beats long', s, out); assert not told and 'not asked about' in bad[0] and out == {}
+
+
+def test_a_bar_the_user_says_is_as_long_as_read_is_not_warned_of():
+    yes = (MOVES, HOLDS, HOLDS); s = piece(yes, yes, yes); out = {}; B.take('bar 1 is 4 beats long', s, out); told, _, _ = B.take('bar 2 is 8 beats long', s, out)
+    assert 'NOTE: bar 3, next to it,' in told[0] and B.reported(out['lengths'], B.playing_order.slots(s), s)[2].startswith('- Bar 3, next to it,') and B.beside([], s, [1]) == ''
+
+
+def test_a_length_kept_for_a_place_that_is_gone_names_no_bar():
+    s = piece((MOVES, HOLDS, HOLDS), (MOVES, HOLDS, HOLDS)); out = dict(lengths={'p9.s0.b0': 8, 'p9.s0.b1': 4}); assert B.asked(s, out['lengths'])
+    assert B.take('bar 1 is 8 beats long', s, out)[0][0].startswith('bar 1: 8 beats long. NOTE: bar 2, next to it,') and out['lengths'] == {'p9.s0.b0': 8, 'p9.s0.b1': 4, 'p1.s0.b0': 8}
+
+
+def test_the_question_is_put_with_what_was_said_before(monkeypatch):
+    s = piece((MOVES, HOLDS, HOLDS)); got = []; monkeypatch.setattr(B, 'asked', lambda systems, lengths=None: got.append(lengths) or [])
+    for x in s:
+        x.update(repeats=[[0, 0]] * x['ncol'], extents=[[0, 1]] * x['ncol'])
+        for t in x['staves']:
+            t.update(role='voice', kind='single')
+    v = dict(voices=['S'], systems=[dict(staves=[dict(role='voice', voices=['S'])] * 3, evidence=dict(staves=[{}] * 3)) for _ in s])
+    questions.find(dict(systems=s), v, dict(lengths={'p1.s0.b0': 4})); assert got == [{'p1.s0.b0': 4}]
+
+
+def test_only_eight_and_four_are_lengths_in_the_file():
+    for v in (6, '4', '8', True, 8.0):
         assert answer_form.split(dict(lengths={'p1.s0.b0': v}))[1], v

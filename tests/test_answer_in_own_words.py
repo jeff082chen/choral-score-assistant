@@ -200,3 +200,12 @@ def test_the_bars_of_double_whole_notes_may_come_from_the_question_and_from_nowh
     look = [dict(LONG, look=[6])]; assert forms('yes, those are breves', 'bars 3, 5-6 are 8 beats long', qs=look)[0] == {} and list(forms('yes, those are breves', 'bar 3 is 8 beats long', qs=look)[0]['lengths']) == ['p1.s0.b2']
     assert list(forms('bar 6 has breves too', 'bar 6 is 8 beats long', qs=look)[0]['lengths']) == ['p1.s0.b5'] and forms('repeat those three times', 'repeat 3-6 x3', qs=look)[0]      # a bar to look at: from the user's words alone
     assert forms('bar 6 is 6 beats long', 'bar 6 is 6 beats long', qs=[LONG])[2][0].startswith('bar 6 is 6 beats long (read as')
+
+
+def test_no_to_that_question_is_an_answer_for_every_bar_it_names(monkeypatch):
+    monkeypatch.setattr(answer.breves, 'found', lambda systems: [(0, 2), (0, 4)]); monkeypatch.setattr(answer.breves, 'alone', lambda systems: [(0, 5)])
+    look = [dict(LONG, note='In bars 3, 5 one staff fills 8 beats. If they are, answer "bars 3, 5 are 8 beats long". ' + P.COUNTED, look=[6])]
+    out, told, left, _ = forms('no, those are ordinary whole notes', 'bars 3, 5-6 are 4 beats long', qs=look); assert out['lengths'] == {'p1.s0.b2': 4, 'p1.s0.b4': 4, 'p1.s0.b5': 4} and told and not left
+    assert forms('no, those are ordinary whole notes', 'bars 3, 5-7 are 4 beats long', qs=look)[0] == {}
+    for n in (4, 8):          # the length is no bar the question names
+        assert forms('yes', f'bars 3-{n} are 8 beats long', qs=look)[0] == {} == forms('no', f'bars 3, {n} are 4 beats long', qs=look)[0]

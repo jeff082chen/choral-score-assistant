@@ -150,7 +150,8 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
     not one, or that names a bar or a voice neither the user nor a question named, is not used.
     -> ([what was understood], [the parts still not understood, with the reason where one was understood and cannot be done])"""
     notes = [q['note'].replace(playing_order.COUNTED, '').strip() for q in qs if q['kind'] in ('playing order', 'bars of rest', 'who sings', 'bar length')]
-    known = number_words(said) | said_places(said)['time'] | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)|only the (\d+)(?:st|nd|rd|th) time|page (\d+) system (\d+) staff (\d+)', n) for x in ab if x} | {int(x) for q in qs if q['kind'] == 'bar length' for x in re.findall(r'\d+', q['note'].split('answer "')[1].split('"')[0])}
+    beats = re.compile(r'\b\d+ beats long').sub         # a length is no bar
+    known = number_words(said) | said_places(said)['time'] | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)|only the (\d+)(?:st|nd|rd|th) time|page (\d+) system (\d+) staff (\d+)', n) for x in ab if x} | {int(x) for q in qs if q['kind'] == 'bar length' for x in [*re.findall(r'\d+', beats('', q['note'].split('answer "')[1].split('"')[0])), *(q.get('look') or [])]}
     forms_known = FORMS.replace('Add ", with repeats"', breves.FORM + 'Add ", with repeats"') if any(q['kind'] == 'bar length' for q in qs) else FORMS
     got = ask(forms_known.replace('{questions}', '\n'.join('- ' + n for n in notes) or '(none)').replace('{said}', said)
               .replace('{parts}', '\n'.join(f'{i}. {p}' for i, p in enumerate(parts, 1))), FORMS_SCHEMA)
@@ -171,8 +172,8 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
         b, bad2, rest = playing_order.take(rest, systems, trial); b, bad2 = e + b, bad5 + bad2
         d, bad4, rest = names_over.take(rest, systems, voices, trial, staff_name, NAME.match)
         c, bad3, rest = one_staff(rest, dict(systems=systems), trial); c, bad3 = d + c, bad4 + bad3
-        named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
-        unsure = {x for q in qs for x in q.get('look') or []} - number_words(said) if e else set()      # bars to look at on the page (breves.alone): only in the user's own words
+        named = {int(x) for x in re.findall(r'\d+', beats('', re.sub(r'x\s*\d+', '', form)))}       # how often and how long are shown back, the bars are checked
+        unsure = {x for q in qs for x in q.get('look') or []} & ({n for n, k in enumerate(playing_order.slots(systems), 1) if (trial.get('lengths') or {}).get(k) == breves.LONG} if e else set()) - number_words(said)      # bars to look at on the page (breves.alone): made longer only in the user's own words
         sure = not re.search(r'\w', rest) and named <= known | {last} and not named & unsure and as_said(form, said, notes) and not stand_in(form) and (whole or not re.search(r'(?i)\bstaff\b', form))
         if (a or b or c) and not (bad or bad2 or bad3) and sure:
             out.clear(); out.update(trial); told += [places.Told(f'"{p}" -> {t}', **vars(t) if isinstance(t, places.Told) else {}) for t in a + b + c]

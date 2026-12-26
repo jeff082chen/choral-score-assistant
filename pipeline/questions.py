@@ -409,7 +409,7 @@ def find(fused, voices, answers, tops=None):
                                                  [f'If the score prints another note, N is the quarter notes a minute, for {n}: ' + ', '.join(f'{note} {n * q:g}' for note, q in NOTES_COUNTED) + '.',
                                                   'Otherwise no answer is needed.'])))
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
-    qs += breves.asked(systems)
+    qs += breves.asked(systems, answers.get('lengths'))
     qs += ends_asked(systems, answers.get('order'))
     qs += endings_asked(systems, answers.get('order'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
