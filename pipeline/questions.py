@@ -510,7 +510,8 @@ def open_rows(q, ids):
             f'Please say what each staff is, top to bottom. To write it out, copy this line and put a name in place of each "?": `{i}: {line}` '
             '(two voices on one staff: "S+A"; between two staves a comma or a new line; the piano: "piano"; a staff that is no music: "skip"). '
             f'That line holds for every system of layout {i}.', '',
-            *([f'The {len(q["at"])} systems of this layout need not all be the same. Where one is different, answer for it alone, with its page and its number on the page: '
+            *([(f'The {len(q["at"])} systems of this layout need not all be the same. ' if len(q['at']) == q['systems'] else
+                f'{len(q["at"])} systems have this layout; what is said at the top was noticed in {q["systems"]} of them. They need not all be the same. ') + f'Where one is different, answer for it alone, with its page and its number on the page: '
                f'`{i} p{q["at"][0][0]} s{q["at"][0][1]}: {line}` for page {q["at"][0][0]}, system {q["at"][0][1]}. They are: '
                + '; '.join(f'page {p}: {", ".join(str(n) for x, n in q["at"] if x == p)}' for p in dict.fromkeys(p for p, _ in q['at'])) + '.', ''] if len(q['at']) > 1 else []),
             f'Without an answer the staves are taken like this: {", ".join(f"{k} {r['taken']}" for k, r in enumerate(rows, 1))}. This says what will happen, it is no suggestion: '
