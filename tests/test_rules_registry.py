@@ -111,7 +111,7 @@ def test_every_registered_list_of_words_is_the_one_the_code_uses():
     import names_over, playing_order
     of = lambda rule: {k: '|'.join(v) for (r, k), v in rules.WORDS.items() if r == rule}
     who, order, only = of('direction-who'), of('direction-order'), of('direction-only')
-    assert {r for r, _ in rules.WORDS} == {'direction-who', 'direction-order', 'direction-only', 'solo-printed-over'}        # the last: tests/test_staff_hints.py
+    assert {r for r, _ in rules.WORDS} == {'direction-who', 'direction-order', 'direction-only', 'solo-printed-over', 'instrument-named'}        # the last: tests/test_staff_hints.py
     assert dict(names_over._NAMES) == {k: v for k, v in who.items() if k not in ('beside', 'of its own')} and len(who) == 8
     assert all(f'(?P<{k}>{v})' in names_over._WORD.pattern for k, v in names_over._NAMES)
     assert f"(?:{who['beside']})*$" in names_over._WITH.pattern and names_over.SHORT == set(who['of its own'].split('|'))

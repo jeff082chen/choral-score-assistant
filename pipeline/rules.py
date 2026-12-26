@@ -505,6 +505,7 @@ register('role-by-place',
          departs='it cannot be left out: every staff has to be taken for something')
 # without it (never tried on a real page, see keyboard-wordless): the staff of a flute is a voice of the choir, named by its place
 register('instrument-named', "a staff with an instrument's name before it is no voice", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
+         words=[('percussion', ('perc', 'percussion'), 'usual words of printed music; one development score has them, nine staves, each looked at on its page')],
          departs='it cannot be left out: the names of the voices are found from the staves that are left')
 register('solo-told-apart',
          "'Solo' alone does not say who sings: with two solo staves in a system one without a name is the solo of the voice below it, or the soloist who sang last; an unnamed staff goes on "

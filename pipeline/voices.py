@@ -33,7 +33,7 @@ VOICE_NAMES = [   # (pattern on the cleaned label, voice)
     (r'^(a|alt|alto|altos|alti|contralto|altus)\.?\d?$', 'A'), (r'^(ct|countertenor|countertenors|contratenor)\.?\d?$', 'Ct'), (r'^(t|ten|tenor|tenors|tenori|tenore)\.?\d?$', 'T'),
     (r'^(bar|bari|barit|baritone|baritones)\.?\d?$', 'Bar'), (r'^(b|bass|basses|bassi|basso|bassus)\.?\d?$', 'B'),
 ]
-INSTRUMENT_NAMES = r'^(pno|piano|pf|pianoforte|org|organ|kbd|keyboard|double|bass guitar|guitar|harp|vln|violin|cello|flute)\.?$'
+INSTRUMENT_NAMES = r'^(pno|piano|pf|pianoforte|org|organ|kbd|keyboard|double|bass guitar|guitar|harp|vln|violin|cello|flute|' + '|'.join(rules.words('instrument-named', 'percussion')) + r')\.?$'
 DEFAULT_ORDER = {1: ['V'], 2: ['S', 'A'], 3: ['S', 'A', 'B'], 4: ['S', 'A', 'T', 'B'], 5: ['S', 'A', 'T', 'Bar', 'B'],
                  6: ['S1', 'S2', 'A', 'T', 'Bar', 'B'], 8: ['S1', 'S2', 'A1', 'A2', 'T1', 'T2', 'B1', 'B2']}
 

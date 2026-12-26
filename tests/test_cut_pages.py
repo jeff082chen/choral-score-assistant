@@ -91,3 +91,8 @@ def test_the_question(tmp_path):
 def test_the_question_is_not_put_where_the_user_has_dealt_with_the_page(tmp_path):
     s = page(tmp_path, 1, 4) + page(tmp_path, 2, 3, 1)
     assert asked(s, answered=(1, 2)) == [] == asked(s, joined=True) and len(asked(s, answered=(1,))) == 1 == len(asked(s, answered=(0,)))
+
+
+@pytest.mark.parametrize('label', ['Perc.', 'Perc', 'Percussion', 'percussion'])
+def test_percussion_is_an_instrument(label):
+    assert V.label_voices(label) is None and V.label_voices('Percy') == []
