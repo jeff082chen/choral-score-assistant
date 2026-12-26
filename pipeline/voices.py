@@ -386,7 +386,11 @@ def margin_name(gray, st, lang='eng', kept=None):
     crop = gray[max(0, int(st['top'] - 0.5 * sp)):int(st['bottom'] + 0.5 * sp), max(0, int(st['x0'] - 9 * sp)):max(1, int(st['x0'] - 0.6 * sp))]
     if crop.size == 0 or (crop < 140).mean() < 0.002:
         return ''
-    k = 24 / sp
+    return read_line(crop, 24 / sp, lang, kept)
+
+
+def read_line(crop, k, lang, kept):
+    """a piece of the margin, k times as large, read as one line -> the text, or None (no language pack)"""
     crop = cv2.copyMakeBorder(cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC), 10, 10, 10, 10, cv2.BORDER_CONSTANT, value=255)
     key = ocr.key(crop, lang, ['--psm', '7'])
     if kept is not None and key in kept:
@@ -398,6 +402,37 @@ def margin_name(gray, st, lang='eng', kept=None):
     if kept is not None:
         kept[key] = text
     return text
+
+
+def margin_rows(gray, st, up=0, down=10 ** 6):
+    """the rows of print left of one staff, from the top, each cut out by itself: two names under each other (S / A) are lost where the margin
+    is read as one line. up, down: the middles to the staves above and below. What is taller than a letter (the bracket) is left out"""
+    sp = st['spacing']; reach = rules.value('stacked-names', 'reach') * sp
+    crop = gray[max(0, int(max(st['top'] - reach, up))):int(min(st['bottom'] + reach, down)), max(0, int(st['x0'] - 9 * sp)):max(1, int(st['x0'] - 0.6 * sp))]
+    if crop.size == 0:
+        return []
+    n, lab, box, _ = cv2.connectedComponentsWithStats((crop < 140).astype('uint8'), connectivity=8)
+    keep = np.isin(lab, [i for i in range(1, n) if box[i][3] <= rules.value('stacked-names', 'tall') * sp and box[i][4] > rules.value('stacked-names', 'speck') * sp * sp])
+    ink = np.r_[False, keep.any(1), False]; edge = np.flatnonzero(ink[1:] != ink[:-1]); crop = np.where(cv2.dilate(keep.astype('uint8'), np.ones((3, 3))) > 0, crop, 255).astype('uint8'); out = []
+    for a, b in zip(edge[::2], edge[1::2]):
+        if b - a >= rules.value('stacked-names', 'letter') * sp:
+            row = crop[max(0, a - 3):b + 3]; x = np.flatnonzero((row < 200).any(0)); out.append(row[:, max(0, x[0] - 4):x[-1] + 5])
+    return out
+
+
+def stacked_names(gray, st, up, down, lang='eng', kept=None):
+    """the names printed under each other left of one staff, read row by row -> 'S A', or None where there is one row or a row is no voice's name:
+    then what was read before stays. kept: as in margin_name"""
+    rows = margin_rows(gray, st, up, down); names = []
+    if not 2 <= len(rows) <= rules.value('stacked-names', 'rows'):
+        return None
+    for row in rows:
+        text = read_line(row, 24 / st['spacing'], lang, kept)
+        text = re.sub(r'^[\s()\[\]{}|\\/]+|[\s()\[\]{}|\\/]+$', '', text or '')     # the tip of a bracket beside the letter
+        if not label_voices(text):
+            return None
+        names.append(text)
+    return ' '.join(names)
 
 
 def line_by_line(words):
@@ -458,7 +493,10 @@ def analyse(job_path, fused, lang='eng'):
                 name = margin_name(gray_by_page[p], st, lang, margins) or ''        # None: not read (no language pack)
                 if label_voices(name):
                     label = name
-            rec.append(dict(lyrics=len(lyr), label=label, clef=st['clef'], kind=st['kind'],
+            by_row = None
+            if rules.on('stacked-names') and gray_by_page[p] is not None:
+                by_row = stacked_names(gray_by_page[p], st, (s['staves'][k - 1]['bottom'] + st['top']) / 2 if k else 0, (st['bottom'] + nxt) / 2 if k + 1 < len(s['staves']) else 10 ** 6, lang, margins)
+            rec.append(dict(**(dict(label_before=label) if by_row else {}), lyrics=len(lyr), label=by_row or label, clef=st['clef'], kind=st['kind'],
                             ink=text_row(gray_by_page[p], st['x0'], s['extents'][-1][1] if s.get('extents') else 10 ** 6, st['bottom'] + 1.0 * sp, nxt - 1.0 * sp, sp),
                             lyric_x=sorted(round(w[2]) for w in row)))
         if rules.on('keyboard-braced') and gray_by_page[p] is not None:
@@ -651,6 +689,9 @@ def assign(fused, info):
         vst = [k for k in vst if k not in here]
         lab = [label_voices(inf['staves'][k]['label']) for k in vst]
         for k, l in zip(vst, lab):
+            if 'label_before' in inf['staves'][k]:
+                layout_note(inf['staves'][k], 'stacked-names', 'voices', label_voices(inf['staves'][k]['label_before']), l)
+        for k, l in zip(vst, lab):
             if l is None:
                 layout_note(inf['staves'][k], 'instrument-named', 'role', 'voice', 'instrument')
         vst, lab = [k for k, l in zip(vst, lab) if l is not None], [l for l in lab if l is not None]   # a named instrument is no voice
@@ -686,7 +727,8 @@ def assign(fused, info):
                 if full:
                     cnt[max(full, key=lambda n: cnt[n])] += cnt.pop(name)
     if rules.on('name-by-layout'):
-        per = renamed('name-by-layout', [(vst, [list(top_label(by_layout[len(vst)][k], l)) for k, l in enumerate(lab)], clefs) for vst, lab, clefs in per])
+        by_row = lambda inf, k: 'label_before' in inf['staves'][k]       # read row by row: no misreading for the others to correct (stacked-names)
+        per = renamed('name-by-layout', [(vst, [l if by_row(inf, k) else list(top_label(by_layout[len(vst)][n], l)) for n, (k, l) in enumerate(zip(vst, lab))], clefs) for inf, (vst, lab, clefs) in zip(info, per)])
     doubted = [si for si, (vst, lab, clefs) in enumerate(per) if credible(lab, clefs) != lab] if rules.on('name-not-credible') else []
     if doubted:
         per = renamed('name-not-credible', [(vst, credible(lab, clefs), clefs) for vst, lab, clefs in per])

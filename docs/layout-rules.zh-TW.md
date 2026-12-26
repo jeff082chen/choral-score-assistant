@@ -19,6 +19,7 @@
 | solo-told-apart | 幾個 Solo 是誰的；沒印字的行沿用上一個 Solo | voices | 沒有 | 3／1 |
 | solo-numbered | 同一系統還有同名的獨唱，加號碼 | voices | 沒有 | 0／0 |
 | instrument-named | 印著樂器名的行不是人聲 | role | 沒有 | 0／0 |
+| stacked-names | 譜邊上下印兩個名稱（S／A），一列一列讀；每一列都是聲部名才用，而且多數系統的名稱不能蓋掉它 | voices | 新規則 | 6／3（讀到兩列的），改變名稱的見開發紀錄 |
 | number-alone | 單獨出現的號碼拿掉（B1 變 B） | voices | 沒有 | 4／1 |
 | name-by-layout | 照同行數系統的多數，補上或改掉譜邊的字 | voices | 沒有 | 79／27 |
 | name-not-credible | 同名兩次或譜號不合的字不用 | voices | 沒有 | 13／3 |

@@ -65,7 +65,7 @@ def told(systems, info):
     for i, ks in zip(info, kinds):
         end.append([])
         for r, kind in zip(i['staves'], ks):
-            now = dict(kind=kind, role=None, voices=[V.solo_name(r['label'])] if V.solo_name(r['label']) else V.label_voices(r['label']) or None)
+            label = r.get('label_before', r['label']); now = dict(kind=kind, role=None, voices=[V.solo_name(label)] if V.solo_name(label) else V.label_voices(label) or None)
             for d in r.get(decisions.KEY, []):
                 rules_seen.add(d['rule']); f = d['field']
                 if f == 'piece_voices':
@@ -135,4 +135,4 @@ def test_each_rule_is_recorded_where_it_changed_a_staff(rule, monkeypatch):
 
 
 def test_every_rule_of_the_layout_has_a_case():
-    assert {n for n, r in rules.REGISTRY.items() if r.makes == 'layout' and n in open(V.__file__, encoding='utf-8').read()} == set(PIECES) | {'keyboard-braced'}
+    assert {n for n, r in rules.REGISTRY.items() if r.makes == 'layout' and n in open(V.__file__, encoding='utf-8').read()} == set(PIECES) | {'keyboard-braced', 'stacked-names'}        # these two are of analyse

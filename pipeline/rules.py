@@ -493,6 +493,11 @@ register('solo-numbered', 'two solo staves of one system that are still of one n
          makes='layout', follows=['solo-told-apart'], departs='it cannot be left out: two staves of a system cannot have one name')
 register('number-alone', 'a part number stands only where another part of that voice is named in the piece: else a bar number or a full stop was read as one',
          thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout')
+register('stacked-names',
+         'two names printed under each other beside one staff are read row by row; they are used where every row is the name of a voice, and what most systems have at that place does not replace them',
+         thresholds=[('reach', 2, 'staff spacings above and below the staff, up to the middle to its neighbour', 'chosen on one score whose lower letter stands that far below the staff'), ('tall', 2.5, 'staff spacings; taller print is the bracket', UNMEASURED),
+                     ('letter', 0.7, 'staff spacings, the least height of a row', UNMEASURED), ('speck', 0.05, 'square staff spacings', UNMEASURED), ('rows', 4, 'rows of names beside a staff at most', UNMEASURED)],
+         reads=[], evidence=['page-text'], makes='layout')
 register('name-by-layout', 'a name before a staff that was missed or misread is the one most systems with as many voice staves have at that place',
          thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout', follows=['number-alone'])
 register('name-not-credible', 'a name read before two staves of a system, or before a staff whose clef that voice is never written in, is a misreading',
