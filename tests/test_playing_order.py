@@ -234,6 +234,15 @@ def test_a_jump_whose_end_was_not_read_asks_for_the_end():
     q, = asked({2: line('D.C. al Fine', 700, 340)}); assert 'was not read' not in q['note']
 
 
+def test_the_bar_of_a_jump_is_left_open_where_the_words_do_not_stand_over_the_last_bar_of_the_line():
+    for x, first in ((700, '12'), (400, 'A')):
+        q, = asked({2: line('Da Capo. Imo.', x, 340)}); assert f'"after bar {first} go back to bar 1, stop at bar M"' in q['note']
+    assert '"Da Capo" is printed over bar 10' in q['note'] and 'with A the last bar before it goes back' in q['note']
+    q, = asked({1: line('Fine', 400, 340), 2: line('D.C. al Fine', 400, 340)}); p = questions.asked_as(q, {}, {})
+    assert p['copy'] == [] and p['lines'] == ['after bar A go back to bar 1, stop at bar 2']
+    q, = asked({1: line('Fine', 400, 340), 2: line('D.C. al Fine', 700, 340)}); assert questions.asked_as(q, {}, {})['copy'] == ['after bar 12 go back to bar 1, stop at bar 2']
+
+
 # ---- the score file, read by another program (music21) and played out
 
 def write(tmp_path, b, order):

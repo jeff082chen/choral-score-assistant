@@ -853,13 +853,15 @@ def asked(directions, systems, repeats, order):
                                    [f'{case}, this is the line.', *([] if near else ['A and B: its first and its last bar.']), *([f'{also}.'] if also else []), 'Otherwise no answer is needed.'], whole=bool(near))))
     for d in [d for d in open_ if d['kind'] == 'jump'][:1]:
         si = d.get('system', next((i for i, s in enumerate(systems) if s['page'] == d['page']), 0)); bar = where(d)
-        fine = [f for f in directions if f['kind'] == 'fine']; first = str(bar) if bar else 'A'
+        fine = [f for f in directions if f['kind'] == 'fine']
+        # a jump is taken at the end of a line of music; words that end before its last bar were set to the left of where they hold
+        at_end = bar and d['col'] == systems[d['system']]['ncol'] - 1; first = str(bar) if at_end else 'A'
         back = '1' if d['to'] == 'start' else 'N'
         end = str(where(fine[0])) if len(fine) == 1 else 'M'
         here = [f'"{d["text"]}" is printed' + (f' over bar {bar}' if bar else '') + '.', 'The files play the bars in the order they are printed and do not jump.',
                 *([f'"Fine" was read over bar {where(f)} (page {f["page"]}).' for f in fine] if d['then'] != 'coda' else []), *(['Where it ends was not read.'] if d['then'] is None else [])]
         answer = f'after bar {first} go back to bar {back}, ' + (f'stop at bar {end}' if d['then'] != 'coda' else 'after bar X go to bar Y')
-        letters = [*([] if bar else [('A', 'the bar it stands at')]), *([('N', 'the bar of the sign it goes back to')] if back == 'N' else []),
+        letters = [*([] if at_end else [('A', 'the last bar before it goes back (please look on the page)' if bar else 'the bar it stands at')]), *([('N', 'the bar of the sign it goes back to')] if back == 'N' else []),
                    *([('M', 'the bar where Fine stands')] if d['then'] == 'fine' and end == 'M' else [('M', 'the bar where it ends then (where Fine stands, or the last bar)')] if d['then'] is None and end == 'M' else []),
                    *([('X', 'the last bar before the coda is taken'), ('Y', 'the first bar of the coda')] if d['then'] == 'coda' else [])]
         after = 'After the jump repeats are not taken again and first endings are left out; write "with repeats" behind it if they are taken.'; none = 'If the files should not jump, no answer is needed.'
