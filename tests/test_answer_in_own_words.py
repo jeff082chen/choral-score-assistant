@@ -197,4 +197,6 @@ def test_the_bars_of_double_whole_notes_may_come_from_the_question_and_from_nowh
     out, told, left, prompt = forms('yes, those are breves', 'bars 3, 5-6 are 8 beats long', qs=[LONG]); assert 'bars A-B, C are 8 beats long' in prompt and '8 beats' not in forms('x', '')[3]
     assert list(out['lengths']) == ['p1.s0.b2', 'p1.s0.b4', 'p1.s0.b5'] and not left and told
     assert forms('yes, those are breves', 'bars 3, 5-7 are 8 beats long', qs=[LONG])[0] == {} == forms('yes, those are breves', 'bars 3, 5-6 are 8 beats long')[0]
+    look = [dict(LONG, look=[6])]; assert forms('yes, those are breves', 'bars 3, 5-6 are 8 beats long', qs=look)[0] == {} and list(forms('yes, those are breves', 'bar 3 is 8 beats long', qs=look)[0]['lengths']) == ['p1.s0.b2']
+    assert list(forms('bar 6 has breves too', 'bar 6 is 8 beats long', qs=look)[0]['lengths']) == ['p1.s0.b5'] and forms('repeat those three times', 'repeat 3-6 x3', qs=look)[0]      # a bar to look at: from the user's words alone
     assert forms('bar 6 is 6 beats long', 'bar 6 is 6 beats long', qs=[LONG])[2][0].startswith('bar 6 is 6 beats long (read as')

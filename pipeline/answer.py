@@ -172,7 +172,8 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
         d, bad4, rest = names_over.take(rest, systems, voices, trial, staff_name, NAME.match)
         c, bad3, rest = one_staff(rest, dict(systems=systems), trial); c, bad3 = d + c, bad4 + bad3
         named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
-        sure = not re.search(r'\w', rest) and named <= known | {last} and as_said(form, said, notes) and not stand_in(form) and (whole or not re.search(r'(?i)\bstaff\b', form))
+        unsure = {x for q in qs for x in q.get('look') or []} - number_words(said) if e else set()      # bars to look at on the page (breves.alone): only in the user's own words
+        sure = not re.search(r'\w', rest) and named <= known | {last} and not named & unsure and as_said(form, said, notes) and not stand_in(form) and (whole or not re.search(r'(?i)\bstaff\b', form))
         if (a or b or c) and not (bad or bad2 or bad3) and sure:
             out.clear(); out.update(trial); told += [places.Told(f'"{p}" -> {t}', **vars(t) if isinstance(t, places.Told) else {}) for t in a + b + c]
         else:

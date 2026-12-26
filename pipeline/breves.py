@@ -78,20 +78,40 @@ def listed(ns):
     return ', '.join(str(a) if a == b else f'{a}-{b}' for a, b in out)
 
 
+def alone(systems):
+    """the bars taken to be four quarters long under a time signature of eight in which every staff with notes was read as one whole note (rules: breve-alone):
+    [(system, bar of the system)]"""
+    out, metre = [], None
+    for si, s in enumerate(systems) if rules.on('breve-alone') and rules.on('breve') else ():
+        for c, L in enumerate(s.get('lengths') or []):
+            for t in [t for key in ('metre_a', 'metre_h') if (t := (s.get(key) or [None] * (c + 1))[c])]:
+                metre = F(4 * t[0], t[1])
+            read = [[e for e in BAR.adopted(st['bars'][c]) or [] if not e['rest'] and e['pitches']] for st in s.get('staves') or [] if c < len(st.get('bars') or [])]
+            if metre == LONG and F(L) == rules.value('breve', 'whole') and any(read) and all(len(r) == 1 and F(r[0]['onset']) == 0 and F(r[0]['dur']) == F(L) for r in read if r):
+                out.append((si, c))
+    return out
+
+
 def asked(systems):
-    """the question about them: one for the piece"""
-    at = found(systems)
-    if not at:
+    """the question about them: one for the piece. The bars of found() are in a line to copy; those of alone() are listed for the user to look at"""
+    at, look = found(systems), alone(systems)
+    if not at and not look:
         return []
-    no = playing_order.numbers(systems); ns = [no[si][c] for si, c in at]; many = len(ns) > 1; these, si = 'these bars' if many else 'this bar', at[0][0]
-    answer = f'bar{"s" * many} {listed(ns)} {"are" if many else "is"} {LONG} beats long'
-    here = [f'In {"bars" if many else "bar"} {listed(ns)} one staff fills 8 beats, and every other staff that is not empty was read as one whole note or rest (4 beats).',
-            'A double whole note (a whole note with one or two upright lines at each side) is read as a whole note by this program.',
-            f'The files take {these} to be 4 beats long: the notes of the staff that moves run on into the next bar.']
-    case = f'If double whole notes are printed in {"them" if many else "it"}, this is the line' + ('; leave out the bars where they are not' if many else '')
-    none = f'Without an answer {these} stay{"s" * (not many)} 4 beats long.'
-    return [dict(kind='bar length', system=si, page=systems[si]['page'], bar=ns[0], note=f'{" ".join(here)} If double whole notes are printed there, answer "{answer}". {none} {playing_order.COUNTED}',
-                 parts=playing_order.parts(f'Are double whole notes (8 beats) printed in {these}?', here, [answer], [f'{case}.', none], whole=True))]
+    no = playing_order.numbers(systems); si = min(at + look)[0]; ns, xs = ([no[i][c] for i, c in z] for z in (at, look)); all_ = sorted(ns + xs)
+    bars = lambda z: f'bar{"s" * (len(z) > 1)} {listed(z)}'; these = lambda z: 'these bars' if len(z) > 1 else 'this bar'; many = len(ns) > 1
+    sign = 'A double whole note (a whole note with one or two upright lines at each side) is read as a whole note by this program.'
+    here = [f'In {bars(ns)} one staff fills {LONG} beats, and every other staff that is not empty was read as one whole note or rest (4 beats).'] if ns else []
+    here += [f'In {bars(xs)} every staff with notes was read as one whole note (4 beats), and the time signature read there is {LONG} beats long.'] if xs else []
+    here += [sign, f'The files take {these(all_)} to be 4 beats long' + (': the notes of the staff that moves run on into the next bar.' if ns and not xs else '.')]
+    none = f'Without an answer {these(all_)} stay{"s" * (len(all_) == 1)} 4 beats long.'; own = f'bar N is {LONG} beats long'; answer = f'{bars(ns)} {"are" if many else "is"} {LONG} beats long'; fill, say = [], []
+    if ns:
+        fill.append(f'If double whole notes are printed in {"the bars it names" if xs and many else "the bar it names" if xs else "them" if many else "it"}, this is the line' + ('; leave out the bars where they are not' if many else '') + '.')
+        say.append(f'If double whole notes are printed {"in " + bars(ns) if xs else "there"}, answer "{answer}".')
+    if xs:
+        fill.append(f'Please look at {bars(xs)} on the page: ordinary whole notes may be printed there. Where they are double whole notes, write "{own}", with N the number of the bar{"; one line for each" if len(xs) > 1 else ""}.')
+        say.append(f'Please look at {bars(xs)} on the page: ordinary whole notes may be printed there. Where they are double whole notes, answer "{own}", with N the number of the bar.')
+    return [dict(kind='bar length', system=si, page=systems[si]['page'], bar=all_[0], note=f'{" ".join(here)} {" ".join(say)} {none} {playing_order.COUNTED}', **(dict(look=xs) if xs else {}),
+                 parts=playing_order.parts(f'Are double whole notes ({LONG} beats) printed in {these(all_)}?', here, [answer if ns else own], [*fill, none], whole=bool(ns)))]
 
 
 _LIST = r'(?P<bars>\d+(?:\s*(?:-|–|to|到|至)\s*\d+)?(?:\s*(?:,|，|、|\band\b|和)\s*\d+(?:\s*(?:-|–|to|到|至)\s*\d+)?)*)'
@@ -144,7 +164,7 @@ def reported(lengths, at, systems):
 
 # the form of such an answer for the local model (answer.in_forms): shown to it only where the question was asked
 FORM = '''  bars A-B, C are 8 beats long               double whole notes (breves) are printed in these bars. Only where the user says so: "yes" to the question
-                                             about them means every bar it lists, and with "except bar C" every one but C. If the user
+                                             about them means every bar of the line it gives to answer with, and with "except bar C" every one but C. If the user
                                              says they are ordinary whole notes, the form is ""
 '''
 

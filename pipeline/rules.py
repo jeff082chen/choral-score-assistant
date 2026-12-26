@@ -312,6 +312,11 @@ register('breve-asked',
          'no note there: double whole notes may be printed (breve). The user is asked once for the piece; without an answer the bar stays as it is '
          '(33 bars, all in one score and all right; the condition was chosen after the bars had been seen, so that is no test)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves', 'length', 'answers'], makes='prompt')
+register('breve-alone',
+         'a bar taken to be four quarters long under a time signature of eight, in which every staff with notes was read as one whole note alone: double whole notes may be printed on all of them. It is listed in the '
+         'question of breve-asked for the user to look at on the page, and is in no line to copy; without an answer it stays as it is '
+         '(17 bars in 4 scores, 16 of them right and 1 wrong: there whole notes are printed; the condition was chosen after the bars had been seen, so that is no test)',
+         thresholds=[], reads=['adopted'], evidence=['time-signature', 'length', 'answers'], makes='prompt', follows=['breve-asked'])
 register('grace-seen',
          'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
          thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark')

@@ -95,6 +95,37 @@ def test_the_user_is_told_of_a_bar_beside_it_that_was_asked_about_and_not_answer
     at = B.playing_order.slots(s); assert B.reported({'p1.s0.b1': 8}, at, s)[1].startswith('- Bars 1, 3, next to it, were asked')
 
 
+def signed(s, *metres, key='metre_a'):
+    """the time signature the engine has in force at each bar of the first system"""
+    s[0][key] = list(metres); return s
+
+
+@pytest.mark.parametrize('col, L, metre, want', [
+    ((HOLDS,) * 3, '4', [4, 2], True), ((HOLDS, bar([]), bar(ev(4, rest=True))), '4', [4, 2], True), ((HOLDS,) * 3, '4', [2, 1], True),
+    ((HOLDS,) * 3, '4', [4, 4], False), ((HOLDS,) * 3, '4', None, False), ((HOLDS,) * 3, '8', [4, 2], False), ((HOLDS, HOLDS, bar(ev(2, 2))), '4', [4, 2], False), ((HOLDS, HOLDS, bar(ev(2))), '4', [4, 2], False),
+    ((bar(ev(4, rest=True)),) * 3, '4', [4, 2], False), ((HOLDS, HOLDS, bar([], events=[dict(ev(4)[0], onset='4')])), '4', [4, 2], False), ((MOVES, HOLDS, HOLDS), '4', [4, 2], False), ((bar(ev(2)),) * 3, '2', [4, 2], False)])
+def test_a_bar_of_whole_notes_alone_is_looked_at_under_a_signature_of_eight(col, L, metre, want):
+    assert ((0, 0) in B.alone(signed(piece(col, L=L), metre))) is want
+
+
+def test_the_signature_holds_until_another_is_read():
+    s = signed(piece(*[(HOLDS,) * 3] * 4), None, [4, 2], None, [4, 4]); assert B.alone(s) == [(0, 1), (0, 2)]
+    assert B.alone(signed(piece(*[(HOLDS,) * 3] * 2), [4, 2], None, key='metre_h')) == [(0, 0), (0, 1), (1, 0)]          # into the next system
+
+
+@pytest.mark.parametrize('name', ['breve-alone', 'breve'])
+def test_without_the_rule_they_are_not_listed(monkeypatch, name):
+    monkeypatch.setattr(rules, 'SKIP', rules.SKIP | {name}); assert B.alone(signed(piece((HOLDS,) * 3), [4, 2])) == []
+
+
+def test_these_bars_are_in_no_line_to_copy():
+    s = signed(piece((HOLDS,) * 3, (HOLDS,) * 3), [4, 2], [4, 4]); q, = B.asked(s); p = questions.asked_as(q, {}, {})
+    assert (p['copy'], p['lines'], q['look'], q['bar']) == ([], ['bar N is 8 beats long'], [1], 1) and 'look at bar 1 on the page' in q['note'] and not B.take('bar N is 8 beats long', s, {})[0]
+    s = signed(piece((HOLDS,) * 3, (MOVES, HOLDS, HOLDS)), [4, 2], [4, 4]); q, = B.asked(s); p = q['parts']
+    assert (p['copy'], p['lines'], q['look'], q['bar']) == (['bar 2 is 8 beats long'], ['?'], [1], 1) and 'the bar it names, this is the line' in p['filling'][0] and 'look at bar 1 on the page' in p['filling'][1] and 'printed in bar 2, answer "bar 2 is' in q['note']
+    assert 'look' not in B.asked(piece((MOVES, HOLDS, HOLDS)))[0]
+
+
 def test_a_bar_of_rest_an_answer_put_in_has_no_length_to_give():
     s = piece((HOLDS,) * 3); s[0]['rests'] = {0: dict(before=2)}; assert B.take('bar 1 is 8 beats long', s, {})[1] and B.take('bar 3 is 8 beats long', s, {})[0]
 
