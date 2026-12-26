@@ -527,9 +527,16 @@ def open_rows(q, ids):
             f'in the scores checked so far this was {TAKEN[q["asked_for"]]}. A staff you leave open is taken like this too.', '']
 
 
+# what only informs is not known to be right, so nothing in it can be copied as an answer: how to say it, with letters for the numbers
+IN_LETTERS = {'systems': 'Please look which staves belong together on this page. If they are right, there is nothing to do. If two of the systems counted here are one, say so in the form '
+                         '"page P systems A+B are one system", with the numbers you see for the letters. If staves are missing or the page is cut off at the left, scanning it again is the surest way.'}
+
+
 def advice(q, s, ids):
     """the lines under a question that say how to answer it; s is the system it is about, ids the short names of the
     layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
+    if rules.informs(q):
+        return [IN_LETTERS[q['kind']], '']
     if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
         return ['If this is right, no answer is needed.', '']
     if q['kind'] in ('playing order', 'who sings'):                    # its note says when none is needed
@@ -542,11 +549,6 @@ def advice(q, s, ids):
         return [f'If it is (a line sung alone, for example), answer "{q["slot"]}: {names}", with what each staff is, top to bottom: it is then '
                 f'part of the piece, and the bars after it are counted anew. If it is not (an ossia, a text in a box), answer "{q["slot"]}: '
                 f'{", ".join(["skip"] * n)}", or nothing: it stays out.', '']
-    if q['kind'] == 'systems':
-        a, b = q['pairs'][0]
-        return ['Please look which staves belong together on this page. If two of the systems counted here are one, answer '
-                f'"page {q["page"]} systems {a}+{b} are one system", with their numbers on the page. If staves are missing or the page is cut off at the left, '
-                'scanning it again is the surest way. If the systems are right, no answer is needed.', '']
     if q['kind'] == 'one staff':
         return [f'If it belongs to the system above it (a staff of the same system that was cut off), answer '
                 f'"page {q["page"]} systems {q["count"][0]}+{q["count"][1]} are one system". The staves of the system put together are '

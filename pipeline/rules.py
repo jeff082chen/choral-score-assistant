@@ -32,7 +32,8 @@ A rule is registered with
               where they come from). The code takes them from here (words())
   informs     (only a prompt) it puts something to the user's notice that needs no answer: with nothing else to ask there is no
               question, the step ends as one without any (questions.py), a confirmed reading stays confirmed (kept.py), and
-              the report says it with its picture (run.py). Without it a prompt asks
+              the report says it with its picture (run.py). It is not known to be right, so no answer to copy is given with
+              it (questions.py, IN_LETTERS). Without it a prompt asks
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
               of them off it decides more (the decisions that then appear under its name are expected)
 Where two readings of a bar differ and no rule decides between them (prefer-homr off), the reading that stands is
@@ -558,7 +559,8 @@ register('percussion-elsewhere',
 register('system-cut-doubt',
          'a page is pointed out as one whose systems may be cut wrong where two staves under each other are in two systems, neither has a line at its left end, and a system of '
          'the page has another number of staves than most of the piece; nothing is changed. (Set after the development pages had been seen: of 15 pages it named there 12 were cut or read wrong and 3 right, '
-         'and 1 of 8 pages cut off at the left by the scan was missed. Four tests written down before did not tell the pages apart. To be tried on scores not looked at)',
+         'and 1 of 8 pages cut off at the left by the scan was missed. Four tests written down before did not tell the pages apart. To be tried on scores not looked at. It looks only at two staves under each other that are in two systems, so it cannot see '
+         'two systems taken for one, nor a staff that was not found: a page it does not name may be cut wrong too)',
          thresholds=[], reads=[], evidence=['image:left-line', 'other-systems'], makes='prompt', informs=True)
 register('staff-more-elsewhere',
          'where several voices are put on one staff because other systems have a staff more, the question says which systems these are and that the file of that voice gets the notes of this staff too; no name is changed',
