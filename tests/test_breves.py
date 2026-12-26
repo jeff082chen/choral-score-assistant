@@ -65,6 +65,14 @@ def test_what_cannot_be_done_is_said_and_changes_nothing(said):
     out = {}; told, bad, _ = B.take(said, piece((HOLDS,) * 3), out); assert not told and len(bad) == 1 and not out.get('lengths')
 
 
+def test_the_user_is_told_where_the_whole_notes_stay_four_beats_long():
+    s = piece((MOVES, HOLDS, HOLDS), (HOLDS,) * 3, (bar([], ev(4, 4), []), HOLDS, HOLDS), (bar(ev(4, 2, 1)), HOLDS, HOLDS), (bar(ev(8)), HOLDS, HOLDS), (bar(ev(4, 4, rest=True)), HOLDS, HOLDS))
+    told, _, _ = B.take('bars 1-6 are 8 beats long', s, {}); assert told[0].startswith('bars 1-6: 8 beats long. NOTE: in bars 2, 4-6 no staff') and 'still sounds 4 beats' in told[0]
+    assert B.take('bar 1 is 8 beats long', s, {})[0] == ['bar 1: 8 beats long'] and 'in bar 2 no staff' in B.take('bar 2 is 8 beats long', s, {})[0][0]
+    at = B.playing_order.slots(s); assert len(B.reported({'p1.s0.b0': 8}, at, s)) == 1 and B.reported({'p1.s0.b1': 8}, at, s)[1].startswith('- In bar 2 no staff was read')
+    out = dict(lengths={'p1.s0.b1': 8}); assert 'NOTE' not in B.take('bar 2 is 4 beats long', s, out)[0][0]
+
+
 def test_a_bar_of_rest_an_answer_put_in_has_no_length_to_give():
     s = piece((HOLDS,) * 3); s[0]['rests'] = {0: dict(before=2)}; assert B.take('bar 1 is 8 beats long', s, {})[1] and B.take('bar 3 is 8 beats long', s, {})[0]
 
