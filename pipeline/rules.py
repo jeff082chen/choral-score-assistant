@@ -438,7 +438,8 @@ register('direction-order',
          '(4 development scores print such words that were read, and nothing else was taken for them; the patterns were set on the same scores, so that is no test. '
          'On the pieces with a page record 5 print a jump: 3 were read at first, the other 2 are read by the two patterns written after they were seen '
          '(the first letter lost, and written out without an end); nothing else was taken for a jump there, which is no test of the two. An end that is '
-         'printed but not in the text reading is left for the user to fill in)',
+         'printed but not in the text reading is left for the user to fill in). The bar a jump is taken after is put into the answer only where the words stand over the last bar of '
+         'their line of music (4 of the 5 scores, all 4 right; at the fifth the words end one bar early and the bar was wrong: set after it was seen, one score, not tested)',
          thresholds=[('line', 1, 'height of the tallest of the words: how far their middles may lie apart on one line', UNMEASURED),
                      ('over', 9, 'staff spacing above the first staff of a system: how far up a direction over it stands', UNMEASURED),
                      ('clear', 1, 'staff spacing above the first staff: nearer than this it does not stand over it', UNMEASURED),
