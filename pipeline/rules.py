@@ -390,6 +390,14 @@ register('rest-beside',
          'Audiveris name the other line, and the page bears out the heights. Where the lines cross, so that the note of the lower voice stands above the rest of the '
          'upper one, the heights say the wrong voice)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['voices'], makes='mark')
+register('bar-rest-beside',
+         'on a staff shared by several voices, a line that both engines mark with a rest of the whole bar does not sing the notes of the other line in that bar: they '
+         'were given to every voice. Whose rest it is, is told as in rest-beside, and all the notes of the bar have to stand on the same side of it. Left as it was: a bar with two '
+         'notes at once, and one where an engine reads the rest shorter than the bar. The two conditions, that no two notes sound at once and that all stand on one side, are there '
+         'to change less: there was no example to measure either on. '
+         '(On the development scores 8 bars in 3 scores, 5 of them in one, all 8 right on the page; of 24 bars where one engine alone reads such a line 1 has it, so that is not enough. '
+         'The condition was set after these had been seen: these scores are no independent check of it)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['voices'], makes='mark')
 
 LOOKED_UP = 'listed before the pages were looked through for them, and found described in public: '
 FROM_KNOWLEDGE = 'UNVERIFIED: common ways to print it as far as is known, for which no public description was found; listed before the pages were looked through for them'

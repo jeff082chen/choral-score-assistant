@@ -19,8 +19,8 @@ def who(a, h, voices=('S', 'A'), used=None, **staff):
 
 
 def test_the_voice_that_rests_does_not_get_the_note():
-    assert who([NOTE(), REST()], [NOTE(120), REST(100)]) == (['A'], [dict(staff=0, voice='S', onset=F(0), name='F4')])
-    assert who([NOTE(), REST()], [NOTE(100), REST(120)]) == (['S'], [dict(staff=0, voice='A', onset=F(0), name='F4')])
+    assert who([NOTE(), REST()], [NOTE(120), REST(100)]) == (['A'], [dict(staff=0, voice='S', onset=F(0), name='F4', whole=False)])
+    assert who([NOTE(), REST()], [NOTE(100), REST(120)]) == (['S'], [dict(staff=0, voice='A', onset=F(0), name='F4', whole=False)])
 
 
 def test_a_rest_that_began_before_and_goes_on():
@@ -29,7 +29,6 @@ def test_a_rest_that_began_before_and_goes_on():
 
 
 @pytest.mark.parametrize('a, h', [([NOTE()], [NOTE(), REST()]), ([NOTE(), REST()], [NOTE()]), ([], [NOTE(), REST()]), (None, [NOTE(), REST()]),      # one engine alone
-                                  ([NOTE(), REST(whole_rest=True)], [NOTE(), REST(whole_rest=True)]),
                                   ([NOTE(), REST(voice='2')], [NOTE(), REST(voice='2')]),                                  # of the note's own line
                                   ([NOTE(n='G'), REST()], [NOTE(), REST()]),                                              # another note
                                   ([NOTE(), REST()], [NOTE(), REST(120)]), ([NOTE(), REST()], [dict(NOTE(), pos=None), REST()]), ([NOTE(), REST()], [NOTE(), dict(REST(), pos=None)])])
@@ -114,6 +113,7 @@ def test_every_place_is_in_the_report(tmp_path, monkeypatch):
     exp, md = written(tmp_path / 'a', [NOTE(), REST()], [NOTE(), REST()], monkeypatch)
     x, = exp['notes_beside_a_rest']; assert (x['bar'], x['page'], x['system'], x['staff'], x['voice'], x['onset'], x['note']) == (1, 1, 1, 1, 'S', '0', 'F4')
     y, = exp['notes_beside_a_rest_listed']; assert '## Notes a voice does not sing because it rests' in md and f'- page 1, system 1: {y["why"]}' in md
+    assert x['whole'] is False and written(tmp_path / 'c', [NOTE(), WHOLE()], [NOTE(), WHOLE()], monkeypatch)[0]['notes_beside_a_rest'][0]['whole'] is True
     exp, md = written(tmp_path / 'b', [NOTE()], [NOTE(), REST()], monkeypatch)
     assert 'notes_beside_a_rest' not in exp and 'because it rests' not in md
 
@@ -123,3 +123,49 @@ def test_the_report_has_one_line_for_a_voice_on_a_system():
     got = export.beside_listed([dict(x, bar=3, onset='0'), dict(x, bar=3, onset='3/2'), dict(x, bar=4, onset='0'), dict(x, bar=4, onset='0', voice='T', staff=2)])
     assert [(g['bar'], g['voice']) for g in got] == [(3, 'S'), (4, 'T')]
     assert got[0]['why'] == 'staff 1: S does not sing bar 3: beat 1 F4, beat 5/2 F4; bar 4: beat 1 F4: a rest is printed for it there, as both engines read it'
+
+
+# --- a rest of the whole bar (rules: bar-rest-beside)
+
+WHOLE = lambda y=100, voice='1': REST(y, dur='4', voice=voice, whole_rest=True)
+TUNE = lambda y=120: [NOTE(y), NOTE(y + 3, on='1', n='E'), NOTE(y, on='2')]
+
+
+def test_the_voice_that_rests_the_whole_bar_sings_none_of_it():
+    sung, noted = who(TUNE() + [WHOLE()], TUNE() + [WHOLE()])
+    assert sung == ['A'] and [(x['voice'], x['onset'], x['name'], x['whole']) for x in noted] == [('S', F(0), 'F4', True), ('S', F(1), 'E4', True), ('S', F(2), 'F4', True)]
+    assert who(TUNE(105) + [WHOLE(130)], TUNE(105) + [WHOLE(130)])[0] == ['S']
+    assert who([WHOLE()] + TUNE()[::-1], [WHOLE()] + TUNE()[::-1])[0] == ['A']          # in whatever order they are written
+
+
+TWO = [NOTE(), NOTE(122, n='D')]
+HELD = [dict(NOTE(), dur='2'), NOTE(on='1', n='E')]
+CHORD = [dict(NOTE(), pitches=[['F', 0, 4], ['D', 0, 4]], ties=[False, False])]
+
+
+@pytest.mark.parametrize('a, h', [(TUNE() + [WHOLE()], TUNE()), (TUNE(), TUNE() + [WHOLE()]),                       # one engine alone
+                                  (TUNE() + [WHOLE()], TUNE() + [REST(dur='3', on='1')]),                         # not the whole bar as one of them reads it
+                                  (TUNE() + [WHOLE(voice='2')], TUNE() + [WHOLE(voice='2')]),                     # a rest in the line that has the notes
+                                  (TUNE() + [WHOLE()], TUNE(95) + [WHOLE(96)]),                                   # notes on both sides
+                                  (TUNE() + [WHOLE()], TUNE() + [dict(WHOLE(), pos=None)]), (TUNE() + [WHOLE()], [dict(n, pos=None) for n in TUNE()] + [WHOLE()]),
+                                  ([WHOLE()], [WHOLE()] + TUNE()),
+                                  (TUNE() + [WHOLE(), WHOLE(80, voice='3')], TUNE() + [WHOLE(), WHOLE(160, voice='3')])])
+def test_else_all_sing_the_bar_as_before(a, h):
+    assert who(a, h) == (['S', 'A'], None)
+
+
+@pytest.mark.parametrize('notes', [TWO, HELD, HELD[::-1], CHORD, CHORD + [NOTE(on='1')]])
+def test_two_notes_at_once_leave_the_bar_as_it_was(notes):
+    got = who(notes + [WHOLE()], notes + [WHOLE()])
+    assert got == (['S', 'A'], None)
+
+
+def test_a_note_by_hand_in_such_a_bar_goes_to_all():
+    a = TUNE() + [WHOLE()]
+    assert who(a, a, edits=[dict(col=0, op='set', onset='0', pitches=[['F', 0, 4]])]) == (['S', 'A'], None)
+
+
+def test_each_of_the_two_rules_is_switched_off_alone(monkeypatch):
+    bar, beat = TUNE() + [WHOLE()], [NOTE(), REST()]
+    monkeypatch.setattr(export.rules, 'SKIP', {'bar-rest-beside'}); assert who(bar, bar)[0] == ['S', 'A'] and who(beat, beat)[0] == ['A']
+    monkeypatch.setattr(export.rules, 'SKIP', {'rest-beside'}); assert who(bar, bar)[0] == ['A'] and who(beat, beat)[0] == ['S', 'A']
