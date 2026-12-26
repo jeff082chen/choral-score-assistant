@@ -84,6 +84,11 @@ def layout_key(row):
     return ' '.join((x['role'][0] + ':' + '+'.join(x['voices'])) if x['voices'] else x['role'][0] + ':' for x in row)
 
 
+def layout_staves(key):
+    """layout_key back into its staves, top to bottom: 'v:S Solo v:S+A k:' -> ['v:S Solo', 'v:S+A', 'k:'] (a name may have a space in it)"""
+    return re.split(r' (?=[a-z]:)', key) if key else []
+
+
 def load_answers(job_path):
     """the user's answers in the forms the program reads (answer_form.py)"""
     return read_answers(job_path)[0]
@@ -100,6 +105,11 @@ def answers_in_force(job_path, work):
     return places.in_force(load_answers(job_path), work)[0]
 
 
+def solo_as_printed(name):
+    """'S-solo' -> 'S Solo': one name for the solo of a voice, however an answer writes it"""
+    return re.sub(r'(?i)(?<=\w)-solo\b', ' Solo', name)
+
+
 def role_of(text):
     """what an answer calls one staff -> its role. Voices by their names ("S", "S+A" for two on one staff, "Tenor
     Solo"); "piano"; "instrument" or "instrument:double bass"; "skip" for a staff that is no music to be played (an
@@ -111,7 +121,7 @@ def role_of(text):
         return dict(role='skip', voices=[])
     if low in ('instrument', '-') or low.startswith('instrument:'):
         return dict(role='instrument', voices=[])
-    return dict(role='voice', voices=[v.strip() for v in t.split('+') if v.strip()])
+    return dict(role='voice', voices=[solo_as_printed(v.strip()) for v in t.split('+') if v.strip()])
 
 
 def now_named(x):
@@ -146,7 +156,7 @@ def clashes(answers, voices, stood=False):
     """the systems of which the user named some staves and which, with the others as they were taken, contradict themselves: a
     voice on two staves, or a voice of the piece on none -> [what the user is told]. Only what came with the answers; stood: instead
     what was there before any answer, which is what the question was about (a system of fewer staves than voices, say)"""
-    read = [[x[2:].split('+') if x.startswith('v:') else [] for x in (v.get('layout_read') or '').split()] for v in voices['systems']]
+    read = [[x[2:].split('+') if x.startswith('v:') else [] for x in layout_staves(v.get('layout_read') or '')] for v in voices['systems']]
     found = list(dict.fromkeys(n for r in read for x in r for n in x if n)); given = (answers.get('systems') or {}).values()
     brought = {n for g in given for t in [*(g.get('staves') or []), *(c['voices'] for c in g.get('changes') or [])] if t for n in role_of(t)['voices']} - set(found)
     listed = list(dict.fromkeys([*voices['voices'], *found, *(n for v in voices['systems'] for x in v['staves'] for n in x['voices'])]))
@@ -588,7 +598,7 @@ def asked_as(q, s, ids):
         return p('Is this staff sung, spoken or played?', [note], [f'page {s["page"]} system {q["number"]} staff {q["staff"] + 1} is an instrument'],
                  ['If the staff is an instrument, this is the line.', f'If these are cross noteheads (spoken or percussive), say so in your own words, or put "unpitched": "{spec}" in answers.json.',
                   'If it is sung on pitch without words, no answer is needed.'], whole=True)
-    got = staves_asked(q, ids.get(q['layout'], '?'), len(q['layout'].split()))
+    got = staves_asked(q, ids.get(q['layout'], '?'), len(layout_staves(q['layout'])))
     return dict(got, here=[note, *got['here']])
 
 

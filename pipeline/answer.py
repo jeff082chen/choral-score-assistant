@@ -182,7 +182,7 @@ def reading(fused, voices, qs, percussion=()):
     ids, where = questions.layout_ids(voices)
     count = collections.Counter(i for ss in where.values() for _, _, i in ss)
     L = [f'Voices: {", ".join(voices["voices"])}', 'Layouts (staves top to bottom; v: voice, k: keyboard, i: instrument, s: skipped):']
-    L += [f'- {i}: "{k}" ({len(k.split())} staves, {count[i]} systems)' for k, i in ids.items()]
+    L += [f'- {i}: "{k}" ({len(questions.layout_staves(k))} staves, {count[i]} systems)' for k, i in ids.items()]
     L += ['Systems page by page, top to bottom: ' + '; '.join(f'page {p}: {" ".join(i for _, _, i in ss)}' for p, ss in where.items())]
     words = collections.Counter(); n = collections.Counter()
     for v in voices['systems']:
@@ -205,7 +205,7 @@ def staff_name(text):
     """a name the answer gives a staff, in the form questions.role_of reads: "Soprano and Alto" -> "S+A",
     "Tenor Solo" as it is, "piano", "instrument:double bass", "skip" """
     import voices as V
-    t = ' '.join(str(text).split()); low = t.lower()
+    t = questions.solo_as_printed(' '.join(str(text).split())); low = t.lower()
     if low in ('skip', 'not music', 'none', 'ossia'):
         return 'skip'
     if low in ('piano', 'keyboard', 'pf', 'pno', 'organ', 'accompaniment'):
@@ -241,7 +241,7 @@ def one_name(text, own=()):
     """is this the name of what is on one staff, as a whole: a voice ("Tenor", "Bass II"), a soloist ("Tenor Solo"), the men or the women,
     the piano, an instrument, "skip", or a name the piece has (own)? Two voices behind one another ("S A") are none"""
     import voices as V
-    t = re.sub(r'(?<=[A-Za-z.]) ?\b(II|I)\b', lambda m: f' {len(m.group(1))}', ' '.join(text.split())); low = t.lower(); alone = re.sub(r'(?i)\b(?:solo(?:ist)?|lead)\b\.?', ' ', t); found = V.label_voices(t)
+    t = re.sub(r'(?<=[A-Za-z.]) ?\b(II|I)\b', lambda m: f' {len(m.group(1))}', questions.solo_as_printed(' '.join(text.split()))); low = t.lower(); alone = re.sub(r'(?i)\b(?:solo(?:ist)?|lead)\b\.?', ' ', t); found = V.label_voices(t)
     parts = re.split(r'\s*[+&/]\s*', t)
     if not t or len(parts) > 1:                 # two voices on one staff
         return t in own or len(parts) > 1 and all(one_name(x, own) for x in parts)
@@ -295,13 +295,13 @@ def written_out(said, voices):
         L3: 1=S, 2=?, 3=T                           staff by staff, as questions.md writes it out; one left out, empty or "?" is not named
     -> ([rename entries as the model gives them], the answer without them)"""
     ids, _ = questions.layout_ids(voices); own = {questions.now_named(x) for v in voices['systems'] for x in v['staves']} | set(voices['voices'])
-    said = on_one_line(said, {i: len(k.split()) for k, i in ids.items()}, own); found = []
+    said = on_one_line(said, {i: len(questions.layout_staves(k)) for k, i in ids.items()}, own); found = []
 
     def take(m):
         lay = m.group('id') or next((i for k, i in ids.items() if k == ' '.join(m.group('key').split())), None)
         if lay is None or lay not in ids.values():
             return m.group(0)
-        n = len(next(k for k, i in ids.items() if i == lay).split())
+        n = len(questions.layout_staves(next(k for k, i in ids.items() if i == lay)))
         body = m.group('names').strip()
         names, either = rows_named(body, n, own)
         if names is None and not either:
@@ -702,7 +702,7 @@ def said_back(lines, by, voices, out):
         return was, (given.get('staves') or {k: None})[k] or was, k in given.get('blank', ())
     say = lambda was, now, blank: f'not named in the answer, it stays as it was taken: {now}' if blank else f'{was} -> {now}' if now != was else f'{now}, as before'
     for x in (x for x in lines if x['r']):
-        lay = x['r']['layout'].strip(); key, lay = next((k, i) for k, i in ids.items() if lay in (i, k)); rows = range(len(key.split())); alone = [si for si in x['hit'] if about[si] < 2]; others = [si for si in x['hit'] if about[si] > 1]
+        lay = x['r']['layout'].strip(); key, lay = next((k, i) for k, i in ids.items() if lay in (i, k)); rows = range(len(questions.layout_staves(key))); alone = [si for si in x['hit'] if about[si] < 2]; others = [si for si in x['hit'] if about[si] > 1]
         if not any(x['r']['names']):
             told.append(f'layout {lay} "{key}": no staff is named in ' + ('the answer, all stay as they were taken: ' + ' | '.join(questions.now_named(s) for s in vs[x['hit'][0]]['staves']) if len(lines) == 1 else 'this line, it changes nothing'))
         elif alone or not x['names']:
@@ -741,8 +741,8 @@ def place_rename(r, voices, out, named=None):
         return None, (f'"{" ".join(w)}" can be the name of one staff, or of {len(w)}, and layout {ids[key]} has {len(w)} staves. For {len(w)} staves put commas between them: '
                       f'"{ids[key]}: {", ".join(w)}"; for one, say which: "{ids[key]}: 1={" ".join(w)}"')
     names = [n and staff_name(n) for n in r['names']]
-    if len(names) != len(key.split()):
-        return None, (f'layout {ids[key]} "{key}" has {len(key.split())} staves, the answer names {len(names)} '
+    if len(names) != len(questions.layout_staves(key)):
+        return None, (f'layout {ids[key]} "{key}" has {len(questions.layout_staves(key))} staves, the answer names {len(names)} '
                       f'({", ".join(n or "?" for n in names)}): say what each staff is, top to bottom, two voices on one staff as "S+A"')
     hit = systems_meant(r, voices)
     if not hit:

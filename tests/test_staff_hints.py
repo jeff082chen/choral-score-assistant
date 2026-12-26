@@ -55,11 +55,11 @@ def test_only_the_systems_of_the_layout_are_named():
 def test_the_solo_of_an_earlier_system_with_as_many_voices_is_told():
     s = piece(('instrument S-solo S A', '', {}), ('S S A', '', {}), ('S A', '', {}), ('S S A', '', {}))
     got, = told(s, 'S S A')
-    assert 'the place of staff 1 is S-solo (page 1 system 1, before page 1 system 2; page 1 system 1, before page 2 system 2)' in got and got.endswith(': staff 1 is S-solo.')
+    assert 'the place of staff 1 is S Solo (page 1 system 1, before page 1 system 2; page 1 system 1, before page 2 system 2)' in got and got.endswith(': staff 1 is S Solo.')
 
 
 def test_the_staff_is_counted_among_all_and_only_the_last_such_system_counts():
-    got, = told(piece(('S-solo S', '', {}), ('piano S S', '', {})), 'piano S S'); assert 'staff 2 is S-solo' in got and 'place of staff 2' in got
+    got, = told(piece(('S-solo S', '', {}), ('piano S S', '', {})), 'piano S S'); assert 'staff 2 is S Solo' in got and 'place of staff 2' in got
     assert told(piece(('S-solo S A', '', {}), ('S A T', '', {}), ('S S A', '', {})), 'S S A') == []          # the last one has none
     assert told(piece(('S-solo S', '', {}), ('S S A', '', {})), 'S S A') == []                                 # not as many voices
     assert told(piece(('S-solo S', '', {}), ('S-solo S piano', '', {})), 'S-solo S piano') == []               # it has the name

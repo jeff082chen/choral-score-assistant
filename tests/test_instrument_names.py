@@ -50,8 +50,8 @@ def test_names_right_after_each_other_are_one_and_instruments_alone_stay_so(name
     assert V.label_voices(name) is None and V.voice_beside(name) is None
 
 
-@pytest.mark.parametrize('name, solo', [('Solo Violin', None), ('Trumpet Solo', None), ('Solo Flute / Oboe', None), ('Lead Guitar', None), ('Solo', 'Solo'), ('Tenor Solo', 'T-solo'), ('S. Solo', 'S-solo'),
-                                        ('Solo or Violin', 'Solo'), ('Tenor Solo (Cello)', 'T-solo')])
+@pytest.mark.parametrize('name, solo', [('Solo Violin', None), ('Trumpet Solo', None), ('Solo Flute / Oboe', None), ('Lead Guitar', None), ('Solo', 'Solo'), ('Tenor Solo', 'T Solo'), ('S. Solo', 'S Solo'),
+                                        ('Solo or Violin', 'Solo'), ('Tenor Solo (Cello)', 'T Solo')])
 def test_a_solo_of_an_instrument_is_none_of_a_voice(name, solo):
     assert V.solo_name(name) == solo and (solo or V.label_voices(name) is None)
 
