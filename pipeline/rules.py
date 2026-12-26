@@ -430,6 +430,14 @@ register('direction-only',
                  FROM_KNOWLEDGE + '. Not "no repeats on D.S.", which says how the bars are played and not who sings'),
                 ('every time, unverified', (r'both\s+times', r'(?:le\s+)?due\s+volte', r'beide\s+male', r'les\s+deux\s+fois', r'(?:兩|两|二)(?:次|遍)(?:都|皆|均)(?:唱|奏)'),
                  FROM_KNOWLEDGE + '. Asks nothing: it says that such words before it over the same staff no longer hold')])
+register('verses-numbered',
+         'numbers with a point behind them (1. 2. 3.) at the left of the words under a staff, under each other and rising, number the verses of a strophic passage. Where no '
+         'repeat is read in that system the files play it once, and the user is asked how often it is sung; without an answer nothing is changed. The first number is 1 or 2 and '
+         'the second 1 or 2 more (verses of odd numbers under one staff and even ones under the other are printed so); after that some may be missing, as they are when one is not read '
+         '(on the pieces with a page record 3 of 3 such pieces are found and nothing else. The way was changed twice after these had been seen, so that is no test: '
+         'how many are missed elsewhere is not known)',
+         thresholds=[('left', 1, 'staff spacing: how far the numbers may stand apart from left to right', UNMEASURED)],
+         reads=['adopted'], evidence=['page-text', 'voices', 'answers'], makes='prompt')
 register('direction-who',
          'a name of a voice printed over a staff inside a line of music says that somebody else sings from there, or joins: where the staff is not given to '
          'that voice, it is put to the user with an answer to copy, and without an answer nothing is changed. A text is such a name only where nothing stands beside the names but the words '

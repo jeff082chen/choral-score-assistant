@@ -1068,6 +1068,7 @@ def main():
     # the playing order, where the user set it or the pages print words about it: how it is played, what is not followed
     left = playing_order.unanswered(voices.get('directions'), answers.get('order'))
     left += [d for d, *_ in playing_order.only_open(voices.get('directions'), fused['systems'], voices, questions.repeats_read(fused['systems']), answers.get('order'))]
+    left += playing_order.verses_open(voices.get('directions'), fused['systems'], voices, questions.repeats_read(fused['systems']), answers.get('order'))
     if left or any(said_order.values()) or order_notes or order_cut:
         rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.endings_not_done(bars, said_order) + playing_order.not_done(order, said_order) + off_notes,
                                     **({'only': [dict(voices=x['voices'], first=x['from'] + 1, last=x['to'] + 1, times=playing_order.said_times(x['times'])) for x in said_order['only']]} if said_order['only'] else {}),

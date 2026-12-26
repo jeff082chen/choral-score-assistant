@@ -622,6 +622,52 @@ def _beside(ws, words, line):
     return any(re.search(r'[^\W\d_]{2}', v[0]) and v not in ws and abs((v[3] + v[5]) / 2 - y) < line * h and max(v[2] - b, a - v[4]) < rules.value('direction-only', 'alone') * h for v in words)
 
 
+def verses(words_by_page, systems):
+    """the numbers of verses under the staves (rules: verses-numbered): [dict(kind 'verses', page, system, staff, numbers, text)]. They are looked for in the
+    text of the page and in the lyrics of the staff, where those were read; whether the staff sings and whether a repeat is read there is for verses_open"""
+    out = []; number = lambda text: int(m.group(1)) if (m := re.fullmatch(r'(\d{1,2})\.', text)) else None
+    for si, s in enumerate(systems):
+        below = min((o['staves'][0]['top'] for o in systems[si + 1:] if o['page'] == s['page'] and o.get('staves')), default=None)
+        for k, st in enumerate(s.get('staves') or []):
+            lo, hi, sp = st['bottom'], s['staves'][k + 1]['top'] if k + 1 < len(s['staves']) else below, st['spacing']
+            at = [(w[2], (w[3] + w[5]) / 2, number(w[0])) for w in words_by_page.get(s['page']) or [] if number(w[0]) and lo < (w[3] + w[5]) / 2 and (hi is None or (w[3] + w[5]) / 2 < hi)]
+            read = st.get('lyric_text') or {}
+            at += [(x['x0'], sum(band) / 2, number(x['text'])) for band, line in zip(read.get('bands') or [], read.get('lines') or []) for x in line or [] if number(x['text'])]
+            best = []
+            for x0, _, _ in at:
+                n = list(dict.fromkeys(v for _, v in sorted({(round(y / sp), v) for x, y, v in at if abs(x - x0) < rules.value('verses-numbered', 'left') * sp})))
+                if len(n) > max(1, len(best)) and n[0] in (1, 2) and n[1] - n[0] in (1, 2) and n == sorted(n):
+                    best = n
+            if best:
+                out.append(dict(kind='verses', page=s['page'], system=si, staff=k, numbers=best, text=' '.join(f'{n}.' for n in best)))
+    return out
+
+
+def verses_open(directions, systems, voices, repeats, order):
+    """the numbered verses under a sung staff of a system in which no repeat is read and of which the user has said nothing yet, one entry for a system"""
+    out = {}; at = {k: i for i, k in enumerate(slots(systems))}
+    said = [(at[x['from']], at[x['to']]) for x in (order or {}).get('times') or [] if x['from'] in at and x['to'] in at]
+    for d in directions or []:
+        if d['kind'] == 'verses' and voices['systems'][d['system']]['staves'][d['staff']]['role'] == 'voice':
+            s = systems[d['system']]; bars = [at[f'p{s["page"]}.s{s["system"]}.b{c}'] for c in range(s['ncol'])]
+            if not any(a <= bars[-1] and bars[0] <= b for a, b in [*repeats, *said]) and len(d['numbers']) > len(out.get(d['system'], d | dict(numbers=[]))['numbers']):
+                out[d['system']] = d
+    return [out[k] for k in sorted(out)]
+
+
+def verses_asked(open_, systems):
+    """one question about them"""
+    if not open_:
+        return []
+    at = slots(systems); first = lambda s: at.index(f'p{s["page"]}.s{s["system"]}.b0') + 1; d = open_[0]
+    nth = lambda si: [i for i, s in enumerate(systems) if s['page'] == systems[si]['page']].index(si) + 1
+    places = '; '.join(f'page {x["page"]} system {nth(x["system"])}, which begins with bar {first(systems[x["system"]])}: {x["text"]}' for x in open_)
+    return [dict(kind='playing order', system=d['system'], page=d['page'],
+                 note=f'Numbered verses stand under the notes ({places}) and no repeat sign was read there. The files play these bars once. If they are sung once for each verse, '
+                      'answer "repeat A-B xN", with A the first and B the last bar that is sung again (please look on the page), and N the number of verses you sing'
+                      f'{"; one answer for each such passage" if len(open_) > 1 else ""}. Without an answer they are played once. {COUNTED}')]
+
+
 def _over(w, systems, page):
     """the system a word stands over, as a direction does: not further up than one stands over its first staff, and nearer to it
     than to the system above -> (index of the system, the bar its middle stands over) or None"""
@@ -687,6 +733,7 @@ def printed(words_by_page, systems):
                 times = {'on the repeat': 2, 'after the jump': 'last', 'every time': 'every', 'that time, alone': _nth(m.group(0).split()[0]), 'rests': {1: 2, 2: 1}.get(n)}.get(kind, n)
                 if here:
                     out.append(dict(kind='only', page=page, text=m.group(0).strip(), system=here[0], staff=here[1], col=here[2], times=times, **(dict(rests=n) if kind == 'rests' else {})))
+    out += verses(words_by_page, systems) if rules.on('verses-numbered') else []
     if any(d['kind'] == 'jump' for d in out):
         for page, words in sorted(words_by_page.items()):
             for w in words or []:

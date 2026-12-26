@@ -384,6 +384,7 @@ def find(fused, voices, answers, tops=None):
     if voices.get('directions'):        # words about how often and in which order the bars are played
         qs += playing_order.only_asked(playing_order.only_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
         qs += names_over.asked(names_over.open_(voices['directions'], systems, voices), systems, voices)
+        qs += playing_order.verses_asked(playing_order.verses_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
         qs += playing_order.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
     return qs
 
