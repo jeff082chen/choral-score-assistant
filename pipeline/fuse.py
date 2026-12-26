@@ -643,8 +643,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                     rs += r['h_bars'][c][0]['repeat'][0]; re_ += r['h_bars'][c][-1]['repeat'][1]
             if rules.on('repeat-end-unseen') and re_ >= BAR.repeat_needed(len(rows)) and by_a in (0, re_) \
                     and end_unseen(img, [staves[r['staff']] for r in rows], ext[c][1]):
-                made.append(('repeat-end-unseen', 'repeats', (rs, re_), (rs, 0), ('audiveris', 'homr', 'image:repeat-dots', 'extents'), c))
-                sysrec.setdefault('ends_unseen', []).append(c); re_ = 0
+                sysrec.setdefault('ends_unseen', []).append(c)          # played as read, and asked about
             sysrec['repeats'].append((rs, re_))
             # endings (volta brackets) that an engine sees starting over this bar, by number
             ends = {n for r in rows if r['a'] and r['a_bars'] for n, t in r['a']['repeats'][c][2] if t == 'start'} | \

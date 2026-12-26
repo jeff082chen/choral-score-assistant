@@ -264,13 +264,12 @@ register('repeat-other-side',
          thresholds=[('staves', 0.25, 'staves of the system that show the dots (two at least, where there are two)', UNMEASURED)],
          reads=['audiveris', 'homr'], evidence=['image:repeat-dots', 'extents'], makes='mark')
 register('repeat-end-unseen',
-         'the end of a repeat that one engine alone reads, with the dots of the sign beside the line in no staff of the image, is not used and is put to the user '
-         '(in the development pieces with a page record: 42 true ends, all with dots in one staff at least, and 3 false ones, all with none; only 1 of the false ones '
-         'had enough votes to be used, and the rule was thought of after that one was seen, so this is no test of it. How many staves read the end does not tell the two '
-         'apart. Starts are left alone: at the beginning of a line the dots stand behind the clef, where they are not looked for). '
-         'The bar the question names as the beginning is worked out by the program: the last start read, the bar behind the last end read, or the first bar. It is wrong where a sign '
-         'was missed, which was not measured, so it is told as such and not put into the answer',
-         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-dots', 'extents'], makes='mark')
+         'the end of a repeat that one engine alone reads, with the dots of the sign beside the line found in no staff of the image, is played as read and is put to the user. '
+         'It only asks: not to play such an end was tried, and took away true ones. On the development pieces with a page record 42 true ends all showed dots in one staff at least and '
+         '3 false ones in none (1 of the 3 had enough votes to be played, and the rule was thought of after it was seen). On the pieces held back, of 18 ends with enough votes, '
+         '5 showed dots in no staff and all 5 were true; in 2 pieces a true repeat was no longer played. So dots not found do not say that none are printed. How many staves '
+         'read the end does not tell the two apart either. Starts are left alone: at the beginning of a line the dots stand behind the clef, where they are not looked for',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-dots', 'extents'], makes='prompt')
 register('grace-both',
          'a grace note stands only where both engines read one before the same note',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='mark')

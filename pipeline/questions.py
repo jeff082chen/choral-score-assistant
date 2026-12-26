@@ -397,20 +397,19 @@ def repeat_votes(s, c):
 
 
 def ends_asked(systems, order):
-    """the questions about the ends of repeats that were read and are not used (rules: repeat-end-unseen)"""
-    qs, start, at = [], 0, playing_order.slots(systems); told = {x['to'] for x in (order or {}).get('times') or []}
+    """the questions about the ends of repeats that one reading program alone read and the image search found no dots of (rules: repeat-end-unseen)"""
+    qs, start, at = [], 0, playing_order.slots(systems); times = (order or {}).get('times') or []; told = {x['to'] for x in times}; begun = {x['from'] for x in times if x['times'] > 1}
     for si, (s, row) in enumerate(zip(systems, playing_order.numbers(systems))):
         for c, n in enumerate(row):
-            starts, ends = repeat_votes(s, c) if s.get('repeats') else (False, False)
-            start = n - 1 if starts else start
+            if at[n - 1] in begun or s.get('repeats') and repeat_votes(s, c)[0]:
+                start = n - 1           # where the repeat goes back to (playing_order.goes_back_to)
             if c in (s.get('ends_unseen') or ()) and at[n - 1] not in told:
                 where = f'page {s["page"]} system {numbers_down(systems)[si]} bar {c + 1}'
                 qs.append(dict(kind='playing order', system=si, page=s['page'],
-                               note=f'The end of a repeat was read behind bar {n} ({where}) by one of the two reading programs only, and the image shows no dots of a repeat sign '
-                                    f'there. It is not used: the files play on from bar {n} without going back. If the score does print the end of a repeat there, answer '
-                                    f'"repeat A-{n} x2", with A the first bar that is played again (please look on the page; by the repeat signs read before it that would be bar '
-                                    f'{start + 1}, which is wrong where one was missed); if it does not, no answer is needed. {playing_order.COUNTED}'))
-            start = n if ends else start
+                               note=f'The end of a repeat was read behind bar {n} ({where}) by one of the two reading programs only. This program looked for the dots of the sign in the image and '
+                                    f'did not find them, which does not mean that there are none. Without an answer the repeat is played as it was read: from bar {n} back to bar {start + 1}. '
+                                    f'Please look on the page: if no end of a repeat is printed there, answer "repeat {start + 1}-{n} x1", and it is not played. If one is printed, no answer is '
+                                    f'needed. {playing_order.COUNTED}'))
     return qs
 
 

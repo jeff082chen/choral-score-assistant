@@ -1,4 +1,4 @@
-"""The end of a repeat that one engine alone reads and the image shows no dots of (rules: repeat-end-unseen) is not used and is asked about"""
+"""The end of a repeat that one engine alone reads and the image shows no dots of (rules: repeat-end-unseen) is played as read and is asked about"""
 import os, sys
 from fractions import Fraction as F
 
@@ -28,14 +28,13 @@ def fused(tmp_path, monkeypatch, homr=(1, 1, 1), aud=(0, 0, 0), dots=()):
     s, = fuse.fuse_page(str(tmp_path), 1, sts, None, None); return s
 
 
-@pytest.mark.parametrize('read, kept', [
+@pytest.mark.parametrize('read, seen', [
     (dict(), False), (dict(homr=(0, 0, 0), aud=(1, 1, 1)), False),                    # one engine, no dots
     (dict(dots=(1,)), True), (dict(aud=(1, 0, 0)), True)])                            # dots in one staff; both engines
-def test_an_end_read_by_one_engine_needs_the_dots_of_one_staff(tmp_path, monkeypatch, read, kept):
-    s = fused(tmp_path, monkeypatch, **read); made = [d for d in decisions.collect([s]) if d['rule'] == 'repeat-end-unseen']
-    assert questions.repeat_votes(s, 0)[1] == kept and s.get('ends_unseen') == (None if kept else [0]) and len(made) == (not kept)
-    if made:
-        assert (made[0]['before'], made[0]['after'], made[0]['at']) == ([0, 3], [0, 0], dict(page=1, system=0, col=0))
+def test_an_end_read_by_one_engine_is_played_and_asked_about_where_no_staff_shows_the_dots(tmp_path, monkeypatch, read, seen):
+    s = fused(tmp_path, monkeypatch, **read)
+    assert questions.repeat_votes(s, 0)[1] and s.get('ends_unseen') == (None if seen else [0])
+    assert not [d for d in decisions.collect([s]) if d['field'] == 'repeats']          # it decides nothing
 
 
 def test_an_end_with_too_few_votes_is_left_as_it_was_and_so_is_every_end_without_the_rule(tmp_path, monkeypatch):
@@ -48,18 +47,33 @@ def test_the_votes_needed():
 
 
 def piece(starts=(), ends=(), unseen=()):
+    """two systems of four bars; unseen: ends read by one engine without dots"""
     out = []
     for i in range(2):
-        out.append(dict(page=1, system=i, ncol=4, lengths=['4'] * 4, staves=[dict(bars=[])] * 2, conflicts=[], repeats=[(4 * (4 * i + c + 1 in starts), 4 * (4 * i + c + 1 in ends)) for c in range(4)]))
+        out.append(dict(page=1, system=i, ncol=4, lengths=['4'] * 4, staves=[dict(bars=[])] * 2, conflicts=[], repeats=[(4 * (4 * i + c + 1 in starts), 4 * (4 * i + c + 1 in {*ends, *unseen})) for c in range(4)]))
         at = [c for c in range(4) if 4 * i + c + 1 in unseen]; out[-1].update(dict(ends_unseen=at) if at else {})
     return out
 
 
-def test_it_is_asked_about_with_the_repeat_it_would_make_until_it_is_answered():
-    s = piece(starts=[3], unseen=[6]); q, = questions.ends_asked(s, None)
-    assert (q['kind'], q['system'], q['page']) == ('playing order', 1, 1) and 'behind bar 6 (page 1 system 2 bar 2)' in q['note'] and '"repeat A-6 x2", with A the first bar that is played again' in q['note'] and 'that would be bar 3, which is wrong where one was missed' in q['note'] and 'It is not used' in q['note']
-    assert not playing_order.take('repeat A-6 x2', s, {})[0]                                    # copied as it stands it changes nothing
-    out = {}; told, bad, _ = playing_order.take('repeat 3-6 x2', s, out); assert told and not bad and questions.ends_asked(s, out['order']) == []
-    assert questions.repeats_read(s) == [] and questions.ends_asked(piece(starts=[3], ends=[6]), None) == []
-    q, = questions.ends_asked(piece(ends=[2], unseen=[6]), None); assert 'that would be bar 3,' in q['note']          # from behind the end before it
+def test_the_question_says_what_is_played_and_how_to_leave_it_out():
+    s = piece(starts=[3], unseen=[6]); q, = questions.ends_asked(s, None); note = q['note']
+    assert (q['kind'], q['system'], q['page']) == ('playing order', 1, 1) and 'behind bar 6 (page 1 system 2 bar 2)' in note
+    assert 'did not find them, which does not mean that there are none' in note and 'Without an answer the repeat is played as it was read: from bar 6 back to bar 3.' in note and '"repeat 3-6 x1"' in note
+    assert questions.ends_asked(piece(starts=[3], ends=[6]), None) == []
     assert [x for x in questions.find(dict(systems=s), dict(systems=[dict(page=1, system=k, staves=[dict(role='voice', voices=[v]) for v in 'SA']) for k in range(2)], voices=['S', 'A'], tempos=[[1, 0, 0, 60]]), {}) if 'end of a repeat' in x['note']]
+
+
+@pytest.mark.parametrize('starts, ends', [([3], []), ([], []), ([], [2]), ([2], [3])])          # a sign before it; none; an end before it, from which no repeat begins; both
+def test_the_bar_named_is_the_one_the_files_go_back_to_and_the_answer_copied_leaves_the_repeat_out(starts, ends):
+    s = piece(starts, ends, [6]); q, = questions.ends_asked(s, None); a = q['note'].split('"')[1]
+    bars = [dict(L=F(4), repeat_start=k + 1 in starts, repeat_end=k + 1 in {*ends, 6}, ending=None) for k in range(8)]
+    assert a == f'repeat {playing_order.goes_back_to(bars, 5) + 1}-6 x1'
+    out = {}; told, bad, _ = playing_order.take(a, s, out); assert told and not bad and questions.ends_asked(s, out['order']) == []
+    playing_order.repeats_set(bars, dict(times=[(playing_order.slots(s).index(x['from']), playing_order.slots(s).index(x['to']), x['times']) for x in out['order']['times']]))
+    assert not bars[5]['repeat_end'] and [b['repeat_end'] for b in bars[:5]] == [k + 1 in ends for k in range(5)]
+
+
+def test_a_start_the_user_named_is_where_it_goes_back_to():
+    s = piece(ends=[4], unseen=[6]); out = {}; assert playing_order.take('repeat 2-4 x2', s, out)[0]
+    q, = questions.ends_asked(s, out['order']); assert 'back to bar 2.' in q['note']
+    out = {}; assert playing_order.take('repeat 2-4 x1', s, out)[0]; q, = questions.ends_asked(s, out['order']); assert 'back to bar 1.' in q['note']
