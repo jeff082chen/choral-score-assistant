@@ -388,9 +388,9 @@ register('direction-order',
 register('direction-only',
          'words over a staff such as "2nd time only" say that its voice sings there some of the times only, while the files sing it every time: they are put to '
          'the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on one line and belong to the first staff down the page. '
-         'Where it ends is not printed: the bar in the question is a suggestion and is said to be one '
+         'Where it ends is not printed: the question leaves it open and says what happens without an answer '
          '(on all the scores looked at 6 such passages in 5 scores were known from the pages, and 5 of them are asked about, the other being a footnote in Japanese that was not read; '
-         '6 questions in all, 1 of them needless: there the words speak of a slide. The suggested end was right at 3 of 5, and its rule was chosen after these were seen. '
+         '6 questions in all, 1 of them needless: there the words speak of a slide. The end the program used to suggest was right at 3 of 5, too few to copy, so it is no longer shown; it still tells which words belong together. '
          'The other ways to print it, in six languages, were added later: on the development scores they ask nothing more, one of the questions names one more staff with the same words, and there is no example of any of them. '
          'Whether they are of use is not known: tried on drawn pages alone. Chinese and Japanese are read only where the language of the run (--lang) has them)',
          thresholds=[('line', 1, 'height of the tallest of the words: how far their middles may lie apart on one line', UNMEASURED),

@@ -708,7 +708,8 @@ def unanswered(directions, order):
 
 def only_open(directions, systems, voices, repeats, order):
     """the printed words about who sings some of the times that the user has not said anything about yet: [(the words, the voices of that
-    staff, the bar they stand at, the bar the program suggests as the last one, or None)], bars from 0. It suggests the bar of the next
+    staff, the bar they stand at, the bar they may hold to, or None)], bars from 0: that end only tells which words belong together and is not
+    shown to the user, being wrong too often. It is the bar of the next
     such words over the same staff (they stand again where it ends), or the one before where they name another time; else the end of
     the repeat. Staves with the same words over the same bars are one entry"""
     at = {k: i for i, k in enumerate(slots(systems))}; bar = lambda d: at[f'p{systems[d["system"]]["page"]}.s{systems[d["system"]]["system"]}.b{d["col"]}']
@@ -743,16 +744,15 @@ def only_asked(open_, systems):
     def said(i):
         m = re.match(r'p(\d+)\.s(\d+)\.b(\d+)', places[i]); page = int(m.group(1))
         return f'{i + 1} (page {page} system {[s["system"] for s in systems if s["page"] == page].index(int(m.group(2))) + 1} bar {int(m.group(3)) + 1})'
-    for d, vs, b, end in open_:
+    for d, vs, b, _ in open_:
         n = d['times']; nth = said_times(n if n == 'last' else [n]) if n else 'the Nth time'; who = ', '.join(vs)
         then = f'If {who} should sing them only then' if 'rests' not in d else f'If {who} should rest there {said_times([d["rests"]]) if d["rests"] and d["rests"] != "last" else "that time"}' \
             + (' and the bars are played twice' if n else '')
-        qs.append(dict(kind='playing order', system=d['system'], page=d['page'], only=[b, end],
+        qs.append(dict(kind='playing order', system=d['system'], page=d['page'],
                        note=f'"{d["text"]}" is printed over the staff of {who} at bar {said(b)}. The files sing these bars every time. {then}'
-                            f', answer "{who} sing{"s" * (len(vs) == 1)} bar{"" if end == b else "s"} {b + 1}{"" if end == b else f"-{end + 1}" if end is not None else "-M"} only {nth}"' + ('' if n else (', with N the number printed' if 'rests' not in d else ', with N the times it does sing'))
-                            + (f'. Please look where it ends: bar {said(end)} is only a suggestion, and such a suggestion was right at 3 of the 5 places it was tried on. '
-                               'Put the last bar that is meant in its place' if end is not None else ', with M the last bar that is meant')
-                            + f'. Without an answer nothing is changed. {COUNTED}'))
+                            f', answer "{who} sing{"s" * (len(vs) == 1)} bars {b + 1}-M only {nth}"' + ('' if n else (', with N the number printed' if 'rests' not in d else ', with N the times it does sing'))
+                            + ', with M the last bar that is meant (the program cannot tell where it ends: please look on the page). '
+                            f'Without an answer {who} sing{"s" * (len(vs) == 1)} these bars every time they are played. Where the words are only about how something is sung (a slide, a dynamic), no answer is needed. {COUNTED}'))
     return qs
 
 
