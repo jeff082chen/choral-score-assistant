@@ -458,6 +458,7 @@ register('keyboard-same-count',
          thresholds=[('systems', 5, 'systems of that many staves with the keyboard on the same staves', UNMEASURED),
                      ('words', 5, 'words under a staff on the average, below which the page is one the text reading reads badly', UNMEASURED)],
          reads=[], evidence=['page-text', 'other-systems'], makes='layout', follows=['keyboard-same-clefs'])
+# changes nothing in the 174 development pieces (measured 2026-12-26 on the stored readings); kept until the held-back scores are measured too
 register('keyboard-wordless',
          'in a piece with a keyboard, the two lowest staves of a kind of system, a treble over a bass clef, are the keyboard where they never have words while every staff above has some',
          thresholds=[('systems', 5, 'systems with that many staves', UNMEASURED), ('share', 0.9, 'share of those systems without words there, and with these clefs', UNMEASURED),
@@ -480,12 +481,14 @@ register('role-by-place',
          thresholds=[('sung', 0.2, "share of the piece's systems with words under a staff, below which nothing in it is sung", UNMEASURED)],
          reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='layout', follows=['roles-carried', 'percussion-clef'],
          departs='it cannot be left out: every staff has to be taken for something')
+# changes nothing in the 174 development pieces (measured 2026-12-26 on the stored readings); kept until the held-back scores are measured too
 register('instrument-named', "a staff with an instrument's name before it is no voice", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
          departs='it cannot be left out: the names of the voices are found from the staves that are left')
 register('solo-told-apart',
          "'Solo' alone does not say who sings: with two solo staves in a system one without a name is the solo of the voice below it, or the soloist who sang last; an unnamed staff goes on "
          'as the solo of the last system with as many staves',
          thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-staves', 'other-systems'], makes='layout')
+# changes nothing in the 174 development pieces (measured 2026-12-26 on the stored readings); kept until the held-back scores are measured too
 register('solo-numbered', 'two solo staves of one system that are still of one name are numbered from the second on', thresholds=[], reads=[], evidence=['page-text', 'other-staves'],
          makes='layout', follows=['solo-told-apart'], departs='it cannot be left out: two staves of a system cannot have one name')
 register('number-alone', 'a part number stands only where another part of that voice is named in the piece: else a bar number or a full stop was read as one',

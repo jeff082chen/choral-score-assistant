@@ -29,6 +29,6 @@
 | names-in-order | 一部分行有名字，其餘照次序接 | voices | 沒有 | 8／0 |
 | names-spread | 行數和名單不同，照譜號分配 | voices | 沒有 | 17／13 |
 
-- illustration-aside、one-staff-aside：整個系統判為不奏時，融合就把它留在曲子之外，它的紀錄不在 `decisions.json`；整個系統在 `fused.json` 的 `set_aside`。
+- illustration-aside、one-staff-aside：整個系統判為不奏時，融合就把它留在曲子之外（`fused.json` 的 `set_aside`）；它的紀錄在 `decisions.json` 各次融合裡，不在 `voices.json`。
 - 同一系統每一行都印了名稱時，照印的用，沒有改變，所以沒有紀錄。
-- 沒有作用的三條（keyboard-wordless、solo-numbered、instrument-named）只在合成的例子裡測過。
+- 開發組 174 首沒有作用的三條（keyboard-wordless、solo-numbered、instrument-named）只在合成的例子裡測過；要不要刪，等保留組也量過再定。

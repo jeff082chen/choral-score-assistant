@@ -34,6 +34,20 @@ def test_each_fusion_has_its_own(tmp_path, monkeypatch):
     res, _ = fuse.run(j); assert braced(d for d in decisions.collect(res['systems']) if d['step'] == 'voices') == KB
 
 
+def test_a_system_left_out_of_the_piece_is_among_the_decisions_with_its_rule(tmp_path, monkeypatch):
+    """in every fusion: no staff of fused.json is there to keep the record"""
+    import lyric_text
+    j = job(tmp_path, monkeypatch); (tmp_path / 'work' / 'staves.json').write_text(json.dumps({'1': [1]})); short = lambda: dict(page=1, system=1, ncol=1, extents=[[160, 400]], lengths=['4'], repeats=[None], endings=[None], conflicts=[], staves=[dict(STAVES[0], slot=(1, 1, 0), clef=['G', 2, 0], clef_h=None, a_oct=None, bars=[])])
+    for v in ('-rect', ''):
+        os.makedirs(tmp_path / 'work' / 'omr' / ('audiveris' + v) / 'p-001'); (tmp_path / 'work' / 'omr' / ('audiveris' + v) / 'p-001' / 'x.mxl').write_text('')
+    monkeypatch.setattr(fuse, 'fuse_page', lambda *a, **k: [system(lengths=['4'], repeats=[None], endings=[None], conflicts=[]), short()]); monkeypatch.setattr(lyric_text, 'read', lambda *a, **k: {}); monkeypatch.setattr(fuse, 'decide', lambda s: None)
+    for name in ('fermatas', 'tidy', 'other_side', 'page_ties', 'ottavas', 'settle', 'crowded', 'tied_without_a_curve'):
+        monkeypatch.setattr(fuse, name, (lambda *a, **k: __import__('collections').Counter()) if name in ('tidy', 'settle') else lambda *a, **k: 0)
+    monkeypatch.setattr(rules, 'SKIP', rules.SKIP | {'read-again', 'system-key', 'repeat-sign'}); monkeypatch.setattr(sys, 'argv', ['fuse.py', j]); fuse.main()
+    f, d = (json.load(open(tmp_path / 'work' / n)) for n in ('fused.json', 'decisions.json')); assert [s['system'] for s in f['systems']] == [0] and [x['system'] for x in f['set_aside']] == [1] and 'left_out' not in f
+    assert len(d['fusions']) == 2 and all([(x['rule'], x['before'], x['after']) for x in p['decisions'] if x['at'] == dict(page=1, system=1, staff=0)] == [('one-staff-aside', 'single', 'skip')] for p in d['fusions'])
+
+
 def test_only_what_changed_is_a_decision_and_it_is_taken_off_once():
     rows = [[{}, {}]]; V.layout_note(rows[0][0], 'keyboard-braced', 'kind', 'keyboard', 'keyboard'); V.layout_note(rows[0][1], 'keyboard-braced', 'kind', 'single', 'keyboard')
     at = [dict(page=2, system=3, staves=[])]; made = decisions.of_rows(at, rows)

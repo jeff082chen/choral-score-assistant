@@ -1025,6 +1025,8 @@ def run(job_path, pages=None, lang='eng'):
     out_of_piece = {(s['page'], s['system']) for s, r in zip(first, rows) if r and all(x['role'] == 'skip' for x in r)}
     by_user = {(s['page'], s['system']) for s, r in zip(first, rows) if any(x.get('answered') for x in r)}
     keep = [i for i, s in enumerate(first) if (s['page'], s['system']) not in out_of_piece]
+    # what the rules decided about the staves of a system left out goes with this fusion's decisions: no staff of fused.json is there to keep it
+    out_as = [i for i in range(len(first)) if i not in keep]; left_out = decisions.of_rows([first[i] for i in out_as], [info[i]['staves'] for i in out_as])
     first, rows, info = ([x[i] for i in keep] for x in (first, rows, info))
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
     # is decided once per voice. A tenor on a treble staff sounds an octave lower whether or not the 8 is printed
@@ -1089,7 +1091,7 @@ def run(job_path, pages=None, lang='eng'):
                 st['lyric_text'] = text
             st['lyric_x'] = lyric_text.starts_read([t for line in text['lines'] if line for t in line],
                                                    rec.get('lyric_x', []), st['spacing']) if text else []
-    return dict(pages=plist, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems,
+    return dict(pages=plist, left_out=left_out, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems,
                 set_aside=[aside_record(s) for s in not_answered(left, by_user)]), here
 
 
@@ -1122,12 +1124,13 @@ def main():
     where = lambda: {p: readings.aud_dir(work, p) for p in res['pages']}
     first_from = where()
     # the decisions of each fusion and of each merge, written as they are made (pipeline/decisions.py)
-    fusions = [dict(reading='audiveris' + have[0], decisions=decisions.collect(res['systems'], to_json, mark=True))]
+    made_in = lambda f: decisions.collect(f['systems'], to_json, mark=True) + f.pop('left_out')
+    fusions = [dict(reading='audiveris' + have[0], decisions=made_in(res))]
     merges = []
     for v in have[1:]:
         readings.AUD_VARIANT = v
         alt, there = run(a.job, a.pages, a.lang)
-        fusions.append(dict(reading='audiveris' + v, decisions=decisions.collect(alt['systems'], to_json, mark=True)))
+        fusions.append(dict(reading='audiveris' + v, decisions=made_in(alt)))
         res = merge(res, alt, v == '-heads', (have[0], v), read_twice(first_from, where(), v))
         # the systems of the page as it was taken, and those left out of the piece as the first fusion has them
         here = {**there, **here}; here.update({places.slot(s): places.shape(s, (here.get(places.slot(s)) or {}).get('read', '')) for s in res['systems']})
