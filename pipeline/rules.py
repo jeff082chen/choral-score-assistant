@@ -202,7 +202,7 @@ register('octave-answered', 'a staff on a treble clef sounds an octave lower, or
 register('octave-clef-ask',
          'the user is asked whether an 8 is printed under a treble clef that sounds as written, for voices that are no tenor: where the image shows one on nearly all staves of these voices, or on a '
          'staff where Audiveris read one too. Nothing is changed. (On the development scores 2 questions, and for both the 8 is printed; measured on the pages before they were straightened there was a third, where the image took another mark for it. '
-         'That is why it is asked and not done. With both sources on one staff none of the staves looked at was wrong, but only one of them is of a voice that is no tenor)',
+         'That is why it is asked and not done. With both sources on one staff none of the staves looked at was wrong, but only one of them is of a voice that is no tenor. On scores kept apart for testing the questions that came up, and what came of copying their lines, were right; there were few)',
          thresholds=[('staves', 3, 'staves of the voices', UNMEASURED), ('seen', 0.8, 'share of these staves', UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef', 'clef'], makes='prompt',
          follows=['octave-clef-image'])
 register('clef-vote',
@@ -213,7 +213,8 @@ register('clef-other-systems',
          'treble clef (the rests where it has no note); the staff then has the octave of its voice like the others. A voice that really changes to a bass clef is left: homr reads its notes in that clef. '
          '(On the development scores 7 staves of 4 scores, two of which are the same piece, so 3 that tell on their own: all 7 are treble clefs on the page. On the 9 staves where the clef '
          'does change homr read no note at all in a treble clef, on the 7 at least 9 of 10. The condition was set after these had been seen, and loosened from every note and rest to the first note and more than half '
-         'of the notes, for stray marks in another clef; so these scores are no independent check of it)',
+         'of the notes, for stray marks in another clef; so these scores are no independent check of it. On scores kept apart for testing no staff of this kind came up: there is no independent evidence. '
+         'Where a clef changed by this rule is ever found wrong on a page, the rule is switched off and measured again)',
          thresholds=[('most', 0.5, "share of homr's notes of the staff: more than this", UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-systems', 'clef'], makes='pitch', follows=['clef-vote'])
 register('second-reading',
          'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence; the doubling rule is no evidence in that choice, and a length counts only where both readings give the bar the same length',
@@ -556,7 +557,8 @@ register('role-by-place',
          reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='layout', follows=['roles-carried', 'percussion-clef'],
          departs='it cannot be left out: every staff has to be taken for something')
 # without it (never tried on a real page, see keyboard-wordless): the staff of a flute is a voice of the choir, named by its place
-register('instrument-named', "a staff with an instrument's name before it is no voice, also behind the name of a voice or the word Solo (these two: not tried on a real page)", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
+register('instrument-named', "a staff with an instrument's name before it is no voice, also behind the name of a voice or the word Solo (these two: not tried on a real page). On scores kept apart for testing the staves "
+         "the added names decide otherwise were right, but fewer than the 15 needed to tell; none had Solo before an instrument", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
          words=[('percussion', ('perc', 'percussion'), 'usual words of printed music; one development score has them, nine staves, each looked at on its page'),
                 ('whole words', ('violins', 'viola', 'violas', 'violoncello', 'celli', 'contrabass', 'flutes', 'piccolo', 'recorder', 'recorders', 'oboe', 'oboes', 'clarinet', 'clarinets', 'bassoon', 'bassoons',
                                  'saxophone', 'saxophones', 'horn', 'horns', 'trumpet', 'trumpets', 'trombone', 'trombones', 'tuba', 'timpani', 'drum', 'drums', 'marimba', 'vibraphone', 'glockenspiel', 'xylophone',
@@ -566,7 +568,7 @@ register('instrument-named', "a staff with an instrument's name before it is no 
          departs='it cannot be left out: the names of the voices are found from the staves that are left')
 register('voice-or-instrument',
          'where the names of a voice and of an instrument stand side by side before a staff (with or, a stroke, a comma or brackets between them) it is the voice, and the user is asked: a part left out of the choir '
-         'costs more than one too many. Right after each other they are one name, the instrument\'s. (No development score prints this: not tried on a real page)',
+         'costs more than one too many. Right after each other they are one name, the instrument\'s. (No development score prints this, and none of the scores kept apart for testing: not tried on a real page)',
          thresholds=[], reads=[], evidence=['page-text'], makes='layout', follows=['instrument-named'])
 register('solo-told-apart',
          "'Solo' alone does not say who sings: with two solo staves in a system one without a name is the solo of the voice below it, or the soloist who sang last; an unnamed staff goes on "
