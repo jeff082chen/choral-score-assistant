@@ -606,6 +606,9 @@ def _nth(text):
 
 # D.S. and D.C. only together with where they end: a note is easily read as "dS"
 JUMP_WORDS = re.compile(r'(?i)(?<![A-Za-z])(' + '|'.join(rules.words('direction-order', 'jumps')) + r')\s+al\s+(fine|coda)(?![A-Za-z])')
+# the same with the D not read, and the words written out with no end read behind them
+JUMP_CUT = re.compile(r'(?i)(?<![A-Za-z.])(' + '|'.join(rules.words('direction-order', 'jumps, first letter lost')) + r')\s+al\s+(fine|coda)(?![A-Za-z])')
+JUMP_ALONE = re.compile(r'(?i)(?<![A-Za-z])(' + '|'.join(rules.words('direction-order', 'jumps, written out')) + r')(?![A-Za-z])()')
 
 
 def _on_a_line(ws, line):
@@ -646,7 +649,7 @@ def _staff_under(w, systems, page):
 
 def printed(words_by_page, systems):
     """the words about the playing order on the pages: words_by_page {page: [(text, confidence, x0, y0, x1, y1)]} ->
-    [dict(kind 'times' | 'jump' | 'fine', page, text, and times | to, then | system, col)]. 'Fine' is looked for only in a
+    [dict(kind 'times' | 'jump' | 'fine', page, text, and times | to, then (None: not read) | system, col)]. 'Fine' is looked for only in a
     piece that prints a jump, over a system and with no other word beside it: a word of the lyrics it can be too."""
     out = []; order, only = rules.on('direction-order'), rules.on('direction-only')
     line, line_only = rules.value('direction-order', 'line'), rules.value('direction-only', 'line')
@@ -663,13 +666,15 @@ def printed(words_by_page, systems):
                 again = again if again and _on_a_line(of(m, again.start()), line) else None
                 out.append(dict(kind='times', page=page, text=(again.group(0) if again else '') + m.group(0), times=_N.get(n) or int(n),
                                 **(dict(again=True) if again else {})))
-        for m in JUMP_WORDS.finditer(text) if order else ():
+        jumps = []
+        for m in [m for pattern in (JUMP_WORDS, JUMP_CUT, JUMP_ALONE) for m in pattern.finditer(text)] if order else ():
             ws = of(m)
-            if _on_a_line(ws, line):
+            if _on_a_line(ws, line) and not any(m.start() < b and a < m.end() for a, b in jumps):
+                jumps.append((m.start(), m.end()))
                 whole = (None, None, min(w[2] for w in ws), min(w[3] for w in ws), max(w[4] for w in ws), max(w[5] for w in ws))
                 here = _over(whole, systems, page)
-                out.append(dict(kind='jump', page=page, text=m.group(0), to='start' if re.match(r'(?i)d\W*c|da\s', m.group(1)) else 'sign',
-                                then=m.group(2).lower(), **(dict(system=here[0], col=here[1]) if here else {})))
+                out.append(dict(kind='jump', page=page, text=m.group(0), to='start' if re.match(r'(?i)(?:d\W*)?c|da\s', m.group(1)) else 'sign',
+                                then=m.group(2).lower() or None, **(dict(system=here[0], col=here[1]) if here else {})))
         taken = []
         for kind, pattern in [('only', ONLY_WORDS), *MORE_WORDS] if only else ():
             for m in pattern.finditer(text):
@@ -785,12 +790,13 @@ def asked(directions, systems, repeats, order):
         end = str(where(fine[0])) if len(fine) == 1 else 'M'
         qs.append(dict(kind='playing order', system=si, page=d['page'], above=True,
                        note=f'"{d["text"]}" is printed' + (f' over bar {bar}' if bar else '') + '. The files play the bars in the order they are printed and do not jump. '
-                            + (''.join(f'"Fine" was read over bar {where(f)} (page {f["page"]}). ' for f in fine) if d['then'] == 'fine' else '')
+                            + (''.join(f'"Fine" was read over bar {where(f)} (page {f["page"]}). ' for f in fine) if d['then'] != 'coda' else '')
+                            + ('Where it ends was not read. ' if d['then'] is None else '')
                             + f'To follow it, answer "after bar {first} go back to bar {back}, '
-                            + (f'stop at bar {end}"' if d['then'] == 'fine' else 'after bar X go to bar Y"')
+                            + (f'stop at bar {end}"' if d['then'] != 'coda' else 'after bar X go to bar Y"')
                             + ''.join(f', with {k} the bar {v}' for k, v in (('A', 'it stands at'),) if not bar)
                             + (', with N the bar of the sign it goes back to' if back == 'N' else '')
-                            + (', M the bar where Fine stands' if d['then'] == 'fine' and end == 'M' else '')
+                            + (', M the bar where Fine stands' if d['then'] == 'fine' and end == 'M' else ', M the bar where it ends then (where Fine stands, or the last bar)' if d['then'] is None and end == 'M' else '')
                             + (', X the last bar before the coda is taken and Y the first bar of the coda' if d['then'] == 'coda' else '')
                             + '. After the jump repeats are not taken again and first endings are left out; write "with repeats" behind it if they are '
                             f'taken. If the files should not jump, no answer is needed. {COUNTED}'))

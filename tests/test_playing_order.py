@@ -159,7 +159,7 @@ def test_how_often_is_read(text, n):
     assert [(d['kind'], d['times']) for d in P.printed({1: line(text, 100, 900)}, [])] == [('times', n)]
 
 
-@pytest.mark.parametrize('text', ['2nd time only', 'x 4', '3x', 'many times', 'one time', 'sometimes', 'dS al', 'D.S.', 'poco rit. al fine', 'da capo', 'ad.s. al fines'])
+@pytest.mark.parametrize('text', ['2nd time only', 'x 4', '3x', 'many times', 'one time', 'sometimes', 'dS al', 'D.S.', 'poco rit. al fine', 'ad.s. al fines', 'C.', 'c al fine', 'A.C. al Fine', 'etc. al fine', 'Capo', 'segno'])
 def test_what_does_not_say_how_often_or_where_to_is_not_read(text):
     assert P.printed({1: line(text, 100, 900)}, []) == []
 
@@ -169,7 +169,8 @@ def test_words_on_two_lines_are_not_one_direction():
 
 
 @pytest.mark.parametrize('text, to, then', [('D.S. al Fine', 'sign', 'fine'), ('D. S. al Coda', 'sign', 'coda'), ('D.C. al Fine', 'start', 'fine'),
-                                            ('Da Capo al Coda', 'start', 'coda'), ('dal segno al fine', 'sign', 'fine')])
+                                            ('Da Capo al Coda', 'start', 'coda'), ('dal segno al fine', 'sign', 'fine'),
+                                            ('C. al Fine.', 'start', 'fine'), ('S. al Coda', 'sign', 'coda'), ('Da Capo. Imo.', 'start', None), ('Dal Segno', 'sign', None)])
 def test_a_jump_is_read_with_the_bar_it_stands_over(text, to, then):
     d = P.printed({1: line(text, 700, 300)}, [system(1, 0, 400)])
     assert [(x['kind'], x['to'], x['then'], x['system'], x['col']) for x in d if x['kind'] == 'jump'] == [('jump', to, then, 0, 3)]
@@ -222,6 +223,15 @@ def test_the_question_about_a_jump_gives_what_was_read_and_leaves_open_what_was_
     q, = asked({2: line('D.S. al Fine', 700, 340)})
     assert 'stop at bar M"' in q['note'] and 'M the bar where Fine stands' in q['note']
     assert asked(words, dict(order=dict(jumps=[1]))) == []
+
+
+def test_a_jump_whose_end_was_not_read_asks_for_the_end():
+    q, = asked({2: line('Da Capo. Imo.', 700, 340)}); note = q['note']
+    assert '"Da Capo" is printed over bar 12' in note and 'Where it ends was not read. ' in note
+    assert '"after bar 12 go back to bar 1, stop at bar M", M the bar where it ends then (where Fine stands, or the last bar)' in note
+    q, = asked({1: line('Fine', 400, 340), 2: line('Dal Segno', 700, 340)}); note = q['note']
+    assert '"Fine" was read over bar 2 (page 1)' in note and 'go back to bar N, stop at bar 2", with N the bar of the sign' in note
+    q, = asked({2: line('D.C. al Fine', 700, 340)}); assert 'was not read' not in q['note']
 
 
 # ---- the score file, read by another program (music21) and played out

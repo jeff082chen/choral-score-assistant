@@ -382,7 +382,9 @@ register('direction-order',
          'themselves: they are put to the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on '
          'one line. "Fine" is a word of lyrics too: it counts only in a piece that prints a jump, over a system and with no other word beside it '
          '(4 development scores print such words that were read, and nothing else was taken for them; the patterns were set on the same scores, so that is no test. '
-         'On the other scores looked at 2 print a jump that was read; what was missed there was not counted)',
+         'On the pieces with a page record 5 print a jump: 3 were read at first, the other 2 are read by the two patterns written after they were seen '
+         '(the first letter lost, and written out without an end); nothing else was taken for a jump there, which is no test of the two. An end that is '
+         'printed but not in the text reading is left for the user to fill in)',
          thresholds=[('line', 1, 'height of the tallest of the words: how far their middles may lie apart on one line', UNMEASURED),
                      ('over', 9, 'staff spacing above the first staff of a system: how far up a direction over it stands', UNMEASURED),
                      ('clear', 1, 'staff spacing above the first staff: nearer than this it does not stand over it', UNMEASURED),
@@ -390,7 +392,9 @@ register('direction-order',
          reads=[], evidence=['page-text', 'answers'], makes='prompt',
          words=[('numbers', ('two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', '10', '[2-9]'), WORDS_SEEN + '. Not "3x" or "x 4": lyrics and notes were read as these'),
                 ('nth', ('third', '3rd', 'fourth', '4th', 'fifth', '5th', 'sixth', '6th'), WORDS_SEEN),
-                ('jumps', (r'd\s?[.,]\s?s\b\.?', r'ds\.?', r'dal\s+segno', r'd\s?[.,]\s?c\b\.?', r'dc\.?', r'da\s+capo'), 'the usual terms of notation and their abbreviations; only together with al Fine or al Coda, since notes are read as "dS"')])
+                ('jumps', (r'd\s?[.,]\s?s\b\.?', r'ds\.?', r'dal\s+segno', r'd\s?[.,]\s?c\b\.?', r'dc\.?', r'da\s+capo'), 'the usual terms of notation and their abbreviations; only together with al Fine or al Coda, since notes are read as "dS"'),
+                ('jumps, first letter lost', (r'[cs]\s?\.',), WORDS_SEEN + ': "D.C. al Fine" read as "C. al Fine" (1 score); only together with al Fine or al Coda'),
+                ('jumps, written out', (r'da\s+capo', r'dal\s+segno'), WORDS_SEEN + ': "Da Capo" with nothing read of where it ends (1 score)')])
 register('direction-only',
          'words over a staff such as "2nd time only" say that its voice sings there some of the times only, while the files sing it every time: they are put to '
          'the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on one line and belong to the first staff down the page. '

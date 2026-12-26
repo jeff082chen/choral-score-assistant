@@ -116,7 +116,8 @@ def test_every_registered_list_of_words_is_the_one_the_code_uses():
     assert all(f'(?P<{k}>{v})' in names_over._WORD.pattern for k, v in names_over._NAMES)
     assert f"(?:{who['beside']})*$" in names_over._WITH.pattern and names_over.SHORT == set(who['of its own'].split('|'))
     assert f"({order.pop('numbers')})" in playing_order.TIMES_WORDS.pattern and f"({order.pop('nth')})" in playing_order.TIMES_WORDS.pattern
-    assert f"({order.pop('jumps')})" in playing_order.JUMP_WORDS.pattern and not order
+    assert f"({order.pop('jumps')})" in playing_order.JUMP_WORDS.pattern and f"({order.pop('jumps, first letter lost')})" in playing_order.JUMP_CUT.pattern
+    assert f"({order.pop('jumps, written out')})" in playing_order.JUMP_ALONE.pattern and not order
     assert f"(?P<n>{only.pop('before')})" in playing_order.ONLY_WORDS.pattern and f"(?P<m>{only.pop('after')})" in playing_order.ONLY_WORDS.pattern
     source = {w[0]: w[2] for w in rules.REGISTRY['direction-only'].words}; kinds = {k.replace(', unverified', '') for k in only if k != 'nth'}
     assert kinds == {k for k, _ in playing_order.MORE_WORDS} and all(('UNVERIFIED' in source[k]) == (k.endswith('unverified') or k == 'nth') for k in only)
