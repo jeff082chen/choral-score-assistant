@@ -106,8 +106,8 @@ def test_an_offered_line_stands_above_and_the_line_to_fill_in_is_empty():
 
 
 def test_a_copied_line_is_applied_and_other_words_still_go_to_the_model(tmp_path, monkeypatch, capsys):
-    q = dict(kind='layout', layout='v v v', systems=1, asked_for='count', note='x', rows=[dict(clef=None, label='', taken=n) for n in 'SAT'], at=[[1, 1]], hints=[['A brace. If so', {1: 'piano'}, '']])
-    got = questions.asked_as(q, None, {'v v v': 'L1'}); assert got['copy'] == ['L1: 1=?, 2=piano, 3=?'] and got['lines'] == ['L1: 1=?, 2=?, 3=?']
+    q = dict(kind='layout', layout='v:S v:A v:T', systems=1, asked_for='count', note='x', rows=[dict(clef=None, label='', taken=n) for n in 'SAT'], at=[[1, 1]], hints=[['A brace. If so', {1: 'piano'}, '']])
+    got = questions.asked_as(q, None, {'v:S v:A v:T': 'L1'}); assert got['copy'] == ['L1: 1=?, 2=piano, 3=?'] and got['lines'] == ['L1: 1=?, 2=?, 3=?']
     md = page(tmp_path, monkeypatch, flags=[flag(uncertain=True)]); asked = []
     monkeypatch.setattr(answer.guide, 'ask', lambda h, m, prompt, *a, **k: asked.append(prompt) or dict(voices=[], renames=[], reading_options=[], settings={}, confirmed=False, unclear=[], forms=[]))
     monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), md.replace('\nL1: 1=?, 2=?, 3=?\n', '\nthe top staff is a flute\n')]); answer.main()
@@ -139,9 +139,9 @@ def test_a_line_to_copy_stays_in_one_piece_however_long():
 
 
 def test_a_line_offered_for_one_system_names_it_and_the_empty_one_holds_for_all():
-    q = dict(kind='layout', layout='v v', systems=2, asked_for='count', note='x', rows=[dict(clef=None, label='', taken=n) for n in 'SA'], at=[[1, 1], [1, 2]], hints=[['A brace. If so', {1: 'piano'}, ' p1 s2']])
-    got = questions.asked_as(q, None, {'v v': 'L1'}); assert got['copy'] == ['L1 p1 s2: 1=?, 2=piano'] and got['lines'] == ['L1: 1=?, 2=?']
-    got = questions.asked_as(dict(q, hints=[]), None, {'v v': 'L1'}); assert got['copy'] == [] and got['lines'] == ['L1: 1=?, 2=?'] and any('every system of layout L1' in x for x in got['filling'])
+    q = dict(kind='layout', layout='v:S v:A', systems=2, asked_for='count', note='x', rows=[dict(clef=None, label='', taken=n) for n in 'SA'], at=[[1, 1], [1, 2]], hints=[['A brace. If so', {1: 'piano'}, ' p1 s2']])
+    got = questions.asked_as(q, None, {'v:S v:A': 'L1'}); assert got['copy'] == ['L1 p1 s2: 1=?, 2=piano'] and got['lines'] == ['L1: 1=?, 2=?']
+    got = questions.asked_as(dict(q, hints=[]), None, {'v:S v:A': 'L1'}); assert got['copy'] == [] and got['lines'] == ['L1: 1=?, 2=?'] and any('every system of layout L1' in x for x in got['filling'])
 
 
 def test_a_system_left_out_that_stays_out_is_no_change():

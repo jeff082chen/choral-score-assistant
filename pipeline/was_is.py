@@ -13,7 +13,7 @@ def as_read(v):
     """the staves of a system as the pages were read, before any answer; as they stand now where that is not written down"""
     if not v.get('layout_read'):
         return [dict(role=x['role'], voices=list(x['voices'])) for x in v['staves']]
-    return [dict(role=ROLES[x[0]], voices=[n for n in x[2:].split('+') if n]) for x in v['layout_read'].split()]
+    return [dict(role=ROLES[x[0]], voices=[n for n in x[2:].split('+') if n]) for x in questions.layout_staves(v['layout_read'])]
 
 
 def name_of(x):

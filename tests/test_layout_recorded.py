@@ -104,7 +104,7 @@ PIECES = {     # rule: (the staves of every system, and the width of a system wh
     'role-by-place': ([[G, KG, KF, st('F', words=0)]], (0, 3, 'role', None, 'instrument')),
     'instrument-named': ([[st(label='S'), st('F', 'B'), st(label='Flute')]], (0, 2, 'role', 'voice', 'instrument')),
     'voice-or-instrument': ([[st(label='S'), st('F', 'B'), st(label='A or Flute')]], (0, 2, 'voices', None, ['A'])),
-    'solo-told-apart': ([[st(label='Solo'), st(label='S'), st(label='Solo'), st(label='A')]], (0, 0, 'voices', ['Solo'], ['S-solo'])),
+    'solo-told-apart': ([[st(label='Solo'), st(label='S'), st(label='Solo'), st(label='A')]], (0, 0, 'voices', ['Solo'], ['S Solo'])),
     'solo-numbered': ([[st(label='Solo'), st(label='Solo'), st('F', 'B')]], (0, 1, 'voices', ['Solo'], ['Solo2'])),
     'number-alone': ([[st(label='S'), st('F', 'B1')]], (0, 1, 'voices', ['B1'], ['B'])),
     'name-by-layout': ([[st(label='S'), st('F', 'B')]] * 2 + [[st(label='S'), F]], (2, 1, 'voices', None, ['B'])),

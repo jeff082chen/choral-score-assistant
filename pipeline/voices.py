@@ -719,7 +719,7 @@ def assign(fused, info):
                     below = next((j for j in vst if j > k and j not in here), None)
                     v = label_voices(inf['staves'][below]['label']) if below is not None else None
                     if v and len(v) == 1 and pool_of_clef(inf['staves'][k]['clef']) == pool_of_voice(v[0]):
-                        here[k] = f'{v[0]}-solo'
+                        here[k] = f'{v[0]} Solo'
                     elif last and last not in here.values():
                         here[k] = last
                 last = here[k]
@@ -885,7 +885,7 @@ SOLO_WORDS = r'^(solo|soloist|lead|ld)\.?$'
 
 def solo_name(text):
     """the voice name of a staff printed as a solo ('Solo', 'Lead', 'Bar. Solo', 'S. Solo'), else None: 'Solo', or
-    the voice with '-solo' after it, so that a tenor solo is still a tenor"""
+    the voice with ' Solo' after it, as scores print it ('T Solo'), so that a tenor solo is still a tenor"""
     toks = [clean(t) for t in re.split(r'[\s/&,+]+', text) if clean(t)]
     if not any(re.match(SOLO_WORDS, t) for t in toks):
         return None
@@ -893,7 +893,7 @@ def solo_name(text):
     if names_in(text) is None:
         return None                 # Solo Violin: the instrument says more
     rest = names_in(' '.join(t for t in re.split(r'[\s/&,+]+', text) if clean(t) and not re.match(SOLO_WORDS, clean(t))))
-    return f'{rest[0]}-solo' if rest and len(rest) == 1 else 'Solo'
+    return f'{rest[0]} Solo' if rest and len(rest) == 1 else 'Solo'
 
 
 def shared(full, j):
