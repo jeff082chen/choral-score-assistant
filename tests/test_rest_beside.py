@@ -123,3 +123,36 @@ def test_the_report_has_one_line_for_a_voice_on_a_system():
     got = export.beside_listed([dict(x, bar=3, onset='0'), dict(x, bar=3, onset='3/2'), dict(x, bar=4, onset='0'), dict(x, bar=4, onset='0', voice='T', staff=2)])
     assert [(g['bar'], g['voice']) for g in got] == [(3, 'S'), (4, 'T')]
     assert got[0]['why'] == 'staff 1: S does not sing bar 3: beat 1 F4, beat 5/2 F4; bar 4: beat 1 F4: a rest is printed for it there, as both engines read it'
+
+
+TIED = lambda e: dict(e, ties=[True])
+
+
+def tied(first, second, voices=('S', 'A'), lengths=('4', '4')):
+    """two bars as both engines read them -> {voice: what it sings, as played}"""
+    s, v = system(1, [[[e for e in b if not e['rest']] for b in (first, second)]], [list(voices)]); s['lengths'] = list(lengths)
+    s['staves'][0].update(top=100, bottom=140, spacing=10, clef=['G', 2, 0])
+    for b, x in zip(s['staves'][0]['bars'], (first, second)):
+        b.update(a=x, h=x)
+    bars, per, _, _ = export.build(dict(systems=[s]), dict(voices=list(voices), systems=[v]), None)
+    return {n: export.sung(bars, [0, 1], per[n])[0] for n in voices}
+
+
+def test_a_note_tied_to_one_the_voice_does_not_get_stays_as_long_as_it_is_written():
+    got = tied([TIED(NOTE(on='3'))], [NOTE(), REST(100), NOTE(on='2')])
+    assert got['A'] == [(3, 2, 65), (6, 1, 65)] and got['S'] == [(3, 1, 65), (6, 1, 65)]
+    got = tied([TIED(NOTE(on='1')), NOTE(on='2'), REST(100, on='2')], [NOTE(on='3')])                     # inside a bar
+    assert got['A'] == [(1, 2, 65), (7, 1, 65)] and got['S'] == [(1, 1, 65), (7, 1, 65)]
+
+
+def test_the_pieces_before_it_stay_joined():
+    got = tied([TIED(NOTE(on='2')), TIED(NOTE(on='3'))], [NOTE(), REST(100), NOTE(on='2')]); assert got['S'] == [(2, 2, 65), (6, 1, 65)] and got['A'] == [(2, 3, 65), (6, 1, 65)]
+
+
+def test_only_that_tie_is_ended():
+    """another pitch that is held on, and a tie that does not reach the note: as before"""
+    bars = [dict(L=F(4))] * 2
+    event = lambda on, *ns, dur=1: dict(onset=F(on), dur=F(dur), notes=list(ns))
+    per = dict(S=[[event(3, (69, True), (65, True)), event(0, (65, True))], [event(2, (65, True))]]); export.end_ties(bars, per, [('S', 1, F(0), 65)])
+    assert per['S'][0][0]['notes'] == [(69, True), (65, False)] and per['S'][0][1]['notes'] == [(65, True)] and per['S'][1][0]['notes'] == [(65, True)]
+    last = dict(S=[[], [event(3, (65, True))]]); export.end_ties(bars, last, [('S', 0, F(0), 65)]); assert last['S'][1][0]['notes'] == [(65, True)]          # nothing is before the first bar

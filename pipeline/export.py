@@ -178,6 +178,7 @@ def build(fused, voices, default_tempo, said=None):
     names = list(voices['voices'])
     parts, whole = sections(names, together(voices))
     per_voice = {v: [] for v in names}      # per bar: list of events
+    silent = []         # the notes a voice does not get because it rests: (voice, bar, onset, pitch)
     accomp = {'piano': [], 'instrument': []}  # keyboard staves together; other staves without words together
     tempo_marks = {}
     metres = metres_read(systems)
@@ -247,6 +248,7 @@ def build(fused, voices, default_tempo, said=None):
                                 if line and k == ((of - 1 if line == 'upper' else 0) if not questions.swapped(role0, c, e['onset'], tag) else (0 if line == 'upper' else of - 1)):
                                     if part is None and v == role['voices'][k]:
                                         bars[-1].setdefault('beside_rest', []).append(dict(staff=sk, voice=v, onset=on, name=name_of(pitches[0])))
+                                    silent.append((v, len(bars) - 1, on, stack[0][2]))
                                     continue
                             if len(stack) > 1:
                                 mine = [pick(stack, *which)]
@@ -268,11 +270,22 @@ def build(fused, voices, default_tempo, said=None):
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
                                                      spell={midi_pitch(p): p for p in pitches}, staff=sk, added=added, unsure=unsure, grace=pitches is not e['pitches'],
                                                      sure=alike))
+    end_ties(bars, per_voice, silent)
     if any(s.get('rests') for s in systems):
         put_rests_in(systems, bars, [*per_voice.values(), *accomp.values()], tempo_marks)
     playing_order.repeats_set(bars, said)
     first_endings(bars, said)
     return bars, per_voice, tempo_marks, accomp
+
+
+def end_ties(bars, per_voice, silent):
+    """a note tied to one its voice does not get (silent, rules: rest-beside) is not tied: it ends where it is written. Left
+    tied it would wait for a partner that never comes, and be in no file"""
+    for v, i, on, pitch in silent:
+        before = per_voice[v][i] if on else per_voice[v][i - 1] if i else []
+        for e in before:
+            if e['onset'] + e['dur'] == (on or bars[i - 1]['L']):
+                e['notes'] = [(p, t and p != pitch) for p, t in e['notes']]
 
 
 def first_endings(bars, said=None):
