@@ -128,7 +128,6 @@ def of_piece(rows):
 
 @pytest.mark.parametrize('rule', PIECES)
 def test_each_rule_is_recorded_where_it_changed_a_staff(rule, monkeypatch):
-    monkeypatch.setattr(rules, 'SKIP', rules.SKIP - {rule})         # two are not in use unless asked for
     rows, (si, k, field, before, after) = PIECES[rule]; systems, info = of_piece(rows); got, end, _ = told(systems, info); V.assign(dict(systems=systems), info)
     assert end == [[(x['role'], x['voices'] or None) for x in r] for r in got]
     assert [(d['field'], d['before'], d['after']) for d in info[si]['staves'][k].get(decisions.KEY, []) if d['rule'] == rule] == [(field, before, after)]
@@ -145,10 +144,6 @@ def test_every_sung_staff_has_a_record_of_where_its_name_is_from(rule):
         for x, y in zip(i['staves'], r):
             last = [d for d in x.get(decisions.KEY, []) if d['field'] == 'voices'][-1:]
             assert y['role'] != 'voice' or (last and last[0]['after'] == y['voices'])
-
-
-def test_the_rules_never_tried_on_a_page_are_out_of_use():
-    assert {n for n in PIECES if rules.REGISTRY[n].off} == {'keyboard-wordless', 'name-without-number'} and not any(rules.on(n) for n in ('keyboard-wordless', 'name-without-number'))
 
 
 def test_every_rule_of_the_layout_has_a_case():

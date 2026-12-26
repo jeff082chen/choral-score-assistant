@@ -275,23 +275,23 @@ NOTES_COUNTED = (('an eighth note', 0.5), ('a quarter note', 1), ('a dotted quar
 def find(fused, voices, answers, tops=None):
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
-    asked = {}; seen = set()
+    asked = {}; seen = set()          # seen: (what is asked, system)
     for f in voices.get('flags', []):
         si = f.get('system')
         if si is None or answered(si):
             continue
-        key = layout_key(vs[si]['staves'])
+        layout = layout_key(vs[si]['staves']); key = (layout, f['note'] if f.get('told') else None)       # what a rule did is asked by itself: another note about the layout does not hide it
         if key in asked:            # one question for a layout, however many systems have it
-            asked[key]['systems'] += si not in seen; seen.add(si)          # a system may have two notes: names set aside, and none printed
+            asked[key]['systems'] += (key, si) not in seen; seen.add((key, si))          # a system may have two notes: names set aside, and none printed
             continue
-        seen.add(si)
+        seen.add((key, si))
         asked[key] = dict(kind='layout' if f.get('uncertain') else 'names', system=si, page=f['page'], note=f['note'],
-                          layout=key, systems=1, asked_for=why_asked(f))
+                          layout=layout, systems=1, asked_for=why_asked(f))
         if asked[key]['asked_for'] in TAKEN:
             ev = (vs[si].get('evidence') or {}).get('staves') or []
             asked[key]['rows'] = [dict(clef=(ev[k] if k < len(ev) else {}).get('clef'), label=' '.join(((ev[k] if k < len(ev) else {}).get('label') or '').split()),
                                        taken=now_named(x)) for k, x in enumerate(vs[si]['staves'])]
-            asked[key]['at'] = [[v['page'], n] for v, n in zip(vs, numbers_down(vs)) if layout_key(v['staves']) == key]
+            asked[key]['at'] = [[v['page'], n] for v, n in zip(vs, numbers_down(vs)) if layout_key(v['staves']) == layout]
         qs.append(asked[key])
     for q in qs:
         q['note'] += f' (the same in {q["systems"]} systems)' if q['systems'] > 1 else ''
@@ -484,9 +484,9 @@ BY_POSITION = 'no staff names printed: assumed '         # how voices.assign beg
 
 def why_asked(flag):
     """what a question about the staves of a layout is after: 'guess' where nothing is printed and the staves were named by their
-    position; 'count' where the staves are not as many as those of the piece's list, 'text' where text beside them does not fit as names: these two
+    position; 'told' where a rule decided that no real page has tried yet; 'count' where the staves are not as many as those of the piece's list, 'text' where text beside them does not fit as names: these two
     ask for the names"""
-    return 'count' if flag.get('uncertain') else 'guess' if flag['note'].startswith(BY_POSITION) else 'text'
+    return 'told' if flag.get('told') else 'count' if flag.get('uncertain') else 'guess' if flag['note'].startswith(BY_POSITION) else 'text'
 
 
 def shown_note(q):

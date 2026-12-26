@@ -763,22 +763,25 @@ def assign(fused, info):
                 layout_note(info[si]['staves'][k], 'names-by-clef', 'piece_voices', None, vs)
             flags.append(dict(system=si, page=systems[si]['page'], note=f'no staff names printed: assumed {["+".join(x) for x in piece]} by position'))
     flat = [x for vs in piece for x in vs]
-    names_seen = list(dict.fromkeys(flat))
+    names_seen = list(dict.fromkeys(flat)); unnumbered = {}
     for si, (s, (vst, lab, clefs)) in enumerate(zip(systems, per)):
         # a name without a number in a piece whose voices of that name are numbered does not say which one it is
         read_as = lab
         lab = [[] if rules.on('name-without-number') and len(l) == 1 and l[0] not in flat and any(v[:-1] == l[0] and v[-1].isdigit() for v in flat) else l for l in lab]
         for k, a, b in zip(vst, read_as, lab):
             layout_note(info[si]['staves'][k], 'name-without-number', 'voices', a, b)
-        by = None
-        if lab and all(lab):
-            cur = lab                                              # every voice staff is named in print
-        elif len(vst) == len(piece):
-            cur = piece; by = 'names-of-the-piece'                 # the full layout
-        elif any(l in piece for l in lab) and align([l if l in piece else [] for l in lab], clefs, piece):
-            cur = align([l if l in piece else [] for l in lab], clefs, piece); by = 'names-in-order'   # some staves are named: the others follow in order
-        else:
-            cur = spread(flat, clefs); by = 'names-spread'
+        def placed(lab):
+            if lab and all(lab):
+                return lab, None                                       # every voice staff is named in print
+            if len(vst) == len(piece):
+                return piece, 'names-of-the-piece'                     # the full layout
+            if any(l in piece for l in lab) and align([l if l in piece else [] for l in lab], clefs, piece):
+                return align([l if l in piece else [] for l in lab], clefs, piece), 'names-in-order'   # some staves are named: the others follow in order
+            return spread(flat, clefs), 'names-spread'
+        cur, by = placed(lab)
+        if lab != read_as and placed(read_as)[0] != cur:
+            unnumbered[si] = [(k, a[0], c) for k, a, b, c in zip(vst, read_as, lab, cur) if a != b]
+        if by == 'names-spread':
             if vst:
                 flags.append(dict(system=si, page=s['page'], uncertain=True,
                                   note=f'{len(vst)} voice staves of {len(piece)} without printed names: assumed {cur}'))
@@ -799,7 +802,27 @@ def assign(fused, info):
         for r, x in zip(info[si]['staves'], out[-1]):       # a name no rule touched is on record too, so that every sung staff tells where its name is from
             if x['role'] == 'voice' and not any(d['field'] == 'voices' for d in r.get(decisions.KEY, [])):
                 layout_note(r, 'name-printed', 'voices', None, x['voices']); r[decisions.KEY][-1]['read'] = r['label']
-    return out, names_seen, flags
+    return out, names_seen, flags + untried(systems, info, out, unnumbered)
+
+
+def untried(systems, info, rows, unnumbered):
+    """a question wherever one of the four rules decided that no real page has tried yet (rules.py, keyboard-wordless): what was done, and why; without an
+    answer it stays. unnumbered: {system: [(staff, the name read, the voices it was given)]} where name-without-number made a difference"""
+    flags = []; many = lambda ks: 'staff ' + str(ks[0] + 1) if len(ks) == 1 else 'staves ' + ', '.join(str(k + 1) for k in ks[:-1]) + f' and {ks[-1] + 1}'
+    for si, (s, inf, row) in enumerate(zip(systems, info, rows)):
+        by = {rule: [k for k, r in enumerate(inf['staves']) if any(d['rule'] == rule for d in r.get(decisions.KEY, []))] for rule in ('keyboard-wordless', 'instrument-named', 'solo-numbered')}
+        said = []
+        if by['keyboard-wordless']:
+            said.append(f'{many(by["keyboard-wordless"])}, a treble over a bass clef, have no words in nearly all systems of this kind while the staves above have some: taken as the piano, not as voices')
+        for k in by['instrument-named']:
+            said.append(f'staff {k + 1} has the name of an instrument printed beside it ("{" ".join(inf["staves"][k]["label"].split())}"): taken as an instrument, not as a voice')
+        if by['solo-numbered']:
+            ks = [k for k, x in enumerate(row) if len(x['voices']) == 1 and (solo_name(inf['staves'][k]['label']) or any(d['rule'] == 'solo-told-apart' for d in inf['staves'][k].get(decisions.KEY, [])))]
+            said.append(f'{many(ks)} are solos, more than one with the same name: numbered from the top, {", ".join(row[k]["voices"][0] for k in ks)}')
+        for k, name, vs in unnumbered.get(si, ()):
+            said.append(f'staff {k + 1} is read as "{name}", without a number, in a piece where {name} is divided into numbered parts: taken as {"+".join(vs)}')
+        flags += [dict(system=si, page=s['page'], note=x, told=True) for x in said]
+    return flags
 
 
 SOLO_WORDS = r'^(solo|soloist|lead|ld)\.?$'
