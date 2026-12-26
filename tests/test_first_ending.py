@@ -211,3 +211,69 @@ def test_it_is_listed_and_reported_and_goes_when_answered(tmp_path, monkeypatch)
     # a repeat only the user knows of: the review list goes by the same bars as the report
     exp, md, items = files(tmp_path / 'e', dict(times=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b5', 'times': 2}]), end=0)
     assert len(exp['first_endings_unsure']) == len(items) == 1
+
+
+# ---- a bracket at the first bar of a system: asked about, never taken
+
+def systems_of(widths, ends, brackets, starts=(), rests=None):
+    """systems of so many bars, two staves each; ends, starts: bars with the sign of a repeat; brackets: {bar: numbers read}, all from 1"""
+    out, n = [], 0
+    for k, w in enumerate(widths):
+        no = range(n + 1, n + w + 1); n += w
+        out.append(dict(page=1 + k // 2, system=k % 2, ncol=w, staves=[{}, {}], repeats=[[8 * (b in starts), 8 * (b in ends)] for b in no], endings=[list(brackets.get(b, '')) for b in no]))
+    for at, r in (rests or {}).items():
+        out[at[0]].setdefault('rests', {})[at[1]] = r
+    return out
+
+
+def asked(s, order=None):
+    import questions
+    return questions.endings_asked(s, order)
+
+
+def test_a_bracket_at_the_first_bar_of_a_system_is_asked_about_and_its_answer_is_played():
+    import questions
+    s = systems_of([4, 6, 4], [10], {5: '1', 11: '2'}); q, = asked(s); p = questions.asked_as(q, {}, {})
+    assert (q['page'], q['system'], q['bar']) == (1, 1, 5) and p['lines'] == ['bars A-10 are the first ending'] and p['copy'] == [] and 'at bar 5 (page 1 system 2, its first bar)' in q['note'] and 'A bracket' in q['note']
+    out = {}; assert P.take('bars 5-10 are the first ending', s, out)[0] and asked(s, out['order']) == []
+    out = {}; assert P.take('bar 10 is the first ending', s, out)[0] and asked(s, out['order']) == []          # it is as it was taken
+    out = {}; assert P.take('bars 10 is no first ending'.replace('bars', 'bar'), s, out)[0] and asked(s, out['order']) == []
+    out = {}; assert P.take('repeat 1-10 x1', s, out)[0] and asked(s, out['order']) == []                      # no repeat, no ending
+
+
+def test_all_brackets_of_the_repeat_are_named_and_the_picture_is_that_of_the_nearest():
+    q, = asked(systems_of([4, 4, 4, 6], [18], {5: '1', 9: '1', 18: '1'}))
+    assert 'Brackets numbered 1 were' in q['note'] and 'at bar 5 (page 1 system 2, its first bar) and bar 9 (page 2 system 1, its first bar)' in q['note'] and (q['page'], q['system'], q['bar']) == (2, 2, 9)
+
+
+@pytest.mark.parametrize('widths, ends, brackets, starts', [
+    ([4, 6, 4], [10], {6: '1', 11: '2'}, []),           # not the first bar of its system: ending-longer takes it
+    ([4, 6, 4], [10], {5: '2', 11: '2'}, []),           # a 2
+    ([4, 6, 4], [10], {5: '1'}, []),                    # no first ending is taken at all
+    ([4, 6, 4], [], {5: '1', 11: '2'}, []),             # no repeat
+    ([4, 6, 4], [10], {5: '1', 11: '2'}, [5]),          # the repeat begins there
+    ([4, 6, 4], [10], {1: '1', 11: '2'}, []),           # at the first bar of the piece
+    ([4, 6, 4], [7, 10], {5: '1', 11: '2'}, []),        # another repeat ends between them
+    ([4, 10, 4], [7, 14], {5: '1', 15: '2'}, []),
+    ([4, 10, 4], [14], {6: '1', 8: '1', 15: '2'}, []),  # two inside the system: ending-longer lists them
+    ([4, 6, 4], [10], {5: '1', 9: '1', 11: '2'}, []),   # more than the last bar is taken
+    ([4, 3, 4], [7], {5: '1', 8: '2'}, [])])            # near enough: taken
+def test_where_nothing_is_asked(widths, ends, brackets, starts):
+    assert asked(systems_of(widths, ends, brackets, starts)) == []
+
+
+def test_bars_of_rest_put_in_are_counted_and_the_switch_holds(monkeypatch):
+    s = systems_of([4, 6, 4], [10], {5: '1', 11: '2'}, rests={(1, 0): dict(before=3), (1, 2): dict(after=2)}); q, = asked(s)
+    assert 'at bar 8 (page 1 system 2' in q['note'] and 'bars A-15 are the first ending' in q['note']
+    s = systems_of([4, 6, 4], [10], {5: '1', 11: '2'}, rests={(1, 5): {'is': 4}}); q, = asked(s); assert 'bars A-13 are the first ending' in q['note']
+    monkeypatch.setattr(P.rules, 'SKIP', {'ending-start-asked'}); assert asked(s) == []
+
+
+def test_it_is_among_the_questions_of_the_piece():
+    import questions
+    from test_repeat_end_unseen import piece
+    s = piece(starts=[2], ends=[8]); s[0]['endings'] = [[]] * 4; s[1]['endings'] = [['1'], [], [], []]; v = dict(systems=[dict(page=1, system=k, staves=[dict(role='voice', voices=[x]) for x in 'SA']) for k in range(2)], voices=['S', 'A'], tempos=[[1, 0, 0, 60]])
+    find = lambda a: [x for x in questions.find(dict(systems=s), v, a) if 'begin' in x['parts']['ask'] and 'ending' in x['parts']['ask']]
+    assert find({}) == []                        # four bars from the sign: taken
+    s[0]['ncol'] = 3; s[1]['ncol'] = 5; r = s[0]['repeats'].pop(); s[1]['repeats'].insert(0, r); s[0]['endings'].pop(); s[1]['endings'] = [['1'], [], [], [], ['1']]
+    x, = find({}); assert 'bars A-8 are the first ending' in x['note'] and find(dict(order=dict(endings=[{'from': 'p1.s1.b0', 'to': 'p1.s1.b4'}]))) == []

@@ -398,6 +398,7 @@ def find(fused, voices, answers, tops=None):
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
     qs += breves.asked(systems)
     qs += ends_asked(systems, answers.get('order'))
+    qs += endings_asked(systems, answers.get('order'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
         qs += playing_order.only_asked(playing_order.only_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
         qs += names_over.asked(names_over.open_(voices['directions'], systems, voices), systems, voices)
@@ -430,6 +431,23 @@ def ends_asked(systems, order):
                                note=f'{" ".join(here)} Please look on the page: {case}, answer "{answer}", and it is not played. {none} {playing_order.COUNTED}',
                                parts=playing_order.parts(f'Is the end of a repeat printed behind bar {n}?', here, [answer], [f'I{case[1:]}, this is the line, and it is not played.', none], whole=True)))
     return qs
+
+
+def endings_asked(systems, order):
+    """the questions about first endings that may begin earlier than taken (rules: ending-start-asked). The bars are those export.build
+    makes, with what the playing order needs of them"""
+    if not all(s.get('repeats') for s in systems):
+        return []
+    bars = []; blank = lambda: dict(page=s['page'], system=s['system'], repeat_start=False, repeat_end=False, ending=None, ending_starts=[], put_in=True)
+    for s in systems:
+        for c in range(s['ncol']):
+            before, behind, sign = playing_order.put_in(s, c); start, end = repeat_votes(s, c)
+            bars += [blank() for _ in range(before)] + [dict(page=s['page'], system=s['system'], repeat_start=start, repeat_end=end, ending=None, ending_starts=(s.get('endings') or [[]] * s['ncol'])[c] or [])] + [blank() for _ in range(behind)]
+            if sign > 1 and end:                # the sign of a rest: the repeat ends with its last bar
+                bars[len(bars) - behind - 1]['repeat_end'] = False; bars[len(bars) - behind + sign - 2]['repeat_end'] = True
+    said = playing_order.said_order(order, systems)[0]
+    playing_order.repeats_set(bars, said); playing_order.first_endings(bars, said)
+    return playing_order.endings_asked(bars, said, systems)
 
 
 def repeats_read(systems):

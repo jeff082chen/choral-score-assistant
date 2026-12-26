@@ -13,7 +13,7 @@ Also here: the bars of rest the user puts in where one sign stands for several b
 them the number every bar is counted by (numbers). answers.json "rests", by the place of a bar read from the page:
   {"p2.s1.b2": {"before": 16}}      16 bars of rest before that bar ("after": behind it; "is": the bar read is the sign)
 """
-import collections, re
+import collections, itertools, re
 import bars as BAR
 import rules
 
@@ -415,6 +415,75 @@ def endings_not_done(bars, said):
             for why in [no_ending(bars, a, b) if a is not None else None if bars[b]['repeat_end'] else f'no repeat ends with bar {b + 1}, so it has no first ending to leave out'] if why]
 
 
+def first_endings(bars, said=None):
+    """mark the bars of the first endings (rules: first-ending). A first ending is the bar or bars under a bracket numbered 1 that
+    close with a repeat sign; a bracket seen anywhere else is not one (the engines take other lines for brackets). It never
+    begins where the repeat begins, at its sign or at the first bar of the piece: nothing would be left to be repeated.
+    What the user says about the ending of a repeat stands (said: said_order), where it fits the bars"""
+    told = {b: a for a, b in (said or {}).get('endings') or [] if a is None or not no_ending(bars, a, b)}
+    for b, a in told.items():
+        for x in bars[a:b + 1] if a is not None else []:
+            x['ending'] = 1
+    if not rules.on('first-ending'):
+        return
+    whole = lambda j: j == 0 or bars[j]['repeat_start']
+    for i, b in enumerate(bars):
+        if b['repeat_end'] and i not in told:
+            near = itertools.takewhile(lambda j: sum(not x.get('put_in') for x in bars[j:i + 1]) <= rules.value('first-ending', 'longest'), range(i, -1, -1))
+            for j in near:
+                if j < i and (bars[j]['repeat_end'] or bars[j + 1]['repeat_start']):
+                    break
+                if '1' in bars[j]['ending_starts'] and not whole(j):
+                    for x in bars[j:i + 1]:
+                        x['ending'] = 1
+                    break
+            else:
+                # no bracket 1 was read, but a bracket 2 begins right after the repeat sign: there is no second ending
+                # without a first, and the first ends at the sign. Its beginning is not known: the one bar is taken.
+                if i + 1 < len(bars) and '2' in bars[i + 1]['ending_starts'] and not whole(i):
+                    b['ending'] = 1
+    lengthen(bars, said)
+
+
+def begins_system(bars, k):
+    """whether bar k is the first bar read in its system (bars of rest an answer put in before it do not count)"""
+    return not any((x['page'], x['system']) == (bars[k]['page'], bars[k]['system']) and not x.get('put_in') for x in bars[:k])
+
+
+def endings_open(bars, said=None):
+    """The first endings of which only the last bar is taken, while a bracket numbered 1 was read at the first bar of a system inside the same
+    repeat (rules: ending-start-asked): the ending may begin there. Most such brackets are not there, so nothing is taken from them.
+    bars: as first_endings leaves them. Not where the user has said what the ending is.
+    -> [(the bar taken, [the bars of the brackets])], from 0"""
+    out, told = [], {b for _, b in (said or {}).get('endings') or []}
+    for i, b in enumerate(bars if rules.on('ending-start-asked') else []):
+        if not b['repeat_end'] or b.get('ending') != 1 or i in told or i and bars[i - 1].get('ending') == 1:
+            continue
+        inside = itertools.takewhile(lambda k: not bars[k]['repeat_end'], range(i - 1, goes_back_to(bars, i), -1))
+        at = [k for k in inside if '1' in bars[k]['ending_starts'] and begins_system(bars, k)]
+        if at:
+            out.append((i, at[::-1]))
+    return out
+
+
+def endings_asked(bars, said, systems):
+    """the questions about them, one for each repeat, with the picture of the system of the nearest bracket: where the ending begins is left open"""
+    qs = []; at = slots(systems); of = {f'p{s["page"]}.s{s["system"]}': i for i, s in enumerate(systems)}
+    nth = lambda si: [i for i, s in enumerate(systems) if s['page'] == systems[si]['page']].index(si) + 1
+    for i, ks in endings_open(bars, said):
+        si = of[at[ks[-1]].split('.b')[0]]; many = len(ks) > 1
+        places = ' and '.join(f'bar {k + 1} (page {systems[x]["page"]} system {nth(x)}, its first bar)' for k in ks for x in [of[at[k].split('.b')[0]]])
+        here = [f'The repeat that ends with bar {i + 1} has a first ending. The files take bar {i + 1} alone for it.',
+                f'{"Brackets" if many else "A bracket"} numbered 1 {"were" if many else "was"} also read earlier in this repeat, at {places}.',
+                'This program often reads such a bracket at the beginning of a line where none is printed.']
+        answer, letter = f'bars A-{i + 1} are the first ending', 'A: the first bar under the bracket numbered 1 (please look on the page).'
+        none = f'If only bar {i + 1} is under it, no answer is needed.'
+        qs.append(dict(kind='playing order', system=si, page=systems[si]['page'], bar=ks[-1] + 1,
+                       note=f'{" ".join(here)} If the first ending begins before bar {i + 1}, answer "{answer}". {letter} {none} {COUNTED}',
+                       parts=parts(f'Where does the first ending before the repeat sign of bar {i + 1} begin?', here, [answer], [letter, none])))
+    return qs
+
+
 def longer_endings(bars, said=None):
     """The first endings that may begin earlier than the program takes them to: inside the same repeat, before the bar taken, another
     bracket numbered 1 was read, and not at the first bar of a system, where the engines see many that are not there (rules:
@@ -432,8 +501,7 @@ def longer_endings(bars, said=None):
         for k in range(j - 1, goes_back_to(bars, i), -1):
             if bars[k]['repeat_end']:
                 break
-            in_system = any((x['page'], x['system']) == (bars[k]['page'], bars[k]['system']) and not x.get('put_in') for x in bars[:k])
-            if '1' in bars[k]['ending_starts'] and in_system:
+            if '1' in bars[k]['ending_starts'] and not begins_system(bars, k):
                 others.append(k)
         if others:
             out.append(dict(first=j, last=i, others=others))
