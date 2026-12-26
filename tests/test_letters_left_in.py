@@ -87,4 +87,4 @@ def test_a_line_that_wants_a_name_or_a_number_is_not_offered_whatever_the_questi
 def test_who_else_sings_is_told_as_a_form_and_not_offered():
     import test_names_over as T
     sc = T.score([['S', 'A']]); found = T.find(sc, (0, 1, 10, 'Sopr. / Alto'), (0, 1, 600, 'Alto')); q = names_over.asked(found, *sc[:2])[0]
-    p = q['parts']; assert p['copy'] and not any(stand_in(x) for x in p['copy']) and any('has notes on staff 1 at the same time' in x and 'is NAME", with the name in place of NAME' in x for x in p['filling'])
+    p = q['parts']; assert p['copy'] == [] and p['lines'] == ['?'] and any('write two lines: "page 1 system 1 staff 2 bar 1 is S+A" for these notes and "page 1 system 1 staff 1 bar 1 is NAME" for those of staff 1' in x for x in p['filling']) and any('has notes on staff 1 at the same time' in x and 'without the other is not used' in x for x in p['filling'])
