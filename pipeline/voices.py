@@ -182,7 +182,7 @@ def metronome_marks(gray, x0, x1, y0, y1, sp, lang='eng'):
     _, bw = cv2.threshold(roi, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     n, lab, stats, cent = cv2.connectedComponentsWithStats(bw, 8)
     comps = [dict(i=i, x=s[0], y=s[1], w=s[2], h=s[3], a=s[4]) for i, s in enumerate(stats) if i and s[4] >= 12]
-    out = []
+    out, done = [], set()
     for ex, wide, ey, kind in equals_signs(roi, comps):
         # the note: the tall component nearest to the left of the equals sign
         notes = [c for c in comps if c['x'] + c['w'] <= ex + 2 and ex - (c['x'] + c['w']) <= 60 and c['h'] >= 40
@@ -197,6 +197,8 @@ def metronome_marks(gray, x0, x1, y0, y1, sp, lang='eng'):
         if not notes:
             continue
         nt = max(notes, key=lambda c: c['x'])
+        if (nt['x'], nt['y']) in done:          # one note, one mark: a bar of its equals sign, thick enough, was taken for a sign once more
+            continue
         value, sure = note_value(nt, comps, lab, ex)
         # before one block (which may be a thick dash): only a head beside it with its stem alone above, since a digit
         # can pass for a note with a flag ('20 - 30')
@@ -211,7 +213,7 @@ def metronome_marks(gray, x0, x1, y0, y1, sp, lang='eng'):
             if c['x'] < left and 0 <= left - (c['x'] + c['w']) <= 70 and c['h'] <= 110 \
                     and c['y'] + c['h'] >= ey - 40 and c['y'] <= ey + 40:
                 left = c['x']
-        out.append((X0 + left / k, number, value, sure))
+        out.append((X0 + left / k, number, value, sure)); done.add((nt['x'], nt['y']))
     return sorted(set(out))
 
 

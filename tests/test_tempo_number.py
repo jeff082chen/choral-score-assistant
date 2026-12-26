@@ -108,3 +108,11 @@ def test_what_stands_over_and_under_the_row_is_left_out():
     assert voices.in_row(roi, comps[2:3], lab, 60, 60) is None
     tall = dict(i=5, x=140, y=10, w=3, h=100); roi[10:110, 140:143] = 0; lab[10:110, 140:143] = 5
     assert voices.in_row(roi, comps + [tall], lab, 60, 60).shape == (36, 56)      # a bar line
+
+
+def test_a_note_makes_one_mark_though_a_bar_of_its_sign_looks_like_a_sign_too(always72):
+    y = 25 * SP; im = mark(page(), y)
+    cv2.rectangle(im, (340, y + 5), (367, y + 13), 0, -1)                       # the lower bar, printed thick: a full block
+    cv2.rectangle(im, (225, y + 46), (255, y + 60), 0, -1)                      # beside the note, on the line of the lower bar only: the mark would begin there
+    assert over(im) == [(72, F(1), True)]
+    assert len(over(mark(im, y, x=700))) == 2                                   # another mark further on
