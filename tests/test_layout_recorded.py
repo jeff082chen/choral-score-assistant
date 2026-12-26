@@ -65,7 +65,7 @@ def told(systems, info):
     for i, ks in zip(info, kinds):
         end.append([])
         for r, kind in zip(i['staves'], ks):
-            label = r.get('label_before', r['label']); now = dict(kind=kind, role=None, voices=[V.solo_name(label)] if V.solo_name(label) else V.label_voices(label) or None)
+            label = r.get('label_before', r['label']); now = dict(kind=kind, role=None, voices=None if V.voice_beside(label) else [V.solo_name(label)] if V.solo_name(label) else V.label_voices(label) or None)
             for d in r.get(decisions.KEY, []):
                 rules_seen.add(d['rule']); f = d['field']
                 if f == 'piece_voices':
@@ -103,6 +103,7 @@ PIECES = {     # rule: (the staves of every system, and the width of a system wh
     'percussion-clef': ([[G, st('percussion', words=0)]], (0, 1, 'role', 'single', 'instrument')),
     'role-by-place': ([[G, KG, KF, st('F', words=0)]], (0, 3, 'role', None, 'instrument')),
     'instrument-named': ([[st(label='S'), st('F', 'B'), st(label='Flute')]], (0, 2, 'role', 'voice', 'instrument')),
+    'voice-or-instrument': ([[st(label='S'), st('F', 'B'), st(label='A or Flute')]], (0, 2, 'voices', None, ['A'])),
     'solo-told-apart': ([[st(label='Solo'), st(label='S'), st(label='Solo'), st(label='A')]], (0, 0, 'voices', ['Solo'], ['S-solo'])),
     'solo-numbered': ([[st(label='Solo'), st(label='Solo'), st('F', 'B')]], (0, 1, 'voices', ['Solo'], ['Solo2'])),
     'number-alone': ([[st(label='S'), st('F', 'B1')]], (0, 1, 'voices', ['B1'], ['B'])),
