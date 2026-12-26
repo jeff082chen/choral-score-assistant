@@ -120,8 +120,8 @@ def test_a_staff_that_is_not_there_or_named_twice_is_not_taken(tmp_path, monkeyp
 @pytest.mark.parametrize('text', ['L1: 1=T, 2=Bar, 3=B; L1 p2 s1: 1=Bar', 'L1 p2 s1: 1=Bar; L1: 1=T, 2=Bar, 3=B'])
 def test_one_system_can_be_answered_otherwise_in_any_order(tmp_path, monkeypatch, capsys, text):
     got = said(tmp_path, monkeypatch, text)['systems']
-    assert got['p1.s0']['staves'] == ['T', 'Bar', 'B'] and got['p2.s0'] == dict(staves=['Bar', 'Bar', 'B'], blank=[1, 2])
-    assert 'staff 3: not named in the answer, it stays as it was taken: B' in capsys.readouterr().out       # what it now stands as
+    assert got['p1.s0']['staves'] == ['T', 'Bar', 'B'] and got['p2.s0'] == dict(staves=['Bar', 'Bar', 'B'])
+    out = capsys.readouterr().out; assert 'staff 3: T -> B' in out and 'not named' not in out       # the other line names it
 
 
 def test_an_earlier_answer_stands_where_a_later_one_leaves_a_staff_open(tmp_path, monkeypatch):
@@ -310,20 +310,50 @@ def test_how_the_pages_were_read_is_not_known_everything_stops(tmp_path):
 def test_the_reply_says_which_line_holds(tmp_path, monkeypatch, capsys, text):
     got = said(tmp_path, monkeypatch, text)['systems']; out = capsys.readouterr().out
     assert got['p1.s0']['staves'] == ['T', 'Bar', 'B'] and got['p2.s0']['staves'] == ['Bar', 'T', 'B']
-    assert out.count('hold over') == 1 and 'page 2 system 1: the staves named in "L1 p2 s1: ..." hold over "L1: ...", which is about every system of the layout, whichever was written first' in out
+    assert '(1 of its 2 systems; EXCEPT page 2 system 1, see below) -> T | Bar | B' in out and '"L1 p2 s1: Bar, T, B" is used for page 2 system 1; other lines' in out
+    assert 'page 2 system 1, with all lines about it -> Bar | T | B\n    staff 1: S -> Bar, by "L1 p2 s1: Bar, T, B", which holds over "L1: T, Bar, B"' in out
 
 
-def test_of_two_lines_about_the_same_system_the_later_holds_and_that_is_said(tmp_path, monkeypatch, capsys):
-    assert said(tmp_path, monkeypatch, 'L1 p2: T, Bar, B; L1 p2 s1: Bar, T, B')['systems']['p2.s0']['staves'] == ['Bar', 'T', 'B']
-    assert '"L1 p2 s1: ..." hold over "L1 p2: ...", which was written before it' in capsys.readouterr().out
+@pytest.mark.parametrize('first, second, one, other', [
+    ('L1: T, Bar, B', 'L1: S, Bar, B', '"L1: T, Bar, B"', '"L1: S, Bar, B"'), ('L1 p2 s1: T, Bar, B', 'L1 p2: S, Bar, B', '"L1 p2 s1: T, Bar, B"', '"L1 p2: S, Bar, B"'),
+    ('page 1 system 1 staff 2 is T2', 'page 1 system 1 staff 2 is Bar', '"page 1 system 1 staff 2: T2"', '"page 1 system 1 staff 2: Bar"'),
+    ('L1 p1-2 s1: T, Bar, B', 'L1 p2-3: S, Bar, B', '"L1 p1-2 s1: T, Bar, B"', '"L1 p2-3: S, Bar, B"')])
+def test_two_lines_about_the_same_place_that_differ_are_put_to_the_user(tmp_path, monkeypatch, capsys, first, second, one, other):
+    rows = (('S', 'A', 'T'),) * 3
+    for n, text in enumerate((f'{first}; {second}', f'{second}; {first}')):
+        d = tmp_path / str(n); d.mkdir(); got = said(d, monkeypatch, text, rows=rows); out = capsys.readouterr().out
+        assert not got.get('systems') and not got['confirmed'] and len(got['unclear']) == 1 and one in got['unclear'][0] and other in got['unclear'][0] and ' -> ' not in out.split('before -> now')[0]
+
+
+def test_two_lines_at_odds_leave_the_rest_of_the_answer_and_what_was_there(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, 'L1: T1, Bar, B'); got = said(tmp_path, monkeypatch, 'L1: T, Bar, B; L1: S, Bar, B; L2: S1, A, T, B; page 1 system 1 staff 3 is B2; page 2 system 1 staff 1 is T; page 2 system 1 staff 1 is A')
+    assert [got['systems'][f'p{p}.s0']['staves'] for p in (1, 2, 3)] == [['T1', 'Bar', 'B2'], ['T1', 'Bar', 'B'], ['S1', 'A', 'T', 'B']] and len(got['unclear']) == 2
+
+
+@pytest.mark.parametrize('text', ['L1: T, Bar, B; L1: T, Bar, B', 'L1: 1=T, 2=Bar; L1: 3=B, 2=Bar', 'L1: 1=T, 2=Bar; L1: 3=B'])
+def test_two_lines_about_the_same_place_that_agree_are_both_taken(tmp_path, monkeypatch, text):
+    got = said(tmp_path, monkeypatch, text); assert got['systems']['p1.s0']['staves'] == ['T', 'Bar', 'B'] and 'blank' not in got['systems']['p1.s0'] and not got['unclear']
+
+
+def test_a_line_about_a_page_holds_over_the_layout_and_one_about_a_system_over_the_page(tmp_path, monkeypatch, capsys):
+    piece(tmp_path, rows=(('S', 'A', 'T'),) * 3)
+    got = said(tmp_path, monkeypatch, 'L1 p2 s1: Bar, T1, B; L1 p2-3: S, T, B; L1: T, Bar, B')['systems']; out = capsys.readouterr().out
+    assert [got[f'p{p}.s0']['staves'] for p in (1, 2, 3)] == [['T', 'Bar', 'B'], ['Bar', 'T1', 'B'], ['S', 'T', 'B']]
+    assert '"L1 p2-3: S, T, B" is used for page 3 system 1, and NOT for page 2 system 1; other lines' in out
+
+
+def test_a_line_wholly_laid_over_is_said_not_to_be_used(tmp_path, monkeypatch, capsys):
+    for text in ('L1 p2 s1: 2=T1; page 2 system 1 staff 2 is T2', 'page 2 system 1 staff 2 is T2; L1 p2 s1: 2=T1'):
+        said(tmp_path, monkeypatch, text); out = capsys.readouterr().out
+        assert '"L1 p2 s1: ?, T1, ?" is NOT USED, because every staff it names is named by "page 2 system 1 staff 2: T2"' in out and out.count('T1') == 2
 
 
 def test_lines_about_different_systems_hold_over_nothing(tmp_path, monkeypatch, capsys):
-    said(tmp_path, monkeypatch, 'L1 p1 s1: T, Bar, B; L1 p2 s1: Bar, T, B; L2: S, A, T, B'); assert 'hold over' not in capsys.readouterr().out
+    said(tmp_path, monkeypatch, 'L1 p1 s1: T, Bar, B; L1 p2 s1: Bar, T, B; L2: S, A, T, B'); out = capsys.readouterr().out; assert 'holds over' not in out and 'EXCEPT' not in out and 'see below' not in out
 
 
 def test_a_line_that_names_nothing_holds_over_nothing(tmp_path, monkeypatch, capsys):
-    said(tmp_path, monkeypatch, 'L1: T, Bar, B; L1 p2 s1: 1=?, 2=?, 3=?'); assert 'hold over' not in capsys.readouterr().out
+    said(tmp_path, monkeypatch, 'L1: T, Bar, B; L1 p2 s1: 1=?, 2=?, 3=?'); out = capsys.readouterr().out; assert 'holds over' not in out and 'EXCEPT' not in out and 'see below' not in out
 
 
 def test_the_report_tells_what_was_so_before(tmp_path):
@@ -333,3 +363,93 @@ def test_the_report_tells_what_was_so_before(tmp_path):
     (tmp_path / 'answers.json').write_text(json.dumps(dict(systems={places.slot(s): dict(staves=[None] * len(s['staves']), blank=[0])}))); run.report(str(tmp_path))
     text = (tmp_path / 'out' / 'report.md').read_text()
     assert 'Mz of the voices of the piece has no staff' in text and 'This was so before your answer too' in text
+
+
+# ---- one staff, one system, every system: the more certain the place, the later it is laid down; and the reply tells what is there
+ONE, SYS, ALL = 'page 2 system 1 staff 2 is T2', 'L1 p2 s1: Bar, T1, B', 'L1: T, Bar, B'
+
+
+@pytest.mark.parametrize('text', ['; '.join(x) for x in __import__('itertools').permutations((ONE, SYS, ALL))])
+def test_what_is_said_of_one_staff_holds_over_its_system_and_its_layout(tmp_path, monkeypatch, capsys, text):
+    got = said(tmp_path, monkeypatch, text)['systems']; out = capsys.readouterr().out
+    assert got == {'p1.s0': dict(staves=['T', 'Bar', 'B'], every='v:S v:A v:T'), 'p2.s0': dict(staves=['Bar', 'T2', 'B'])}
+    assert '(1 of its 2 systems; EXCEPT page 2 system 1, see below) -> T | Bar | B\n' in out and '"L1 p2 s1: Bar, T1, B" is used for page 2 system 1 EXCEPT staff 2; other lines' in out
+    assert 'page 2 system 1, with all lines about it -> Bar | T2 | B\n' in out and 'staff 2: A -> T2, by "page 2 system 1 staff 2: T2", which holds over "L1: T, Bar, B" and "L1 p2 s1: Bar, T1, B"' in out
+
+
+def test_one_staff_holds_over_what_the_model_makes_of_the_rest(tmp_path, monkeypatch, capsys):
+    got = said(tmp_path, monkeypatch, 'page 1 system 1 staff 2 is T2. 三行的系統是男高音、男中音、男低音', [dict(layout='L1', staves_now='', names=['T', 'Bar', 'B'], pages='', systems='')])
+    assert got['systems']['p1.s0']['staves'] == ['T', 'T2', 'B'] and got['systems']['p2.s0']['staves'] == ['T', 'Bar', 'B']
+
+
+def test_a_staff_another_line_names_is_not_open(tmp_path, monkeypatch, capsys):
+    got = said(tmp_path, monkeypatch, 'L1: 1=T; page 1 system 1 staff 3 is B')['systems']; out = capsys.readouterr().out
+    assert got['p1.s0'] == dict(staves=['T', None, 'B'], blank=[1]) and got['p2.s0'] == dict(staves=['T', None, None], every='v:S v:A v:T', blank=[1, 2])
+    assert '(1 of its 2 systems; EXCEPT page 1 system 1, see below) -> T | A | T' in out and 'staff 3: T -> B, by "page 1 system 1 staff 3: B"' in out
+
+
+def test_a_name_the_model_repeats_does_not_undo_another_line(tmp_path, monkeypatch):
+    voices, fused = piece(tmp_path); out = {}
+    lines = answer.lines_of([dict(layout='L1', names=['T', 'Bar', 'B'], pages='', systems=''), dict(layout='L1', names=['Bar', 'A', 'B'], pages='2', systems='', unnamed=[1])], [], fused, voices)
+    answer.lay_down(lines, {}, fused, voices, out); assert out['systems']['p2.s0'] == dict(staves=['Bar', 'Bar', 'B'])
+
+
+def test_a_line_that_names_nothing_beside_one_that_does_tells_what_is_there(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, 'L1: 1=?, 2=?, 3=?; page 1 system 1 staff 2 is T2'); out = capsys.readouterr().out
+    assert 'no staff is named in this line, it changes nothing' in out and 'staff 2 -> T2' in out
+
+
+def test_a_part_of_a_line_is_checked_against_the_names_said_with_it(tmp_path, monkeypatch, capsys):
+    piece(tmp_path); p = tmp_path / 'work' / 'fused.json'; f = json.load(open(p))
+    for s in f['systems']:
+        for x in s['staves']:
+            x['bars'] = [dict(events=[dict(onset='0', dur='4', rest=False, pitches=[['C', 0, 4]], ties=[], voice='1', heads=1)], adopted='homr', h=[], a=None, L='4', status='agree', source='both') for _ in range(2)]
+    p.write_text(json.dumps(f))
+    got = said(tmp_path, monkeypatch, 'L1: T, Bar, B; page 1 system 1 staff 1 bars 1-2 are Bar')
+    assert 'changes' not in got['systems']['p1.s0'] and any('Bar has notes on staff 2' in x for x in got['unclear'])
+
+
+def test_a_line_about_bars_that_another_holds_over_is_told_so(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, 'page 1 system 1 staff 1 bars 1-2 are Mz; page 1 system 1 staff 1 bar 2 is Ct; bar 3: Bar, T1, T2; bar 4: S, T1, T2'); out = capsys.readouterr().out
+    assert 'bars 1-2 -> Mz: only in part' in out and 'bar 2 -> Ct\n' in out
+    assert '-> Bar | T1 | T2: only in part' in out and '-> S | T1 | T2\n' in out
+
+
+LINES = [ALL, 'L1: 1=T1, 3=B', SYS, 'L1 p1: S, T, B', 'L1 p2 s1: 2=T', ONE, 'page 1 system 1 staff 2 is Mz', 'page 2 system 1 staff 2 is Ct', 'L1: 1=?, 2=?, 3=?']
+
+
+@pytest.mark.parametrize('pair', list(__import__('itertools').permutations(LINES, 2)), ids=' / '.join)
+def test_every_line_of_the_reply_is_what_the_answer_came_to(tmp_path, monkeypatch, capsys, pair):
+    """whatever was written: each "staff N: was -> is" of the reply against the staves with the stored answer applied"""
+    import re
+    voices, _ = piece(tmp_path); before = [[questions.now_named(x) for x in v['staves']] for v in voices['systems']]
+    got = said(tmp_path, monkeypatch, '; '.join(pair)); out = capsys.readouterr().out
+    after = [[questions.now_named(x) for x in v['staves']] for v in applied(tmp_path, got)['systems']]
+    scope, seen = [], 0
+    for line in out.split('\n'):
+        head = re.match(r'  layout L1 .*?\((every system|page [^;]*?|\d of its \d systems)(?:: \d)?(?:; EXCEPT (.*?), see below)?\) -> (.*)', line); both = re.match(r'  page (\d) system 1, with all lines about it -> (.*)', line); one = re.fullmatch(r'  page (\d) system 1 staff (\d) -> (\S+)', line); row = re.match(r'    staff (\d)(?: \((.*?)\))?: (.*)', line)
+        if head:
+            scope = [int(p) - 1 for p in re.findall(r'page (\d)', head.group(1))] or [i for i in (0, 1) if f'page {i + 1}' not in (head.group(2) or '')]
+            assert not head.group(1)[0].isdigit() or int(head.group(1)[0]) == len(scope)
+            for i in scope:
+                assert all(n in cell.split(' / ') for n, cell in zip(after[i], head.group(3).split(' | ')))
+        elif both:
+            scope = [int(both.group(1)) - 1]; assert after[scope[0]] == both.group(2).split(' | ')
+        elif one:
+            seen += 1; assert after[int(one.group(1)) - 1][int(one.group(2)) - 1] == one.group(3)
+        elif row:
+            k = int(row.group(1)) - 1; what = row.group(3).partition(', by "')[0]; seen += 1
+            for i in [int(p) - 1 for p in re.findall(r'page (\d)', row.group(2))] if row.group(2) else scope:
+                was, _, now = what.partition(' -> ')
+                assert (was, now) == (before[i][k], after[i][k]) if now else what in (f'{after[i][k]}, as before', f'not named in the answer, it stays as it was taken: {after[i][k]}') and before[i][k] == after[i][k]
+        elif 'is used for' in line:
+            m = re.match(r'  "L1(?: p\d)?(?: s1)?: (.*?)" is used for (.*?)(?:, and NOT.*)?; other', line); names = m.group(1).split(', '); seen += 1
+            for i, ks in re.findall(r'page (\d) system 1(?: EXCEPT sta(?:ff|ves) ([\d, ]*\d))?', m.group(2)):
+                assert all(n == '?' or str(k + 1) in ks or after[int(i) - 1][k] == n for k, n in enumerate(names)) and '2' * ('EXCEPT' in line) in ks
+    assert seen or 'no staff is named' in out or 'Neither is used' in out and after == before
+
+
+@pytest.mark.parametrize('text', ['L2: S, A, T, B; L2 p3 s1: S1, A, T, B', 'L2 p3 s1: S1, A, T, B; L2: S, A, T, B'])
+def test_a_line_about_the_only_system_of_a_layout_still_is_the_more_exact(tmp_path, monkeypatch, capsys, text):
+    got = said(tmp_path, monkeypatch, text); assert got['systems']['p3.s0']['staves'] == ['S1', 'A', 'T', 'B'] and not got['unclear']
+    assert '"L2: S, A, T, B" is NOT USED, because every staff it names is named by "L2 p3 s1: S1, A, T, B"' in capsys.readouterr().out
