@@ -431,7 +431,7 @@ def stacked_names(gray, st, up, down, lang='eng', kept=None):
     for row in rows:
         text = read_line(row, 24 / st['spacing'], lang, kept)
         text = re.sub(r'^[\s()\[\]{}|\\/]+|[\s()\[\]{}|\\/]+$', '', text or '')     # the tip of a bracket beside the letter
-        if not label_voices(text):
+        if not label_voices(text) or re.fullmatch(r'[a-z]\W*', text):      # a small letter alone: a speck or a piece of the clef, not a name
             return None
         names.append(text)
     return ' '.join(names)

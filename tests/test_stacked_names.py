@@ -30,7 +30,7 @@ def test_the_lower_letter_may_stand_below_the_staff_but_not_by_the_next_one():
     assert len(V.margin_rows(margin(('S', 195), ('A', 250)), STAFF)) == 2 and len(V.margin_rows(margin(('S', 195), ('A', 250)), STAFF, up=200)) == 1
 
 
-@pytest.mark.parametrize('texts, name', [(['S', 'A'], 'S A'), (['S)', '|A.'], 'S A.'), (['Tenor 1', 'Bass'], 'Tenor 1 Bass'), (['D', 'A'], None), (['S', ''], None), (['S', None], None), (['4', 'S'], None), (['Violin', 'S'], None)])
+@pytest.mark.parametrize('texts, name', [(['S', 'A'], 'S A'), (['S)', '|A.'], 'S A.'), (['Tenor 1', 'Bass'], 'Tenor 1 Bass'), (['D', 'A'], None), (['B.', 'a'], None), (['a.', 'S'], None), (['soprano', 'alto'], 'soprano alto'), (['S', ''], None), (['S', None], None), (['4', 'S'], None), (['Violin', 'S'], None)])
 def test_the_rows_are_used_where_every_one_is_a_voice(monkeypatch, texts, name):
     assert read(monkeypatch, margin(('S', 230), ('A', 290)), texts)[0] == name
 
