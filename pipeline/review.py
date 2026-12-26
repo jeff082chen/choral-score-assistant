@@ -34,6 +34,8 @@ Reasons, strongest first:
                    it is the only other one the ending is played from it
   note-between     a staff shared by several voices has more notes at once than voices: which of the ones between went to one voice by
                    their stem, and which to both (export.between_listed). One item for a staff of a system
+  clef-changed     a bass or C clef was read on this staff and a treble clef is taken, as on the other staves of its voices (rules:
+                   clef-other-systems). One item for the staff, at its first bar with notes
   length-other     the page was read twice by Audiveris, and the two fusions take the bar to be of different lengths: one item
                    for the bar, not one for each of its staves (unit "bar")
   single           only one engine read the bar (listed with --include single)
@@ -68,6 +70,7 @@ WHY = {'missing': 'no engine read this bar; it is empty in the output',
        'length-other': 'two readings of the page take this bar to be of different lengths',      # and which: length_items
        'ending-longer': 'the first ending of a repeat is played from this bar, or may begin at it',      # which of the two: ending_items
        'note-between': 'notes stand between the voices of one staff',      # and which: between_items
+       'clef-changed': 'the clef of this staff was read otherwise and is taken for a treble clef',      # and why: clef_items
        'single': 'only one engine read this bar',
        'grace': 'a grace note that homr alone read and the local model saw in the picture (grace_check.grace_notes)',
        'hand': 'notes of this bar were written by hand in an answer: they are the user\'s, not read from the page',
@@ -152,6 +155,21 @@ def between_items(fused, bars):
         out.append((dict(id=f'between.p{s["page"]}.s{s["system"]}.k{k}', page=s['page'], system=s['system'] + 1, staff=k + 1, bar_in_system=c + 1,
                          bar=x['first'] + 1, unit='bar', role='voice', part='+'.join(x['voices']), reason='note-between',
                          why=f'{WHY["note-between"]}: {x["why"]}', verdict=None, correction=None), s, c, s['staves'][k]))
+    return out
+
+
+def clef_items(fused, rows):
+    """the staves whose clef was changed (rules: clef-other-systems), one item each -> [(item, system, column, staff)]"""
+    out = []; name = {'F': 'a bass clef', 'C': 'a C clef'}
+    for s, row, no in zip(fused['systems'], rows, playing_order.numbers(fused['systems'])):
+        for k, st in enumerate(s['staves']):
+            if st.get('clef_read'):
+                c = next((c for c, b in enumerate(st['bars']) if any(not e['rest'] for e in BAR.adopted(b) or [])), 0)
+                lower = ', sounding an octave lower' if st.get('shift') == -1 else ''
+                out.append((dict(id=f'clef.p{s["page"]}.s{s["system"]}.k{k}', page=s['page'], system=s['system'] + 1, staff=k + 1, bar_in_system=c + 1, bar=no[c], unit='bar', role='voice',
+                                 part='/'.join(row['staves'][k]['voices']) or None, reason='clef-changed', verdict=None, correction=None,
+                                 why=f'{WHY["clef-changed"]}{lower}: {name[st["clef_read"][0]]} was read, but the other staves of this voice have a treble clef and its notes were read as in one. It holds for the whole staff of this system'),
+                            s, c, st))
     return out
 
 
@@ -367,7 +385,7 @@ def main():
     notes += [dict(page=x['page'], system=x['system'] + 1, note=questions.said_aside(x)) for x in fused.get('set_aside') or []]
     for it, s, c in length_items(fused) + ending_items(fused, gbars, said):
         picture(it, s, c, s['staves']); items.append(it)
-    for it, s, c, st in between_items(fused, gbars):
+    for it, s, c, st in between_items(fused, gbars) + clef_items(fused, vj['systems']):
         picture(it, s, c, [st]); items.append(it)
     pi, pn = percussion_items(work, fused)
     items += pi; notes += pn

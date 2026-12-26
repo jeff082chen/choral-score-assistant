@@ -200,6 +200,13 @@ register('octave-clef-image',
 register('clef-vote',
          'engines name different clefs: the clef the staff has in the other systems decides',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')
+register('clef-other-systems',
+         'a bass or C clef on one staff of a voice that has a treble clef on most of its staves is a misread treble clef where homr read the first note of that staff and more than half of them as in a '
+         'treble clef (the rests where it has no note); the staff then has the octave of its voice like the others. A voice that really changes to a bass clef is left: homr reads its notes in that clef. '
+         '(On the development scores 7 staves of 4 scores, two of which are the same piece, so 3 that tell on their own: all 7 are treble clefs on the page. On the 9 staves where the clef '
+         'does change homr read no note at all in a treble clef, on the 7 at least 9 of 10. The condition was set after these had been seen, and loosened from every note and rest to the first note and more than half '
+         'of the notes, for stray marks in another clef; so these scores are no independent check of it)',
+         thresholds=[('most', 0.5, "share of homr's notes of the staff: more than this", UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-systems', 'clef'], makes='pitch', follows=['clef-vote'])
 register('second-reading',
          'a second Audiveris reading (straightened, cross heads) gives the bars it reads on better evidence; the doubling rule is no evidence in that choice, and a length counts only where both readings give the bar the same length',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['length', 'unpitched', 'clef', 'other-systems', 'image:cross-heads'], makes='choice')
