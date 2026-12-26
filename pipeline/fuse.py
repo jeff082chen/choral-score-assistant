@@ -525,7 +525,7 @@ def in_no_bar(events, bars, ext, pos):
     return [f'staff {pos + 1}: notes homr read outside every bar of the system are not in the output ({len(lost)}): {bar_text.text(lost)}']
 
 
-def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None):
+def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=()):
     import cv2
     shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
     staves, added = with_engine_staves(staves_all, audiveris_staves(job_work, page))
@@ -704,6 +704,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                                          spacing=staves[r['staff']]['spacing'],
                                          top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4],
                                          eight=eight_under_clef(img, staves[r['staff']]) if shifts is None else None))
+            if misread and tuple(r['slot']) in misread:
+                st = sysrec['staves'][-1]; read = st['clef']; st.update(clef=list(TREBLE), clef_h=None, clef_read=read)
+                decisions.note(st, 'clef-other-systems', 'clef', read, st['clef'], ('homr', 'other-systems'))
             for k, d in octave.items():     # the octave is the slot's: one decision for the staff of this system
                 decisions.note(sysrec['staves'][-1], shift_by.get(r['slot'], 'octave-vote'), k[0] + '.octave', 0, d, (k, 'other-systems'))
         sysrec['extents'] = ext
@@ -983,6 +986,9 @@ def to_json(o):
 
 
 
+TREBLE = ('G', 2, 0)
+
+
 def settle_clefs(systems):
     """Where the engines name different clefs for a staff, the clef that staff has in the other systems with the
     same number of staves decides (there the engines agree); Audiveris' stays when they do not tell."""
@@ -998,6 +1004,26 @@ def settle_clefs(systems):
                 if st['clef'] != st['clef_h']:
                     decisions.note(st, 'clef-vote', 'clef', st['clef'], st['clef_h'], ('audiveris', 'homr', 'other-systems'))
                 st['clef'] = st['clef_h']
+
+
+def misread_clefs(systems, rows):
+    """the staves whose bass or C clef is a misread treble clef (rules: clef-other-systems): those voices have a treble clef on most of
+    their staves, and homr read the first note of this one and most of them as in a treble clef (a mark above the staff can bring it a stray event in another clef) -> {slot of the staff: the clef that was read}"""
+    of = collections.defaultdict(list)
+    for s, r in zip(systems, rows):
+        for st, role in zip(s['staves'], r):
+            if role['role'] == 'voice' and role['voices']:
+                of[tuple(role['voices'])].append(st)
+    out = {}
+    for sts in of.values() if rules.on('clef-other-systems') else []:
+        if sum((st['clef'] or ' ')[0] == 'G' for st in sts) * 2 <= len(sts):
+            continue
+        for st in sts:
+            evs = [e for b in st['bars'] for e in sorted(b.get('h') or [], key=lambda e: F(e['onset']))]
+            by_homr = [(e.get('clef') or ' ')[0] for e in [e for e in evs if not e['rest']] or evs]         # by the rests where it has no note
+            if st['clef'] and st['clef'][0] in 'CF' and by_homr and by_homr[0] == 'G' and by_homr.count('G') > rules.value('clef-other-systems', 'most') * len(by_homr):
+                out[tuple(st['slot'])] = list(st['clef'])
+    return out
 
 
 def run(job_path, pages=None, lang='eng'):
@@ -1031,6 +1057,11 @@ def run(job_path, pages=None, lang='eng'):
     # what the rules decided about the staves of a system left out goes with this fusion's decisions: no staff of fused.json is there to keep it
     out_as = [i for i in range(len(first)) if i not in keep]; left_out = decisions.of_rows([first[i] for i in out_as], [info[i]['staves'] for i in out_as])
     first, rows, info = ([x[i] for i in keep] for x in (first, rows, info))
+    misread = misread_clefs(first, rows)
+    for s in first:
+        for st in s['staves']:
+            if tuple(st['slot']) in misread:
+                st['clef'] = list(TREBLE)
     # Octave clefs. homr never reads the small 8 under a clef and Audiveris misses it on some pages, so the octave
     # is decided once per voice. A tenor on a treble staff sounds an octave lower whether or not the 8 is printed
     # (or was read); any other voice goes by what Audiveris read on most of its staves, and where Audiveris read
@@ -1069,7 +1100,7 @@ def run(job_path, pages=None, lang='eng'):
                 shifts[tuple(st['slot'])] = voice_shift.get(sung[0], 0); shift_by[tuple(st['slot'])] = voice_by.get(sung[0], 'octave-vote')
     systems = []; carry = {}; left = []
     for p in plist:
-        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by):
+        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by, misread):
             (left if (s['page'], s['system']) in out_of_piece else systems).append(s)
     # the role voices.py gave each staff (voice, keyboard, instrument, ...), for the rules that read it (system-key)
     for s, r in zip(systems, rows):
