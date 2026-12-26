@@ -146,5 +146,12 @@ def test_every_sung_staff_has_a_record_of_where_its_name_is_from(rule):
             assert y['role'] != 'voice' or (last and last[0]['after'] == y['voices'])
 
 
+def test_a_sung_staff_no_voice_is_found_for_leaves_the_records_of_other_rules_as_they_were():
+    systems, info = of_piece([[st(label='S'), st(label='A')], [G, G, F]]); row = info[1]['staves'][2]          # a bass staff in a piece of S and A
+    rows = V.assign(dict(systems=systems), info)[0]
+    assert rows[1][2] == dict(role='voice', voices=[]) and [(d['rule'], 'read' in d) for d in row[decisions.KEY]] == [('role-by-place', False)]
+    assert [d['read'] for d in info[0]['staves'][0][decisions.KEY] if d['rule'] == 'name-printed'] == ['S']
+
+
 def test_every_rule_of_the_layout_has_a_case():
     assert {n for n, r in rules.REGISTRY.items() if r.makes == 'layout' and n in open(V.__file__, encoding='utf-8').read()} == set(PIECES) | {'keyboard-braced', 'stacked-names'}        # these two are of analyse

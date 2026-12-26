@@ -470,13 +470,13 @@ def line_by_line(words):
     return [w for row in rows for w in sorted(row, key=lambda w: w[2])]
 
 
-def layout_note(row, rule, field, before, after):
+def layout_note(row, rule, field, before, after, read=None):
     """a rule changed what a staff is taken for (row: its record in analyse's result): a decision, kept on the row. fuse.py finds the voices once for each
     fusion and puts it on that fusion's staff (decisions.json); the ones of the last time are in voices.json"""
     as_kept = lambda v: list(v) if isinstance(v, (list, tuple)) else v
     before, after = as_kept(before) or None, as_kept(after) or None         # before None: the first the staff is taken for
     if before != after:
-        decisions.note(row, rule, field, before, after, rules.REGISTRY[rule].reads + rules.REGISTRY[rule].evidence, step='voices')
+        decisions.note(row, rule, field, before, after, rules.REGISTRY[rule].reads + rules.REGISTRY[rule].evidence, step='voices', read=read)
 
 
 def analyse(job_path, fused, lang='eng'):
@@ -826,7 +826,7 @@ def assign(fused, info):
                     for k in range(len(s['staves']))])
         for r, x in zip(info[si]['staves'], out[-1]):       # a name no rule touched is on record too, so that every sung staff tells where its name is from
             if x['role'] == 'voice' and not any(d['field'] == 'voices' for d in r.get(decisions.KEY, [])):
-                layout_note(r, 'name-printed', 'voices', None, x['voices']); r[decisions.KEY][-1]['read'] = r['label']
+                layout_note(r, 'name-printed', 'voices', None, x['voices'], read=r['label'])
     return out, names_seen, flags + untried(systems, info, out, unnumbered)
 
 

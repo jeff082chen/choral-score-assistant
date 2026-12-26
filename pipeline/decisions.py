@@ -63,14 +63,16 @@ def path_beside(out, default):
     return os.path.join(d, 'decisions.json' if default else os.path.splitext(f)[0] + '.decisions.json')
 
 
-def note(obj, rule, field, before, after, origin=(), onset=None, step='fuse', col=None):
+def note(obj, rule, field, before, after, origin=(), onset=None, step='fuse', col=None, read=None):
     """a decision about obj (a bar, a staff of a system, a system; col: the bar column a decision about a system is
-    about, such as its length)"""
+    about, such as its length); read: the words it rests on, as they were read"""
     rec = dict(rule=rule, step=step, field=field, before=before, after=after, **{'from': list(origin)})
     if onset is not None:
         rec['onset'] = onset
     if col is not None:
         rec['col'] = col
+    if read is not None:
+        rec['read'] = read
     obj.setdefault(KEY, []).append(rec)
 
 
