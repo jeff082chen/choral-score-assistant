@@ -22,6 +22,7 @@ import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
 import grace_places, playing_order, rules  # noqa: E402
+from playing_order import first_endings  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 FERMATA_FACTOR = 2.0        # a held note lasts this many times its written length
@@ -287,36 +288,6 @@ def end_ties(bars, per_voice, silent):
         for e in before:
             if e['onset'] + e['dur'] == (on or bars[i - 1]['L']):
                 e['notes'] = [(p, t and p != pitch) for p, t in e['notes']]
-
-
-def first_endings(bars, said=None):
-    """mark the bars of the first endings (rules: first-ending). A first ending is the bar or bars under a bracket numbered 1 that
-    close with a repeat sign; a bracket seen anywhere else is not one (the engines take other lines for brackets). It never
-    begins where the repeat begins, at its sign or at the first bar of the piece: nothing would be left to be repeated.
-    What the user says about the ending of a repeat stands (said: playing_order.said_order), where it fits the bars"""
-    told = {b: a for a, b in (said or {}).get('endings') or [] if a is None or not playing_order.no_ending(bars, a, b)}
-    for b, a in told.items():
-        for x in bars[a:b + 1] if a is not None else []:
-            x['ending'] = 1
-    if not rules.on('first-ending'):
-        return
-    whole = lambda j: j == 0 or bars[j]['repeat_start']
-    for i, b in enumerate(bars):
-        if b['repeat_end'] and i not in told:
-            near = itertools.takewhile(lambda j: sum(not x.get('put_in') for x in bars[j:i + 1]) <= rules.value('first-ending', 'longest'), range(i, -1, -1))
-            for j in near:
-                if j < i and (bars[j]['repeat_end'] or bars[j + 1]['repeat_start']):
-                    break
-                if '1' in bars[j]['ending_starts'] and not whole(j):
-                    for x in bars[j:i + 1]:
-                        x['ending'] = 1
-                    break
-            else:
-                # no bracket 1 was read, but a bracket 2 begins right after the repeat sign: there is no second ending
-                # without a first, and the first ends at the sign. Its beginning is not known: the one bar is taken.
-                if i + 1 < len(bars) and '2' in bars[i + 1]['ending_starts'] and not whole(i):
-                    b['ending'] = 1
-    playing_order.lengthen(bars, said)
 
 
 def flatten(bars, order, bar_events, off=(), late=True):
