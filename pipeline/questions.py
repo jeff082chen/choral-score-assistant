@@ -359,6 +359,14 @@ def find(fused, voices, answers, tops=None):
                            note=f'System {k} of page {s["page"]} is one staff alone, right under system {k - 1}'))
             if tops is not None:        # what answers.json "joins" keeps when the answer says they are one
                 qs[-1]['joins'] = staves_joined(systems[si - 1], s, tops)
+    # pages whose systems may be cut wrong (voices.cut_pages); not where the user has put systems together or has said what every system is
+    for x in voices.get('cut_pages') or []:
+        on = [si for si, s in enumerate(systems) if s['page'] == x['page']]
+        if any(systems[si].get('joined_by_hand') for si in on) or all(answered(si) for si in on):
+            continue
+        qs.append(dict(kind='systems', system=on[0], page=x['page'], whole=True, pairs=x['pairs'],
+                       note=f'The systems of page {x["page"]} may be cut wrong. No line that joins the staves was found at the left end between '
+                            + ', '.join(f'system {a} and system {b}' for a, b in x['pairs']) + f', and the systems of this page have {", ".join(str(len(systems[si]["staves"])) for si in on)} staves, top to bottom'))
     for x in fused.get('set_aside') or []:
         qs.append(dict(kind='set aside', page=x['page'], slot=slot_of(x), aside=x,
                        note=f'{said_aside(x)}. Is it music of the piece?'))
@@ -534,6 +542,11 @@ def advice(q, s, ids):
         return [f'If it is (a line sung alone, for example), answer "{q["slot"]}: {names}", with what each staff is, top to bottom: it is then '
                 f'part of the piece, and the bars after it are counted anew. If it is not (an ossia, a text in a box), answer "{q["slot"]}: '
                 f'{", ".join(["skip"] * n)}", or nothing: it stays out.', '']
+    if q['kind'] == 'systems':
+        a, b = q['pairs'][0]
+        return ['Please look which staves belong together on this page. If two of the systems counted here are one, answer '
+                f'"page {q["page"]} systems {a}+{b} are one system", with their numbers on the page. If staves are missing or the page is cut off at the left, '
+                'scanning it again is the surest way. If the systems are right, no answer is needed.', '']
     if q['kind'] == 'one staff':
         return [f'If it belongs to the system above it (a staff of the same system that was cut off), answer '
                 f'"page {q["page"]} systems {q["count"][0]}+{q["count"][1]} are one system". The staves of the system put together are '
@@ -605,7 +618,7 @@ def main():
         s = q['aside'] if 'aside' in q else fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
         img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
         crop = img[max(0, int(s['staves'][0]['top'] - (34 if q.get('above') else 4) * sp)):int(s['staves'][-1 if not q.get('above') else 0]['bottom'] + 5 * sp)]
-        k = min(1.0, 1600 / crop.shape[1])
+        crop = img if q.get('whole') else crop; k = min(1.0, 1600 / crop.shape[1])
         q['image'] = f'questions/q{n}.png'
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', shown_note(q), '', f'![]({q["image"]})', '']

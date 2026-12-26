@@ -117,3 +117,30 @@ def test_the_question_carries_them_and_the_line_can_be_given_as_the_answer(tmp_p
 def test_the_words_are_the_registered_ones():
     of = {k: v for (r, k), v in rules.WORDS.items() if r == 'solo-printed-over'}; assert set(of) == {'Solo', 'Descant', 'Small Group'}
     assert all(H.words_over(dict(evidence=dict(text_above=w)))[1] == k for k, ws in of.items() for w in ws)
+
+
+# ---- a brace at two staves, a percussion clef in other systems
+def seen(systems, i, k, **more):
+    systems[i]['evidence']['staves'][k].update(more); return systems
+
+
+def test_a_brace_passed_over_for_the_words_under_it_is_told():
+    s = seen(piece(('T S+A B', '', {}), ('T S+A B', '', {})), 1, 1, braced=True)
+    got, = told(s, 'T S+A B'); assert 'a brace joins staves 2 and 3, as at a piano (page 1: 2).' in got and got.endswith('If they are the piano, write `L2: 1=?, 2=piano, 3=piano`.')
+    assert told(seen(piece(('S piano piano', '', {})), 0, 1, braced=True), 'S piano piano') == []
+
+
+def test_a_percussion_clef_on_that_staff_in_other_systems_is_told():
+    drum = ['percussion', 2, 0]
+    got, = told(seen(piece(('instrument S A', '', {}), ('S S A', '', {})), 0, 0, clef=drum), 'S S A')
+    assert 'staff 1 has a percussion clef (page 1: 1).' in got and got.endswith('`L2: 1=percussion, 2=?, 3=?`.')
+    assert told(seen(piece(('instrument S A', '', {}), ('S S A', '', {})), 0, 0, clef=['G', 2, 0]), 'S S A') == []
+    assert told(seen(piece(('instrument S A B', '', {}), ('S S A', '', {})), 0, 0, clef=drum), 'S S A') == []       # another number of staves
+    assert told(seen(piece(('instrument S A', '', {}), ('instrument S A', '', {})), 0, 0, clef=drum), 'instrument S A') == []
+
+
+@pytest.mark.parametrize('rule, systems, layout', [
+    ('brace-with-words', lambda: seen(piece(('S A', '', {})), 0, 0, braced=True), 'S A'),
+    ('percussion-elsewhere', lambda: seen(piece(('instrument S', '', {}), ('S S', '', {})), 0, 0, clef=['percussion', 2, 0]), 'S S')])
+def test_both_are_rules_of_their_own(rule, systems, layout, monkeypatch):
+    assert len(told(systems(), layout)) == 1; monkeypatch.setattr(rules, 'SKIP', {rule}); assert told(systems(), layout) == []

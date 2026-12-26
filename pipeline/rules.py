@@ -543,6 +543,17 @@ register('solo-before',
          thresholds=[], reads=[], evidence=['other-staves', 'other-systems'], makes='prompt')
 register('descant-letter', 'a D alone beside a staff can stand for Descant: the question who sings it says so; no name is changed',
          thresholds=[], reads=[], evidence=['page-text'], makes='prompt')
+register('brace-with-words',
+         "where the image shows a brace at two staves and words read under them kept them from being a keyboard's, the question who sings them says so; nothing is changed",
+         thresholds=[], reads=[], evidence=['page-text', 'image:brace'], makes='prompt')
+register('percussion-elsewhere',
+         'where a staff taken for a voice stands in the place of one with a percussion clef in other systems with as many staves, the question who sings it says so; nothing is changed',
+         thresholds=[], reads=[], evidence=['clef', 'other-systems'], makes='prompt')
+register('system-cut-doubt',
+         'a page is asked about as one whose systems may be cut wrong where two staves under each other are in two systems, neither has a line at its left end, and a system of '
+         'the page has another number of staves than most of the piece; nothing is changed. (Set after the development pages had been seen: of 15 pages it named there 12 were cut or read wrong and 3 right, '
+         'and 1 of 8 pages cut off at the left by the scan was missed. Four tests written down before did not tell the pages apart. To be tried on scores not looked at)',
+         thresholds=[], reads=[], evidence=['image:left-line', 'other-systems'], makes='prompt')
 register('staff-more-elsewhere',
          'where several voices are put on one staff because other systems have a staff more, the question says which systems these are and that the file of that voice gets the notes of this staff too; no name is changed',
          thresholds=[], reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='prompt')
@@ -644,6 +655,15 @@ detector('systems', 'page_image.group_systems', 'the staves of a page that one l
                      ('reach', 3, 'staff spacing left of where the staves begin; and the least width of the dilation, pixels', UNMEASURED),
                      ('widen', 4, 'staff spacing over the width of the dilation', UNMEASURED)],
          reads=['gray', 'staves'], used_by=['fuse_page'])
+detector('left-line', 'page_image.left_line', 'the line at the left end of a staff: how much of its height it covers where the five lines begin',
+         thresholds=[('EDGE', 0.9, 'height of the staff the line covers', UNMEASURED), ('LEAN', 0.06, 'run over rise: how far the line may lean', UNMEASURED),
+                     ('STARTS', 14, 'staff spacing left of where the staff is said to begin: from there its lines are looked for', UNMEASURED),
+                     ('right', 10, 'staff spacing right of it', UNMEASURED), ('run', 2, 'staff spacing the lines must go on for', UNMEASURED),
+                     ('whole', 0.9, 'of that run, the share with four of the five lines', UNMEASURED), ('thick', 0.15, 'staff spacing either side of a line', UNMEASURED),
+                     ('near', 0.6, 'staff spacing either side of where the lines begin', UNMEASURED),
+                     ('lines', 5, 'the lines of a staff', CONVENTION), ('widen', 4, 'staff spacing over the width of the dilation; and how many of the five lines must be there', UNMEASURED),
+                     ('least', 3, 'pixels: the least width of the dilation', UNMEASURED)],
+         reads=['binary', 'staves'], used_by=['system-cut-doubt'])
 detector('brace', 'page_image.braces', 'the brace at the left of two staves: a stroke through the gap between them with its tip to the left',
          thresholds=[('SWING', 0.2, 'staff spacing the tip stands left of both arms', 'the middle of the empty stretch (0.10 to 0.28) between the pairs that are a keyboard and the others, in the first development scores'),
                      ('inset', 0.2, 'staff spacing left out at either end of the gap', UNMEASURED), ('left', 3.5, 'staff spacing left of the staves', UNMEASURED),

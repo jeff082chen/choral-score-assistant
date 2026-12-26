@@ -84,3 +84,9 @@ def test_one_word_under_it_does_not(tmp_path, monkeypatch):
 
 def test_two_braced_parts_with_words_stay_voices(tmp_path, monkeypatch):
     assert roles(tmp_path, monkeypatch, SUNG, k=0) == ['single'] * 4
+
+
+@pytest.mark.parametrize('more, told', [([word('la', 470, x) for x in (300, 400)], [2]), ([word('Tenor', 320)], []), ([word('Tenor', 320)] + [word('la', 470, x) for x in (300, 400)], []), ([], [])])
+def test_a_brace_only_words_speak_against_is_kept_for_the_question(tmp_path, monkeypatch, more, told):
+    seen = []; kept = voices.analyse; monkeypatch.setattr(voices, 'analyse', lambda *a: seen.append(kept(*a)) or seen[-1])
+    roles(tmp_path, monkeypatch, SUNG + more); assert [k for k, r in enumerate(seen[0][0][0]['staves']) if r.get('braced')] == told

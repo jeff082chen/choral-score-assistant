@@ -52,6 +52,26 @@ def group_systems(img, staves):
     return systems, binimg
 
 
+STARTS = 14         # staff spacing left of where a staff is said to begin from which its lines are looked for (a page cut at the left: they begin elsewhere)
+EDGE = 0.9          # share of a staff's height the line at its left end must cover
+
+
+def left_line(binimg, st):
+    """how much of the height of a staff the line at its left end covers (0 to 1), along any lean up to LEAN; None where the beginning of
+    its five lines was not found. binimg: binarised against the surroundings, as in group_systems"""
+    import cv2, numpy as np
+    sp = st['spacing']; ys = np.linspace(st['top'], st['bottom'], 5); n = int(2 * sp); r = max(1, int(0.15 * sp))
+    x0, x1 = max(0, int(st['x0'] - STARTS * sp)), min(binimg.shape[1], int(st['x0'] + 10 * sp))
+    lines = np.stack([binimg[max(0, int(y) - r):int(y) + r + 1, x0:x1].any(axis=0) for y in ys]).sum(axis=0) >= 4
+    run = np.convolve(lines, np.ones(n), 'valid') if len(lines) >= n else np.zeros(0)
+    begins = np.flatnonzero((run >= 0.9 * n) & lines[:len(run)])
+    if not len(begins):
+        return None
+    x = x0 + int(begins[0]); w = binimg[int(ys[0]):int(ys[4]) + 1, max(0, int(x - 0.6 * sp)):int(x + 0.6 * sp) + 1].astype('uint8')
+    w = cv2.dilate(w, np.ones((1, max(3, int(sp / 4))), 'uint8')); h = w.shape[0]; most = int(LEAN * h) + 1
+    return max(float(cv2.warpAffine(w, np.float32([[1, d / h, 0], [0, 1, 0]]), (w.shape[1], h), flags=cv2.INTER_NEAREST).mean(axis=0).max()) for d in range(-most, most + 1))
+
+
 SWING = 0.2         # staff spacing: how far the tip of a brace stands left of its two arms
 
 

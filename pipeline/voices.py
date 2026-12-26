@@ -23,7 +23,7 @@ import ocr  # noqa: E402
 import names_over  # noqa: E402
 import playing_order  # noqa: E402
 from common import binarize  # noqa: E402
-from page_image import braces, rest_signs  # noqa: E402
+from page_image import EDGE, braces, left_line, rest_signs  # noqa: E402
 
 EXPRESSION = set('''cresc cresc. dim dim. rit rit. rall rall. poco a tempo mp mf pp ff sf sfz fp molto piu più meno mosso
 accel accel. dolce legato staccato marcato sempre subito sub. div div. unis unis. tutti solo soli ten ten. espress
@@ -524,7 +524,11 @@ def analyse(job_path, fused, lang='eng'):
             if p not in ink_by_page:
                 ink_by_page[p] = binarize(gray_by_page[p])
             for k in braces(ink_by_page[p], s['staves']):
-                if not any(r['lyrics'] >= rules.value('keyboard-braced', 'words') or label_voices(r['label']) or solo_name(r['label']) for r in rec[k:k + 2]):
+                if any(label_voices(r['label']) or solo_name(r['label']) for r in rec[k:k + 2]):
+                    continue
+                if any(r['lyrics'] >= rules.value('keyboard-braced', 'words') for r in rec[k:k + 2]):
+                    rec[k]['braced'] = True           # to the staff below; said under the question who sings the two (staff_hints.py)
+                else:
                     for r in rec[k:k + 2]:
                         layout_note(r, 'keyboard-braced', 'kind', r['kind'], 'keyboard'); r['kind'] = 'keyboard'
         top = s['staves'][0]
@@ -1036,6 +1040,29 @@ def split_even(items, n):
     return out
 
 
+def cut_pages(fused, work):
+    """pages whose systems may be cut wrong (rules: system-cut-doubt) -> [{page, pairs: [the number on the page of a system and of the next, between
+    which no line was seen]}]: two staves under each other in two systems, both without a line at their left end, on a page where a system has
+    another number of staves than most of the piece"""
+    systems = fused['systems']; out = []
+    if not rules.on('system-cut-doubt') or not systems:
+        return out
+    usual = collections.Counter(len(s['staves']) for s in systems).most_common(1)[0][0]; pages = collections.OrderedDict()
+    for s in systems:
+        pages.setdefault(s['page'], []).append(s)
+    for p, on in pages.items():
+        if all(len(s['staves']) == usual for s in on):
+            continue
+        rect = os.path.join(work, 'rect', f'p-{p:03d}.png'); img = cv2.imread(rect if os.path.exists(rect) else os.path.join(work, 'pages', f'p-{p:03d}.png'), 0)
+        if img is None:
+            continue
+        ink = (cv2.adaptiveThreshold(img, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, max(15, (img.shape[1] // 60) | 1), 12) > 0) & (img < 215)
+        without = lambda st: (left_line(ink, st) or 0) < EDGE
+        pairs = [[k + 1, k + 2] for k, (a, b) in enumerate(zip(on, on[1:])) if without(a['staves'][-1]) and without(b['staves'][0])]
+        out += [dict(page=p, pairs=pairs)] if pairs else []
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--fused'); ap.add_argument('--out'); ap.add_argument('--lang', default='eng')
@@ -1054,9 +1081,10 @@ def main():
         names = list(dict.fromkeys(names + [v for r in rows for x in r for y in every(x) for v in y['voices']]))
         names = [v for v in names if any(v in y['voices'] for r in rows for x in r for y in every(x))]
     tempos = [(s['page'], s['system'], e['col'], e.get('printed', e['kind'])) for s, i in zip(fused['systems'], info) for e in i['tempo']]
+    cut = cut_pages(fused, work)
     res = dict(voices=names, systems=[dict(page=s['page'], system=s['system'], staves=r, evidence=i, layout_read=k)
                                       for s, r, i, k in zip(fused['systems'], rows, info, raw)], flags=flags, tempos=tempos,
-               **(dict(directions=directions) if directions else {}), **(dict(decisions=made) if made else {}))
+               **(dict(cut_pages=cut) if cut else {}), **(dict(directions=directions) if directions else {}), **(dict(decisions=made) if made else {}))
     dump_atomic(res, a.out or os.path.join(work, 'voices.json'), ensure_ascii=False, indent=1)
     print('voices:', names, '| tempo marks:', tempos)
     print('layouts:', dict(collections.Counter(' '.join((x['role'][0] + ':' + '+'.join(x['voices'])) if x['voices'] else x['role'][0]

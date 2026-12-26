@@ -51,6 +51,19 @@ def hints(systems, numbers, mine):
             at = [i for i in mine if re.fullmatch(r'D\.?', (((systems[i].get('evidence') or {}).get('staves') or [{}] * len(rows))[k].get('label') or '').strip())]
             if at:
                 out.append([f'Beside staff {k + 1} a "D" alone is read ({places_said([(systems[i]["page"], numbers[i]) for i in at])}). It can stand for Descant, a line of its own above the sopranos. If it does', {k: 'Descant'}])
+    if rules.on('brace-with-words'):
+        for k in range(len(rows) - 1):
+            at = [i for i in mine if (((systems[i].get('evidence') or {}).get('staves') or [{}] * len(rows))[k]).get('braced') and {rows[k]['role'], rows[k + 1]['role']} & {'voice'}]
+            if at:
+                out.append([f'In the picture a brace joins staves {k + 1} and {k + 2}, as at a piano ({places_said([(systems[i]["page"], numbers[i]) for i in at])}). A few words were read under '
+                            'them, so they are not taken for one. If they are the piano', {k: 'piano', k + 1: 'piano'}])
+    if rules.on('percussion-elsewhere'):
+        for k in vst:
+            at = [i for i, s in enumerate(systems) if len(s['staves']) == len(rows)
+                  and ((((s.get('evidence') or {}).get('staves') or [{}] * len(rows))[k]).get('clef') or ['?'])[0] == 'percussion']
+            if at:
+                out.append([f'In other systems with as many staves, staff {k + 1} has a percussion clef ({places_said([(systems[i]["page"], numbers[i]) for i in at])}). '
+                            'If it is the same staff here', {k: 'percussion'}])
     if rules.on('staff-more-elsewhere'):
         for k in vst:
             here = rows[k]['voices']
