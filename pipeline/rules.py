@@ -532,6 +532,20 @@ register('two-groups',
          'and how to name the staves of each group. No name is used for it and no staff is given to another voice',
          thresholds=[('common', 3, 'names that stand in both runs', UNMEASURED + ': thought of, not tried against other numbers; of the 174 development pieces only one (182) has such names, and the wording comes from it')],
          reads=[], evidence=['page-text'], makes='prompt')
+USAGE = 'usual words of printed music, not seen in the development scores: not tried'
+register('solo-printed-over',
+         'words over the top staff of a system that can mean a line sung alone or by a few are told under the question who sings the staves, with the place and as they were read; no name is changed',
+         thresholds=[], reads=[], evidence=['page-text'], makes='prompt',
+         words=[('Solo', ('solo', 'soloist', 'soli', '獨唱', '领唱', '領唱', '独唱', 'ソロ'), WORDS_SEEN + '. The Chinese and Japanese words: ' + USAGE + '. Of 61 layouts asked about, 10 have such a word: 8 are a solo or a descant, 2 are not; of the 51 without, 4 are'),
+                ('Descant', ('descant',), WORDS_SEEN), ('Small Group', ('small group',), WORDS_SEEN)])
+register('solo-before',
+         'where a staff stands in the place a solo had in the last system with as many voice staves, the question who sings it says so; no name is changed',
+         thresholds=[], reads=[], evidence=['other-staves', 'other-systems'], makes='prompt')
+register('descant-letter', 'a D alone beside a staff can stand for Descant: the question who sings it says so; no name is changed',
+         thresholds=[], reads=[], evidence=['page-text'], makes='prompt')
+register('staff-more-elsewhere',
+         'where several voices are put on one staff because other systems have a staff more, the question says which systems these are and that the file of that voice gets the notes of this staff too; no name is changed',
+         thresholds=[], reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='prompt')
 register('names-completed', 'the staves without a name in the system that names the most voices are the missing partner of a numbered name, or are named by their clef',
          thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-staves'], makes='layout', departs='it cannot be left out: every voice needs a name')
 register('names-by-clef',

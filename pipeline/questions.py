@@ -32,7 +32,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, names_over, places, playing_order  # noqa: E402
+import answer_form, names_over, places, playing_order, staff_hints  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
 # values: the choices (None: free text); default: what holds when nothing is said; shown: how the default reads.
@@ -291,7 +291,8 @@ def find(fused, voices, answers, tops=None):
             ev = (vs[si].get('evidence') or {}).get('staves') or []
             asked[key]['rows'] = [dict(clef=(ev[k] if k < len(ev) else {}).get('clef'), label=' '.join(((ev[k] if k < len(ev) else {}).get('label') or '').split()),
                                        taken=now_named(x)) for k, x in enumerate(vs[si]['staves'])]
-            asked[key]['at'] = [[v['page'], n] for v, n in zip(vs, numbers_down(vs)) if layout_key(v['staves']) == layout]
+            number = numbers_down(vs); mine = [i for i, v in enumerate(vs) if layout_key(v['staves']) == layout]
+            asked[key]['at'] = [[vs[i]['page'], number[i]] for i in mine]; asked[key]['hints'] = staff_hints.hints(vs, number, mine)
         qs.append(asked[key])
     for q in qs:
         q['note'] += f' (the same in {q["systems"]} systems)' if q['systems'] > 1 else ''
@@ -513,6 +514,7 @@ def open_rows(q, ids):
                 f'{len(q["at"])} systems have this layout; what is said at the top was noticed in {q["systems"]} of them. They need not all be the same. ') + f'Where one is different, answer for it alone, with its page and its number on the page: '
                f'`{i} p{q["at"][0][0]} s{q["at"][0][1]}: {line}` for page {q["at"][0][0]}, system {q["at"][0][1]}. They are: '
                + '; '.join(f'page {p}: {", ".join(str(n) for x, n in q["at"] if x == p)}' for p in dict.fromkeys(p for p, _ in q['at'])) + '.', ''] if len(q['at']) > 1 else []),
+            *staff_hints.lines(q, i),
             f'Without an answer the staves are taken like this: {", ".join(f"{k} {r['taken']}" for k, r in enumerate(rows, 1))}. This says what will happen, it is no suggestion: '
             f'in the scores checked so far this was {TAKEN[q["asked_for"]]}. A staff you leave open is taken like this too.', '']
 

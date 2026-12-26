@@ -5,7 +5,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 import rules  # noqa: E402
 
-NAMES = {'two-groups', 'name-printed', 'verses-numbered', 'stacked-names', 'keyboard-same-clefs', 'keyboard-same-count', 'keyboard-wordless', 'illustration-aside', 'one-staff-aside', 'roles-carried', 'percussion-clef', 'role-by-place', 'instrument-named', 'solo-told-apart', 'solo-numbered', 'number-alone', 'name-by-layout', 'name-not-credible', 'names-completed', 'names-by-clef', 'name-without-number', 'names-of-the-piece', 'names-in-order', 'names-spread',
+NAMES = {'solo-printed-over', 'solo-before', 'descant-letter', 'staff-more-elsewhere', 'two-groups', 'name-printed', 'verses-numbered', 'stacked-names', 'keyboard-same-clefs', 'keyboard-same-count', 'keyboard-wordless', 'illustration-aside', 'one-staff-aside', 'roles-carried', 'percussion-clef', 'role-by-place', 'instrument-named', 'solo-told-apart', 'solo-numbered', 'number-alone', 'name-by-layout', 'name-not-credible', 'names-completed', 'names-by-clef', 'name-without-number', 'names-of-the-piece', 'names-in-order', 'names-spread',
          'read-again', 'keyboard-braced', 'direction-order', 'direction-only', 'direction-who', 'note-between', 'own-note-first', 'tie-no-curve', 'rest-asked', 'first-ending', 'ending-longer', 'order-bound', 'reading-gap', 'other-reading', 'fermata-homr', 'cut-short', 'past-end', 'length-other', 'not-filled', 'drum-rest', 'staff-from-engine', 'join-groups', 'percussion-system', 'several-lines', 'bar-count', 'bar-order', 'image-bar-lines', 'bar-line-gap', 'first-column', 'repeat-sign', 'usual-carried',
          'both-read-length', 'cut-to-metre', 'single-reading-length', 'keyboard-no-cross', 'usual-length', 'homr-silent',
          'undot', 'tenor-octave', 'octave-clef-image', 'clef-vote', 'second-reading', 'length', 'rest-or-notes', 'doubling',
@@ -111,7 +111,7 @@ def test_every_registered_list_of_words_is_the_one_the_code_uses():
     import names_over, playing_order
     of = lambda rule: {k: '|'.join(v) for (r, k), v in rules.WORDS.items() if r == rule}
     who, order, only = of('direction-who'), of('direction-order'), of('direction-only')
-    assert {r for r, _ in rules.WORDS} == {'direction-who', 'direction-order', 'direction-only'}
+    assert {r for r, _ in rules.WORDS} == {'direction-who', 'direction-order', 'direction-only', 'solo-printed-over'}        # the last: tests/test_staff_hints.py
     assert dict(names_over._NAMES) == {k: v for k, v in who.items() if k not in ('beside', 'of its own')} and len(who) == 8
     assert all(f'(?P<{k}>{v})' in names_over._WORD.pattern for k, v in names_over._NAMES)
     assert f"(?:{who['beside']})*$" in names_over._WITH.pattern and names_over.SHORT == set(who['of its own'].split('|'))
