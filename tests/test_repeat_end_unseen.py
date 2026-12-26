@@ -57,8 +57,9 @@ def piece(starts=(), ends=(), unseen=()):
 
 def test_it_is_asked_about_with_the_repeat_it_would_make_until_it_is_answered():
     s = piece(starts=[3], unseen=[6]); q, = questions.ends_asked(s, None)
-    assert (q['kind'], q['system'], q['page']) == ('playing order', 1, 1) and 'behind bar 6 (page 1 system 2 bar 2)' in q['note'] and '"repeat 3-6 x2"' in q['note'] and 'It is not used' in q['note']
+    assert (q['kind'], q['system'], q['page']) == ('playing order', 1, 1) and 'behind bar 6 (page 1 system 2 bar 2)' in q['note'] and '"repeat A-6 x2", with A the first bar that is played again' in q['note'] and 'that would be bar 3, which is wrong where one was missed' in q['note'] and 'It is not used' in q['note']
+    assert not playing_order.take('repeat A-6 x2', s, {})[0]                                    # copied as it stands it changes nothing
     out = {}; told, bad, _ = playing_order.take('repeat 3-6 x2', s, out); assert told and not bad and questions.ends_asked(s, out['order']) == []
     assert questions.repeats_read(s) == [] and questions.ends_asked(piece(starts=[3], ends=[6]), None) == []
-    q, = questions.ends_asked(piece(ends=[2], unseen=[6]), None); assert '"repeat 3-6 x2"' in q['note']          # from behind the end before it
+    q, = questions.ends_asked(piece(ends=[2], unseen=[6]), None); assert 'that would be bar 3,' in q['note']          # from behind the end before it
     assert [x for x in questions.find(dict(systems=s), dict(systems=[dict(page=1, system=k, staves=[dict(role='voice', voices=[v]) for v in 'SA']) for k in range(2)], voices=['S', 'A'], tempos=[[1, 0, 0, 60]]), {}) if 'end of a repeat' in x['note']]

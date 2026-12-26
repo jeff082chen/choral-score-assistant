@@ -408,8 +408,8 @@ def ends_asked(systems, order):
                 qs.append(dict(kind='playing order', system=si, page=s['page'],
                                note=f'The end of a repeat was read behind bar {n} ({where}) by one of the two reading programs only, and the image shows no dots of a repeat sign '
                                     f'there. It is not used: the files play on from bar {n} without going back. If the score does print the end of a repeat there, answer '
-                                    f'"repeat {start + 1}-{n} x2" (bar {start + 1} is where the repeat would begin by what was read: please look); if it does not, no answer is '
-                                    f'needed. {playing_order.COUNTED}'))
+                                    f'"repeat A-{n} x2", with A the first bar that is played again (please look on the page; by the repeat signs read before it that would be bar '
+                                    f'{start + 1}, which is wrong where one was missed); if it does not, no answer is needed. {playing_order.COUNTED}'))
             start = n if ends else start
     return qs
 
