@@ -59,6 +59,14 @@ def not_filled(ns, systems):
     return '' if not out else (f'in {", ".join(out)} the whole note stays 4 beats long, with silence behind it: Audiveris read a note there too, or homr did not read that note alone in the bar')
 
 
+def beside(given, systems):
+    """what the user is told where a bar next to one given eight beats was asked about and is still four beats long ('' where there is none): what runs over
+    its end sounds into the bar behind it. given: the bars that have their length, by number"""
+    no = playing_order.numbers(systems); xs = [n for n in (no[si][c] for si, c in found(systems)) if n not in given and {n - 1, n + 1} & set(given)]; many = len(xs) > 1
+    return '' if not xs else (f'bar{"s" * many} {listed(xs)}, next to {"them" if len(given) > 1 else "it"}, {"were" if many else "was"} asked about too and {"stay" if many else "stays"} 4 beats long, so notes that go on after '
+                              f'the end sound into the bar behind and can cut its notes short. If double whole notes are printed there, say that {"they are" if many else "it is"} {LONG} beats long too')
+
+
 def listed(ns):
     """[4, 12, 13] -> '4, 12-13'"""
     out = []
@@ -112,7 +120,7 @@ def take(said, systems, out):
                 out.setdefault('lengths', {})[at[x - 1]] = LONG
             else:
                 have.pop(at[x - 1], None)
-        told.append(f'bar{"s" * (len(ns) > 1)} {listed(ns)}: ' + (f'{LONG} beats long' if n == LONG else 'as long as read') + (f'. NOTE: {short}' if n == LONG and (short := not_filled(ns, systems)) else ''))
+        told.append(f'bar{"s" * (len(ns) > 1)} {listed(ns)}: ' + (f'{LONG} beats long' if n == LONG else 'as long as read') + ''.join(f'. NOTE: {x}' for x in (not_filled(ns, systems), beside([at.index(k) + 1 for k in out['lengths'] if k in at], systems)) if x and n == LONG))
         return ' '
     for pat in _SAID:
         said = pat.sub(one, said)
@@ -131,7 +139,7 @@ def changed(before, after, systems):
 def reported(lengths, at, systems):
     """the lines of report.md about them; at: the bars of the piece (playing_order.slots)"""
     ns = sorted(at.index(k) + 1 for k in lengths); many = len(ns) > 1
-    return [f'- bar{"s" * many} {listed(ns)}: {LONG} beats. "bar {ns[0]} is 4 beats long" takes it back for bar {ns[0]}.'] + [f'- {x[0].upper()}{x[1:]}.' for x in [not_filled(ns, systems)] if x]
+    return [f'- bar{"s" * many} {listed(ns)}: {LONG} beats. "bar {ns[0]} is 4 beats long" takes it back for bar {ns[0]}.'] + [f'- {x[0].upper()}{x[1:]}.' for x in (not_filled(ns, systems), beside(ns, systems)) if x]
 
 
 # the form of such an answer for the local model (answer.in_forms): shown to it only where the question was asked

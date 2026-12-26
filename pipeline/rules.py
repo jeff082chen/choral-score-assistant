@@ -303,7 +303,9 @@ register('breve',
          thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
 register('breve-answered',
          'in a bar the user says is eight quarters long, a whole note homr reads alone from the start of the bar on a staff where Audiveris reads no note is a breve, '
-         'also where no other staff fills the bar (breve): the answer is the evidence. Without an answer nothing changes',
+         'also where no other staff fills the bar (breve): the answer is the evidence. Without an answer nothing changes. '
+         'homr reads a long (the same head with a stem) as a whole note too, and it is made eight quarters long like a breve: not sure to be right. A long was twice a breve, and at the end of a piece it '
+         'mostly means a note held at will; the bar holds what the user says, and this program does not tell the two signs apart (3 such bars in 2 development scores)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'length'], makes='length', follows=['breve'])
 register('breve-asked',
          'a bar taken to be four quarters long in which a staff of two notes or more fills eight, while homr reads one whole note or rest alone on every other staff that holds anything and Audiveris '

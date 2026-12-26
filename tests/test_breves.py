@@ -87,6 +87,14 @@ def test_the_user_is_told_where_a_whole_note_stays_four_beats_long():
     out = dict(lengths={'p1.s0.b1': 8}); assert 'NOTE' not in B.take('bar 2 is 4 beats long', s, out)[0][0]
 
 
+def test_the_user_is_told_of_a_bar_beside_it_that_was_asked_about_and_not_answered():
+    yes, no = (MOVES, HOLDS, HOLDS), (HOLDS,) * 3; s = piece(yes, no, yes, yes, no); out = {}; told, _, _ = B.take('bar 2 is 8 beats long', s, out)
+    assert told[0].startswith('bar 2: 8 beats long. NOTE: bars 1, 3, next to it, were asked about too and stay 4 beats long')
+    assert B.take('bar 1 is 8 beats long', s, out)[0][0].startswith('bar 1: 8 beats long. NOTE: bar 3, next to them, was asked about too and stays') and B.take('bars 3-4 are 8 beats long', s, out)[0] == ['bars 3-4: 8 beats long']
+    assert B.beside([5], s).startswith('bar 4,') and B.beside([6], s) == '' and 'NOTE' not in B.take('bar 1 is 4 beats long', s, out)[0][0]
+    at = B.playing_order.slots(s); assert B.reported({'p1.s0.b1': 8}, at, s)[1].startswith('- Bars 1, 3, next to it, were asked')
+
+
 def test_a_bar_of_rest_an_answer_put_in_has_no_length_to_give():
     s = piece((HOLDS,) * 3); s[0]['rests'] = {0: dict(before=2)}; assert B.take('bar 1 is 8 beats long', s, {})[1] and B.take('bar 3 is 8 beats long', s, {})[0]
 
