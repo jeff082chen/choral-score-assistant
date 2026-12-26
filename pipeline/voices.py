@@ -750,9 +750,17 @@ def assign(fused, info):
     if rules.on('name-by-layout'):
         by_row = lambda inf, k: 'label_before' in inf['staves'][k]       # read row by row: no misreading for the others to correct (stacked-names)
         per = renamed('name-by-layout', [(vst, [l if by_row(inf, k) else list(top_label(by_layout[len(vst)][n], l)) for n, (k, l) in enumerate(zip(vst, lab))], clefs) for inf, (vst, lab, clefs) in zip(info, per)])
+    printed = per
     doubted = [si for si, (vst, lab, clefs) in enumerate(per) if credible(lab, clefs) != lab] if rules.on('name-not-credible') else []
     if doubted:
         per = renamed('name-not-credible', [(vst, credible(lab, clefs), clefs) for vst, lab, clefs in per])
+    groups = next(((si, two_groups(printed[si][1]), printed[si]) for si in doubted if two_groups(printed[si][1])), None)       # two groups of singers, each with its own voices: the names say so, though none can be used
+    if groups:
+        si, n, (_, lab, _) = groups; said = [', '.join(l[0] for l in part) for part in (lab[:n], lab[n:])]
+        flags.append(dict(system=si, page=systems[si]['page'],
+                          note=f'the names beside the staves run from top to bottom twice ({said[0]}, then {said[1]}): two groups of singers, as it seems (two choirs, or a choir and soloists). One name cannot stand for two voices, so these '
+                               'names are passed over and the staves are named by position. To keep the groups apart, put the group behind each name, such as "A choir 1" and "A choir 2"'))
+        doubted = [x for x in doubted if not two_groups(printed[x][1])]
     if doubted:
         flags.append(dict(system=doubted[0], page=systems[doubted[0]]['page'],
                           note='text beside the staves read as voice names that cannot be right there (a voice twice in one '
@@ -801,7 +809,7 @@ def assign(fused, info):
         if by == 'names-spread':
             if vst:
                 flags.append(dict(system=si, page=s['page'], uncertain=True,
-                                  note=f'{len(vst)} voice staves of {len(piece)} without printed names: assumed {cur}'))
+                                  note=f'{len(vst)} voice staves of {len(piece)} without printed names{as_a_group(groups, clefs, systems)}: assumed {cur}'))
         for k, a, b in zip(vst, lab, cur) if by else ():
             layout_note(info[si]['staves'][k], by, 'voices', a, b)
         for vs in cur:
@@ -842,6 +850,7 @@ def untried(systems, info, rows, unnumbered):
     return flags
 
 
+VOICES_DOWN = {v: i for i, v in enumerate(('S', 'Mez', 'A', 'T', 'Bar', 'B'))}
 SOLO_WORDS = r'^(solo|soloist|lead|ld)\.?$'
 
 
@@ -876,6 +885,26 @@ def credible(lab, clefs):
     lab = [l if all(suits(v, c) is not None for v in l) else [] for l, c in zip(lab, clefs)]
     seen = collections.Counter(v for l in lab for v in l)
     return [l if all(seen[v] == 1 for v in l) else [] for l in lab]
+
+
+def two_groups(lab):
+    """the names of one system's voice staves, one a staff, run through the voices from the top twice, with three or more names in both runs
+    -> the first staff of the second run, else None. (S S A T B is one choir, S A T B A one with a staff out of its place)"""
+    if not all(len(l) == 1 for l in lab):
+        return None
+    names = [l[0] for l in lab]; place = [VOICES_DOWN.get(re.sub(r'\d+$', '', v)) for v in names]
+    if None in place:
+        return None
+    back = [i for i in range(1, len(names)) if (place[i], names[i]) <= (place[i - 1], names[i - 1])]
+    return back[0] if len(back) == 1 and len(set(names[:back[0]]) & set(names[back[0]:])) >= 3 else None
+
+
+def as_a_group(groups, clefs, systems):
+    """in the note about a system without names: which of the two groups has as many staves with these clefs; nothing where neither or both have"""
+    if not groups:
+        return ''
+    si, n, (_, lab, all_clefs) = groups; like = [k for k, part in enumerate((slice(0, n), slice(n, None))) if [pool_of_clef(c) for c in all_clefs[part]] == [pool_of_clef(c) for c in clefs]]
+    return f', as many and with the clefs of the {("upper", "lower")[like[0]]} group on page {systems[si]["page"]} ({", ".join(l[0] for l in (lab[:n], lab[n:])[like[0]])})' if len(like) == 1 else ''
 
 
 def top_label(counter, own):
