@@ -380,6 +380,7 @@ def find(fused, voices, answers, tops=None):
                             f'minute, for {opening[0]["printed"]}: '
                             + ', '.join(f'{note} "tempo {opening[0]["printed"] * q:g}"' for note, q in NOTES_COUNTED) + '; otherwise no answer is needed.'))
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
+    qs += ends_asked(systems, answers.get('order'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
         qs += playing_order.only_asked(playing_order.only_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
         qs += names_over.asked(names_over.open_(voices['directions'], systems, voices), systems, voices)
@@ -389,8 +390,26 @@ def find(fused, voices, answers, tops=None):
 
 def repeat_votes(s, c):
     """whether a repeat starts and whether one ends at bar c of a system: enough of its staves' readings say so"""
-    need = max(2, 0.25 * 2 * len(s['staves']))
+    need = BAR.repeat_needed(len(s['staves']))
     return s['repeats'][c][0] >= need, s['repeats'][c][1] >= need
+
+
+def ends_asked(systems, order):
+    """the questions about the ends of repeats that were read and are not used (rules: repeat-end-unseen)"""
+    qs, start, at = [], 0, playing_order.slots(systems); told = {x['to'] for x in (order or {}).get('times') or []}
+    for si, (s, row) in enumerate(zip(systems, playing_order.numbers(systems))):
+        for c, n in enumerate(row):
+            starts, ends = repeat_votes(s, c) if s.get('repeats') else (False, False)
+            start = n - 1 if starts else start
+            if c in (s.get('ends_unseen') or ()) and at[n - 1] not in told:
+                where = f'page {s["page"]} system {numbers_down(systems)[si]} bar {c + 1}'
+                qs.append(dict(kind='playing order', system=si, page=s['page'],
+                               note=f'The end of a repeat was read behind bar {n} ({where}) by one of the two reading programs only, and the image shows no dots of a repeat sign '
+                                    f'there. It is not used: the files play on from bar {n} without going back. If the score does print the end of a repeat there, answer '
+                                    f'"repeat {start + 1}-{n} x2" (bar {start + 1} is where the repeat would begin by what was read: please look); if it does not, no answer is '
+                                    f'needed. {playing_order.COUNTED}'))
+            start = n if ends else start
+    return qs
 
 
 def repeats_read(systems):

@@ -263,6 +263,12 @@ register('repeat-other-side',
          'a bar line an engine read as a repeat sign on one side, with dots on its other side in the image, is a repeat sign on both',
          thresholds=[('staves', 0.25, 'staves of the system that show the dots (two at least, where there are two)', UNMEASURED)],
          reads=['audiveris', 'homr'], evidence=['image:repeat-dots', 'extents'], makes='mark')
+register('repeat-end-unseen',
+         'the end of a repeat that one engine alone reads, with the dots of the sign beside the line in no staff of the image, is not used and is put to the user '
+         '(in the development pieces with a page record: 42 true ends, all with dots in one staff at least, and 3 false ones, all with none; only 1 of the false ones '
+         'had enough votes to be used, and the rule was thought of after that one was seen, so this is no test of it. How many staves read the end does not tell the two '
+         'apart. Starts are left alone: at the beginning of a line the dots stand behind the clef, where they are not looked for)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-dots', 'extents'], makes='mark')
 register('grace-both',
          'a grace note stands only where both engines read one before the same note',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='mark')
@@ -679,7 +685,7 @@ detector('repeat-dots', 'page_image.repeat_dots', 'the two dots of a repeat sign
                      ('middle', 0.45, 'staff spacing off the middle of the staff; and left of the dots, from where no head may stand (to one spacing)', UNMEASURED), ('near', 2, 'staff spacing from where the line was read', DOTS_SET),
                      ('beside', 0.3, 'staff spacing from the dots to their line (one at most); and above and below them, where a head is looked for', UNMEASURED),
                      ('neighbours', 8, 'pixels around one', CONVENTION)],
-         reads=['gray'], used_by=['repeat-other-side'])
+         reads=['gray'], used_by=['repeat-other-side', 'repeat-end-unseen'])
 detector('tie-arrives', 'page_image.tie_arrives', 'whether a curve arrives at a notehead from the left and ends there',
          thresholds=[GREY, ('back', 6, 'staff spacing left of the head, and either side to tell the lines', UNMEASURED),
                      ('ahead', 3, 'staff spacing right of the head', UNMEASURED),

@@ -27,6 +27,11 @@ FUSED, ADOPTED = 'fused.json', 'adopted.json'
 READINGS = ('a', 'h')           # what a record of the adopted version never holds
 
 
+def repeat_needed(staves):
+    """the votes a repeat sign needs in a system of so many staves: one for each staff an engine reads it in"""
+    return max(2, 0.25 * 2 * staves)
+
+
 def reading(bar, engine):
     return bar.get(ENGINES[engine])
 

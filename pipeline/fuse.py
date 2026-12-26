@@ -61,7 +61,7 @@ import bars as BAR  # noqa: E402
 import places  # noqa: E402
 import reread  # noqa: E402
 from answer_form import JOINS  # noqa: E402
-from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew, tied_without_a_curve, other_side
+from corrections import doubted, settle, cross, tidy, name_lines, repeat_signs, page_ties, tied_pitch, ottavas, fermatas, sung_anew, tied_without_a_curve, other_side, end_unseen
 from jsonio import dump_atomic  # noqa: E402
 
 
@@ -635,12 +635,16 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             sysrec['lengths'].append(L)
             if by and L != x['count']:
                 made.append((by, 'length', x['count'], L, decisions_from[by], c))
-            rs = re_ = 0
+            rs = re_ = by_a = 0
             for r in rows:
                 if r['a'] and r['a_bars']:
-                    rs += r['a']['repeats'][c][0]; re_ += r['a']['repeats'][c][1]
+                    rs += r['a']['repeats'][c][0]; re_ += r['a']['repeats'][c][1]; by_a += r['a']['repeats'][c][1]
                 if r['h_bars'] and r['h_bars'][c]:
                     rs += r['h_bars'][c][0]['repeat'][0]; re_ += r['h_bars'][c][-1]['repeat'][1]
+            if rules.on('repeat-end-unseen') and re_ >= BAR.repeat_needed(len(rows)) and by_a in (0, re_) \
+                    and end_unseen(img, [staves[r['staff']] for r in rows], ext[c][1]):
+                made.append(('repeat-end-unseen', 'repeats', (rs, re_), (rs, 0), ('audiveris', 'homr', 'image:repeat-dots', 'extents'), c))
+                sysrec.setdefault('ends_unseen', []).append(c); re_ = 0
             sysrec['repeats'].append((rs, re_))
             # endings (volta brackets) that an engine sees starting over this bar, by number
             ends = {n for r in rows if r['a'] and r['a_bars'] for n, t in r['a']['repeats'][c][2] if t == 'start'} | \

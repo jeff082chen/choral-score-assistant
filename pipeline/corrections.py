@@ -451,6 +451,11 @@ def page_gray(job_work, page):
     return cv2.imread(rect if os.path.exists(rect) else os.path.join(job_work, 'pages', f'p-{page:03d}.png'), 0)
 
 
+def end_unseen(gray, staves, x):
+    """whether the image shows the dots of the end of a repeat left of the line at x in none of these staves"""
+    return not any(repeat_dots(gray, st['lines'][0], st['lines'][4], x, st['spacing'])[0] for st in staves)
+
+
 def other_side(job_work, systems):
     """A bar line read as a repeat sign on one side only, where the image shows dots on its other side as well, is one
     on both sides: a repeat ends there and the next begins. The other side takes the votes of the side read (it is the
