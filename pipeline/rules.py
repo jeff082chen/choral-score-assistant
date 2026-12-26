@@ -30,6 +30,9 @@ A rule is registered with
               measured against it. The code and its tests stay, for when it is mended
   words       (only where it looks for words on the page) every list of words it uses: (name, the words as patterns,
               where they come from). The code takes them from here (words())
+  informs     (only a prompt) it puts something to the user's notice that needs no answer: with nothing else to ask there is no
+              question, the step ends as one without any (questions.py), a confirmed reading stays confirmed (kept.py), and
+              the report says it with its picture (run.py). Without it a prompt asks
   follows     the rules that decide the same thing before it: it decides only where they did not, so that with one
               of them off it decides more (the decisions that then appear under its name are expected)
 Where two readings of a bar differ and no rule decides between them (prefer-homr off), the reading that stands is
@@ -47,11 +50,11 @@ WHERE = {'other-staves', 'other-systems', 'neighbour-bars'}         # where else
 FIELDS = {'clef', 'length', 'unpitched', 'extents', 'line', 'staff'}          # a value decided before it: the field of those decisions
 EVIDENCE = WHERE | FIELDS | {'lyrics', 'page-text', 'time-signature', 'answers', 'model', 'voices'}     # and image:<detector>
 MAKES = {'choice', 'length', 'layout', 'pitch', 'tie', 'mark', 'fill', 'octave', 'prompt'}
-Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows off words')
+Rule = collections.namedtuple('Rule', 'name why thresholds reads evidence makes departs follows off words informs')
 REGISTRY = {}
 
 
-def register(name, why, thresholds, reads, evidence, makes, departs=None, follows=(), off=None, words=()):
+def register(name, why, thresholds, reads, evidence, makes, departs=None, follows=(), off=None, words=(), informs=False):
     """enter a rule in the registry; anything missing or unknown is refused"""
     if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', name) or name in REGISTRY:
         raise ValueError(f'rule name {name!r}: empty, malformed or registered twice')
@@ -69,6 +72,8 @@ def register(name, why, thresholds, reads, evidence, makes, departs=None, follow
         raise ValueError(f'{name}: unknown evidence {bad}')
     if makes not in MAKES:
         raise ValueError(f'{name}: unknown kind of decision {makes!r}')
+    if informs is not False and (informs is not True or makes != 'prompt'):
+        raise ValueError(f'{name}: only a prompt can be one that informs')
     if departs is not None and (not isinstance(departs, str) or not departs.strip()):
         raise ValueError(f'{name}: where the code departs from its reason, say how and why')
     if off is not None and (not isinstance(off, str) or not off.strip()):
@@ -79,7 +84,7 @@ def register(name, why, thresholds, reads, evidence, makes, departs=None, follow
     if not set(follows) <= set(REGISTRY):
         raise ValueError(f'{name}: follows rules not registered before it: {sorted(set(follows) - set(REGISTRY))}')
     REGISTRY[name] = Rule(name, why, tuple(tuple(t) for t in thresholds), tuple(reads), tuple(evidence), makes, departs,
-                          tuple(follows), off, tuple(words))
+                          tuple(follows), off, tuple(words), informs)
 
 
 register('staff-from-engine',
@@ -551,10 +556,10 @@ register('percussion-elsewhere',
          'where a staff taken for a voice stands in the place of one with a percussion clef in other systems with as many staves, the question who sings it says so; nothing is changed',
          thresholds=[], reads=[], evidence=['clef', 'other-systems'], makes='prompt')
 register('system-cut-doubt',
-         'a page is asked about as one whose systems may be cut wrong where two staves under each other are in two systems, neither has a line at its left end, and a system of '
+         'a page is pointed out as one whose systems may be cut wrong where two staves under each other are in two systems, neither has a line at its left end, and a system of '
          'the page has another number of staves than most of the piece; nothing is changed. (Set after the development pages had been seen: of 15 pages it named there 12 were cut or read wrong and 3 right, '
          'and 1 of 8 pages cut off at the left by the scan was missed. Four tests written down before did not tell the pages apart. To be tried on scores not looked at)',
-         thresholds=[], reads=[], evidence=['image:left-line', 'other-systems'], makes='prompt')
+         thresholds=[], reads=[], evidence=['image:left-line', 'other-systems'], makes='prompt', informs=True)
 register('staff-more-elsewhere',
          'where several voices are put on one staff because other systems have a staff more, the question says which systems these are and that the file of that voice gets the notes of this staff too; no name is changed',
          thresholds=[], reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='prompt')
@@ -864,3 +869,7 @@ def on(name):
     assert name in REGISTRY, name
     return name not in SKIP
 
+
+def informs(q):
+    """whether a question (questions.py) only puts something to the user's notice: the rule it comes from says so"""
+    return 'rule' in q and REGISTRY[q['rule']].informs

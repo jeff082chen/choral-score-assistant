@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import answer_form, gm, guide, names_over, omr, places, playing_order, questions, was_is
+import answer_form, gm, guide, names_over, omr, places, playing_order, questions, rules, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -192,6 +192,7 @@ def reading(fused, voices, qs, percussion=()):
     L += ['Staves with words under them: ' + ', '.join(f'{v} {words[v]} of {n[v]} systems' for v in voices['voices'])]
     if percussion:
         L += ['One-line percussion staves: ' + ', '.join(percussion)]
+    qs = [q for q in qs if not rules.informs(q)]
     if qs:
         L += ['Open questions:'] + [f'- page {q["page"]}: {q["note"]}' for q in qs]
     return '\n'.join(L)

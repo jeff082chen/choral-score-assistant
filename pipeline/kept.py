@@ -17,7 +17,7 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
 No record means it is not known what was confirmed, which is taken as not confirmed."""
 import hashlib, json, os, re
 import bars as BAR
-import answer_form, places, playing_order, questions
+import answer_form, places, playing_order, questions, rules
 from jsonio import dump_atomic
 
 FILE = 'kept.json'
@@ -32,7 +32,7 @@ def reading(work, pages, answers):
     asked = os.path.join(work, 'questions.json')
     who = lambda r: [r['role'], *(r.get('voices') or []), *([[c['col'], str(c.get('onset') or 0), c['role'], *(c.get('voices') or [])] for c in r.get('changes') or []])]
     systems = {f'page {s["page"]} system {s["system"] + 1}': [s['ncol'], [who(r) for r in v['staves']]] for s, v in zip(fused['systems'], voices['systems'])}
-    left = sorted(f'{q["kind"]}: page {q["page"]}' for q in json.load(open(asked))) if os.path.exists(asked) else []
+    left = sorted(f'{q["kind"]}: page {q["page"]}' for q in json.load(open(asked)) if not rules.informs(q)) if os.path.exists(asked) else []
     return dict(pages=pages, voices=list(voices['voices']), systems=systems, open=left), playing_order.slots(fused['systems'])
 
 

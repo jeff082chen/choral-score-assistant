@@ -29,7 +29,7 @@ An answered question is not asked again. An entry in another form is not used, a
 import argparse, glob, collections, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import lexicon, omr
+import lexicon, omr, rules
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import answer_form, names_over, places, playing_order, staff_hints  # noqa: E402
@@ -364,7 +364,7 @@ def find(fused, voices, answers, tops=None):
         on = [si for si, s in enumerate(systems) if s['page'] == x['page']]
         if any(systems[si].get('joined_by_hand') for si in on) or all(answered(si) for si in on):
             continue
-        qs.append(dict(kind='systems', system=on[0], page=x['page'], whole=True, pairs=x['pairs'],
+        qs.append(dict(kind='systems', rule='system-cut-doubt', system=on[0], page=x['page'], whole=True, pairs=x['pairs'],
                        note=f'The systems of page {x["page"]} may be cut wrong. No line that joins the staves was found at the left end between '
                             + ', '.join(f'system {a} and system {b}' for a, b in x['pairs']) + f', and the systems of this page have {", ".join(str(len(systems[si]["staves"])) for si in on)} staves, top to bottom'))
     for x in fused.get('set_aside') or []:
@@ -565,6 +565,11 @@ def advice(q, s, ids):
     return []
 
 
+def look_at(notices):
+    """what only informs (rules.informs), for questions.md and for the report: each with its picture and how to change what is wrong"""
+    return ['## For your information (no answer is needed)', ''] + [x for q in notices for x in (f'- {q["note"]}. ' + ' '.join(advice(q, None, {})).strip(), '', f'  ![]({q["image"]})', '')] if notices else []
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('--out')
@@ -575,7 +580,7 @@ def main():
     fused = playing_order.with_rests(BAR.rules(work), answers_in_force(a.job, work)); voices = json.load(open(os.path.join(work, 'voices.json')))
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     os.makedirs(os.path.join(out, 'questions'), exist_ok=True)
-    for old in glob.glob(os.path.join(out, 'questions', 'q*.png')):      # pictures of an earlier round of questions
+    for old in glob.glob(os.path.join(out, 'questions', 'q*.png')) + glob.glob(os.path.join(out, 'questions', 'look*.png')):      # pictures of an earlier round of questions
         os.remove(old)
     qs = find(fused, voices, answers_in_force(a.job, work), image_tops(work))
     pq, plines = percussion_questions(work, fused['systems'])
@@ -613,18 +618,21 @@ def main():
           'at the end of the piece, or `bar 20 is 16 bars of rest` if the sign itself was counted as bar 20. The bars after it are counted anew '
           'afterwards; all bar numbers of one answer are the ones of the list above.', '']
     L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
-    import cv2
-    for n, q in enumerate(qs, 1):
+    import cv2; asked = [q for q in qs if not rules.informs(q)]; notices = [q for q in qs if rules.informs(q)]         # what only informs has no number and is no question
+    for n, q in [*enumerate(asked, 1), *enumerate(notices, 1)]:
         s = q['aside'] if 'aside' in q else fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
         img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
         crop = img[max(0, int(s['staves'][0]['top'] - (34 if q.get('above') else 4) * sp)):int(s['staves'][-1 if not q.get('above') else 0]['bottom'] + 5 * sp)]
         crop = img if q.get('whole') else crop; k = min(1.0, 1600 / crop.shape[1])
-        q['image'] = f'questions/q{n}.png'
+        q['image'] = f'questions/{"look" if q in notices else "q"}{n}.png'
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
+        if q in notices:
+            continue
         L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', shown_note(q), '', f'![]({q["image"]})', '']
         L += advice(q, s, ids)
-    if not qs:
+    if not asked:
         L += ['Nothing to ask.', '']
+    L += look_at(notices)
     on = set(load_answers(a.job).get('reading_options') or [])
     L += ['Notation the pages are read for only when you say the score has it (in your answer, or "reading_options" in answers.json):', '']
     L += [f'- {d} ({"ON" if w in on else "off"}: {w})' for w, d in omr.SWITCHES.items()] + ['']
@@ -637,8 +645,8 @@ def main():
           'local model, which can misread them: look at every line under "What this answer changes" before you run it with --go.']
     open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
     dump_atomic(qs, os.path.join(work, 'questions.json'), ensure_ascii=False, indent=1)
-    print(json.dumps(dict(questions=len(qs), kinds=dict(collections.Counter(q['kind'] for q in qs)))))
-    sys.exit(3 if qs else 0)
+    print(json.dumps(dict(questions=len(asked), kinds=dict(collections.Counter(q['kind'] for q in asked)), notices=len(notices))))
+    sys.exit(3 if asked else 0)
 
 
 if __name__ == '__main__':

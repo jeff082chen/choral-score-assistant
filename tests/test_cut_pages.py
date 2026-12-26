@@ -52,7 +52,7 @@ def test_the_picture_of_the_question_is_the_whole_page(tmp_path, monkeypatch):
     from test_names_asked import asked as run, piece
     piece(tmp_path); p = tmp_path / 'work' / 'voices.json'; v = json.loads(p.read_text()); v['cut_pages'] = [dict(page=2, pairs=[[1, 2]])]
     monkeypatch.setattr('test_names_asked.piece', lambda *a, **kw: p.write_text(json.dumps(v))); md, qs = run(tmp_path, monkeypatch)
-    n = next(i for i, q in enumerate(qs, 1) if q['kind'] == 'systems'); assert cv2.imread(str(tmp_path / 'out' / 'questions' / f'q{n}.png')).shape[:2] == (900, 1200) and f'## {n}. systems: page 2' in md
+    q, = [q for q in qs if q['kind'] == 'systems']; assert cv2.imread(str(tmp_path / 'out' / q['image'])).shape[:2] == (900, 1200) and f'![]({q["image"]})' in md
 
 
 def test_the_straightened_page_is_the_one_looked_at(tmp_path):
@@ -96,3 +96,62 @@ def test_the_question_is_not_put_where_the_user_has_dealt_with_the_page(tmp_path
 @pytest.mark.parametrize('label', ['Perc.', 'Perc', 'Percussion', 'percussion'])
 def test_percussion_is_an_instrument(label):
     assert V.label_voices(label) is None and V.label_voices('Percy') == []
+
+
+# ---- it informs and asks nothing
+def informed(tmp_path, monkeypatch, flags=(), cut=True):
+    """questions.py on a piece with such a page -> (exit code, questions.md, questions.json)"""
+    import json
+    from test_names_asked import piece
+    piece(tmp_path, flags=flags); p = tmp_path / 'work' / 'voices.json'; v = json.loads(p.read_text()); v['cut_pages'] = [dict(page=2, pairs=[[1, 2]])] * cut; p.write_text(json.dumps(v))
+    monkeypatch.setattr(sys, 'argv', ['questions.py', str(tmp_path / 'job.json'), '--out', str(tmp_path / 'out')])
+    with pytest.raises(SystemExit) as e:
+        questions.main()
+    return e.value.code, (tmp_path / 'out' / 'questions.md').read_text(), json.loads((tmp_path / 'work' / 'questions.json').read_text())
+
+
+def test_alone_it_is_no_question_and_is_said_with_its_picture_and_how_to_change_it(tmp_path, monkeypatch, capsys):
+    import json
+    code, md, qs = informed(tmp_path, monkeypatch); assert [q['kind'] for q in qs] == ['systems'] and code == 0
+    assert 'Nothing to ask.' in md and '## 1.' not in md; part = md.split('## For your information (no answer is needed)')[1]
+    assert 'may be cut wrong' in part and '"page 2 systems 1+2 are one system"' in part and '![](questions/look1.png)' in part and json.loads(capsys.readouterr().out.splitlines()[-1])['questions'] == 0
+    assert os.path.exists(tmp_path / 'out' / qs[0]['image'])
+
+
+def test_beside_a_question_it_has_no_number(tmp_path, monkeypatch):
+    from test_names_asked import flag
+    code, md, qs = informed(tmp_path, monkeypatch, flags=[flag(uncertain=True)]); assert code == 3 and len(qs) == 2 and '## 1. layout' in md and '## 2.' not in md and md.index('## 1.') < md.index('## For your information') and 'Nothing to ask.' not in md
+    assert sorted(os.listdir(tmp_path / 'out' / 'questions')) == ['look1.png', 'q1.png']
+    code, md, _ = informed(tmp_path, monkeypatch, cut=False); assert code == 0 and 'For your information' not in md and os.listdir(tmp_path / 'out' / 'questions') == []
+
+
+def test_the_report_says_it_with_the_picture_and_not_among_the_questions(tmp_path):
+    import json, run, test_run_report as R
+    q = dict(kind='systems', rule='system-cut-doubt', page=2, pairs=[[1, 2]], note='The systems of page 2 may be cut wrong', image='questions/q1.png')
+    R._piece(tmp_path); p = tmp_path / 'work' / 'questions.json'; p.write_text(json.dumps(json.loads(p.read_text()) + [q])); run.report(str(tmp_path)); text = (tmp_path / 'out' / 'report.md').read_text()
+    look = text.split('## For your information')[1].split('\n## ')[0]; asked_ = text.split('## Questions')[1].split('\n## ')[0]
+    assert 'may be cut wrong. Please look which staves' in look and '![](questions/q1.png)' in look and 'cut wrong' not in asked_ and 'which voice is on staff 2?' in asked_ and 'staff 2?' not in look
+
+
+def test_a_confirmed_reading_goes_on_when_it_is_new_and_stops_for_a_new_question(tmp_path, monkeypatch):
+    import kept
+    from test_names_asked import flag
+    look = lambda **kw: (informed(tmp_path, monkeypatch, **kw), kept.check(str(tmp_path), None, dict(confirmed=True), **go))[1]
+    go = dict(go=True); assert look(cut=False)[0]                          # confirmed without it
+    go = {}; assert look()[0]                                              # now it is said: the run goes on
+    yes, told = look(flags=[flag(uncertain=True)]); assert not yes and any('a new question: layout: page 1' in x for x in told)
+
+
+def test_the_model_is_not_told_of_it_as_an_open_question():
+    import answer
+    text = answer.reading(dict(systems=[]), dict(voices=['S'], systems=[]), [dict(rule='system-cut-doubt', page=2, note='cut'), dict(page=1, note='who')]); assert 'who' in text and 'cut' not in text
+    assert 'Open questions' not in answer.reading(dict(systems=[]), dict(voices=['S'], systems=[]), [dict(rule='system-cut-doubt', page=2, note='cut')])
+
+
+def test_only_a_prompt_can_be_one_that_informs():
+    more = dict(why='a reason', thresholds=[], reads=[], evidence=['clef'])
+    for bad in (dict(makes='layout', informs=True), dict(makes='prompt', informs='yes')):
+        with pytest.raises(ValueError, match='only a prompt'):
+            rules.register('test-informs', **more, **bad)
+    assert [n for n, r in rules.REGISTRY.items() if r.informs] == ['system-cut-doubt']
+    assert rules.informs(dict(rule='system-cut-doubt')) and not rules.informs(dict(rule='solo-before')) and not rules.informs(dict(kind='x'))
