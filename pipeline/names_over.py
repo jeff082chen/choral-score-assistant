@@ -229,7 +229,7 @@ def take(said, systems, voices, out, name_of, is_name):
             v, sj, j = twice
             bad.append(f'{text} -> {name}: {v} has notes on staff {j + 1} of page {systems[sj]["page"]} system {nth(systems, sj)} at the same time, and one voice cannot sing two staves. Say in the same answer who sings that staff')
         else:
-            told.append(f'{text} -> {name}')
+            told.append(places.Told(f'{text} -> {name}', bars=[(sj, k, lo, hi, name) for sj, k, lo, hi, o in spans]))
     if len(told) < len(done):           # refused together: they may lean on each other
         bad.extend(f'{t}: not applied, because of the one that was refused' for t in told); told = []
         out['systems'] = {k: {x: y for x, y in v.items() if x != 'changes' or y} for k, v in before.items()}

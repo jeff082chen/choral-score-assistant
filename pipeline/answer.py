@@ -172,7 +172,7 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
         named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
         sure = not re.search(r'\w', rest) and named <= known | {last} and as_said(form, said, notes) and (whole or not re.search(r'(?i)\bstaff\b', form))
         if (a or b or c) and not (bad or bad2 or bad3) and sure:
-            out.clear(); out.update(trial); told += [f'"{p}" -> {t}' for t in a + b + c]
+            out.clear(); out.update(trial); told += [places.Told(f'"{p}" -> {t}', **vars(t) if isinstance(t, places.Told) else {}) for t in a + b + c]
         else:
             left.append(p + (f' (read as "{form}": {"; ".join(bad + bad2 + bad3)})' if sure and (bad or bad2 or bad3) else ''))
     return told, left
@@ -459,7 +459,8 @@ def bar_changes(said, fused, voices, out):
             where = f' note {nth} of staff {k + 1} (beat {on + 1})'
         at = f'b{col}' + (f'@{on}' if on else ''); here = out.setdefault('systems', {}).setdefault(places.slot(s), {})
         here['changes'] = [c for c in here.get('changes') or [] if c['from'] != at] + [{'staff': k, 'from': at, 'voices': t} for k, t in enumerate(names)]
-        told.append(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{(fb + [len(every) + 1])[si + 1] - 1}) -> {" | ".join(names)}')
+        told.append(places.Told(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{(fb + [len(every) + 1])[si + 1] - 1}) -> {" | ".join(names)}',
+                                bars=[(si, k, col, s['ncol'] - 1, t) for k, t in enumerate(names)]))
         return ' '
     def pitches(text):
         out = []
@@ -539,11 +540,11 @@ def one_staff(said, fused, out):
         if not NAME.match(name):                # in other words (男高音): left to the model, which writes the name in the short form
             return m.group(0)
         slot, why = playing_order.named(f'page {page} system {system} bar 1', fused['systems'], ())
-        s = next((s for s in fused['systems'] if slot and places.slot(s) == slot.rpartition('.b')[0]), None)
+        si, s = next(((i, s) for i, s in enumerate(fused['systems']) if slot and places.slot(s) == slot.rpartition('.b')[0]), (None, None))
         if s is None or not 1 <= staff <= len(s['staves']):
             bad.append(why or f'system {system} of page {page} has {len(s["staves"])} staves, not {staff}'); return ' '
         name_staff(out, places.slot(s), staff - 1, name, len(s['staves']))
-        told.append(f'page {page} system {system} staff {staff} -> {name}'); return ' '
+        told.append(places.Told(f'page {page} system {system} staff {staff} -> {name}', staff=(si, staff - 1, name))); return ' '
     for pat in _STAFF:
         said = pat.sub(take, said)
     return told, bad, said
@@ -571,26 +572,13 @@ def of_some(r):
     return bool(r.get('pages') or r.get('systems'))
 
 
-_ONE = re.compile(r'page (\d+) system (\d+) staff (\d+) -> (.+)$')
-_PART = re.compile(r'page (\d+) system (\d+) staff (\d+) bars? (\d+)(?:-(\d+))? -> (.+)$')
-_REST = re.compile(r'from bar (\d+)(?: note .*?)? to the end of its system \(.*?\) -> (.+)$')
-
-
 def parts_hold(told, fused, voices, out):
     """the lines about some bars of a staff or a system, each told as the answer leaves those bars: where another line of it holds there, that is said"""
-    rows = was_is.rows_of(fused['systems'], voices, out); no = playing_order.numbers(fused['systems']); new = []
-    starts = [sum(s['ncol'] for s in fused['systems'][:i]) for i in range(len(fused['systems']) + 1)]
-    index = {(s['page'], n): si for si, (s, n) in enumerate(zip(fused['systems'], questions.numbers_down(fused['systems'])))}
+    rows = was_is.rows_of(fused['systems'], voices, out); new = []
     for x in told:
-        part, rest = _PART.search(x), _REST.search(x)
-        if part:
-            si = index[int(part.group(1)), int(part.group(2))]; a, b = int(part.group(4)), int(part.group(5) or part.group(4))
-            want = [(int(part.group(3)) - 1, c, part.group(6)) for c in range(a - 1 - starts[si], min(b, starts[si + 1]) - starts[si])]
-        elif rest:
-            si = next(i for i, ns in enumerate(no) if int(rest.group(1)) in ns)
-            want = [(k, c, n) for c in range(no[si].index(int(rest.group(1))), fused['systems'][si]['ncol']) for k, n in enumerate(rest.group(2).split(' | '))]
-        else:
+        if not getattr(x, 'bars', None):
             new.append(x); continue
+        si = x.bars[0][0]; want = [(k, c, n) for sj, k, a, b, n in x.bars if sj == si for c in range(a, b + 1)]      # in the system it begins in
         there = lambda k, c: questions.now_named(questions.role_at(rows[si][k], c, fused['systems'][si]['lengths'][c]))
         ok = all(there(k, c) == questions.now_named(questions.role_of(n)) for k, c, n in want)
         new.append(x if ok else x + ': only in part, another line of this answer holds over it (see below what changes)')
@@ -601,14 +589,13 @@ def lines_of(renames, told, fused, voices):
     """what one answer says of the staves, line by line: [dict(text, hit: the systems it is about, names: {staff: name}, level, r: the
     correction of a layout | None, at: its place in told)], in the order in which they are laid down, whichever was written first: of every
     system of a layout, of certain systems of it (the more of them the earlier), of one staff. told: what was understood, with the lines about one staff"""
-    index = {(s['page'], n): si for si, (s, n) in enumerate(zip(fused['systems'], questions.numbers_down(fused['systems'])))}; out = []
+    at = [f'page {s["page"]} system {n}' for s, n in zip(fused['systems'], questions.numbers_down(fused['systems']))]; out = []
     for r in renames:
         text = f'{r["layout"].strip()}{" p" + r["pages"].strip() if r.get("pages") else ""}{" s" + r["systems"].strip() if r.get("systems") else ""}: {", ".join(n or "?" for n in r["names"])}'
         out.append(dict(text=f'"{text}"', hit=systems_meant(r, voices), names={k: staff_name(n) for k, n in enumerate(r['names']) if n and k not in r.get('unnamed', ())}, level=1 if of_some(r) else 0, r=r))
-    for i, m in ((i, _ONE.search(x)) for i, x in enumerate(told)):
-        if m:
-            out.append(dict(text=f'"page {m.group(1)} system {m.group(2)} staff {m.group(3)}: {m.group(4)}"', hit=[index[int(m.group(1)), int(m.group(2))]],
-                            names={int(m.group(3)) - 1: m.group(4)}, level=2, r=None, at=i))
+    for i, x in enumerate(told):
+        if getattr(x, 'staff', None):
+            si, k, name = x.staff; out.append(dict(text=f'"{at[si]} staff {k + 1}: {name}"', hit=[si], names={k: name}, level=2, r=None, at=i))
     return sorted(out, key=lambda x: (x['level'], -len(x['hit'])))
 
 

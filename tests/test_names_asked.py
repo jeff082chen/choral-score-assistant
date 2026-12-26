@@ -453,3 +453,18 @@ def test_every_line_of_the_reply_is_what_the_answer_came_to(tmp_path, monkeypatc
 def test_a_line_about_the_only_system_of_a_layout_still_is_the_more_exact(tmp_path, monkeypatch, capsys, text):
     got = said(tmp_path, monkeypatch, text); assert got['systems']['p3.s0']['staves'] == ['S1', 'A', 'T', 'B'] and not got['unclear']
     assert '"L2: S, A, T, B" is NOT USED, because every staff it names is named by "L2 p3 s1: S1, A, T, B"' in capsys.readouterr().out
+
+
+def test_what_a_line_is_about_is_taken_from_its_record_and_not_from_its_words(tmp_path):
+    voices, fused = piece(tmp_path); told = [places.Told('any other words', staff=(1, 1, 'T2')), 'page 1 system 1 staff 2 -> T2']
+    assert [(x['hit'], x['names'], x['at'], x['text']) for x in answer.lines_of([], told, fused, voices)] == [([1], {1: 'T2'}, 0, '"page 2 system 1 staff 2: T2"')]
+    out = {'systems': {'p2.s0': dict(staves=[None, 'T2', None])}}; n = fused['systems'][1]['ncol']
+    told = [places.Told('in other words', bars=[(1, 1, 0, n - 1, who)]) for who in ('T2', 'Mz')] + ['page 2 system 1 staff 2 bar 2 -> Mz']
+    got = answer.parts_hold(told, fused, voices, out); assert got[0] == 'in other words' and got[1].startswith('in other words: only in part') and got[2] == told[2]
+
+
+def test_a_line_the_model_put_in_the_form_keeps_its_record(tmp_path):
+    voices, fused = piece(tmp_path); part = 'page 2 system 1 staff 2 belongs to T2'
+    ask = lambda prompt, schema: dict(forms=[dict(part=1, form='page 2 system 1 staff 2 is T2')])
+    told, left = answer.in_forms([part], part, [], fused['systems'], voices, {}, ask)
+    assert not left and told[0].startswith('"') and told[0].staff == (1, 1, 'T2')
