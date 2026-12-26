@@ -80,8 +80,26 @@ def roman_numbers(text):
     return re.sub(r'(?<=[A-Za-zà-ÿ])(?:\.\s*|\s+)([Il|!]{2,3}|[Il])\.?(?=$|[\s/&,+])', lambda m: str(len(m.group(1))), text)
 
 
+SIDE_BY_SIDE = r'\bor\b|\band\b|[/,&+()\[\]]'         # between two names that each stand for themselves
+
+
+def voice_beside(text):
+    """the names of voices in a text that names an instrument too, side by side with it (Tenor or Trumpet, Soprano (Flute)); None where it does not. A
+    voice's name right before an instrument's is part of that (Bass Clarinet, Tenor Sax)"""
+    if not rules.on('voice-or-instrument'):
+        return None
+    parts = [p for p in re.split(SIDE_BY_SIDE, roman_numbers(text), flags=re.I) if clean(p)]; played = [names_in(p) is None for p in parts]
+    sung = [p for p, x in zip(parts, played) if not x and (names_in(p) or any(re.match(SOLO_WORDS, clean(t)) for t in p.split()))]
+    return ', '.join(sung) if any(played) and sung else None
+
+
 def label_voices(text):
-    """printed staff name -> list of voices it names ([] = unknown, None = an instrument). A number printed with
+    """printed staff name -> list of voices it names ([] = unknown, None = an instrument); of a voice and an instrument side by side, the voice"""
+    return names_in(voice_beside(text) or text)
+
+
+def names_in(text):
+    """label_voices of a text as one name. A number printed with
     the name belongs to it (A1, Tenor 2); after a one-letter name, l / I and Z are a badly read 1 and 2.
     A Roman number set apart from the name is one too (roman_numbers)."""
     text = roman_numbers(text)
@@ -689,6 +707,10 @@ def assign(fused, info):
     last = None
     for si, (s, inf) in enumerate(zip(systems, info)):
         vst = [k for k in range(len(s['staves'])) if role[(si, k)] == 'voice']
+        for k in vst:
+            text = inf['staves'][k]['label']
+            if voice_beside(text):
+                layout_note(inf['staves'][k], 'voice-or-instrument', 'voices', None, [solo_name(text)] if solo_name(text) else label_voices(text), read=text)
         here = {k: solo_name(inf['staves'][k]['label']) for k in vst if solo_name(inf['staves'][k]['label'])}
         read_as = {k: [v] for k, v in here.items()}          # as printed: what the rule solo-told-apart starts from
         if several and rules.on('solo-told-apart'):
@@ -836,16 +858,18 @@ def assign(fused, info):
 
 
 def untried(systems, info, rows, unnumbered):
-    """a question wherever one of the four rules decided that no real page has tried yet (rules.py, keyboard-wordless): what was done, and why; without an
+    """a question wherever one of the rules decided that no real page has tried yet (rules.py, keyboard-wordless): what was done, and why; without an
     answer it stays. unnumbered: {system: [(staff, the name read, the voices it was given)]} where name-without-number made a difference"""
     flags = []; many = lambda ks: 'staff ' + str(ks[0] + 1) if len(ks) == 1 else 'staves ' + ', '.join(str(k + 1) for k in ks[:-1]) + f' and {ks[-1] + 1}'
     for si, (s, inf, row) in enumerate(zip(systems, info, rows)):
-        by = {rule: [k for k, r in enumerate(inf['staves']) if any(d['rule'] == rule for d in r.get(decisions.KEY, []))] for rule in ('keyboard-wordless', 'instrument-named', 'solo-numbered')}
+        by = {rule: [k for k, r in enumerate(inf['staves']) if any(d['rule'] == rule for d in r.get(decisions.KEY, []))] for rule in ('keyboard-wordless', 'instrument-named', 'solo-numbered', 'voice-or-instrument')}
         said = []
         if by['keyboard-wordless']:
             said.append(f'{many(by["keyboard-wordless"])}, a treble over a bass clef, have no words in nearly all systems of this kind while the staves above have some: taken as the piano, not as voices')
         for k in by['instrument-named']:
             said.append(f'staff {k + 1} has the name of an instrument printed beside it ("{" ".join(inf["staves"][k]["label"].split())}"): taken as an instrument, not as a voice')
+        for k in by['voice-or-instrument']:
+            said.append(f'staff {k + 1} has the names of a voice and of an instrument printed beside it ("{" ".join(inf["staves"][k]["label"].split())}"): taken as the voice, not as the instrument')
         if by['solo-numbered']:
             ks = [k for k, x in enumerate(row) if len(x['voices']) == 1 and (solo_name(inf['staves'][k]['label']) or any(d['rule'] == 'solo-told-apart' for d in inf['staves'][k].get(decisions.KEY, [])))]
             said.append(f'{many(ks)} are solos, more than one with the same name: numbered from the top, {", ".join(row[k]["voices"][0] for k in ks)}')
@@ -865,7 +889,10 @@ def solo_name(text):
     toks = [clean(t) for t in re.split(r'[\s/&,+]+', text) if clean(t)]
     if not any(re.match(SOLO_WORDS, t) for t in toks):
         return None
-    rest = label_voices(' '.join(t for t in re.split(r'[\s/&,+]+', text) if clean(t) and not re.match(SOLO_WORDS, clean(t))))
+    text = voice_beside(text) or text
+    if names_in(text) is None:
+        return None                 # Solo Violin: the instrument says more
+    rest = names_in(' '.join(t for t in re.split(r'[\s/&,+]+', text) if clean(t) and not re.match(SOLO_WORDS, clean(t))))
     return f'{rest[0]}-solo' if rest and len(rest) == 1 else 'Solo'
 
 

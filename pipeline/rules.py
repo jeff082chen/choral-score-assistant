@@ -510,7 +510,7 @@ register('role-by-place',
          reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='layout', follows=['roles-carried', 'percussion-clef'],
          departs='it cannot be left out: every staff has to be taken for something')
 # without it (never tried on a real page, see keyboard-wordless): the staff of a flute is a voice of the choir, named by its place
-register('instrument-named', "a staff with an instrument's name before it is no voice", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
+register('instrument-named', "a staff with an instrument's name before it is no voice, also behind the name of a voice or the word Solo (these two: not tried on a real page)", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
          words=[('percussion', ('perc', 'percussion'), 'usual words of printed music; one development score has them, nine staves, each looked at on its page'),
                 ('whole words', ('violins', 'viola', 'violas', 'violoncello', 'celli', 'contrabass', 'flutes', 'piccolo', 'recorder', 'recorders', 'oboe', 'oboes', 'clarinet', 'clarinets', 'bassoon', 'bassoons',
                                  'saxophone', 'saxophones', 'horn', 'horns', 'trumpet', 'trumpets', 'trombone', 'trombones', 'tuba', 'timpani', 'drum', 'drums', 'marimba', 'vibraphone', 'glockenspiel', 'xylophone',
@@ -518,6 +518,10 @@ register('instrument-named', "a staff with an instrument's name before it is no 
                 ('short forms', ('vla', 'vlns', 'vcl', 'gtr', 'picc', 'bsn', 'sax', 'tpt', 'tbn', 'trb', 'timp', 'glock', 'tamb', 'cym', 'cemb'), USAGE + '. None of two letters: fl was read beside a staff of the altos, from specks'),
                 ('alone', ('strings', 'brass', 'continuo', 'accompaniment', 'accomp'), USAGE + '. Only where nothing else stands there: such a word is part of other texts too')],
          departs='it cannot be left out: the names of the voices are found from the staves that are left')
+register('voice-or-instrument',
+         'where the names of a voice and of an instrument stand side by side before a staff (with or, a stroke, a comma or brackets between them) it is the voice, and the user is asked: a part left out of the choir '
+         'costs more than one too many. Right after each other they are one name, the instrument\'s. (No development score prints this: not tried on a real page)',
+         thresholds=[], reads=[], evidence=['page-text'], makes='layout', follows=['instrument-named'])
 register('solo-told-apart',
          "'Solo' alone does not say who sings: with two solo staves in a system one without a name is the solo of the voice below it, or the soloist who sang last; an unnamed staff goes on "
          'as the solo of the last system with as many staves',

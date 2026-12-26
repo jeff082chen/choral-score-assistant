@@ -220,6 +220,8 @@ def staff_name(text):
     known = [V.label_voices(x) for x in parts]
     if all(known):                                  # every part is a voice name as scores print them
         return '+'.join(v for k in known for v in k)
+    if len(parts) > 1 and None in known and any(known):         # Tenor / Horn: the voice, as beside a staff (voices.voice_beside)
+        return '+'.join(v for k in known for v in k or ())
     if len(parts) == 1 and known[0] is None:        # a name of an instrument
         return 'instrument:' + t
     if len(parts) > 1 and all(k is not None for k in known):
