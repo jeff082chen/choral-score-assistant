@@ -87,4 +87,5 @@ def test_the_report_names_them(tmp_path):
     from test_run_report import _piece
     _piece(tmp_path); p = tmp_path / 'out' / 'export_report.json'; exp = json.load(open(p)); R.report(str(tmp_path)); assert 'Notes in the file of a voice only' not in (tmp_path / 'out' / 'report.md').read_text()
     exp['notes_in_no_line'] = [dict(bar=3, page=1, system=2, voice='S', onset='3/2', note='A4')]; json.dump(exp, open(p, 'w')); R.report(str(tmp_path))
-    assert '- bar 3 (page 1, system 2): S, beat 5/2, A4' in (tmp_path / 'out' / 'report.md').read_text()
+    assert '- bar 3 (page 1, system 2): S, beat 5/2, A4\n' in (tmp_path / 'out' / 'report.md').read_text()
+    exp['notes_in_no_line'][0]['tied'] = True; json.dump(exp, open(p, 'w')); R.report(str(tmp_path)); assert 'beat 5/2, A4, tied to a note that does not follow on' in (tmp_path / 'out' / 'report.md').read_text()

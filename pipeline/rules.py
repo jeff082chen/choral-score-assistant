@@ -380,6 +380,15 @@ register('own-note-first',
          'notes alone. In the file of the voice too an added note tied on neither breaks off nor takes away an own one of the same pitch. That file '
          'keeps both, and they are listed. Of notes that are all its own the lowest stays in one line, as before',
          thresholds=[], reads=['adopted'], evidence=['voices'], makes='mark')
+register('tied-note-no-line',
+         'a note tied on whose next note of that pitch does not follow on ends as long as it is written, and the file of the voice has it. The single lines '
+         '(a track of all.mid, a file of a divided voice) are without it: whether the voice divides, and which line sings which note, is reckoned as if it '
+         'were not there, and each of these notes is listed. '
+         '(Two ways of putting them into the lines were sent back by the check on the scores kept apart: more lines became worse than a third of those that became better. '
+         'Why it was so there has not been told to those who write the rules. On the development scores the first way, reckoning the lines with these notes, was seen to push out other '
+         'notes and to make voices divide anew; the second, putting them only where a line is empty, made 85 bars of a line better and 5 worse. So they are left out of the '
+         'lines, by decision and not because the notes are wrong: on the development scores all of them are printed)',
+         thresholds=[], reads=['adopted'], evidence=['voices'], makes='mark')
 register('rest-beside',
          'a note alone on a staff shared by several voices is sung by all of them, unless one of them rests there: where both engines read a rest of '
          'another line at the moment of the note, the voice of that line does not get the note. The rest stands above the note or below it, and that says '

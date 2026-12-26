@@ -754,8 +754,11 @@ def report(out, text=None):
     if exp.get('notes_beside_a_rest_listed'):
         L += ['', '## Notes a voice does not sing because it rests', ''] + [f'- page {x["page"]}, system {x["system"]}: {x["why"]}' for x in exp['notes_beside_a_rest_listed']]
     if exp.get('notes_in_no_line'):
-        L += ['', '## Notes in the file of a voice only', '', 'At these places a voice that divides has more notes at once than lines. The note is in the file of the voice, not in all.mid nor in the files of its lines.', '']
-        L += [f'- bar {x["bar"]} (page {x["page"]}, system {x["system"]}): {x["voice"]}, beat {Fraction(x["onset"]) + 1}, {x["note"]}' for x in exp['notes_in_no_line']]
+        L += ['', '## Notes in the file of a voice only', '', 'These notes are in the file of the voice (MIDI and mp3) and in the mp3 of all voices (all.mp3, all_with_accompaniment.mp3), but not in the MIDI files of the same name '
+              '(all.mid, all_with_accompaniment.mid) nor in the files of the lines of a divided voice (-upper, -lower, -div1 ...). Either a voice that divides has more notes at once than lines there; or, where it is marked, the note is tied to one '
+              'that does not follow on: then it is missing in all.mid also for a voice that does not divide.', '']
+        L += [f'- bar {x["bar"]} (page {x["page"]}, system {x["system"]}): {x["voice"]}, beat {Fraction(x["onset"]) + 1}, {x["note"]}' + (', tied to a note that does not follow on' if x.get('tied') else '')
+              for x in exp['notes_in_no_line']]
     if exp.get('notes_between_listed'):
         L += ['', '## Notes between two voices of one staff', ''] + [f'- page {x["page"]}, system {x["system"]}: {x["why"]}' for x in exp['notes_between_listed']]
     if exp.get('rests_missing'):

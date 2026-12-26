@@ -319,13 +319,14 @@ def first_endings(bars, said=None):
     playing_order.lengthen(bars, said)
 
 
-def flatten(bars, order, bar_events, off=()):
+def flatten(bars, order, bar_events, off=(), late=True):
     """off: the positions of the playing order at which these are silent (playing_order.resting); a tie into one ends there.
+    late: with the notes whose tie finds no partner (False for the lines of a voice, which are without them: rules, tied-note-no-line)
     -> [(start, duration, pitch)] in quarter notes on the played timeline; ties joined; plus fermata spans"""
     t = F(0); played = []
     for k, i in enumerate(order):
         played.append((t, i if k not in off else None)); t += bars[i]['L']
-    notes, open_ties, ferm = [], {}, []
+    notes, open_ties, ferm, loose = [], {}, [], []
     for t_bar, i in played:
         if i is None:
             notes += [(s0, d0, pitch) for pitch, (s0, d0) in open_ties.items()]; open_ties = {}
@@ -338,27 +339,34 @@ def flatten(bars, order, bar_events, off=()):
                     s0, d0 = open_ties.pop(pitch)
                     rec = (s0, d0 + e['dur'], pitch)
                 else:
-                    open_ties.pop(pitch, None)
+                    if pitch in open_ties:          # tied on, and the next note of that pitch is not the one it is tied to
+                        loose.append((*open_ties.pop(pitch), pitch))
                     rec = (st, e['dur'], pitch)
                 if tie:
                     open_ties[pitch] = (rec[0], rec[1])
                 else:
                     notes.append(rec)
-        # a tie that finds no partner ends where it was written
+    # A tie that finds no partner ends where it was written: at the end, and also where the pitch comes again later and is not the note it was tied to
     for pitch, (s0, d0) in open_ties.items():
         notes.append((s0, d0, pitch))
+    # (loose). If the pitch begins again before that, it ends there: one voice does not sing it twice at once, and one_at_a_time would give the later note
+    # the length of the longer one. What sounds already on that pitch is not written a second time.
+    for s0, d0, pitch in sorted(loose, key=lambda n: -n[1]) if late else ():
+        if not any(n[2] == pitch and n[0] <= s0 < n[0] + n[1] for n in notes):
+            again = min((n[0] for n in notes if n[2] == pitch and n[0] > s0), default=s0 + d0)
+            notes.append((s0, min(d0, again - s0), pitch))
     return sorted(notes), ferm, t
 
 
-def sung(bars, order, events, off=()):
+def sung(bars, order, events, off=(), late=True):
     """what flatten gives, for a voice. A tie is joined by its pitch alone, so a note the voice has besides its own (added), tied on, takes
     the place of an own note of that pitch, or the other way round, and one of them breaks off or is gone. What the own notes give by
     themselves is put back whole, for the pieces of it, and so is an added note that nothing holds (rules: own-note-first).
     This part is here only because flatten joins ties by pitch alone. Once it joins them on the same staff only, see whether it can go"""
-    notes, ferm, total = flatten(bars, order, events, off)
+    notes, ferm, total = flatten(bars, order, events, off, late)
     if not rules.on('own-note-first') or not any(e.get('added') for b in events for e in b):
         return notes, ferm, total
-    some = lambda own: flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if (n[0] in (e.get('added') or ())) != own]) for e in b] for b in events], off)[0]
+    some = lambda own: flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if (n[0] in (e.get('added') or ())) != own]) for e in b] for b in events], off, late)[0]
     held = lambda n, by: any(m[2] == n[2] and m[0] <= n[0] and n[0] + n[1] <= m[0] + m[1] for m in by)
     own, added = some(True), some(False); begins = {(n[0], n[2]) for n in own + added}
     notes = [n for n in notes if (n[0], n[2]) in begins]       # not the rest of one broken off, which would be struck again
@@ -476,9 +484,16 @@ def mark_left_out(bars, order, parts, voice_of, leaves):
         t += bars[i]['L']
 
 
-def in_no_line(bars, order, parts, voice_of, leaves):
+def late_notes(bars, order, per_voice, off=None):
+    """{voice: the notes it has whose tie finds no partner}, as played: they are in its own file, and in none of its lines (rules: tied-note-no-line)"""
+    count = lambda v, late: collections.Counter(sung(bars, order, per_voice[v], (off or {}).get(v, ()), late)[0])
+    return {v: sorted(count(v, True) - count(v, False)) for v in per_voice} if rules.on('tied-note-no-line') else {}
+
+
+def in_no_line(bars, order, parts, voice_of, leaves, late=None, numbered=None):
     """the notes of a voice that divides that none of its lines (so not all.mid either) sings when they begin, once for each place on the
-    page: at that moment the voice has more notes than lines. Its own file has them. Those that mark_left_out names are not told again
+    page: at that moment the voice has more notes than lines. Its own file has them. Those that mark_left_out names are not told again.
+    late: also these notes, of every voice, divided or not (late_notes), marked `tied`; the lines of a section with numbered parts are those of its parts
     -> [dict(bar, page, system, voice, onset, note)], in the order of the page"""
     lines = collections.defaultdict(list)
     for name, notes in leaves:
@@ -486,14 +501,20 @@ def in_no_line(bars, order, parts, voice_of, leaves):
     starts, t = [], F(0)
     for i in order:
         starts.append(t); t += bars[i]['L']
+    late = {v: {(n[0], n[2]) for n in ns} for v, ns in (late or {}).items() if ns}
+    for v, kin in (numbered or {}).items():
+        lines[v] = [n for x in kin for n in lines[x]]
     out = {}
-    for v in sorted(set(voice_of.values()), key=list(parts).index):
+    for v in sorted({*voice_of.values(), *late}, key=list(parts).index):
         for at, _, p in (n[:3] for n in parts[v]):
+            tied = (at, p) in late.get(v, ())
+            if not tied and v not in voice_of.values():
+                continue
             if any(n[2] == p and n[0] <= at < n[0] + n[1] for n in lines[v]):
                 continue
             k = max(j for j, start in enumerate(starts) if start <= at); i = order[k]; on = at - starts[k]
-            if not any(x['note'] == p and x['onset'] == on and v in x.get('left_out', []) for x in bars[i].get('between') or []):
-                out[(i, on, -p, v)] = dict(bar=i + 1, page=bars[i]['page'], system=bars[i]['system'] + 1, voice=v, onset=str(on), note=sounding(p, bars[i].get('key')))
+            if tied or (i, on, -p, v) not in out and not any(x['note'] == p and x['onset'] == on and v in x.get('left_out', []) for x in bars[i].get('between') or []):
+                out[(i, on, -p, v)] = dict(**({'tied': True} if tied else {}), bar=i + 1, page=bars[i]['page'], system=bars[i]['system'] + 1, voice=v, onset=str(on), note=sounding(p, bars[i].get('key')))
     return [out[k] for k in sorted(out)]
 
 
@@ -562,13 +583,15 @@ def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True, of
     a note of the voice's own is then left out or shorter: the lines are those of its own notes alone (rules: own-note-first).
     Of several that are all its own the lowest stays in one line. Which of those is right the pages of 001-121 do not tell: of 12
     places both notes are the voice's at 6, neither at 4, the highest at 1 and the lowest at 1.
-    notes: all the voice sings, as played; events: the same bar by bar, as build gives them"""
+    notes: all the voice sings, as played; events: the same bar by bar, as build gives them.
+    The notes whose tie finds no partner are in none of them (rules: tied-note-no-line)"""
     def lines(ns):
         got = (split_divisi(ns, crossed, sure) if divide else None) or [ns]
         return got if len(got) > 1 or not overlaps(ns) else lines_of(ns, 1)
+    late = not rules.on('tied-note-no-line')
     if not rules.on('own-note-first') or not any(e.get('added') for i in order for e in (events[i] if events else ())):
-        return lines(notes)
-    without = lambda out: lines(flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if n[0] not in e[out]]) for e in b] for b in events], off)[0])
+        return lines(flatten(bars, order, events, off, late)[0] if events and not late else notes)
+    without = lambda out: lines(flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if n[0] not in e[out]]) for e in b] for b in events], off, late)[0])
     own, got = without('added'), without('unsure')
     held = lambda n: any(m[2] == n[2] and m[0] <= n[0] and n[0] + n[1] <= m[0] + m[1] for g in got for m in g)
     return got if all(held(n) for l in own for n in l) else own
@@ -1162,11 +1185,11 @@ def main():
                                     for x in written_at(overlaps(parts[v]), bars, order)]
     for x in rep['two_notes_in_one_line']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}{playing_order.nth_time(x)}): {x["voice"]} holds two notes at once', file=sys.stderr)
-    omitted = in_no_line(bars, order, parts, voice_of, leaves)
+    omitted = in_no_line(bars, order, parts, voice_of, leaves, late_notes(bars, order, per_voice, off), numbered)
     if omitted:
         rep['notes_in_no_line'] = omitted
         for x in omitted:
-            print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} has more notes at once than lines; {x["note"]} on beat {F(x["onset"]) + 1} is in the file of the voice only', file=sys.stderr)
+            print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} {"has a note tied to one that does not follow on" if x.get("tied") else "has more notes at once than lines"}; {x["note"]} on beat {F(x["onset"]) + 1} is in the file of the voice only', file=sys.stderr)
     rep['systems_joined_by_hand'] = [dict(page=x['page'], system=x['system'] + 1, of=x['joined_by_hand']) for x in fused['systems'] if x.get('joined_by_hand')]
     # the playing order, where the user set it or the pages print words about it: how it is played, what is not followed
     left = playing_order.unanswered(voices.get('directions'), answers.get('order'))
