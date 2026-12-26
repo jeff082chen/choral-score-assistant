@@ -491,7 +491,14 @@ register('verses-numbered',
          'the second 1 or 2 more (verses of odd numbers under one staff and even ones under the other are printed so); after that some may be missing, as they are when one is not read '
          '(on the pieces with a page record 3 of 3 such pieces are found and nothing else. The way was changed twice after these had been seen, so that is no test: '
          'how many are missed elsewhere is not known)',
-         thresholds=[('left', 1, 'staff spacing: how far the numbers may stand apart from left to right', UNMEASURED)],
+         thresholds=[('left', 1, 'staff spacing: how far the numbers may stand apart from left to right', UNMEASURED),
+                     ('before', 2, 'staff spacing: how far the numbers may stand to the left of the bar they belong to', UNMEASURED)],
+         reads=['adopted'], evidence=['page-text', 'voices', 'answers'], makes='prompt')
+register('verses-repeated',
+         'more than two numbered verses (verses-numbered) in the bars of a repeat that was read: it is played twice, and the user is asked whether it is sung once for each verse, '
+         'with the last number read put into the line to copy. Where only odd or only even verses stand there, or the last number does not stand in line with the others, the number is left open. Without an answer nothing is changed '
+         '(set after the result had been seen, on two scores, not tested: 7 repeats with numbered verses, the last number right at all 7, 5 of them have more than two)',
+         thresholds=[('even', 0.5, 'height from one verse to the next: how far a number may stand from its place in the row', UNMEASURED)],
          reads=['adopted'], evidence=['page-text', 'voices', 'answers'], makes='prompt')
 register('direction-who',
          'a name of a voice printed over a staff inside a line of music says that somebody else sings from there, or joins: where the staff is not given to '

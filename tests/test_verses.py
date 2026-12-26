@@ -80,3 +80,61 @@ def test_the_staff_with_more_numbers_stands_for_its_system():
     s = systems(); v = voices(); v['systems'][0]['staves'][1] = dict(role='voice', voices=['A'])
     for a, b in (((1, 2), (1, 2, 3)), ((1, 2, 3), (1, 2))):
         d, = open_(words(*under(*a), *under(*b, top=360)), s, v=v); assert d['numbers'] == [1, 2, 3]
+
+
+# ---- under a repeat that was read (rules: verses-repeated)
+
+def repeated(w, order=None, v=None, repeats=((1, 3),), wide=100):
+    """the questions where bars 2-4 of the first system are repeated; a bar is `wide` pixels wide, from x 100"""
+    s = systems(); starts, ends = {a for a, _ in repeats}, {b for _, b in repeats}
+    for i, x in enumerate(s):
+        x['repeats'] = [(4 * (4 * i + c in starts), 4 * (4 * i + c in ends)) for c in range(4)]; x['extents'] = [(100 + wide * c, 100 + wide * (c + 1)) for c in range(4)]
+    v = dict(v or voices(), directions=P.printed(w, s))
+    return [q for q in questions.find(dict(systems=s), v, dict(order=order) if order else {}) if 'verses' in q['note']], s
+
+
+shown = lambda q: (lambda p: (p['copy'], p['lines']))(questions.asked_as(q, {}, {}))
+
+
+def test_more_than_two_verses_under_a_repeat_are_asked_about_with_a_line_that_is_understood():
+    (q,), s = repeated(words(*under(1, 2, 3)))
+    assert shown(q) == (['repeat 2-4 x3'], ['?']) and 'Without an answer it is played twice' in q['note'] and 'numbers read: 1. 2. 3. The files' in q['note']
+    out = {}; told, bad, _ = P.take('repeat 2-4 x3', s, out); assert told and not bad
+    assert repeated(words(*under(1, 2, 3)), order=out['order'])[0] == [] == repeated(words(*under(1, 2)))[0]         # answered; two verses are sung as it is played
+    v = voices(); v['systems'][0]['staves'][0] = dict(role='keyboard', voices=[]); assert repeated(words(*under(1, 2, 3)), v=v)[0] == []
+
+
+def test_a_verse_that_was_not_read_leaves_its_gap_and_the_last_number_counts():
+    (q,), _ = repeated(words(('1.', 200, 160), ('2.', 200, 170), ('5.', 200, 200))); assert shown(q)[0] == ['repeat 2-4 x5']
+
+
+@pytest.mark.parametrize('more', [('9.', 200, 285), ('8.', 200, 215), ('4.', 200, 270)])
+def test_a_number_out_of_line_with_the_verses_is_not_offered_to_be_copied(more):
+    (q,), _ = repeated(words(*under(1, 2, 3, step=10), more)); assert shown(q) == ([], ['repeat 2-4 xN'])
+
+
+@pytest.mark.parametrize('beside', [('12', 200, 150), ('25.', 180, 160), ('3', 200, 200), ('4.', 260, 190), ('4', 200, 190), ('4.', 200, 110), ('13.', 200, 90)])
+def test_numbers_of_bars_pages_and_fingers_beside_the_verses_are_no_verses(beside):
+    (q,), _ = repeated(words(*under(1, 2, 3, step=10), beside)); assert shown(q)[0] == ['repeat 2-4 x3']
+    assert repeated(words(*under(1, 2, step=10), beside))[0] == []
+
+
+def test_only_odd_verses_or_more_than_can_be_answered_leave_the_number_open():
+    for ns in ((1, 3, 5), tuple(range(1, 12))):
+        (q,), _ = repeated(words(*under(*ns, step=8) if ns[1] == 2 else [(f'{n}.', 200, 160 + 8 * n) for n in ns])); assert shown(q) == ([], ['repeat 2-4 xN']), ns
+
+
+def test_the_verses_belong_to_the_repeat_whose_bars_they_stand_in():
+    w = words(*under(1, 2, 3, x=195)); (q,), _ = repeated(w, repeats=((0, 0), (1, 3))); assert shown(q)[0] == ['repeat 2-4 x3']        # a little to the left of their bar
+    assert repeated(words(*under(1, 2, 3, x=110)))[0] == []                                                                          # before the repeat
+    (q,), _ = repeated(words(*under(1, 2, 3), *under(1, 2, 3, 4, top=560)), repeats=((1, 3), (4, 7))); assert shown(q)[0] == ['repeat 2-4 x3', 'repeat 5-8 x4'] and 'one line for each' in q['note']
+
+
+def test_without_the_rule_nothing_is_asked_about_a_repeat(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', rules.SKIP | {'verses-repeated'}); assert repeated(words(*under(1, 2, 3)))[0] == []
+
+
+def test_a_staff_with_its_verses_in_line_does_not_vouch_for_a_number_out_of_line_under_another():
+    v = voices(); v['systems'][0]['staves'][1] = dict(role='voice', voices=['A'])
+    (q,), _ = repeated(words(*under(1, 2, 3, step=10), *under(1, 2, 3, 4, step=10, top=360)), v=v); assert shown(q)[0] == ['repeat 2-4 x4']
+    (q,), _ = repeated(words(*under(1, 2, 3, step=10), *under(1, 2, 3, step=10, top=360), ('9.', 200, 395)), v=v); assert shown(q) == ([], ['repeat 2-4 xN'])

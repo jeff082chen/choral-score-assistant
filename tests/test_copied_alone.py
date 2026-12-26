@@ -52,8 +52,13 @@ def words(*ds, repeats=()):
     return lambda ss, v, _: playing_order.asked([dict(dict(page=1, text=d['kind']), **d) for d in ds], ss, list(repeats), None)[0]['parts']
 
 
+def all_verses(ss, v, _):
+    q, = playing_order.verses_repeated_asked([dict(page=1, system=0, text='1. 2. 3.', first=0, last=1, times=3)], ss); return q['parts']
+
+
 asked_as = lambda q: lambda ss, v, _: questions.asked_as(dict(q, note='n', page=1), ss[0], {})
 CASES = {
+    'all the verses of a repeat': (all_verses, 1),
     'names, every system': (names(('', {0: 'T'})), 1), 'names, one system': (names((' p1 s2', {0: 'T', 1: 'piano'})), 1), 'the answer given before': (given, 2),
     'the end of a repeat': (end_of_repeat, 1), 'an 8 under the clef': (eights, 2), 'one staff': (asked_as(dict(kind='one staff', count=(1, 2))), 1),
     'no words': (asked_as(dict(kind='no words', voice='A', bars=[(1, 2)], number=1, staff=1)), 1), 'who sings': (over((2, 1, 10, 'Tenor'), (2, 1, 700, 'Alto')), 1),
@@ -92,4 +97,4 @@ def test_a_line_that_is_refused_alone_is_explained_with_the_other_one(tmp_path, 
 def test_every_place_that_offers_lines_to_copy_has_a_case_here():
     """a new kind of question with a line to copy belongs into CASES (questions.py has one more, whole=True of the notice about pages cut wrong, which offers no line)"""
     src = {f: open(os.path.join(HERE, '..', 'pipeline', f)).read() for f in os.listdir(os.path.join(HERE, '..', 'pipeline')) if f.endswith('.py') and f != 'export.py'}
-    assert {f: n for f, s in src.items() if (n := len(re.findall(r'\], whole=|copy=copy\)', s)))} == {'questions.py': 7, 'names_over.py': 1, 'playing_order.py': 2}
+    assert {f: n for f, s in src.items() if (n := len(re.findall(r'\], whole=|copy=copy\)', s)))} == {'questions.py': 7, 'names_over.py': 1, 'playing_order.py': 3}

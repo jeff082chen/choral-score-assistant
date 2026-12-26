@@ -645,14 +645,22 @@ def verses(words_by_page, systems):
             at = [(w[2], (w[3] + w[5]) / 2, number(w[0])) for w in words_by_page.get(s['page']) or [] if number(w[0]) and lo < (w[3] + w[5]) / 2 and (hi is None or (w[3] + w[5]) / 2 < hi)]
             read = st.get('lyric_text') or {}
             at += [(x['x0'], sum(band) / 2, number(x['text'])) for band, line in zip(read.get('bands') or [], read.get('lines') or []) for x in line or [] if number(x['text'])]
-            best = []
+            best, left = [], None
             for x0, _, _ in at:
                 n = list(dict.fromkeys(v for _, v in sorted({(round(y / sp), v) for x, y, v in at if abs(x - x0) < rules.value('verses-numbered', 'left') * sp})))
                 if len(n) > max(1, len(best)) and n[0] in (1, 2) and n[1] - n[0] in (1, 2) and n == sorted(n):
-                    best = n
-            if best:
-                out.append(dict(kind='verses', page=s['page'], system=si, staff=k, numbers=best, text=' '.join(f'{n}.' for n in best)))
+                    best, left = n, x0; high = {v: y / sp for x, y, v in at if abs(x - x0) < rules.value('verses-numbered', 'left') * sp}
+            if best:        # the bar they stand in: that of the notes behind them, whose first may lie a little to the right of them
+                col = max([c for c, (a, _) in enumerate(s.get('extents') or []) if a <= left + rules.value('verses-numbered', 'before') * sp] or [0])
+                out.append(dict(kind='verses', page=s['page'], system=si, staff=k, col=col, numbers=best, even=evenly(best, high), text=' '.join(f'{n}.' for n in best)))
     return out
+
+
+def evenly(numbers, high):
+    """whether the numbers stand as far below each other as they are apart, so that the last is the number of a verse too and not one of a page or a bar
+    that stands further down. high: {number: its height}; a verse that was not read leaves a gap of its own height"""
+    step = min((high[b] - high[a]) / (b - a) for a, b in zip(numbers, numbers[1:]))
+    return all(abs(high[n] - high[numbers[0]] - (n - numbers[0]) * step) < rules.value('verses-repeated', 'even') * step for n in numbers)
 
 
 def verses_open(directions, systems, voices, repeats, order):
@@ -665,6 +673,49 @@ def verses_open(directions, systems, voices, repeats, order):
             if not any(a <= bars[-1] and bars[0] <= b for a, b in [*repeats, *said]) and len(d['numbers']) > len(out.get(d['system'], d | dict(numbers=[]))['numbers']):
                 out[d['system']] = d
     return [out[k] for k in sorted(out)]
+
+
+def verses_repeated(directions, systems, voices, repeats, order):
+    """the repeats under which more verses are numbered than the two times they are played, and of which the user has said nothing yet
+    (rules: verses-repeated): [dict(page, system, text, first, last: bars from 0, times: the last verse, or None where the numbers do not say how often)]"""
+    if not rules.on('verses-repeated'):
+        return []
+    at = {k: i for i, k in enumerate(slots(systems))}; found = collections.defaultdict(list)
+    said = [(at[x['from']], at[x['to']]) for x in (order or {}).get('times') or [] if x['from'] in at and x['to'] in at]
+    for d in directions or []:
+        if d['kind'] == 'verses' and voices['systems'][d['system']]['staves'][d['staff']]['role'] == 'voice':
+            s = systems[d['system']]; bar = at[f'p{s["page"]}.s{s["system"]}.b{d["col"]}']
+            for a, b in repeats:
+                if a <= bar <= b and not any(x <= b and a <= y for x, y in said):
+                    found[a, b].append(d)
+    out = []
+    for (a, b), ds in sorted(found.items()):
+        ns = {n for d in ds for n in d['numbers']}; most = max(ns)
+        if most > 2:
+            # only odd or only even verses stand there, the last number is out of line, or more than can be answered: how often it is sung is for the user to say
+            sure = any(n + 1 in ns for n in ns) and most <= MOST_TIMES and any(d['even'] for d in ds if d['numbers'][-1] == most)
+            out.append(dict(page=ds[0]['page'], system=ds[0]['system'], text=max(ds, key=lambda d: (d['numbers'][-1], len(d['numbers'])))['text'], first=a, last=b, times=most if sure else None))
+    return out
+
+
+def verses_repeated_asked(open_, systems):
+    """the questions about them: one with the lines to copy, and one where the number is left open"""
+    qs = []
+    for xs in ([x for x in open_ if x['times']], [x for x in open_ if not x['times']]):
+        if not xs:
+            continue
+        sure = bool(xs[0]['times']); lines = [f'repeat {x["first"] + 1}-{x["last"] + 1} x{x["times"] or "N"}' for x in xs]; many = len(xs) > 1
+        here = [f'Numbered verses stand under the notes of a repeat, more than two: '
+                + '; '.join(f'bars {x["first"] + 1}-{x["last"] + 1} (from page {x["page"]}), numbers read: {x["text"].rstrip(".")}' for x in xs) + '.',
+                f'The files play {"these repeats" if many else "this repeat"} twice.', 'Some of the numbers may not have been read: please compare the last one with the page.' if sure else
+                'The numbers do not say how often it is sung.']
+        none = f'Without an answer {"they are" if many else "it is"} played twice.'; each = ' (one line for each)' if many else ''
+        n = 'x and the number behind it: how often it is sung in all, once for each verse. Write another number if you sing fewer verses or the page has more.' if sure else \
+            'N: how often it is sung in all, once for each verse.'
+        qs.append(dict(kind='playing order', system=xs[0]['system'], page=xs[0]['page'],
+                       note=f'{" ".join(here)} If all verses are sung, answer{each} {", ".join(chr(34) + x + chr(34) for x in lines)}. {n} {none} {COUNTED}',
+                       parts=parts(f'Are all the verses of {"these repeats" if many else "this repeat"} sung?', here, lines, [n, none], whole=sure)))
+    return qs
 
 
 def verses_asked(open_, systems):

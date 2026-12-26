@@ -193,5 +193,8 @@ def test_words_about_the_playing_order_are_asked_about_and_said_in_the_report(tm
     order = dict(times=[{'from': 'p1.s0.b1', 'to': 'p1.s0.b1', 'times': 3}], jumps=[dict(after='p1.s0.b1', to='p1.s0.b0', stop='p1.s0.b0', repeats=False)])
     md, exp, report = run_all(tmp_path / 'b', monkeypatch, words, dict(order=order))
     assert 'were read' not in md and 'in this order: 1-2, 2, 2, 1.' in report and 'not taken (the convention)' in report and 'not followed' not in report
+    # three verses under the repeat
+    md, exp, report = run_all(tmp_path / 'd', monkeypatch, [(f'{n}.', 90, 560, 290 + 20 * n, 575, 300 + 20 * n) for n in (1, 2, 3)], dict(systems={'p1.s0': dict(staves=['S'])}))
+    assert '\nrepeat 2-2 x3\n' in md and '"1. 2. 3." is printed and not followed' in report
     # no words, no answer: nothing is said
     assert 'playing_order' not in run_all(tmp_path / 'c', monkeypatch)[1]
