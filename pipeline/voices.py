@@ -75,7 +75,9 @@ def clean(t):
 
 def label_voices(text):
     """printed staff name -> list of voices it names ([] = unknown, None = an instrument). A number printed with
-    the name belongs to it (A1, Tenor 2); after a one-letter name, l / I and Z are a badly read 1 and 2."""
+    the name belongs to it (A1, Tenor 2); after a one-letter name, l / I and Z are a badly read 1 and 2.
+    A Roman number set apart from the name (Soprano II, S.II) is one too, its strokes often read as l, | or !."""
+    text = re.sub(r'(?<=[A-Za-zà-ÿ])(?:\.\s*|\s+)([Il|!]{1,3})\.?', lambda m: str(len(m.group(1))), text)
     toks = [clean(t) for t in re.split(r'[\s/&,+]+|\band\b', text) if clean(t)]
     if any(re.match(INSTRUMENT_NAMES, t) for t in toks):
         return None
