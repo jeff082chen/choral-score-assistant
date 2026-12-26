@@ -796,6 +796,9 @@ def assign(fused, info):
                     dict(role='voice', voices=[solo[si][k]]) if k in solo[si] else
                     dict(role=role[(si, k)] if role[(si, k)] != 'voice' else 'instrument', voices=[])
                     for k in range(len(s['staves']))])
+        for r, x in zip(info[si]['staves'], out[-1]):       # a name no rule touched is on record too, so that every sung staff tells where its name is from
+            if x['role'] == 'voice' and not any(d['field'] == 'voices' for d in r.get(decisions.KEY, [])):
+                layout_note(r, 'name-printed', 'voices', None, x['voices']); r[decisions.KEY][-1]['read'] = r['label']
     return out, names_seen, flags
 
 

@@ -26,12 +26,13 @@
 | names-completed | 名稱最全的系統裡沒印名稱的行，補上名稱 | piece_voices | 沒有 | 25／8 |
 | names-by-clef | 全曲沒印名稱，照譜號和位置命名；兩行合唱分成 S+A、T+B | piece_voices | 沒有 | 18／7 |
 | name-without-number（關閉） | 全曲有編號時，沒編號的名字不用 | voices | 沒有 | 2／0 |
+| name-printed | 照印的名稱，沒有規則改過；只記錄來源和原文 | voices | 新紀錄 | 見下 |
 | names-of-the-piece | 行數和全曲名單相同，照名單 | voices | 沒有 | 46／15 |
 | names-in-order | 一部分行有名字，其餘照次序接 | voices | 沒有 | 8／0 |
 | names-spread | 行數和名單不同，照譜號分配 | voices | 沒有 | 17／13 |
 
 - illustration-aside、one-staff-aside：整個系統判為不奏時，融合就把它留在曲子之外（`fused.json` 的 `set_aside`）；它的紀錄在 `decisions.json` 各次融合裡，不在 `voices.json`。
-- 同一系統每一行都印了名稱時，照印的用，沒有改變，所以沒有紀錄。
+- 名稱照印的用、沒有任何規則改過時，記一筆 name-printed，`read` 是讀到的原文。所以每一行人聲至少有一筆紀錄說明名稱從哪裡來。
 - keyboard-wordless、name-without-number 預設關閉：兩組 232 首沒有作用，或被後面的規則蓋住，從來沒有被真譜驗證過。程式和例子測試都留著，遇到需要它的譜，用 CSA_USE_RULES 打開再量。第四輪之後仍然沒有作用，再提刪除。
 - solo-numbered、instrument-named 同樣沒有作用，仍然開著。
 - 紀錄記的是第一條成立的規則。同一行可能還有別條也成立，所以關掉紀錄寫的那一條，不保證結果改變：033 第 2 頁第 1 個系統兩條都成立，關掉 illustration-aside，改由 one-staff-aside 留在曲外，並記自己的名字。

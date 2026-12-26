@@ -533,6 +533,8 @@ register('names-by-clef',
 register('name-without-number', 'a name without a number in a piece whose voices of that name are numbered does not say which one it is: it is not used',
          thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout',
          off='without effect on 232 scores, or covered by the rules after it (measured 2026-12-26), so never tried on a real page: out of use until a score needs it, then to be measured again')
+register('name-printed', 'the name printed before a staff is the voice that sings it, where no other rule had a reason to change it; the record keeps the words as they were read',
+         thresholds=[], reads=[], evidence=['page-text'], makes='layout', departs='it cannot be left out: it changes nothing, it only says where the name is from')
 register('names-of-the-piece', 'a system with as many voice staves as the piece has takes the voices of the piece in their order, unless every staff is named in print',
          thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout', departs='it cannot be left out: every voice staff needs a voice')
 register('names-in-order', "in a system with fewer staves the named ones fix the place, and the others take the piece's voices between them that suit their clef",
