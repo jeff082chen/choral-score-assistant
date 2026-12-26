@@ -12,7 +12,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def passes(root, tests):
     """whether these tests pass there; what stops them from running at all is an error, not a change that was noticed"""
-    r = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-x', '-p', 'no:cacheprovider', *tests], cwd=root, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    # Python takes a compiled file for the source where time (to the second) and size are the same: a change like "x + 1" -> "x + 2"
+    # would not be run, or the change before it would be. None is written, and what a test left there goes.
+    for d, _, _ in list(os.walk(root)):
+        if os.path.basename(d) == '__pycache__':
+            shutil.rmtree(d)
+    r = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-x', '-p', 'no:cacheprovider', *tests], cwd=root, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'})
     if r.returncode not in (0, 1):
         sys.exit(f'the tests did not run (pytest {r.returncode}):\n{r.stdout[-1500:]}{r.stderr[-500:]}')
     return r.returncode == 0
