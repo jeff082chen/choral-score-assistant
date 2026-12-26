@@ -26,11 +26,22 @@ LINES = ['tempo N', 'tempo = N', 'repeat A-B x2', 'repeat 3-6 xN', 'repeat 3-B x
 def test_a_line_with_a_letter_left_in_is_not_used_and_that_is_told(tmp_path, monkeypatch, capsys, line):
     got, out, asked = heard(tmp_path, monkeypatch, capsys, line); x = stand_in(line)
     assert x and not asked and not any(got.get(k) for k in ('systems', 'order', 'rests', 'joins', 'settings', 'notes')) and not got['confirmed']
-    assert f'NOT understood: NOT APPLIED: "{line}" has {x} where a {"name" if x == NAME_HERE else "number"} belongs' in out and 'nothing' in out.split('What this answer changes')[1]
+    assert f'NOT understood: NOT APPLIED: "{line}" {"has NAME where a name belongs" if x == NAME_HERE else f"has the letter {x} where a number is needed"}' in out and ('Rehearsal letters' in out) == (x != NAME_HERE) and 'nothing' in out.split('What this answer changes')[1]
 
 
 def test_the_forms_the_model_is_given_are_all_looked_at():
     assert len(FORMS) >= 12 and any(NAME_HERE in x for x in FORMS) and '{name}' not in answer.FORMS and '{name}' not in '\n'.join(questions.GENERAL)
+
+
+def test_the_question_is_still_open_after_a_line_that_was_not_used(tmp_path, monkeypatch, capsys):
+    from test_names_asked import flag
+    from test_questions_page import page
+    md = page(tmp_path, monkeypatch, flags=[flag(uncertain=True)]); monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), 'L1: NAME, A, T\nbar A is N bars of rest']); capsys.readouterr(); answer.main()
+    out = capsys.readouterr().out; assert out.count('NOT understood: NOT APPLIED') == 2
+    monkeypatch.setattr(sys, 'argv', ['questions.py', str(tmp_path / 'job.json'), '--out', str(tmp_path / 'out')])
+    with pytest.raises(SystemExit) as end:
+        questions.main()
+    assert end.value.code == 3 and '## 1. layout: page 1, system 1' in (tmp_path / 'out' / 'questions.md').read_text()
 
 
 def test_the_other_lines_are_used(tmp_path, monkeypatch, capsys):

@@ -165,7 +165,7 @@ def test_nothing_in_what_only_informs_can_be_copied_as_an_answer(tmp_path, monke
         if text.strip():
             got, told = said(text); assert got == {}, text
             if 'page P' in text or 'systems A+B' in text:       # the lines with the letters are refused, and all the others are left to the model word for word
-                assert 'where a number belongs' in told and all(one(x) in one(''.join(read)) for x in text.splitlines() if x.strip() and 'page P' not in x and 'systems A+B' not in x and x.strip() != 'A+B')
+                assert 'where a number is needed' in told and all(one(x) in one(''.join(read)) for x in text.splitlines() if x.strip() and 'page P' not in x and 'systems A+B' not in x and x.strip() != 'A+B')
             else:
                 assert one(text) in one(read[0]), text
     said('page 2 systems 1+2 are one system'); assert not any('systems 1+2' in x for x in read)         # and such a line would have been taken

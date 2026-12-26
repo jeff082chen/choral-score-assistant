@@ -27,8 +27,9 @@ def without_stand_ins(said):
     for line in said.split('\n'):
         x = stand_in(line)
         if x:
-            what = 'name' if x == NAME_HERE else 'number'
-            bad.append(f'"{line.strip()}" has {x} where a {what} belongs. The line is not used: please write the {what} in place of {x}')
+            need = f'has {x} where a name belongs. The line is not used: please write the name in place of {x}' if x == NAME_HERE else \
+                f'has the letter {x} where a number is needed. The line is not used: please write the number (of the bar, system or page). Rehearsal letters cannot be looked up yet, so give the bar number'
+            bad.append(f'"{line.strip()}" {need}')
         else:
             kept.append(line)
     return bad, '\n'.join(kept)
