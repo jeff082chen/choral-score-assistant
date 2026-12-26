@@ -64,6 +64,7 @@ FORMS = {
     'rests': (dict, lambda k, v: _text(_BAR)(k) and _made({}, {x: _whole() for x in ('before', 'after', 'is')})(v), '"p3.s1.b2": {"before": 16}'),
     'octaves': (dict, lambda k, v: _text(_SYSTEM)(k) and isinstance(v, dict) and all(_text(r'\d+')(n) and d in (-1, 0) and not isinstance(d, bool) for n, d in v.items()),
                 '"p3.s1": {"0": -1}, the staves of a system counted from 0: -1 an octave lower, 0 as written'),
+    'lengths': (dict, lambda k, v: _text(_BAR)(k) and type(v) is int and v == 8, '"p3.s1.b2": 8'),
     'voices': (dict, lambda k, v: _made(dict(kind=lambda x: x in KINDS), dict(group=_any_text, bars=_text(f'(?:{_RANGES})?'), timbre=_any_text))(v),
                f'"S": {{"kind": one of {", ".join(KINDS)}, "group": "", "bars": "", "timbre": ""}}'),
     'groups': (dict, lambda k, v: _list(_text())(v), '"choir 1": ["S1", "A1"]'),

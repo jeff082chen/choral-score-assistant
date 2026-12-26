@@ -1,0 +1,130 @@
+"""Bars that are twice as long as they are taken to be, because double whole notes (breves) are printed in them.
+
+homr reads a breve as a whole note and Audiveris mostly reads nothing. Where most staves of a bar hold one, the bar is taken to be four
+quarters long, though the staff that moves fills eight. Such bars are put to the user in one question (rules: breve-asked), and nothing is
+changed without an answer. The answer, "bars 12-13, 20 are 8 beats long", is kept by place in answers.json:
+
+  "lengths": {"p2.s1.b0": 8}
+
+fuse.py takes that length for the bar in place of the one the staves show; a whole note alone in it is then a breve (rules: breve)."""
+import re
+from fractions import Fraction as F
+import bars as BAR
+import playing_order, rules
+
+LONG = 8            # quarters: the only length an answer can give a bar
+
+
+def _end(events):
+    return max([F(e['onset']) + F(e['dur']) for e in events or []], default=F(0))
+
+
+def _notes(events):
+    return sum(not e['rest'] for e in events or [])
+
+
+def _is_one(staff):
+    """whether a staff's bar can hold a breve: homr reads one whole note or rest and nothing else, Audiveris no note"""
+    h, a = BAR.reading(staff, 'homr') or [], BAR.reading(staff, 'audiveris') or []; whole = rules.value('breve', 'whole')
+    return len(h) == 1 and F(h[0]['onset']) == 0 and F(h[0]['dur']) == whole == _end(BAR.adopted(staff)) and not _notes(a) and _end(a) in (0, LONG)
+
+
+def found(systems):
+    """the bars taken to be four quarters long in which a staff with two notes or more fills eight and every other staff that holds anything
+    can hold a breve -> [(system, bar of the system)]"""
+    out = []
+    for si, s in enumerate(systems) if rules.on('breve-asked') and rules.on('breve') else ():
+        for c in [c for c, L in enumerate(s.get('lengths') or []) if F(L) == rules.value('breve', 'whole')]:
+            bars = [st['bars'][c] for st in s['staves'] if c < len(st.get('bars') or [])]
+            filled = [_notes(BAR.adopted(b)) > 1 and _end(BAR.adopted(b)) == LONG for b in bars]; rest = [b for b, f in zip(bars, filled) if not f and _end(BAR.adopted(b))]
+            if any(filled) and rest and all(map(_is_one, rest)):
+                out.append((si, c))
+    return out
+
+
+def listed(ns):
+    """[4, 12, 13] -> '4, 12-13'"""
+    out = []
+    for n in sorted(ns):
+        if out and out[-1][1] == n - 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return ', '.join(str(a) if a == b else f'{a}-{b}' for a, b in out)
+
+
+def asked(systems):
+    """the question about them: one for the piece"""
+    at = found(systems)
+    if not at:
+        return []
+    no = playing_order.numbers(systems); ns = [no[si][c] for si, c in at]; many = len(ns) > 1; these, si = 'these bars' if many else 'this bar', at[0][0]
+    answer = f'bar{"s" * many} {listed(ns)} {"are" if many else "is"} {LONG} beats long'
+    here = [f'In {"bars" if many else "bar"} {listed(ns)} one staff fills 8 beats, and every other staff that is not empty was read as one whole note or rest (4 beats).',
+            'A double whole note (a whole note with one or two upright lines at each side) is read as a whole note by this program.',
+            f'The files take {these} to be 4 beats long: the notes of the staff that moves run on into the next bar.']
+    case = f'If double whole notes are printed in {"them" if many else "it"}, this is the line' + ('; leave out the bars where they are not' if many else '')
+    none = f'Without an answer {these} stay{"s" * (not many)} 4 beats long.'
+    return [dict(kind='bar length', system=si, page=systems[si]['page'], bar=ns[0], note=f'{" ".join(here)} If double whole notes are printed there, answer "{answer}". {none} {playing_order.COUNTED}',
+                 parts=playing_order.parts(f'Are double whole notes (8 beats) printed in {these}?', here, [answer], [f'{case}.', none], whole=True))]
+
+
+_LIST = r'(?P<bars>\d+(?:\s*(?:-|–|to|到|至)\s*\d+)?(?:\s*(?:,|，|、|\band\b|和)\s*\d+(?:\s*(?:-|–|to|到|至)\s*\d+)?)*)'
+_SAID = [re.compile(r'(?i)(?<![A-Za-z])bars?\s+' + _LIST + r'\s+(?:is|are)\s+(?P<n>\d+)\s+beats\s+long(?![A-Za-z])'),
+         re.compile(r'第\s*' + _LIST + r'\s*小節\s*(?:都)?是\s*(?P<n>\d+)\s*拍長?')]
+
+
+def take(said, systems, out):
+    """what the user wrote about the length of bars:
+        bars 12-13, 20 are 8 beats long       (第 12-13、20 小節是 8 拍)
+    8 is the only length that can be given; 4 takes it back. -> ([understood], [what could not be placed], the answer without them)"""
+    told, bad, at = [], [], playing_order.slots(systems)
+
+    def one(m):
+        what = ' '.join(m.group(0).split()); n = int(m.group('n')); ns = []
+        for a, b in re.findall(r'(\d+)(?:\s*(?:-|–|to|到|至)\s*(\d+))?', m.group('bars')):
+            ns += range(int(a), int(b or a) + 1) if int(b or a) >= int(a) else [0]
+        gone = [x for x in ns if not 1 <= x <= len(at)]; put_in = [x for x in ns if x not in gone and re.search('[<>]', at[x - 1])]; have = out.get('lengths') or {}
+        why = (f'no such bar in this piece (it has {len(at)} bars as counted here)' if gone else f'bar {put_in[0]} is itself a bar of rest an answer put in' if put_in else
+               f'a bar can be made {LONG} beats long, and no other length' if n not in (4, LONG) else
+               'nothing was said of the length of these bars before, so nothing is taken back' if n == 4 and not any(at[x - 1] in have for x in ns) else None)
+        if why:
+            bad.append(f'{what}: {why}'); return ' '
+        for x in ns:
+            if n == LONG:
+                out.setdefault('lengths', {})[at[x - 1]] = LONG
+            else:
+                have.pop(at[x - 1], None)
+        told.append(f'bar{"s" * (len(ns) > 1)} {listed(ns)}: ' + (f'{LONG} beats long' if n == LONG else 'as long as read'))
+        return ' '
+    for pat in _SAID:
+        said = pat.sub(one, said)
+    return told, bad, said
+
+
+def changed(before, after, systems):
+    """what an answer changes, for the reply (was_is.py)"""
+    a, b = (x.get('lengths') or {} for x in (before, after)); at = playing_order.slots(systems); out = []
+    for ks, text in (([k for k in b if k not in a], f'as read -> {LONG} beats long'), ([k for k in a if k not in b], f'{LONG} beats long -> as read')):
+        ns = [at.index(k) + 1 for k in ks if k in at]
+        out += [f'bar{"s" * (len(ns) > 1)} {listed(ns)}, length: {text}'] if ns else []
+    return out
+
+
+def reported(lengths, at):
+    """the lines of report.md about them; at: the bars of the piece (playing_order.slots)"""
+    ns = sorted(at.index(k) + 1 for k in lengths); many = len(ns) > 1
+    return [f'- bar{"s" * many} {listed(ns)}: {LONG} beats. "bar {ns[0]} is 4 beats long" takes it back for bar {ns[0]}.']
+
+
+# the form of such an answer for the local model (answer.in_forms): shown to it only where the question was asked
+FORM = '''  bars A-B, C are 8 beats long               double whole notes (breves) are printed in these bars. Only where the user says so: "yes" to the question
+                                             about them means every bar it lists, and with "except bar C" every one but C. If the user
+                                             says they are ordinary whole notes, the form is ""
+'''
+
+
+def said_of(answers, page, system):
+    """the bars of a system whose length the user gave, from 0"""
+    m = [re.fullmatch(r'p(\d+)\.s(\d+)\.b(\d+)', k) for k in (answers or {}).get('lengths') or {}]
+    return {int(x.group(3)) for x in m if (int(x.group(1)), int(x.group(2))) == (page, system)}

@@ -475,3 +475,14 @@ def test_old_joins_are_written_as_the_staves_of_the_groups_they_named():
     sts = [staff(100 + 60 * k) for k in range(5)]
     told = fuse.joins_of({'joins': new}, 5)
     assert fuse.hand_joined([[0, 1], [2], [3, 4]], told, sts, sts)[0] == [[0, 1], [2, 3, 4]]
+
+
+def test_the_length_the_user_gave_a_bar_holds_there_and_nowhere_else(tmp_path, monkeypatch):
+    import cv2, numpy as np
+    (tmp_path / 'pages').mkdir(); cv2.imwrite(str(tmp_path / 'pages' / 'p-001.png'), np.full((400, X1 + 50), 255, np.uint8)); sts = [staff(100), staff(160)]
+    for name in ('read_audiveris', 'read_homr'):
+        monkeypatch.setattr(fuse, name, lambda *a: {})
+    monkeypatch.setattr(fuse, 'audiveris_staves', lambda work, page: []); monkeypatch.setattr(fuse, 'group_systems', lambda img, staves: ([[0, 1]], img))
+    monkeypatch.setattr(fuse, 'joined_groups', lambda groups, staves, b: (groups, {})); monkeypatch.setattr(fuse, 'system_columns', lambda *a: ([(X0, 500), (500, X1)], False, None))
+    was, = fuse.fuse_page(str(tmp_path), 1, sts, None, None); now, = fuse.fuse_page(str(tmp_path), 1, sts, None, None, answers=dict(lengths={'p1.s0.b1': 8, 'p2.s0.b0': 8, 'p1.s1.b0': 8}))
+    assert now['lengths'] == [was['lengths'][0], 8] and now['length_by'] == [was['length_by'][0], 'answer'] and [st['bars'][1]['L'] for st in now['staves']] == [8, 8]

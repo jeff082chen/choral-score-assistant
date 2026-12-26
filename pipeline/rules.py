@@ -301,6 +301,11 @@ register('rest-length',
 register('breve',
          'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
          thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
+register('breve-asked',
+         'a bar taken to be four quarters long in which a staff of two notes or more fills eight, while homr reads one whole note or rest alone on every other staff that holds anything and Audiveris '
+         'no note there: double whole notes may be printed (breve). The user is asked once for the piece; without an answer the bar stays as it is '
+         '(33 bars, all in one score and all right; the condition was chosen after the bars had been seen, so that is no test)',
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves', 'length', 'answers'], makes='prompt')
 register('grace-seen',
          'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
          thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark')

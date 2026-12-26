@@ -57,6 +57,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
                       undot)
 import decisions  # noqa: E402
 import bar_text  # noqa: E402
+import breves  # noqa: E402
 import bars as BAR  # noqa: E402
 import places  # noqa: E402
 import reread  # noqa: E402
@@ -525,7 +526,7 @@ def in_no_bar(events, bars, ext, pos):
     return [f'staff {pos + 1}: notes homr read outside every bar of the system are not in the output ({len(lost)}): {bar_text.text(lost)}']
 
 
-def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=()):
+def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=(), answers=None):
     import cv2
     shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
     staves, added = with_engine_staves(staves_all, audiveris_staves(job_work, page))
@@ -628,12 +629,12 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         for c, x in enumerate(bar_lengths(cols, usual, before)):
             if x['counted'] != x['count']:
                 made.append(('usual-length', 'length', x['counted'], x['count'], ('audiveris', 'homr', 'other-staves'), c))
-            L, by = x['length'], x['by']
+            L, by = (F(breves.LONG), 'answer') if c in breves.said_of(answers, page, si) else (x['length'], x['by'])
             if by == 'rest-length':
                 sysrec.setdefault('rest_lengths', []).append(c)
             sysrec['length_by'].append(by)
             sysrec['lengths'].append(L)
-            if by and L != x['count']:
+            if by and by != 'answer' and L != x['count']:
                 made.append((by, 'length', x['count'], L, decisions_from[by], c))
             rs = re_ = by_a = 0
             for r in rows:
@@ -1127,7 +1128,7 @@ def run(job_path, pages=None, lang='eng'):
     asked = eights_asked(first, rows, shifts, {(places.slot(s), k) for s in first for k in range(len(s['staves'])) if str(k) in (said.get(places.slot(s)) or {})})
     systems = []; carry = {}; left = []
     for p in plist:
-        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by, misread):
+        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by, misread, in_force):
             (left if (s['page'], s['system']) in out_of_piece else systems).append(s)
     # the role voices.py gave each staff (voice, keyboard, instrument, ...), for the rules that read it (system-key)
     for s, r in zip(systems, rows):

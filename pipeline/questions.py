@@ -34,7 +34,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr, rules
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, names_over, places, playing_order, staff_hints  # noqa: E402
+import answer_form, breves, names_over, places, playing_order, staff_hints  # noqa: E402
 from said import NAME_HERE, stand_in  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
@@ -409,6 +409,7 @@ def find(fused, voices, answers, tops=None):
                                                  [f'If the score prints another note, N is the quarter notes a minute, for {n}: ' + ', '.join(f'{note} {n * q:g}' for note, q in NOTES_COUNTED) + '.',
                                                   'Otherwise no answer is needed.'])))
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
+    qs += breves.asked(systems)
     qs += ends_asked(systems, answers.get('order'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
         qs += playing_order.only_asked(playing_order.only_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
