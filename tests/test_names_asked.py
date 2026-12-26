@@ -98,7 +98,7 @@ def test_a_staff_left_open_stays_and_is_said_so(tmp_path, monkeypatch, capsys, t
     got = said(tmp_path, monkeypatch, text)
     assert got['systems']['p1.s0'] == dict(staves=['T', None, 'B'], every='v:S v:A v:T', blank=[1]) and not got['unclear']
     out = capsys.readouterr().out
-    assert '-> T | A | B' in out and 'staff 2: not named in the answer, it stays as it was taken: A' in out and out.count('not named') == 1
+    assert '-> T | A | B' in out and 'staff 2: not named in the answer, it stays as it was taken: A' in out and out.count('not named in the answer') == 1
     assert answer_form.split(got)[1] == []                                 # and is a form the program reads
 
 
@@ -148,8 +148,9 @@ def partly(tmp_path, staves, blank, **kw):
 
 
 @pytest.mark.parametrize('staves, blank, says', [
-    (['A', None, 'T'], [1], 'A is on staves 1 and 2; S, B of the voices of the piece have no staff. Taken as: 1 A, 2 A (not named in your answer), 3 T'),
-    (['S', 'A', None], [2], 'B of the voices of the piece has no staff. Taken as: 1 S, 2 A, 3 T (not named in your answer)'),
+    (['A', None, 'T'], [1], 'A is on staves 1 and 2; S of the voices of the piece has no staff. Taken as: 1 A, 2 A (not named in your answer), 3 T'),
+    (['S', 'A', None], [2], None),         # three staves for S A T B: B had none before the answer either
+    (['S', 'T2', None], [2], 'A of the voices of the piece has no staff. Taken as: 1 S, 2 T2, 3 T (not named in your answer)'),
     (['S', None, 'T+B'], [1], None), (['S1', None, 'T+B'], [1], None),
     (['A', 'A', 'T'], [], None)])          # all of it said by the user: as before
 def test_what_a_partly_named_system_contradicts_itself_in(tmp_path, staves, blank, says):
@@ -269,3 +270,66 @@ def test_the_reply_goes_through_every_staff_also_where_the_model_read_it(tmp_pat
     said(tmp_path, monkeypatch, '三行的系統是女高音、男高音、男高音', [dict(layout='L1', staves_now='', names=['S', 'T1', 'T'], pages='', systems='')])
     out = capsys.readouterr().out
     assert 'staff 1: S, as before' in out and 'staff 2: A -> T1' in out and 'staff 3: T, as before' in out
+
+
+# ---- what was so before the answer, and one system said on its own
+def test_a_contradiction_from_before_the_answer_is_told_and_does_not_stop(tmp_path, monkeypatch, capsys):
+    a, v = partly(tmp_path, ['S', 'A', None], [2])
+    assert questions.clashes(a, v) == [] and look(tmp_path, a, go=True) == (True, [])
+    assert questions.clashes(a, v, stood=True) == ['page 1 system 1: B of the voices of the piece has no staff. Taken as: 1 S, 2 A, 3 T (not named in your answer)']
+    said(tmp_path, monkeypatch, 'L1: 1=S, 2=A'); out = capsys.readouterr().out
+    assert 'B of the voices of the piece has no staff' in out and 'was so before the answer too: the run does not stop' in out and 'came with the answer' not in out
+
+
+def test_the_reply_says_what_the_run_will_stop_for(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, 'L1: 1=A'); out = capsys.readouterr().out
+    assert 'page 1 system 1, page 2 system 1: A is on staves 1 and 2; S of the voices of the piece has no staff' in out and 'the run stops for it once' in out
+    assert 'page 1 system 1, page 2 system 1: B of the voices of the piece has no staff' in out
+
+
+def test_a_voice_twice_before_is_new_where_it_is_on_another_staff(tmp_path):
+    a, v = partly(tmp_path, ['T', None, None], [1, 2], rows=(('S', 'S', 'T'),), listed=('S', 'T'))
+    assert questions.clashes(a, v) == ['page 1 system 1: T is on staves 1 and 3. Taken as: 1 T, 2 S (not named in your answer), 3 T (not named in your answer)']
+    a, v = partly(tmp_path, [None, None, 'S'], [0, 1], rows=(('S', 'S', 'T'),), listed=('S', 'T'))
+    assert questions.clashes(a, v)[0].startswith('page 1 system 1: S is on staves 1 and 2 and 3; T of')
+    a, v = partly(tmp_path, [None, None, 'B'], [0, 1], rows=(('S', 'S', 'T'),), listed=('S', 'T', 'B'))
+    assert 'S is on' not in questions.clashes(a, v)[0] and 'S is on staves 1 and 2' in questions.clashes(a, v, stood=True)[0]
+
+
+def test_a_voice_the_answer_brought_is_missed_in_another_system(tmp_path):
+    a, _ = partly(tmp_path, ['S', None, 'Solo'], [1]); a['systems']['p2.s0'] = dict(staves=['S', None, 'T'], blank=[1]); v = applied(tmp_path, a)
+    assert any(x.startswith('page 2 system 1: Solo of the voices') for x in questions.clashes(a, v))
+
+
+def test_how_the_pages_were_read_is_not_known_everything_stops(tmp_path):
+    a, v = partly(tmp_path, ['S', 'A', None], [2]); v['systems'][0].pop('layout_read')
+    assert len(questions.clashes(a, v)) == 1 and questions.clashes(a, v, stood=True) == []
+
+
+@pytest.mark.parametrize('text', ['L1: T, Bar, B; L1 p2 s1: Bar, T, B', 'L1 p2 s1: Bar, T, B; L1: T, Bar, B'])
+def test_the_reply_says_which_line_holds(tmp_path, monkeypatch, capsys, text):
+    got = said(tmp_path, monkeypatch, text)['systems']; out = capsys.readouterr().out
+    assert got['p1.s0']['staves'] == ['T', 'Bar', 'B'] and got['p2.s0']['staves'] == ['Bar', 'T', 'B']
+    assert out.count('hold over') == 1 and 'page 2 system 1: the staves named in "L1 p2 s1: ..." hold over "L1: ...", which is about every system of the layout, whichever was written first' in out
+
+
+def test_of_two_lines_about_the_same_system_the_later_holds_and_that_is_said(tmp_path, monkeypatch, capsys):
+    assert said(tmp_path, monkeypatch, 'L1 p2: T, Bar, B; L1 p2 s1: Bar, T, B')['systems']['p2.s0']['staves'] == ['Bar', 'T', 'B']
+    assert '"L1 p2 s1: ..." hold over "L1 p2: ...", which was written before it' in capsys.readouterr().out
+
+
+def test_lines_about_different_systems_hold_over_nothing(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, 'L1 p1 s1: T, Bar, B; L1 p2 s1: Bar, T, B; L2: S, A, T, B'); assert 'hold over' not in capsys.readouterr().out
+
+
+def test_a_line_that_names_nothing_holds_over_nothing(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, 'L1: T, Bar, B; L1 p2 s1: 1=?, 2=?, 3=?'); assert 'hold over' not in capsys.readouterr().out
+
+
+def test_the_report_tells_what_was_so_before(tmp_path):
+    from test_run_report import _piece as reported
+    reported(tmp_path); p = tmp_path / 'work' / 'voices.json'; v = json.load(open(p)); v['voices'].append('Mz')
+    v['systems'] = [dict(x, page=n, system=0, layout_read=questions.layout_key(x['staves'])) for n, x in enumerate(v['systems'], 1)]; p.write_text(json.dumps(v)); s = v['systems'][0]
+    (tmp_path / 'answers.json').write_text(json.dumps(dict(systems={places.slot(s): dict(staves=[None] * len(s['staves']), blank=[0])}))); run.report(str(tmp_path))
+    text = (tmp_path / 'out' / 'report.md').read_text()
+    assert 'Mz of the voices of the piece has no staff' in text and 'This was so before your answer too' in text

@@ -554,6 +554,28 @@ class _Both:
             (self.m.group('nth') or self.m.group('nth2')) if k == 'nth' else self.m.group(k)
 
 
+def systems_meant(r, voices):
+    """the systems (by index) one correction of a layout is about"""
+    ids, where = questions.layout_ids(voices); lay = next((i for k, i in ids.items() if r['layout'].strip() in (i, k)), None)
+    pages, nums = numbers(r.get('pages')), numbers(r.get('systems'))
+    return [si for p, ss in where.items() for num, si, i in ss if i == lay and (pages is None or p in pages) and (nums is None or num in nums)]
+
+
+def laid_over(renames, voices):
+    """where two corrections of one answer are about the same system: which one holds there -> [what the user is told]. (They are laid
+    down in this order; written_out puts one about certain systems after the one about every system of the layout.)"""
+    line = lambda r: f'"{r["layout"].strip()}{" p" + r["pages"].strip() if r.get("pages") else ""}{" s" + r["systems"].strip() if r.get("systems") else ""}: ..."'
+    part = lambda r: bool(r.get('pages') or r.get('systems')); told = []
+    numbered = {si: f'page {v["page"]} system {n}' for si, (v, n) in enumerate(zip(voices['systems'], questions.numbers_down(voices['systems'])))}
+    for i, r in enumerate(renames):
+        for q in renames[:i]:
+            both = [si for si in systems_meant(r, voices) if si in systems_meant(q, voices)]
+            if both and any(r['names']) and any(q['names']):
+                told.append(f'{", ".join(numbered[si] for si in both)}: the staves named in {line(r)} hold over {line(q)}, '
+                            + ('which is about every system of the layout, whichever was written first' if part(r) and not part(q) else 'which was written before it'))
+    return told
+
+
 def place_rename(r, voices, out):
     """one correction of what the staves of a layout are -> answers.json "systems", system by system. Said of every system the
     program read alike, it is kept with that reading ("every"): questions.py asks about one that turns up later.
@@ -570,9 +592,7 @@ def place_rename(r, voices, out):
     if len(names) != len(key.split()):
         return None, (f'layout {ids[key]} "{key}" has {len(key.split())} staves, the answer names {len(names)} '
                       f'({", ".join(n or "?" for n in names)}): say what each staff is, top to bottom, two voices on one staff as "S+A"')
-    pages, nums = numbers(r.get('pages')), numbers(r.get('systems'))
-    hit = [si for p, ss in where.items() for num, si, i in ss if i == ids[key] and (pages is None or p in pages)
-           and (nums is None or num in nums)]
+    pages, nums = numbers(r.get('pages')), numbers(r.get('systems')); hit = systems_meant(r, voices)
     if not hit:
         return None, f'no system with layout {ids[key]} "{key}" on page(s) {r.get("pages") or "any"}, system(s) {r.get("systems") or "any"}'
     if not any(names):
@@ -709,6 +729,10 @@ def main():
                         pass
         else:
             ans['unclear'].append('NOT APPLIED: ' + why)
+    placed += laid_over(ans['renames'], voices)
+    then = dict(voices, systems=[dict(v, staves=row) for v, row in zip(voices['systems'], was_is.rows_of(fused['systems'], voices, out))])
+    placed += [f'{x}. This came with the answer: the run stops for it once' for x in questions.clashes(out, then)]
+    placed += [f'{x}. This was so before the answer too: the run does not stop for it' for x in questions.clashes(out, then, stood=True)]
     for x in ans.get('percussion') or []:
         if x['staff'] in percussion and x['sound']:
             out['timbres'][x['staff']] = x['sound']; placed.append(f'percussion staff {x["staff"]} sounds as {x["sound"]}')

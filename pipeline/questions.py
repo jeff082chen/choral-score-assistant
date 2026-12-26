@@ -139,24 +139,32 @@ def blanks_said(answers, voices):
                      for si, n, ks in left_blank(answers, voices) for v in [voices['systems'][si]] for k in ks])
 
 
-def clashes(answers, voices):
+def clashes(answers, voices, stood=False):
     """the systems of which the user named some staves and which, with the others as they were taken, contradict themselves: a
-    voice on two staves, or a voice of the piece on none -> [what the user is told]"""
-    read = [x.partition(':')[2] for v in voices['systems'] for x in (v.get('layout_read') or '').split() if x.startswith('v:')]
-    listed = list(dict.fromkeys([*voices['voices'], *(n for x in read for n in x.split('+') if n)]))
+    voice on two staves, or a voice of the piece on none -> [what the user is told]. Only what came with the answers; stood: instead
+    what was there before any answer, which is what the question was about (a system of fewer staves than voices, say)"""
+    read = [[x[2:].split('+') if x.startswith('v:') else [] for x in (v.get('layout_read') or '').split()] for v in voices['systems']]
+    found = list(dict.fromkeys(n for r in read for x in r for n in x if n)); given = (answers.get('systems') or {}).values()
+    brought = {n for g in given for t in [*(g.get('staves') or []), *(c['voices'] for c in g.get('changes') or [])] if t for n in role_of(t)['voices']} - set(found)
+    listed = list(dict.fromkeys([*voices['voices'], *found, *(n for v in voices['systems'] for x in v['staves'] for n in x['voices'])]))
     plain = lambda v: v.rstrip('0123456789')
     same = lambda a, b: a == b or plain(a) == plain(b) and plain(a) in (a, b)          # S has a staff where S1 has one, and S1 where S has
+
+    def wrong(rows, more, names):
+        at = collections.OrderedDict()
+        for k, row in enumerate(rows):
+            for name in dict.fromkeys(row):
+                at.setdefault(name, []).append(k)
+        return {n: on for n, on in at.items() if len(on) > 1}, [n for n in names if not any(same(n, x) for x in [*at, *more])]
     told = []
     for si, n, ks in left_blank(answers, voices):
-        v = voices['systems'][si]; row = v['staves']; at = collections.OrderedDict()
-        for k, x in enumerate(row):
-            for name in dict.fromkeys(x['voices']):
-                at.setdefault(name, []).append(k)
-        here = [*at, *(name for x in row for c in x.get('changes') or [] for name in c['voices'])]
-        two = [f'{name} is on staves {" and ".join(str(k + 1) for k in on)}' for name, on in at.items() if len(on) > 1]
-        none = [name for name in listed if not any(same(name, x) for x in here)]
+        v = voices['systems'][si]; row = v['staves']
+        two, none = wrong([x['voices'] for x in row], [name for x in row for c in x.get('changes') or [] for name in c['voices']], listed)
+        two0, none0 = wrong(read[si], [], [x for x in listed if x not in brought]) if read[si] else ({}, [])
+        two = {x: on for x, on in two.items() if (set(on) <= set(two0.get(x, ()))) == stood}; none = [x for x in none if (x in none0) == stood]
         if two or none:
-            told.append((v['page'], n, '; '.join(two + [f'{", ".join(none)} of the voices of the piece {"has" if len(none) == 1 else "have"} no staff'] * bool(none))
+            told.append((v['page'], n, '; '.join([f'{x} is on staves {" and ".join(str(k + 1) for k in on)}' for x, on in two.items()]
+                                                 + [f'{", ".join(none)} of the voices of the piece {"has" if len(none) == 1 else "have"} no staff'] * bool(none))
                          + f'. Taken as: {", ".join(f"{k + 1} {now_named(x)}" + " (not named in your answer)" * (k in ks) for k, x in enumerate(row))}'))
     return by_place(told)
 
@@ -445,7 +453,8 @@ def percussion_questions(work, systems):
 # How often the staves were right when they were taken without an answer, by why the question is asked. Each such question of the
 # development scores (001-121 and the 28 others released for it) was compared with the printed page in 2026-12; 3 of the 86
 # could not be told from the page. Other staves than the list: 13 right, 32 wrong. Text beside the staves that
-# does not fit: 7 right, 9 wrong. Named by position: 18 right, 4 wrong. The user is told the tendency, not the numbers.
+# does not fit: 7 right, 9 wrong. Named by position: 18 right, 4 wrong. The user is told the tendency, not the numbers: "in the
+# scores checked so far" in the question means this count. Counted again, the numbers here and the two sentences go together.
 TAKEN = dict(count='most often wrong', text='wrong about half of the time')
 
 

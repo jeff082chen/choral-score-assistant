@@ -766,7 +766,7 @@ def report(out, text=None):
     # known only now, after questions.md was written
     late = [f'- page {x["page"]}: {order_stopped(x)}' for x in [(exp.get('playing_order') or {}).get('stopped_at')] if x]
     L += ['', '## Questions (out/questions.md shows each with its system)', '', HAN_WORDS, ''] + late + [f'- page {q["page"]}: {q["note"]}' for q in qs] or ['- none']
-    blanks = questions.blanks_said(answers, voices)
+    blanks = questions.blanks_said(answers, voices) + [f'{x}. This was so before your answer too' for x in questions.clashes(answers, voices, stood=True)]
     L += ['', '## Staves you did not name', ''] + [f'- {x}' for x in blanks] if blanks else []
     L += ['', '## Layout notes', ''] + [f'- page {f["page"]}: {f["note"]}' for f in voices['flags']] or ['- none']
     L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' for s in fused['systems'] for c in s['conflicts']]
