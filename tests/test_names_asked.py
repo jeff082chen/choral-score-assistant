@@ -529,3 +529,11 @@ def test_a_line_about_a_staff_without_its_record_is_a_fault_of_the_program(tmp_p
                 with pytest.raises(AssertionError, match='lost the place'):
                     use([lost])
     assert places.with_places(['"from bar 2 to the end of its system (please)" -> tempo 60', 'tempo 60'])
+
+
+def test_a_system_with_two_notes_is_counted_once():
+    row = lambda: [dict(role='voice', voices=['T']), dict(role='voice', voices=['B'])]; flag = lambda k, **kw: dict(note='x', page=1, system=k, **kw)
+    s = [dict(page=1, system=k, ncol=1, lengths=['4'], repeats=[(0, 0)], conflicts=[], staves=[dict(bars=[])] * 2) for k in range(3)]
+    asked = lambda *f: next(q for q in questions.find(dict(systems=s), dict(systems=[dict(page=1, system=k, staves=row()) for k in range(3)], voices=['T', 'B'], tempos=[[1, 0, 0, 60]], flags=list(f)), {}) if q['kind'] in ('names', 'layout'))
+    q = asked(flag(0), flag(0, uncertain=True)); assert q['systems'] == 1 and 'the same in' not in q['note']
+    q = asked(flag(0), flag(0, uncertain=True), flag(2, uncertain=True), flag(2)); assert q['systems'] == 2 and 'the same in 2 systems' in q['note']

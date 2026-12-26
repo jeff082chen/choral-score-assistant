@@ -275,15 +275,16 @@ NOTES_COUNTED = (('an eighth note', 0.5), ('a quarter note', 1), ('a dotted quar
 def find(fused, voices, answers, tops=None):
     qs = []; systems = fused['systems']; vs = voices['systems']
     answered = lambda si: any(x.get('answered') for x in vs[si]['staves'])
-    asked = {}
+    asked = {}; seen = set()
     for f in voices.get('flags', []):
         si = f.get('system')
         if si is None or answered(si):
             continue
         key = layout_key(vs[si]['staves'])
         if key in asked:            # one question for a layout, however many systems have it
-            asked[key]['systems'] += 1
+            asked[key]['systems'] += si not in seen; seen.add(si)          # a system may have two notes: names set aside, and none printed
             continue
+        seen.add(si)
         asked[key] = dict(kind='layout' if f.get('uncertain') else 'names', system=si, page=f['page'], note=f['note'],
                           layout=key, systems=1, asked_for=why_asked(f))
         if asked[key]['asked_for'] in TAKEN:
