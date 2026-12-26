@@ -85,7 +85,7 @@ def test_the_question(tmp_path):
     s = page(tmp_path, 1, 4) + page(tmp_path, 2, 3, 1); q, = asked(s); assert q['system'] == 1 and q['page'] == 2 and q['whole']
     assert q['note'] == ('The systems of page 2 may be cut wrong. No line that joins the staves was found at the left end between system 1 and system 2, '
                          'and the systems of this page have 3, 1 staves, top to bottom')
-    text = questions.advice(q, s[1], {})[0]; assert '"page P systems A+B are one system"' in text and 'scanning it again is the surest way' in text and 'nothing to do' in text
+    text = questions.IN_LETTERS[q['kind']]; assert '"page P systems A+B are one system"' in text and 'scanning it again is the surest way' in text and 'nothing to do' in text
 
 
 def test_the_question_is_not_put_where_the_user_has_dealt_with_the_page(tmp_path):
@@ -107,20 +107,20 @@ def informed(tmp_path, monkeypatch, flags=(), cut=True):
     monkeypatch.setattr(sys, 'argv', ['questions.py', str(tmp_path / 'job.json'), '--out', str(tmp_path / 'out')])
     with pytest.raises(SystemExit) as e:
         questions.main()
-    return e.value.code, (tmp_path / 'out' / 'questions.md').read_text(), json.loads((tmp_path / 'work' / 'questions.json').read_text())
+    return e.value.code, ' '.join((tmp_path / 'out' / 'questions.md').read_text().split()), json.loads((tmp_path / 'work' / 'questions.json').read_text())
 
 
 def test_alone_it_is_no_question_and_is_said_with_its_picture_and_how_to_change_it(tmp_path, monkeypatch, capsys):
     import json
     code, md, qs = informed(tmp_path, monkeypatch); assert [q['kind'] for q in qs] == ['systems'] and code == 0
-    assert 'Nothing to ask.' in md and '## 1.' not in md; part = md.split('## For your information (no answer is needed)')[1]
+    assert 'Nothing to ask' in md and '## 1.' not in md; part = md.split('## For your information (no answer is needed)')[1]
     assert 'may be cut wrong' in part and '"page P systems A+B are one system"' in part and '![](questions/look1.png)' in part and json.loads(capsys.readouterr().out.splitlines()[-1])['questions'] == 0
     assert os.path.exists(tmp_path / 'out' / qs[0]['image'])
 
 
 def test_beside_a_question_it_has_no_number(tmp_path, monkeypatch):
     from test_names_asked import flag
-    code, md, qs = informed(tmp_path, monkeypatch, flags=[flag(uncertain=True)]); assert code == 3 and len(qs) == 2 and '## 1. layout' in md and '## 2.' not in md and md.index('## 1.') < md.index('## For your information') and 'Nothing to ask.' not in md
+    code, md, qs = informed(tmp_path, monkeypatch, flags=[flag(uncertain=True)]); assert code == 3 and len(qs) == 2 and '## 1. layout' in md and '## 2.' not in md and md.index('## 1.') < md.index('## For your information') and 'Nothing to ask' not in md
     assert sorted(os.listdir(tmp_path / 'out' / 'questions')) == ['look1.png', 'q1.png']
     code, md, _ = informed(tmp_path, monkeypatch, cut=False); assert code == 0 and 'For your information' not in md and os.listdir(tmp_path / 'out' / 'questions') == []
 
@@ -150,7 +150,7 @@ def test_the_model_is_not_told_of_it_as_an_open_question():
 
 def test_nothing_in_what_only_informs_can_be_copied_as_an_answer(tmp_path, monkeypatch, capsys):
     import json, answer
-    code, md, qs = informed(tmp_path, monkeypatch); part = md.split('## For your information')[1].split('\nNotation the pages')[0]; assert 'system 1 and system 2' in part
+    code, md, qs = informed(tmp_path, monkeypatch); part = md.split('## For your information')[1].split('## What was read')[0]; assert 'system 1 and system 2' in part
     one = lambda x: ' '.join(x.split()); read = []; nothing = dict(voices=[], renames=[], reading_options=[], settings={}, confirmed=False, unclear=[], forms=[])
     monkeypatch.setattr(answer.guide, 'ask', lambda host, model, prompt, *a, **kw: read.append(prompt) or dict(nothing)); monkeypatch.setattr(answer.questions, 'image_tops', lambda work: {2: [0, 1, 2, 3]})
     def said(text):
@@ -170,7 +170,7 @@ def test_nothing_in_what_only_informs_can_be_copied_as_an_answer(tmp_path, monke
 
 def test_a_rule_that_informs_gives_letters_whatever_its_question_holds():
     for q in (dict(kind='systems', rule='system-cut-doubt', page=7, pairs=[[3, 4]]), dict(kind='systems', rule='system-cut-doubt')):
-        text = ' '.join(questions.advice(q, None, {})); assert 'page P systems A+B' in text and not any(c.isdigit() for c in text)
+        q.update(note='x', image='y'); text = ' '.join(questions.look_at([q])).split('- x. ')[1]; assert 'page P systems A+B' in text and not any(c.isdigit() for c in text)
 
 
 def test_only_a_prompt_can_be_one_that_informs():

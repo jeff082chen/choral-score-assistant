@@ -151,12 +151,16 @@ def asked(found, systems, voices):
         bars = f'bar{"" if a == b else "s"} {a}' + ('' if a == b else f'-{b}') + (f' from note {note + 1}' if note else '')
         end = (last[1] + 1, F(0)) if last and last[0] == si else (s['ncol'], F(0))
         also = next(((v, j) for v in f['voices'] for j in [together(s, voices['systems'][si]['staves'], k, v, (col, on), end)] if j is not None), None)
+        are = 'are' if a != b else 'is'; answer = f'{head}{k + 1} {bars} {are} {who}'; second = f'{head}{also[1] + 1} {bars} {are} NAME' if also else ''
+        there = f'"{d["text"]}" is printed over staff {k + 1} of page {s["page"]} system {nth(systems, si)}, before bar {where(si, col)}{f", note {note + 1}" if note else ""}.'
+        now, none = f'The files give these notes to {" and ".join(f["now"])}.', 'Without an answer nothing is changed.'
+        ends = f'Please look where it ends: bar {where(*last)} is only a suggestion. Put the last bar that is meant in its place' if last else ''
+        both = f'{also[0]} has notes on staff {also[1] + 1} at the same time: say who sings those too' if also else ''
         qs.append(dict(kind='who sings', system=si, page=s['page'], staff=k, who=[start[si] + col, start[last[0]] + last[1] if last else None],
-                       note=f'"{d["text"]}" is printed over staff {k + 1} of page {s["page"]} system {nth(systems, si)}, before bar {where(si, col)}'
-                            f'{f", note {note + 1}" if note else ""}. The files give these notes to {" and ".join(f["now"])}. If {who} should sing them, answer "{head}{k + 1} {bars} {"are" if a != b else "is"} {who}"'
-                            + (f'. Please look where it ends: bar {where(*last)} is only a suggestion. Put the last bar that is meant in its place' if last else ', with M the last bar that is meant')
-                            + (f'. {also[0]} has notes on staff {also[1] + 1} at the same time: say who sings those too, as "{head}{also[1] + 1} {bars} {"are" if a != b else "is"} NAME"' if also else '')
-                            + f'. Without an answer nothing is changed. {playing_order.COUNTED}'))
+                       note=f'{there} {now} If {who} should sing them, answer "{answer}"' + (f'. {ends}' if last else ', with M the last bar that is meant')
+                            + (f'. {both}, as "{second}"' if also else '') + f'. {none} {playing_order.COUNTED}',
+                       parts=playing_order.parts(f'Does {who} sing these notes?', [there, now, none], [answer, *([second] if also else [])],
+                                                 [f'If {who} should sing them, this is the line.', f'{ends}.' if last else 'M: the last bar that is meant.', *([f'{both}, in place of NAME.'] if also else [])], whole=bool(last))))
     return qs
 
 

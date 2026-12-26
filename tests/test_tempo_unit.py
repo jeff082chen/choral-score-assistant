@@ -98,9 +98,9 @@ def test_the_question_at_the_opening(tmp_path, monkeypatch):
             json.dump(answers, open(d / 'answers.json', 'w'))
         return _ask(job, d, monkeypatch)
     mark = lambda **k: dict(x=1, kind='mark', bpm=68.0, printed=68, unit='1', col=0, **k)
-    code, md, qs = ask('unsure', [mark(unit_unsure=True)])
+    code, md, qs = ask('unsure', [mark(unit_unsure=True)]); md = ' '.join(md.split())
     assert code == 3 and [q['kind'] for q in qs] == ['tempo']
-    assert 'The tempo number 68 was read' in md and all(f'"tempo {n}"' in md for n in (34, 68, 102, 136)) and 'No tempo number was read' not in md
+    assert 'The tempo number 68 was read' in md and all(f'"tempo {n}"' in qs[0]['note'] for n in (34, 68, 102, 136)) and 'an eighth note 34, a quarter note 68, a dotted quarter note 102, a half note 136.' in md and 'No tempo number was read' not in md
     assert ask('sure', [mark()])[0] == 0
     assert ask('later one unsure', [mark(), mark(unit_unsure=True)])[0] == 0          # said in the report, not asked
     assert ask('answered', [mark(unit_unsure=True)], dict(settings=dict(tempo=34)))[0] == 0

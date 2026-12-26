@@ -745,12 +745,64 @@ def nothing_of(ans, options, bars=False):
                 or any(v['kind'] not in (('not mentioned', 'sung') if bars else ('not mentioned',)) or v.get('group') or v.get('timbre') or v.get('bars') and not bars for v in ans['voices']))
 
 
+def filled_in(said, page):
+    """what the user wrote into questions.md, where the answer is that whole page: the lines that are not printed on it. Every printed line is
+    taken away once, and only where it is printed, under Answer or elsewhere: a line offered above and copied, or moved, by the user to where the
+    answer goes stays. page: the text of questions.md -> the lines, or None where the answer is not the page"""
+    def bare(x):            # without the marks of the format and of a quotation, and with the quotation marks a telephone changes or adds
+        x = x.translate(str.maketrans('“”„‘’', '"""\'\'')); x = ' '.join(re.sub(r'^[\s>]*(?:[-*•]\s+|#+\s+)?', '', x).replace('`', '').split())
+        return x[1:-1].strip() if len(x) > 2 and x[0] + x[-1] in ('""', "\'\'", '「」') and x[0] not in x[1:-1] else x
+    said = [x for x in map(bare, said.splitlines()) if x]
+    if questions.TITLE not in said:
+        return None
+    heads = {bare(x) for x in page.splitlines() if x.startswith('#')}
+
+    def placed(lines):      # -> [(whether it stands under Answer, the line)]
+        under, out = False, []
+        for x in lines:
+            under = x == 'Answer' if x in heads else under; out.append((under, x))
+        return out
+    # a line told apart on the page (questions.told_apart) stands in one piece where the page was copied as it is shown: both are taken as printed
+    whole = []
+    for x in page.splitlines():
+        if whole and whole[-1] and x and not re.match(r'[-#`!]', x) and not re.match(r'[#`!]', whole[-1]):
+            whole[-1] += ' ' + x
+        else:
+            whole.append(x)
+    printed = collections.Counter(placed([bare(x) for x in page.splitlines()]))
+    printed |= collections.Counter(placed(map(bare, whole)))
+    own = []
+    for under, x in placed(said):
+        if printed[under, x] > 0:
+            printed[under, x] -= 1
+        else:           # without the sign for what is to be filled in, where it was written beside it
+            own.append(re.sub(r'^\?\s+(?=\S)|(?<=\S)\s+\?$', '', x))
+    return own
+
+
+def named_now(voices, rows, answers):
+    """the voices as they are after the answer, in their order: {name: whether the user has named a staff so}"""
+    told = {n for s in (answers.get('systems') or {}).values() for x in [*(s.get('staves') or []), *(c['voices'] for c in s.get('changes') or [])] if x for n in questions.role_of(x)['voices']}
+    on = {n for row in rows for x in row for y in [x, *(x.get('changes') or [])] for n in y.get('voices') or []}
+    return {n: n in told for n in dict.fromkeys([*voices['voices'], *(n for row in rows for x in row for n in x['voices']), *sorted(on)]) if n in on}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('said'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M')
     ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--timeout', type=int, default=600)
     a = ap.parse_args()
     from common import load_job, wpath
+    page = os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out', 'questions.md')
+    own = filled_in(a.said, open(page).read() if os.path.exists(page) else a.said)
+    if own is not None:
+        print('The whole page of questions was handed in. ' + ('Read is only what is not printed on it:' if own else 'Nothing on it differs from what was printed, so there is no answer in it: nothing is changed. '
+              'What is offered to be copied counts once it stands under Answer.'))
+        for x in own:
+            print(f'  {x}')
+        if not own:
+            return
+        a.said = '\n'.join(own)
     work = wpath(load_job(a.job))
     fused = playing_order.with_rests(BAR.rules(work), questions.answers_in_force(a.job, work)); voices = json.load(open(os.path.join(work, 'voices.json')))
     qp = os.path.join(work, 'questions.json')
@@ -891,11 +943,11 @@ def main():
     places.with_these(out, held, lost)
     dump_atomic(answer_form.put_back(out, unread), os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
     print('Understood from your answer:')
-    for name in voices['voices']:
+    for name, by_user in named_now(voices, [v['staves'] for v in then['systems']], out).items():
         v = kinds.get(name)
         print(f'  {name}: ' + (f'{v["kind"]}' + (f', group "{v["group"]}"' if v['group'] else '') + (f', bars {v["bars"]}' if v['bars'] else '')
                                + (', sounds as a drum' if v['kind'] == 'rhythm without pitch' else f', sounds as {v.get("timbre") or "piano (default)"}')
-                               if v else 'as read (not mentioned)'))
+                               if v else 'on the staves you named' if by_user else 'as read (not mentioned)'))
     for told in placed:
         print('  ' + told)
     for w in out['reading_options']:
@@ -909,7 +961,7 @@ def main():
         print('  ' + c)
     for w in still_open(fused, out):
         print(f'  STILL OPEN: {w}')
-    print('  confirmed: go on' if out['confirmed'] else '  settings changed: check the lines above, then run with --go, or answer again' if changed
+    print('  confirmed: go on' if out['confirmed'] else '  settings changed: check the lines above, then run with --go, or answer again' if changes
           else '  not confirmed yet: run with --go when this is right, or answer again')
 
 

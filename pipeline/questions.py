@@ -26,7 +26,7 @@ The answers go into answers.json next to JOB.json (voices.py and export.py read 
    "confirmed": true}                                               the reading is right as it now stands: run.py goes on
 An answered question is not asked again. An entry in another form is not used, and the run stops once to say so (answer_form.py).
 """
-import argparse, glob, collections, json, os, re, sys
+import argparse, glob, collections, json, os, re, sys, textwrap
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lexicon, omr, rules
@@ -306,10 +306,12 @@ def find(fused, voices, answers, tops=None):
     ids = layout_ids(voices)[0] if new else {}
     for like, at in new.values():
         names = ', '.join(x or '?' for x in like['staves'])
+        there = f'You said of the systems read like this one: {names}. {"This one was" if len(at) == 1 else "These were"} not among them then, and that answer is not used here.'
+        lines = [f'{ids[layout_key(vs[si]["staves"])]} p{systems[si]["page"]} s{number[si]}: {names}' for si in at]
         qs.append(dict(kind='layout', system=at[0], page=systems[at[0]]['page'], layout=layout_key(vs[at[0]]['staves']), systems=len(at),
-                       note=f'You said of the systems read like this one: {names}. ' + ('This one was' if len(at) == 1 else 'These were')
-                            + ' not among them then, and that answer is not used here. If it holds here too, answer '
-                            + '; '.join(f'"{ids[layout_key(vs[si]["staves"])]} p{systems[si]["page"]} s{number[si]}: {names}"' for si in at)))
+                       note=f'{there} If it holds here too, answer ' + '; '.join(f'"{x}"' for x in lines),
+                       parts=playing_order.parts(f'Does your answer hold {"for this system" if len(at) == 1 else "for these systems"} too?', [there], lines,
+                                                 [f'If it holds here too, {"this is the line" if len(at) == 1 else "these are the lines"}.'], whole=True)))
     # a voice the user has spoken about (answer.py: sung, imitating an instrument, without pitch) is not asked about
     unp = {i.partition(':')[0] for i in (answers.get('unpitched') or '').split(',') if i} | {n for n, v in (answers.get('voices') or {}).items() if v.get('kind') != 'as read'}
     # A voice that has words under it in a good part of its systems sings: a stretch without words is then a held
@@ -376,19 +378,22 @@ def find(fused, voices, answers, tops=None):
     numbers = [t for t in voices.get('tempos') or [] if isinstance(t[3], (int, float))]
     if systems and not (answers.get('settings') or {}).get('tempo') and not any((t[0], t[1]) == first for t in numbers):
         term = ((voices.get('systems') or [{}])[0].get('evidence') or {}).get('tempo_term')
+        there = 'No tempo number was read at the beginning: the files begin at 90 beats per minute' + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
+        words, case = f'The words "{term}" were read there; they do not change it' if term else '', 'If the score prints a tempo here, or you want another'
         qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
-                       note='No tempo number was read at the beginning: the files begin at 90 beats per minute'
-                            + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
-                            + (f'. The words "{term}" were read there; they do not change it' if term else '')
-                            + '. If the score prints a tempo here, or you want another, answer "tempo 72"; otherwise no answer is needed.'))
+                       note=there + (f'. {words}' if words else '') + f'. {case}, answer "tempo 72"; otherwise no answer is needed.',
+                       parts=playing_order.parts('Is a tempo printed at the beginning, or do you want another one?', [f'{there}.', *([f'{words}.'] if words else [])], ['tempo N'],
+                                                 [f'{case}, put the number of beats a minute for N.', 'Otherwise no answer is needed.'])))
     # a number was read there, but not the note it counts: the tempo may be half or twice what is printed
     opening = [e for e in ((voices.get('systems') or [{}])[0].get('evidence') or {}).get('tempo') or [] if e['kind'] == 'mark']
     if systems and not (answers.get('settings') or {}).get('tempo') and opening and opening[0].get('unit_unsure'):
+        n = opening[0]['printed']; there = f'The tempo number {n} was read at the beginning, but not which note it counts: the files begin at {opening[0]["bpm"]:g} quarter notes a minute.'
         qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
-                       note=f'The tempo number {opening[0]["printed"]} was read at the beginning, but not which note it counts: the files begin at '
-                            f'{opening[0]["bpm"]:g} quarter notes a minute. If the score prints another note, answer with the quarter notes a '
-                            f'minute, for {opening[0]["printed"]}: '
-                            + ', '.join(f'{note} "tempo {opening[0]["printed"] * q:g}"' for note, q in NOTES_COUNTED) + '; otherwise no answer is needed.'))
+                       note=f'{there} If the score prints another note, answer with the quarter notes a minute, for {n}: '
+                            + ', '.join(f'{note} "tempo {n * q:g}"' for note, q in NOTES_COUNTED) + '; otherwise no answer is needed.',
+                       parts=playing_order.parts('Which note does the printed tempo count?', [there], ['tempo N'],
+                                                 [f'If the score prints another note, N is the quarter notes a minute, for {n}: ' + ', '.join(f'{note} {n * q:g}' for note, q in NOTES_COUNTED) + '.',
+                                                  'Otherwise no answer is needed.'])))
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
     qs += ends_asked(systems, answers.get('order'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
@@ -414,11 +419,13 @@ def ends_asked(systems, order):
                 start = n - 1           # where the repeat goes back to (playing_order.goes_back_to)
             if c in (s.get('ends_unseen') or ()) and at[n - 1] not in told:
                 where = f'page {s["page"]} system {numbers_down(systems)[si]} bar {c + 1}'
+                here = [f'The end of a repeat was read behind bar {n} ({where}) by one of the two reading programs only.',
+                        'This program looked for the dots of the sign in the image and did not find them, which does not mean that there are none.',
+                        f'Without an answer the repeat is played as it was read: from bar {n} back to bar {start + 1}.']
+                case, answer, none = 'if no end of a repeat is printed there', f'repeat {start + 1}-{n} x1', 'If one is printed, no answer is needed.'
                 qs.append(dict(kind='playing order', system=si, page=s['page'],
-                               note=f'The end of a repeat was read behind bar {n} ({where}) by one of the two reading programs only. This program looked for the dots of the sign in the image and '
-                                    f'did not find them, which does not mean that there are none. Without an answer the repeat is played as it was read: from bar {n} back to bar {start + 1}. '
-                                    f'Please look on the page: if no end of a repeat is printed there, answer "repeat {start + 1}-{n} x1", and it is not played. If one is printed, no answer is '
-                                    f'needed. {playing_order.COUNTED}'))
+                               note=f'{" ".join(here)} Please look on the page: {case}, answer "{answer}", and it is not played. {none} {playing_order.COUNTED}',
+                               parts=playing_order.parts(f'Is the end of a repeat printed behind bar {n}?', here, [answer], [f'I{case[1:]}, this is the line, and it is not played.', none], whole=True)))
     return qs
 
 
@@ -510,21 +517,57 @@ def clef_said(clef):
     return name + {-1: ' with an 8 below', 1: ' with an 8 above'}.get(clef[2] if len(clef) > 2 else 0, '')
 
 
-def open_rows(q, ids):
-    """the staves of a layout one by one, with what was seen beside each, and a line for the user to put the names in"""
-    i = ids.get(q['layout'], '?'); rows = q['rows']; line = ', '.join(f'{k}=?' for k in range(1, len(rows) + 1))
-    return ['| staff | clef | printed beside it | who is it? |', '|---|---|---|---|',
-            *(f'| {k} | {clef_said(r["clef"])} | ' + (r['label'].replace('|', '/') or '(nothing read)') + ' | |' for k, r in enumerate(rows, 1)), '',
-            f'Please say what each staff is, top to bottom. To write it out, copy this line and put a name in place of each "?": `{i}: {line}` '
-            '(two voices on one staff: "S+A"; between two staves a comma or a new line; the piano: "piano"; a staff that is no music: "skip"). '
-            f'That line holds for every system of layout {i}.', '',
-            *([(f'The {len(q["at"])} systems of this layout need not all be the same. ' if len(q['at']) == q['systems'] else
-                f'{len(q["at"])} systems have this layout; what is said at the top was noticed in {q["systems"]} of them. They need not all be the same. ') + f'Where one is different, answer for it alone, with its page and its number on the page: '
-               f'`{i} p{q["at"][0][0]} s{q["at"][0][1]}: {line}` for page {q["at"][0][0]}, system {q["at"][0][1]}. They are: '
-               + '; '.join(f'page {p}: {", ".join(str(n) for x, n in q["at"] if x == p)}' for p in dict.fromkeys(p for p, _ in q['at'])) + '.', ''] if len(q['at']) > 1 else []),
-            *staff_hints.lines(q, i),
-            f'Without an answer the staves are taken like this: {", ".join(f"{k} {r['taken']}" for k, r in enumerate(rows, 1))}. This says what will happen, it is no suggestion: '
-            f'in the scores checked so far this was {TAKEN[q["asked_for"]]}. A staff you leave open is taken like this too.', '']
+def staves_asked(q, i, n):
+    """the parts of a question that asks what each staff of layout i is, n of them. The line to fill in is always empty: a page handed back as it
+    was is no answer. Where the hints (staff_hints.py) give names that go together, a line with them is shown to be copied"""
+    blank = lambda at, names: f'{i}{at}: ' + ', '.join(f'{k + 1}={names.get(k, "?")}' for k in range(n))
+    here, copy, filling = [], [], []
+    if q.get('asked_for') in TAKEN:
+        rows, at = q['rows'], q['at']
+        here += [f'Staff {k}: {clef_said(r["clef"])}, ' + (f'printed beside it: {r["label"]}' if r['label'] else 'nothing read beside it') for k, r in enumerate(rows, 1)]
+        if len(at) > 1:
+            here += [(f'The {len(at)} systems of this layout need not all be the same. ' if len(at) == q['systems'] else
+                      f'{len(at)} systems have this layout; what is said at the top was noticed in {q["systems"]} of them. They need not all be the same. ')
+                     + 'They are: ' + '; '.join(f'page {p}: {", ".join(str(m) for x, m in at if x == p)}' for p in dict.fromkeys(p for p, _ in at)) + '.']
+        here += staff_hints.lines(q, i)
+        here += [f'Without an answer the staves are taken like this: {", ".join(f"{k} {r['taken']}" for k, r in enumerate(rows, 1))}. This says what will happen, it is no suggestion: '
+                 f'in the scores checked so far this was {TAKEN[q["asked_for"]]}. A staff you leave open is taken like this too.']
+        if (got := staff_hints.names_of(q)):
+            copy = [blank(*got)]
+        filling += [f'This line holds for every system of layout {i}' + (f'; for one system alone put its page and its number on the page behind "{i}".' if len(at) > 1 else '.')]
+    elif 'layout' in q:
+        here += [f'Taken as{" (guessed by position, not read from the page)" if q.get("asked_for") == "guess" else ""}: {q["layout"]} (layout {i}).']
+        filling += ['If that is right, no answer is needed.']
+    return dict(playing_order.parts('What is each staff, top to bottom?', here, [blank('', {})], filling), copy=copy)
+
+
+def asked_as(q, s, ids):
+    """a question in its parts (playing_order.parts); s is the system it is about, ids the short names of the layouts. Every kind of question
+    find() and percussion_questions() make that is not only a notice has its parts here, or brings them along"""
+    p = playing_order.parts
+    if 'parts' in q:
+        return q['parts']
+    note = f'{shown_note(q)}.'
+    if q['kind'] == 'percussion':
+        return p('Is this right?', [note], [], ['If this is right, no answer is needed.'])
+    if q['kind'] == 'set aside':
+        n = len(q['aside']['staves']); names = ', '.join(['S', 'A', 'T', 'B', 'piano', 'piano'][:n]) if n <= 6 else 'S, A, ...'
+        return p('Is it music of the piece?', [f'{said_aside(q["aside"])}.'], [f'{q["slot"]}: {", ".join(["?"] * n)}'],
+                 [f'If it is (a line sung alone, for example), say what each staff is, top to bottom, such as {names}: it is then part of the piece, and the bars after it are counted anew.',
+                  f'If it is not (an ossia, a text in a box), put {", ".join(["skip"] * n)}, or answer nothing: it stays out.'])
+    if q['kind'] == 'one staff':
+        a, b = q['count']
+        return p(f'Does this staff belong to the system above it?', [note], [f'page {q["page"]} systems {a}+{b} are one system'],
+                 ['If it belongs to the system above it (a staff of the same system that was cut off), this is the line.',
+                  'The staves of the system put together are named anew and shown again: if some of them are the piano, say so then (for example "S, A, T, B, piano, piano" for its layout).',
+                  'If it is a system of its own, no answer is needed.'], whole=True)
+    if q['kind'] == 'no words':
+        spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
+        return p('Is this staff sung, spoken or played?', [note], [f'page {s["page"]} system {q["number"]} staff {q["staff"] + 1} is an instrument'],
+                 ['If the staff is an instrument, this is the line.', f'If these are cross noteheads (spoken or percussive), say so in your own words, or put "unpitched": "{spec}" in answers.json.',
+                  'If it is sung on pitch without words, no answer is needed.'], whole=True)
+    got = staves_asked(q, ids.get(q['layout'], '?'), len(q['layout'].split()))
+    return dict(got, here=[note, *got['here']])
 
 
 # what only informs is not known to be right, so nothing in it can be copied as an answer: how to say it, with letters for the numbers
@@ -532,44 +575,125 @@ IN_LETTERS = {'systems': 'Please look which staves belong together on this page.
                          '"page P systems A+B are one system", with the numbers you see for the letters. If staves are missing or the page is cut off at the left, scanning it again is the surest way.'}
 
 
-def advice(q, s, ids):
-    """the lines under a question that say how to answer it; s is the system it is about, ids the short names of the
-    layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
-    if rules.informs(q):
-        return [IN_LETTERS[q['kind']], '']
-    if q['kind'] in ('percussion', 'tempo'):          # the note of the question says what an answer would be
-        return ['If this is right, no answer is needed.', '']
-    if q['kind'] in ('playing order', 'who sings'):                    # its note says when none is needed
-        return []
-    if q['kind'] == 'bars of rest':
-        return ['If there is no such sign in the picture, no answer is needed.', '']
-    if q['kind'] == 'set aside':
-        n = len(q['aside']['staves'])
-        names = ', '.join(['S', 'A', 'T', 'B', 'piano', 'piano'][:n]) if n <= 6 else 'S, A, ...'
-        return [f'If it is (a line sung alone, for example), answer "{q["slot"]}: {names}", with what each staff is, top to bottom: it is then '
-                f'part of the piece, and the bars after it are counted anew. If it is not (an ossia, a text in a box), answer "{q["slot"]}: '
-                f'{", ".join(["skip"] * n)}", or nothing: it stays out.', '']
-    if q['kind'] == 'one staff':
-        return [f'If it belongs to the system above it (a staff of the same system that was cut off), answer '
-                f'"page {q["page"]} systems {q["count"][0]}+{q["count"][1]} are one system". The staves of the system put together are '
-                'named anew and shown again: if some of them are the piano, say so then (for example "S, A, T, B, piano, piano" '
-                'for its layout). If it is a system of its own, no answer is needed.', '']
-    if q['kind'] == 'no words':
-        spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
-        return [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
-                f'answer "page {s["page"]} system {q["number"]} staff {q["staff"] + 1} is an instrument". If it is sung on pitch without words, '
-                'no answer is needed.', '']
-    if q.get('asked_for') in TAKEN:
-        return open_rows(q, ids)
-    if 'layout' in q:
-        return [f'Taken as{" (guessed by position, not read from the page)" if q.get("asked_for") == "guess" else ""}: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
-                '(two voices on one staff: "S+A"; between two staves a comma or a new line; a staff that is no music: "skip"), for all systems of the layout or for a page or system.', '']
-    return []
+def told_apart(x):
+    """one line of questions.md in lines a telephone shows, about WIDE letters each; what stands between ` ` is not broken"""
+    lead = re.match(r'(- )?', x).group(); held = re.sub(r'`[^`]*`', lambda m: m.group().replace(' ', '\0'), x)
+    return [y.replace('\0', ' ') for y in textwrap.wrap(held[len(lead):], WIDE, initial_indent=lead, subsequent_indent=' ' * len(lead), break_long_words=False, break_on_hyphens=False)] or ['']
+
+
+def shown(q, s, ids):
+    """the three blocks of a question, always in this order: what is asked; what was read in this score, with the picture; the line to fill in"""
+    p = asked_as(q, s, ids)
+    return ['### Question', '', p['ask'], '', '### This score', '', *(f'- {x}' for x in p['here']), *([f'- {COPY}'] if p['copy'] else []), '', *(['```text', *p['copy'], '```', ''] if p['copy'] else []), f'![]({q["image"]})', '',
+            '### Answer', '', *(['```text', *p['lines'], '```', ''] if p['lines'] else []), *(f'- {x}' for x in p['filling']), f'- {HOW}', '']
+
+
+TITLE = 'Questions before the run goes on'
+HOW = 'How to fill it in: see the end.'
+COPY = 'If that is so on the page, this can be copied to the line under Answer:'
+WIDE = 60
 
 
 def look_at(notices):
     """what only informs (rules.informs), for questions.md and for the report: each with its picture and how to change what is wrong"""
-    return ['## For your information (no answer is needed)', ''] + [x for q in notices for x in (f'- {q["note"]}. ' + ' '.join(advice(q, None, {})).strip(), '', f'  ![]({q["image"]})', '')] if notices else []
+    return ['## For your information (no answer is needed)', ''] + [x for q in notices for x in (f'- {q["note"]}. ' + IN_LETTERS[q['kind']], '', f'  ![]({q["image"]})', '')] if notices else []
+
+
+def top(n):
+    """what the reader is to know first, in three lines"""
+    return [f'- {"Nothing to ask" if not n else f"{n} question" + "s" * (n > 1)}. The run waits for your word.',
+            '- ' + ('Please look at "What was read" below.' if not n else 'No answer is a must: each question says what happens then.'),
+            '- Same command with `--answer "..."`, then with `--go`.']
+
+
+def what_was_read(fused, voices, plines):
+    """the reading as it stands: the voices, the layouts, the systems with their first bars"""
+    ids, where = layout_ids(voices); count = collections.Counter(i for ss in where.values() for _, _, i in ss); fb = first_bars(fused)
+    L = ['## What was read', '', f'Voices found: {", ".join(voices["voices"])}', '', 'Staves top to bottom (v: voice, k: keyboard, i: instrument, s: skipped):', '']
+    L += [f'- {i}: {k} ({count[i]} system{"s" * (count[i] != 1)})' for k, i in ids.items()] + ['']
+    L += ['Systems page by page, top to bottom, each with the number of its first bar as counted here:', '']
+    L += [f'- p{p}: {" ".join(f"{i} (bar {fb[si]})" for _, si, i in ss)}' for p, ss in where.items()] + ['']
+    if any(s.get('rests') for s in fused['systems']):
+        no = playing_order.numbers(fused['systems'])
+        L += ['Bars of rest put in by your answer are counted with the others: ' + '; '.join(
+            ' and '.join([f'{b} before bar {no[si][c]}'] * (b > 0) + [f'{h + bool(sign)} from bar {no[si][c] + (not sign)} on'] * (h > 0 or sign > 0))
+            for si, s in enumerate(fused['systems']) for c in sorted(s.get('rests') or {}) for b, h, sign in [playing_order.put_in(s, c)]) + '.', '']
+    return L + ((['Percussion staves (one line each, above the voices):', ''] + plines + ['']) if plines else [])
+
+
+def how_to_answer(ans):
+    """what holds for every score, said once, at the end"""
+    L = ['## How to answer', '', *GENERAL]
+    on = set(ans.get('reading_options') or [])
+    L += ['### Notation that is read only when you say the score has it', '', 'Say it in your answer, or set "reading_options" in answers.json:', '']
+    L += [f'- {d} ({"ON" if w in on else "off"}: {w})' for w, d in omr.SWITCHES.items()] + ['']
+    L += ['### Settings', '', 'Say what you want changed in your answer, or set "settings" in answers.json:', '']
+    return L + [f'- {k}: {setting(ans, k) or d.get("shown", "")}' + ('' if (ans.get('settings') or {}).get(k) else ' (default)') + f'. {d["about"]}' for k, d in SETTINGS.items()]
+
+
+def laid_out(L):
+    """the lines of the page, long ones told apart; a line to copy and a picture stay whole"""
+    out, held = [], False
+    for x in L:
+        held ^= x.startswith('```')
+        out += [x] if held or x.startswith(('```', '#', '![', '  ![')) else told_apart(x)
+    return out
+
+
+# what holds for every score. The lines in it are examples: a page handed in whole is read without what is printed on it (answer.py, filled_in)
+GENERAL = '''In your own words (the local model reads them), or written out as below, which is taken as it stands. A line of a question can be copied with your own names, pages and bars in it. You can also hand in this whole page filled in: only what you wrote into it is read. What is offered to be copied counts only once you have copied it to the line under Answer.
+
+Other words are read by the local model, which can misread them: look at every line under "What this answer changes" before you run it with --go.
+
+### Without an answer
+
+What was read stays as it is, and is done as the question says. A staff left as "?" is taken as it was read.
+
+### Which one holds
+
+- What you say goes before what was read.
+- What you say of one system goes before what you say of its layout, and what you say of some bars before what you say of the system.
+- Two answers about the same place that do not say the same: neither is used, and you are told.
+- In place of --answer you can write answers.json next to job.json.
+
+### Who is on a staff
+
+- `L2: S+A, T+B, piano, piano`: every system of layout L2, top to bottom.
+- `L2 p8 s3: T, B, piano, piano`: the third system on page 8 alone.
+- `L2: 1=S+A, 2=T+B`: the same with the number of each staff. Between two staves a comma or a new line.
+- Names: a voice (S, A1, Tenor Solo), two voices on one staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table).
+- `bar 29: T, B, piano, piano`: where the voices change staff inside a system, what the staves are from bar 29 to the end of that system.
+- `bar 29 note 3: T, B, piano, piano`: the same from the third note of that bar (counted on the topmost staff whose voices change; rests are not counted).
+- `bar 51 swap B`: where the lines of a divided voice cross, the whole bar.
+- `bar 51 note 2 swap B`: the same from the second note of the staff that holds B.
+
+### Two systems that are one
+
+- `page 5 systems 1+2 are one system`: a staff was cut off from the system it belongs to. Say this before anything else about that page: its systems and bars are counted anew afterwards.
+
+### Bars not played in the order they are printed
+
+- `repeat 113-120 x3`: these bars are played three times in all.
+- `after bar 72 go back to bar 10, stop at bar 49`: D.S. or D.C. al Fine.
+- `after bar 40 go back to bar 1, after bar 20 go to bar 41`: al Coda.
+- `with repeats` behind it: the repeats are taken again after the jump.
+- `after bar 72 no jump`: takes one back.
+- `bars 36-45 are the first ending`: these bars are left out the last time a repeat is played.
+- `bars 36-45 are no first ending`: none are.
+
+### Bars of rest
+
+Where one sign stands for several bars of rest (a thick line with a number over it):
+
+- `before bar 20 rest 16 bars`: the usual form.
+- `after bar 20 rest 16 bars`: at the end of the piece.
+- `bar 20 is 16 bars of rest`: the sign itself was counted as bar 20.
+- The bars after it are counted anew afterwards; all bar numbers of one answer are the ones of the list above.
+
+### Numbers of bars
+
+Bars are counted by this program (the list above gives the first bar of every system) and can differ from the numbers printed in the score. A bar can also be named as `page 2 system 3 bar 1`.
+'''.split('\n')
 
 
 def main():
@@ -587,39 +711,7 @@ def main():
     qs = find(fused, voices, answers_in_force(a.job, work), image_tops(work))
     pq, plines = percussion_questions(work, fused['systems'])
     qs += [] if load_answers(a.job).get('confirmed') and not a.not_confirmed else pq
-    ids, where = layout_ids(voices)
-    count = collections.Counter(i for ss in where.values() for _, _, i in ss)
-    L = ['# Questions before the run goes on', '', f'Voices found: {", ".join(voices["voices"])}', '',
-         '| layout | staves top to bottom (v: voice, k: keyboard, i: instrument, s: skipped) | systems |', '|---|---|---|']
-    L += [f'| {i} | {k} | {count[i]} |' for k, i in ids.items()] + ['']
-    fb = first_bars(fused)
-    L += ['Systems page by page, top to bottom, each with the number of its first bar as counted here: '
-          + '; '.join(f'p{p}: {" ".join(f"{i} (bar {fb[si]})" for _, si, i in ss)}' for p, ss in where.items()), '']
-    if any(s.get('rests') for s in fused['systems']):
-        no = playing_order.numbers(fused['systems'])
-        L += ['Bars of rest put in by your answer are counted with the others: ' + '; '.join(
-            ' and '.join([f'{b} before bar {no[si][c]}'] * (b > 0) + [f'{h + bool(sign)} from bar {no[si][c] + (not sign)} on'] * (h > 0 or sign > 0))
-            for si, s in enumerate(fused['systems']) for c in sorted(s.get('rests') or {}) for b, h, sign in [playing_order.put_in(s, c)]) + '.', '']
-    L += ['If a layout is wrong, say in your answer what each staff is, top to bottom. In your own words (the local model reads them), '
-          'or written out, which is taken as it stands: `L2: S+A, T+B, piano, piano` for every system of layout L2, '
-          '`L2 p8 s3: T, B, piano, piano` for the third system on page 8. Names: a voice (S, A1, Tenor Solo), two voices on one '
-          'staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table). Where the voices '
-          'change staff inside a system: `bar 29: T, B, piano, piano` says what the staves are from bar 29 (as counted '
-          'above) to the end of that system; `bar 29 note 3: T, B, piano, piano` from the third note of that bar (counted '
-          'on the topmost staff whose voices change; rests are not counted). Where the lines of a divided voice cross: '
-          '`bar 51 swap B` (the whole bar) or `bar 51 note 2 swap B` (from the second note of the staff that holds B). '
-          'Where two systems of a page are one system (a staff was cut off from the system it belongs to): '
-          '`page 5 systems 1+2 are one system`. Say this before anything else about that page: its systems and bars '
-          'are counted anew afterwards.', '',
-          'Where bars are not played in the order they are printed: `repeat 113-120 x3` (these bars are played three times in all), '
-          '`after bar 72 go back to bar 10, stop at bar 49` (D.S. or D.C. al Fine), `after bar 40 go back to bar 1, after bar 20 go to bar 41` '
-          '(al Coda), with `with repeats` behind it if the repeats are taken again after the jump; `after bar 72 no jump` takes one back. '
-          '`bars 36-45 are the first ending` says which bars are left out the last time a repeat is played (`bars 36-45 are no first ending`: none are). '
-          'Bars are counted as above, or named as `page 2 system 3 bar 1`.', '',
-          'Where one sign stands for several bars of rest (a thick line with a number over it): `before bar 20 rest 16 bars`, `after bar 20 rest 16 bars` '
-          'at the end of the piece, or `bar 20 is 16 bars of rest` if the sign itself was counted as bar 20. The bars after it are counted anew '
-          'afterwards; all bar numbers of one answer are the ones of the list above.', '']
-    L += (['Percussion staves (one line each, above the voices):'] + plines + ['']) if plines else []
+    ids, where = layout_ids(voices); L = []
     import cv2; asked = [q for q in qs if not rules.informs(q)]; notices = [q for q in qs if rules.informs(q)]         # what only informs has no number and is no question
     for n, q in [*enumerate(asked, 1), *enumerate(notices, 1)]:
         s = q['aside'] if 'aside' in q else fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
@@ -630,23 +722,10 @@ def main():
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         if q in notices:
             continue
-        L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', shown_note(q), '', f'![]({q["image"]})', '']
-        L += advice(q, s, ids)
-    if not asked:
-        L += ['Nothing to ask.', '']
-    L += look_at(notices)
-    on = set(load_answers(a.job).get('reading_options') or [])
-    L += ['Notation the pages are read for only when you say the score has it (in your answer, or "reading_options" in answers.json):', '']
-    L += [f'- {d} ({"ON" if w in on else "off"}: {w})' for w, d in omr.SWITCHES.items()] + ['']
-    ans = load_answers(a.job)
-    L += ['Settings (say what you want changed in your answer, or set "settings" in answers.json):', '']
-    L += [f'- {k}: {setting(ans, k) or d.get("shown", "")}' + ('' if (ans.get('settings') or {}).get(k) else ' (default)') + f'. {d["about"]}'
-          for k, d in SETTINGS.items()] + ['']
-    L += ['Answer in your own words (--answer "..."), or write answers.json next to job.json; then run the same command with --go. '
-          'The sentences given above can be copied, with your own pages, bars and names in them: those are taken as they stand. Other words are read by the '
-          'local model, which can misread them: look at every line under "What this answer changes" before you run it with --go.']
-    open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(L) + '\n')
-    dump_atomic(qs, os.path.join(work, 'questions.json'), ensure_ascii=False, indent=1)
+        L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', *shown(q, s, ids)]
+    L = [f'# {TITLE}', '', *top(len(asked)), '', *L, *look_at(notices), *what_was_read(fused, voices, plines), *how_to_answer(load_answers(a.job))]
+    open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(laid_out(L)) + '\n')
+    dump_atomic([{k: v for k, v in q.items() if k != 'parts'} for q in qs], os.path.join(work, 'questions.json'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(questions=len(asked), kinds=dict(collections.Counter(q['kind'] for q in asked)), notices=len(notices))))
     sys.exit(3 if asked else 0)
 

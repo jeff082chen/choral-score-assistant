@@ -52,4 +52,4 @@ def test_without_it_the_names_are_wrong_and_nothing_says_so(rule, rows, system, 
 def test_the_question_stands_by_itself_beside_another_about_the_same_staves(tmp_path, monkeypatch):
     text, qs = asked(tmp_path, monkeypatch, flags=[flag(uncertain=True), flag(SOLOS, told=True), dict(flag(SOLOS, told=True), system=1, page=2), dict(flag(uncertain=True), system=1, page=2)])
     assert [(q['asked_for'], q['systems']) for q in qs if 'asked_for' in q] == [('count', 2), ('told', 2)]
-    assert SOLOS + ' (the same in 2 systems)' in text and 'Taken as: ' in text and 'If that is wrong, say what each staff is' in text
+    text = ' '.join(text.split()); assert SOLOS + ' (the same in 2 systems)' in text and 'Taken as: ' in text and 'If that is right, no answer is needed' in text

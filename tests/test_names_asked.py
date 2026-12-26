@@ -40,7 +40,7 @@ def asked(tmp_path, monkeypatch, **kw):
     piece(tmp_path, **kw); monkeypatch.setattr(sys, 'argv', ['questions.py', str(tmp_path / 'job.json'), '--out', str(tmp_path / 'out')])
     with pytest.raises(SystemExit):
         questions.main()
-    return (tmp_path / 'out' / 'questions.md').read_text(), json.load(open(tmp_path / 'work' / 'questions.json'))
+    return ' '.join((tmp_path / 'out' / 'questions.md').read_text().split()), json.load(open(tmp_path / 'work' / 'questions.json'))
 
 
 def said(tmp_path, monkeypatch, text, model=None, **kw):
@@ -64,10 +64,10 @@ def applied(tmp_path, answers):
 @pytest.mark.parametrize('note, uncertain, tendency', [(COUNT, True, 'most often wrong'), (TEXT, False, 'wrong about half of the time')])
 def test_every_staff_is_listed_with_what_was_seen_and_no_name(tmp_path, monkeypatch, note, uncertain, tendency):
     md, qs = asked(tmp_path, monkeypatch, flags=[flag(note, **(dict(uncertain=True) if uncertain else {}))]); part = md.split('## 1.')[1]
-    assert '| 1 | treble clef | Sop. | |' in part and '| 2 | treble clef with an 8 below | (nothing read) | |' in part and '| 3 | bass clef | x / y | |' in part
-    assert '`L1: 1=?, 2=?, 3=?`' in part and 'Taken as' not in part and 'assumed' not in part
+    assert '- Staff 1: treble clef, printed beside it: Sop. -' in part and '- Staff 2: treble clef with an 8 below, nothing read beside it -' in part and '- Staff 3: bass clef, printed beside it: x' in part
+    assert '```text L1: 1=?, 2=?, 3=? ```' in part and 'Taken as' not in part and 'assumed' not in part
     assert 'Without an answer the staves are taken like this: 1 S, 2 A, 3 T.' in part and f'this was {tendency}.' in part and 'no suggestion' in part
-    assert '`L1 p1 s1: 1=?, 2=?, 3=?` for page 1, system 1' in part and 'They are: page 1: 1; page 2: 1.' in part         # each system of the layout, and how to answer for one
+    assert 'for one system alone put its page and its number on the page behind "L1"' in part and 'They are: page 1: 1; page 2: 1.' in part         # each system of the layout, and how to answer for one
     assert qs[0]['note'] == note and '{' not in part
 
 
@@ -78,7 +78,7 @@ def test_a_layout_of_one_system_is_not_offered_system_by_system(tmp_path, monkey
 
 def test_a_reading_guessed_by_position_keeps_its_names_and_says_it_is_guessed(tmp_path, monkeypatch):
     md, qs = asked(tmp_path, monkeypatch, flags=[flag(f"{questions.BY_POSITION}['S', 'A', 'T'] by position")])
-    assert 'Taken as (guessed by position, not read from the page): v:S v:A v:T (layout L1).' in md and '1=?' not in md and 'rows' not in qs[0]
+    assert 'Taken as (guessed by position, not read from the page): v:S v:A v:T (layout L1).' in md and '```text L1: 1=?, 2=?, 3=? ```' in md and 'rows' not in qs[0]
 
 
 def test_the_note_of_voices_py_is_the_one_known_as_a_guess():
@@ -536,6 +536,6 @@ def test_a_system_with_two_notes_is_counted_once():
     s = [dict(page=1, system=k, ncol=1, lengths=['4'], repeats=[(0, 0)], conflicts=[], staves=[dict(bars=[])] * 2) for k in range(3)]
     asked = lambda *f: next(q for q in questions.find(dict(systems=s), dict(systems=[dict(page=1, system=k, staves=row()) for k in range(3)], voices=['T', 'B'], tempos=[[1, 0, 0, 60]], flags=list(f)), {}) if q['kind'] in ('names', 'layout'))
     q = asked(flag(0), flag(0, uncertain=True)); assert q['systems'] == 1 and 'the same in' not in q['note']
-    text = lambda q: '\n'.join(questions.open_rows(q, {q['layout']: 'L1'})); assert '3 systems have this layout; what is said at the top was noticed in 1 of them. They need not' in text(q)
-    q = asked(flag(0), flag(1), flag(2)); assert 'The 3 systems of this layout need not all be the same. Where one' in text(q) and 'noticed' not in text(q)
+    text = lambda q: '\n'.join(questions.asked_as(q, None, {q['layout']: 'L1'})['here']); assert '3 systems have this layout; what is said at the top was noticed in 1 of them. They need not' in text(q)
+    q = asked(flag(0), flag(1), flag(2)); assert 'The 3 systems of this layout need not all be the same. They are' in text(q) and 'noticed' not in text(q)
     q = asked(flag(0), flag(0, uncertain=True), flag(2, uncertain=True), flag(2)); assert q['systems'] == 2 and 'the same in 2 systems' in q['note']

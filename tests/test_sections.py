@@ -238,7 +238,7 @@ def _ask(job, tmp_path, monkeypatch):
 def test_questions_step_runs_for_a_piece_with_no_tempo_number(tmp_path, monkeypatch):
     code, md, qs = _ask(_question_job(tmp_path), tmp_path, monkeypatch)
     assert code == 3 and [q['kind'] for q in qs] == ['tempo']
-    assert 'tempo: page 1, system 1' in md and 'answer "tempo 72"' in md and 'no answer is needed' in md
+    assert 'tempo: page 1, system 1' in md and 'tempo N' in md and 'no answer is needed' in md
     assert (tmp_path / 'out' / 'questions' / 'q1.png').exists()
 
 
@@ -246,18 +246,18 @@ def test_questions_step_writes_every_kind_of_question(tmp_path, monkeypatch):
     flag = dict(system=0, page=1, note='two staves without names', uncertain=True)
     code, md, qs = _ask(_question_job(tmp_path, flags=[flag]), tmp_path, monkeypatch)
     assert code == 3 and {q['kind'] for q in qs} == {'layout', 'tempo'}
-    assert 'staves are taken like this: 1 S, 2 A.' in md and '`L1: 1=?, 2=?`' in md
+    assert 'staves are taken like this: 1 S, 2 A.' in ' '.join(md.split()) and '\nL1: 1=?, 2=?\n' in md
     # every kind a question can have gets its lines without a field it does not carry
     import questions
     s = dict(page=1, system=0)
-    for q in (dict(kind='percussion'), dict(kind='tempo'), dict(kind='no words', voice='S', bars=[[1, 2]], staff=0, number=1),
-              dict(kind='names', layout='v v'), dict(kind='layout', layout='v v')):
-        assert questions.advice(q, s, {'v v': 'L1'})
+    for q in (dict(kind='percussion'), dict(kind='no words', voice='S', bars=[[1, 2]], staff=0, number=1),
+              dict(kind='names', layout='v v'), dict(kind='layout', layout='v v'), dict(kind='one staff', page=1, count=(1, 2)), dict(kind='set aside', slot='p1.s1', aside=dict(page=1, system=1, ncol=1, staves=[dict(holds=['x'])]))):
+        got = questions.asked_as(dict(q, note='what was read'), s, {'v v': 'L1'}); assert got['ask'].endswith('?') and got['here'] and got['filling']
 
 
 def test_no_tempo_question_when_a_number_stands_over_the_first_system(tmp_path, monkeypatch):
     code, md, qs = _ask(_question_job(tmp_path, tempos=[[1, 0, 0, 96]]), tmp_path, monkeypatch)
-    assert code == 0 and qs == [] and 'Nothing to ask.' in md
+    assert code == 0 and qs == [] and 'Nothing to ask' in md
 
 
 def test_systems_the_user_says_are_one_are_put_together():
@@ -312,7 +312,7 @@ def test_a_system_of_one_staff_under_another_is_asked_about():
     assert [(q['system'], q['count']) for q in qs] == [(1, (1, 2)), (3, (3, 4))]
     # the question names what the answer to it keeps: the same staves
     assert [q['joins'] for q in qs] == ['p5.st0-5', 'p5.st6-11']
-    assert 'page 5 systems 1+2 are one system' in questions.advice(qs[0], _cut_systems()[1], {})[0]
+    assert 'page 5 systems 1+2 are one system' in questions.asked_as(qs[0], _cut_systems()[1], {})['copy']
     assert [(q['system'], q['count']) for q in asked(_cut_systems(joined=True))] == [(2, (2, 3))]
     solo = [dict(s, staves=s['staves'][:1]) for s in _cut_systems()]         # a piece of one staff throughout: nothing to ask
     assert asked(solo) == []

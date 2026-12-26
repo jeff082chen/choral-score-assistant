@@ -47,7 +47,7 @@ def test_the_user_is_asked_and_told_what_was_read_there():
     vs = dict(systems=[dict(page=1, staves=[dict(role='voice', voices=['S']), dict(role='voice', voices=['A'])])], tempos=[[1, 0, 0, 60]])
     q, = [q for q in questions.find(fused, vs, {}) if q['kind'] == 'set aside']
     assert q['page'] == 4 and q['slot'] == 'p4.s1' and 'not in the output' in q['note'] and 'C4 quarter' in q['note']
-    assert 'p4.s1: S"' in questions.advice(q, ASIDE, {})[0] and 'p4.s1: skip"' in questions.advice(q, ASIDE, {})[0]
+    got = questions.asked_as(q, ASIDE, {}); assert got['lines'] == ['p4.s1: ?'] and 'such as S:' in got['filling'][0] and 'put skip' in got['filling'][1]
 
 
 def test_the_answer_goes_to_the_staves_of_that_system():
@@ -161,7 +161,7 @@ def test_the_answer_step_takes_the_written_form_without_the_model_and_says_what_
     r = subprocess.run([sys.executable, os.path.join(PIPELINE, 'answer.py'), str(tmp_path / 'job.json'), 'p4.s1: S', '--host', 'http://localhost:1'],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    assert 'p4.s1: part of the piece, as S' in r.stdout and 'settings changed' in r.stdout
+    assert 'p4.s1: part of the piece, as S' in r.stdout and 'the system left out of page 4 (p4.s1): not in the piece -> S' in r.stdout and 'settings changed' in r.stdout
     assert json.load(open(tmp_path / 'answers.json'))['systems'] == {'p4.s1': {'staves': ['S']}}
 
 

@@ -117,7 +117,7 @@ def test_the_question_gives_the_answer_to_copy_and_says_the_count_changes():
     assert '"bar 4 is N bars of rest"' in asked(side='is')[0]['note'] and 'N - 1 higher' in asked(side='is')[0]['note']
     assert '2 signs' in asked(signs=2)[0]['note'] and 'Add the numbers up' in asked(signs=2)[0]['note']
     assert 'on 1 of 2 staves' in asked(staves=1)[0]['note']
-    assert 'If there is no such sign' in questions.advice(q, dict(page=2, system=1), {})[0]
+    assert 'If there is no such sign' in ' '.join(questions.asked_as(q, dict(page=2, system=1), {})['filling'])
 
 
 def test_an_answered_sign_is_not_asked_about_again_and_the_answer_in_the_question_is_understood():
@@ -164,7 +164,7 @@ def run_all(root, monkeypatch, words=(), answers=None, answer=None):
 def test_a_sign_on_the_page_is_asked_about_and_listed_as_missing_until_it_is_answered(tmp_path, monkeypatch):
     monkeypatch.setattr(rules, 'SKIP', set())
     md, exp, report = run_all(tmp_path / 'a', monkeypatch)
-    assert '"before bar 2 rest N bars"' in md and exp['rests_missing'] == [dict(page=1, system=1, side='before', signs=1, bar=2)]
+    assert '\nbefore bar 2 rest N bars\n' in md and exp['rests_missing'] == [dict(page=1, system=1, side='before', signs=1, bar=2)]
     assert exp['bars'] == 2 and '- page 1, system 1: a sign before bar 2' in report and 'rests_put_in' not in exp
     md, exp, report = run_all(tmp_path / 'b', monkeypatch, answers=dict(rests={'p1.s0.b1': dict(before=16)}))
     assert 'rest N bars' not in md and 'rests_missing' not in exp and '16 before bar 18' in md
@@ -189,7 +189,7 @@ def test_as_it_ships_the_page_is_not_looked_at_and_what_the_user_says_is_done_al
 def test_words_about_the_playing_order_are_asked_about_and_said_in_the_report(tmp_path, monkeypatch):
     words = [('three', 90, 600, 150, 660, 170), ('times', 90, 670, 150, 730, 170)]
     md, exp, report = run_all(tmp_path / 'a', monkeypatch, words)
-    assert '"repeat 2-2 x3"' in md and '"three times" is printed and not followed' in report and 'in this order: 1-2, 2.' in report
+    assert '\nrepeat 2-2 x3\n' in md and '"three times" is printed and not followed' in report and 'in this order: 1-2, 2.' in report
     order = dict(times=[{'from': 'p1.s0.b1', 'to': 'p1.s0.b1', 'times': 3}], jumps=[dict(after='p1.s0.b1', to='p1.s0.b0', stop='p1.s0.b0', repeats=False)])
     md, exp, report = run_all(tmp_path / 'b', monkeypatch, words, dict(order=order))
     assert 'were read' not in md and 'in this order: 1-2, 2, 2, 1.' in report and 'not taken (the convention)' in report and 'not followed' not in report

@@ -196,8 +196,8 @@ def test_the_question_about_how_often_names_the_repeat_and_is_not_asked_again():
     words = {1: line('three times', 100, 1500)}
     q, = asked(words, starts=[6], ends=[9])
     assert '"three times"' in q['note'] and 'bars 6-9 is played twice' in q['note'] and '"repeat 6-9 x3"' in q['note'] and 'counted by this program' in q['note']
-    assert (q['system'], q['page']) == (1, 1) and 'otherwise no answer is needed' in q['note'] and questions.advice(q, {}, {}) == []
-    q, = asked(words)
+    assert (q['system'], q['page']) == (1, 1) and 'otherwise no answer is needed' in q['note'] and questions.asked_as(q, {}, {})['copy'] == ['repeat 6-9 x3']
+    q, = asked(words); assert questions.asked_as(q, {}, {})['copy'] == [] and questions.asked_as(q, {}, {})['lines'] == ['repeat A-B x3']
     assert 'No repeat was read there' in q['note'] and '"repeat A-B x3"' in q['note']
     assert asked(words, dict(order=dict(times=[1]))) == [] and len(asked(words, dict(order=dict(jumps=[1])))) == 1
 

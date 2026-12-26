@@ -56,7 +56,19 @@ def of_staves(before, after, systems, voices):
                              + (f' from beat {lo[1] + 1}' if lo[1] else '') + (f' up to beat {hi[1] + 1} of the last bar' if hi[1] else '') + f': {was} -> {now}')
         if all_of_it:
             whole.setdefault('; '.join(all_of_it), []).append(f'page {s["page"]} system {n}')
-    return [f'{", ".join(where)}, {what}' for what, where in whole.items()] + parts
+    return [f'{", ".join(where)}, {what}' for what, where in whole.items()] + parts + of_left_out(before, after, systems)
+
+
+def of_left_out(before, after, systems):
+    """the systems the program left out of the piece (fuse.py, set_aside): in it by the answer, or not"""
+    known = {places.slot(s) for s in systems}; out = []
+    def text(x, k):
+        ns = ((x.get('systems') or {}).get(k) or {}).get('staves') or []
+        return ', '.join(n or '?' for n in ns) if any(n and n != 'skip' for n in ns) else 'not in the piece'
+    for k in dict.fromkeys(k for x in (before, after) for k in x.get('systems') or {} if k not in known):
+        if text(before, k) != text(after, k):
+            out.append(f'the system left out of page {k[1:].split(".")[0]} ({k}): {text(before, k)} -> {text(after, k)}')
+    return out
 
 
 def runs(xs):

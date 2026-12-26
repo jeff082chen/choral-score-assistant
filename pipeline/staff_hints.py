@@ -63,7 +63,7 @@ def hints(systems, numbers, mine):
                   and ((((s.get('evidence') or {}).get('staves') or [{}] * len(rows))[k]).get('clef') or ['?'])[0] == 'percussion']
             if at:
                 out.append([f'In other systems with as many staves, staff {k + 1} has a percussion clef ({places_said([(systems[i]["page"], numbers[i]) for i in at])}). '
-                            + ('If it is the same staff here' if len(mine) == 1 else f'If it is the same staff in one of the systems here, answer for that system alone, as said above, with {k + 1}=percussion.'),
+                            + ('If it is the same staff here' if len(mine) == 1 else f'If it is the same staff in one of the systems here, answer for that system alone, as said at the end, with {k + 1}=percussion.'),
                             {k: 'percussion'} if len(mine) == 1 else {}])
     if rules.on('staff-more-elsewhere'):
         for k in vst:
@@ -81,9 +81,19 @@ def hints(systems, numbers, mine):
 
 
 def lines(q, layout):
-    """the hints of a question as questions.md shows them, each with the line to copy and what it is for"""
-    n = len(q['rows']); out = []; several = len(q.get('at') or ()) > 1
+    """the hints of a question as questions.md shows them, each with the names it gives"""
+    out = []
     for said, names, *one in q.get('hints') or ():
-        one = one[0] if one else ''; line = ', '.join(f'{k + 1}={names.get(k, "?")}' for k in range(n))
-        out += [f'{said}, write `{layout}{one}: {line}`' + (f' (for every system of {layout}; for one alone, as said above)' if several and not one else '') + '.' if names else said, '']
+        out.append(f'{said}: {", ".join(f"staff {k + 1} is {v}" for k, v in sorted(names.items()))}' + (f' (in {layout}{one[0]} alone)' if one and one[0] else '') + '.' if names else said)
     return out
+
+
+def names_of(q):
+    """what the line of the question is filled in with -> (the one system it is for or '', {staff, from 0: name}); None where no hint gives
+    names, or where they are for other systems or name a staff in two ways: the user chooses then"""
+    given = [((one or [''])[0], names) for _, names, *one in q.get('hints') or () if names]; got = {}
+    for at, names in given:
+        if at != given[0][0] or any(got.get(k, v) != v for k, v in names.items()):
+            return None
+        got.update(names)
+    return (given[0][0], got) if given else None

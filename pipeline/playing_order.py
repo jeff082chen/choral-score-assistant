@@ -324,21 +324,33 @@ def rests_open(voices, systems, rests):
             if r['side'] not in ((rests or {}).get(f'p{s["page"]}.s{s["system"]}.b{r["col"]}') or {})]
 
 
+def parts(ask, here, lines, filling=(), whole=False):
+    """a question in the parts questions.md shows it in (questions.shown): what is asked, in one sentence; what was read here and why
+    it is asked; the line or lines to fill in; what the letters in them stand for, and when no answer is needed. whole: nothing in the lines is
+    left open, they are an answer as they stand: then they are shown to be copied, and the line to fill in is empty. The note of the
+    question says the same in one piece, for the report and for the local model"""
+    return dict(ask=ask, here=list(here), lines=['?'] if whole else list(lines), copy=list(lines) if whole else [], filling=list(filling))
+
+
 def rests_asked(voices, systems, rests):
     """the questions about them"""
     qs = []; no = numbers(systems)
     for si, r in rests_open(voices, systems, rests):
         s = systems[si]; n = no[si][r['col']]; many = r['signs'] > 1
         answer = f'bar {n} is N bars of rest' if r['side'] == 'is' else f'{r["side"]} bar {n} rest N bars'
+        there = (f'{r["signs"]} signs for several bars of rest (thick lines with a number over each) stand' if many else
+                 'A sign for several bars of rest (a thick line with a number over it) stands') \
+            + (f' where bar {n} was read' if r['side'] == 'is' else f' {r["side"]} bar {n}') \
+            + (f', on {r["staves"]} of {len(s["staves"])} staves' if r['staves'] < len(s['staves']) else '') + '.'
+        early, unread = 'These bars are not in the files: everything behind them comes too early.', 'The number is not read by this program.'
+        then = f'The bars behind it are then counted {"N - 1" if r["side"] == "is" else "N"} higher'
         qs.append(dict(kind='bars of rest', system=si, page=s['page'], bar=n,
-                       note=(f'{r["signs"]} signs for several bars of rest (thick lines with a number over each) stand' if many else
-                             'A sign for several bars of rest (a thick line with a number over it) stands')
-                            + (f' where bar {n} was read' if r['side'] == 'is' else f' {r["side"]} bar {n}')
-                            + (f', on {r["staves"]} of {len(s["staves"])} staves' if r['staves'] < len(s['staves']) else '')
-                            + '. These bars are not in the files: everything behind them comes too early. The number is not read by this program. '
+                       note=f'{there} {early} {unread} '
                             + (f'Add the numbers up and answer "{answer}"' if many else f'Answer "{answer}", with N the number printed over it')
-                            + f'. The bars behind it are then counted {"N - 1" if r["side"] == "is" else "N"} higher; all bar numbers in one answer are those of the list '
-                            f'above. {COUNTED}'))
+                            + f'. {then}; all bar numbers in one answer are those of the list above. {COUNTED}',
+                       parts=parts('How many bars of rest are printed there?', [there, early, unread], [answer],
+                                   ['N: the numbers printed over the signs, added up.' if many else 'N: the number printed over the sign.', f'{then}.',
+                                    'If there is no such sign in the picture, no answer is needed.'])))
     return qs
 
 
@@ -662,10 +674,13 @@ def verses_asked(open_, systems):
     at = slots(systems); first = lambda s: at.index(f'p{s["page"]}.s{s["system"]}.b0') + 1; d = open_[0]
     nth = lambda si: [i for i, s in enumerate(systems) if s['page'] == systems[si]['page']].index(si) + 1
     places = '; '.join(f'page {x["page"]} system {nth(x["system"])}, which begins with bar {first(systems[x["system"]])}: {x["text"]}' for x in open_)
+    there, now, none = f'Numbered verses stand under the notes ({places}) and no repeat sign was read there.', 'The files play these bars once.', 'Without an answer they are played once.'
+    answer, many = 'repeat A-B xN', 'one answer for each such passage' if len(open_) > 1 else ''
     return [dict(kind='playing order', system=d['system'], page=d['page'],
-                 note=f'Numbered verses stand under the notes ({places}) and no repeat sign was read there. The files play these bars once. If they are sung once for each verse, '
-                      'answer "repeat A-B xN", with A the first and B the last bar that is sung again (please look on the page), and N the number of verses you sing'
-                      f'{"; one answer for each such passage" if len(open_) > 1 else ""}. Without an answer they are played once. {COUNTED}')]
+                 note=f'{there} {now} If they are sung once for each verse, answer "{answer}", with A the first and B the last bar that is sung again (please look on the page), and N the number of verses you sing'
+                      f'{"; " + many if many else ""}. {none} {COUNTED}',
+                 parts=parts('Are these bars sung once for each verse?', [there, now, none], [answer],
+                             ['A and B: the first and the last bar that is sung again (please look on the page).', 'N: the number of verses you sing.', *([f'{many.capitalize()}.'] if many else [])]))]
 
 
 def _over(w, systems, page):
@@ -800,11 +815,14 @@ def only_asked(open_, systems):
         n = d['times']; nth = said_times(n if n == 'last' else [n]) if n else 'the Nth time'; who = ', '.join(vs)
         then = f'If {who} should sing them only then' if 'rests' not in d else f'If {who} should rest there {said_times([d["rests"]]) if d["rests"] and d["rests"] != "last" else "that time"}' \
             + (' and the bars are played twice' if n else '')
+        s_ = 's' * (len(vs) == 1); there, now = f'"{d["text"]}" is printed over the staff of {who} at bar {said(b)}.', 'The files sing these bars every time.'
+        answer = f'{who} sing{s_} bars {b + 1}-M only {nth}'; what = '' if n else 'the number printed' if 'rests' not in d else 'the times it does sing'
+        last = 'the last bar that is meant (the program cannot tell where it ends: please look on the page)'
+        none = f'Without an answer {who} sing{s_} these bars every time they are played.'; how = 'Where the words are only about how something is sung (a slide, a dynamic), no answer is needed.'
         qs.append(dict(kind='playing order', system=d['system'], page=d['page'],
-                       note=f'"{d["text"]}" is printed over the staff of {who} at bar {said(b)}. The files sing these bars every time. {then}'
-                            f', answer "{who} sing{"s" * (len(vs) == 1)} bars {b + 1}-M only {nth}"' + ('' if n else (', with N the number printed' if 'rests' not in d else ', with N the times it does sing'))
-                            + ', with M the last bar that is meant (the program cannot tell where it ends: please look on the page). '
-                            f'Without an answer {who} sing{"s" * (len(vs) == 1)} these bars every time they are played. Where the words are only about how something is sung (a slide, a dynamic), no answer is needed. {COUNTED}'))
+                       note=f'{there} {now} {then}, answer "{answer}"' + (f', with N {what}' if what else '') + f', with M {last}. {none} {how} {COUNTED}',
+                       parts=parts(f'Are these bars sung by {who} only some of the times they are played?', [there, now, none], [answer],
+                                   [f'{then}, this is the line.', *([f'N: {what}.'] if what else []), f'M: {last}.', how])))
     return qs
 
 
@@ -823,28 +841,29 @@ def asked(directions, systems, repeats, order):
         near = [(a, b) for a, b in repeats if pages & set(range(page_of(a), page_of(b) + 1))] or [(a, b) for a, b in repeats if page_of(a) in {p + 1 for p in pages}]
         si = next((i for i, f in enumerate(firsts) if near and f <= near[0][0] < f + counts[i]), None)
         si = next((i for i, s in enumerate(systems) if s['page'] == times[0]['page']), 0) if si is None else si
+        there = f'Words about how often something is played were read ({said(times)}).'
+        now = f'The repeat of bars {", ".join(f"{a + 1}-{b + 1}" for a, b in near)} is played twice.' if near else 'No repeat was read there.'
+        case = f'If {n} times is meant for {"it" if len(near) == 1 else "one of them"}' if near else 'If a repeat is printed'
+        answer = f'repeat {near[0][0] + 1}-{near[0][1] + 1} x{n}' if near else f'repeat A-B x{n}'
+        also = f'"{more["text"]}" can also mean {more["times"]} times more after the first, {more["times"] + 1} in all: then answer x{more["times"] + 1}' if more else ''
         qs.append(dict(kind='playing order', system=si, page=systems[si]['page'],
-                       note=f'Words about how often something is played were read ({said(times)}). '
-                            + (f'The repeat of bars {", ".join(f"{a + 1}-{b + 1}" for a, b in near)} is played twice. If {n} times is meant for '
-                               f'{"it" if len(near) == 1 else "one of them"}, answer "repeat {near[0][0] + 1}-{near[0][1] + 1} x{n}"'
-                               if near else f'No repeat was read there. If a repeat is printed, answer "repeat A-B x{n}", with its first and last bar')
-                            + (f'. "{more["text"]}" can also mean {more["times"]} times more after the first, {more["times"] + 1} in all: then answer x{more["times"] + 1}' if more else '')
-                            + f'; otherwise no answer is needed. {COUNTED}'))
+                       note=f'{there} {now} {case}, answer "{answer}"' + ('' if near else ', with its first and last bar')
+                            + (f'. {also}' if also else '') + f'; otherwise no answer is needed. {COUNTED}',
+                       parts=parts('How often are these bars played?', [there, now], [answer],
+                                   [f'{case}, this is the line.', *([] if near else ['A and B: its first and its last bar.']), *([f'{also}.'] if also else []), 'Otherwise no answer is needed.'], whole=bool(near))))
     for d in [d for d in open_ if d['kind'] == 'jump'][:1]:
         si = d.get('system', next((i for i, s in enumerate(systems) if s['page'] == d['page']), 0)); bar = where(d)
         fine = [f for f in directions if f['kind'] == 'fine']; first = str(bar) if bar else 'A'
         back = '1' if d['to'] == 'start' else 'N'
         end = str(where(fine[0])) if len(fine) == 1 else 'M'
+        here = [f'"{d["text"]}" is printed' + (f' over bar {bar}' if bar else '') + '.', 'The files play the bars in the order they are printed and do not jump.',
+                *([f'"Fine" was read over bar {where(f)} (page {f["page"]}).' for f in fine] if d['then'] != 'coda' else []), *(['Where it ends was not read.'] if d['then'] is None else [])]
+        answer = f'after bar {first} go back to bar {back}, ' + (f'stop at bar {end}' if d['then'] != 'coda' else 'after bar X go to bar Y')
+        letters = [*([] if bar else [('A', 'the bar it stands at')]), *([('N', 'the bar of the sign it goes back to')] if back == 'N' else []),
+                   *([('M', 'the bar where Fine stands')] if d['then'] == 'fine' and end == 'M' else [('M', 'the bar where it ends then (where Fine stands, or the last bar)')] if d['then'] is None and end == 'M' else []),
+                   *([('X', 'the last bar before the coda is taken'), ('Y', 'the first bar of the coda')] if d['then'] == 'coda' else [])]
+        after = 'After the jump repeats are not taken again and first endings are left out; write "with repeats" behind it if they are taken.'; none = 'If the files should not jump, no answer is needed.'
         qs.append(dict(kind='playing order', system=si, page=d['page'], above=True,
-                       note=f'"{d["text"]}" is printed' + (f' over bar {bar}' if bar else '') + '. The files play the bars in the order they are printed and do not jump. '
-                            + (''.join(f'"Fine" was read over bar {where(f)} (page {f["page"]}). ' for f in fine) if d['then'] != 'coda' else '')
-                            + ('Where it ends was not read. ' if d['then'] is None else '')
-                            + f'To follow it, answer "after bar {first} go back to bar {back}, '
-                            + (f'stop at bar {end}"' if d['then'] != 'coda' else 'after bar X go to bar Y"')
-                            + ''.join(f', with {k} the bar {v}' for k, v in (('A', 'it stands at'),) if not bar)
-                            + (', with N the bar of the sign it goes back to' if back == 'N' else '')
-                            + (', M the bar where Fine stands' if d['then'] == 'fine' and end == 'M' else ', M the bar where it ends then (where Fine stands, or the last bar)' if d['then'] is None and end == 'M' else '')
-                            + (', X the last bar before the coda is taken and Y the first bar of the coda' if d['then'] == 'coda' else '')
-                            + '. After the jump repeats are not taken again and first endings are left out; write "with repeats" behind it if they are '
-                            f'taken. If the files should not jump, no answer is needed. {COUNTED}'))
+                       note=f'{" ".join(here)} To follow it, answer "{answer}"' + ''.join((' and ' if k == 'Y' else ', with ' if k in 'AN' else ', ') + f'{k} {v}' for k, v in letters) + f'. {after} {none} {COUNTED}',
+                       parts=parts('Should the files follow this jump?', here, [answer], [*(f'{k}: {v}.' for k, v in letters), after, none], whole=not letters)))
     return qs
