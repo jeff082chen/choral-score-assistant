@@ -185,5 +185,16 @@ def test_the_answer_step_asks_again_only_about_what_was_unclear(tmp_path, monkey
     a, out = run('bars 13 to 20 five times', dict(first, confirmed=False, unclear=['bars 13 to 20 five times']), dict(forms=[dict(part=1, form='repeat 13-20 x5')]))
     assert 'What this answer changes (before -> now):\n  bars 13-20: bars 13-20 played 3 times -> bars 13-20 played 5 times\n' in out and not a['confirmed']
     a, out = run('yes', dict(first, unclear=[])); assert '(before -> now):\n  nothing\n' in out and a['confirmed']
+    a, out = run('bar 3 is 8 beats long, and yes, go on', dict(first, unclear=[])); assert 'bar 3, length: as read -> 8 beats long' in out and a['lengths'] and not a['confirmed']
     a, out = run('staff 2 is a mezzo', dict(first, unclear=[], settings=dict(lyrics_language='hakka', romanise='auto')))
     assert 'NOT APPLIED: lyrics_language = hakka, which the answer does not speak of' in out and 'romanise = ' not in out and not a.get('settings') and not a['confirmed']
+
+
+LONG = dict(kind='bar length', note='In bars 3, 5-6 one staff fills 8 beats. If double whole notes are printed there, answer "bars 3, 5-6 are 8 beats long". ' + P.COUNTED)
+
+
+def test_the_bars_of_double_whole_notes_may_come_from_the_question_and_from_nowhere_else():
+    out, told, left, prompt = forms('yes, those are breves', 'bars 3, 5-6 are 8 beats long', qs=[LONG]); assert 'bars A-B, C are 8 beats long' in prompt and '8 beats' not in forms('x', '')[3]
+    assert list(out['lengths']) == ['p1.s0.b2', 'p1.s0.b4', 'p1.s0.b5'] and not left and told
+    assert forms('yes, those are breves', 'bars 3, 5-7 are 8 beats long', qs=[LONG])[0] == {} == forms('yes, those are breves', 'bars 3, 5-6 are 8 beats long')[0]
+    assert forms('bar 6 is 6 beats long', 'bar 6 is 6 beats long', qs=[LONG])[2][0].startswith('bar 6 is 6 beats long (read as')

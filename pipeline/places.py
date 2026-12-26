@@ -11,8 +11,8 @@ import playing_order
 
 FILE = 'systems.json'
 KEPT = 'kept.json'
-BY_BAR = ('swaps', 'notes', 'rests')
-WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars of rest', times='how often bars are played', jumps='a jump', endings='a first ending', only='bars sung only some of the times')
+BY_BAR = ('swaps', 'notes', 'rests', 'lengths')
+WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars of rest', lengths='how long a bar is', times='how often bars are played', jumps='a jump', endings='a first ending', only='bars sung only some of the times')
 
 
 class Told(str):

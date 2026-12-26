@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import answer_form, gm, guide, names_over, omr, places, playing_order, questions, rules, was_is
+import answer_form, breves, gm, guide, names_over, omr, places, playing_order, questions, rules, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import NAME_HERE, as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of, stand_in, without_stand_ins  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -149,9 +149,10 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
     rest and who is on a staff: the model writes them in the forms the user could have written, and those are read as if the user had. A form that is
     not one, or that names a bar or a voice neither the user nor a question named, is not used.
     -> ([what was understood], [the parts still not understood, with the reason where one was understood and cannot be done])"""
-    notes = [q['note'].replace(playing_order.COUNTED, '').strip() for q in qs if q['kind'] in ('playing order', 'bars of rest', 'who sings')]
-    known = number_words(said) | said_places(said)['time'] | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)|only the (\d+)(?:st|nd|rd|th) time|page (\d+) system (\d+) staff (\d+)', n) for x in ab if x}
-    got = ask(FORMS.replace('{questions}', '\n'.join('- ' + n for n in notes) or '(none)').replace('{said}', said)
+    notes = [q['note'].replace(playing_order.COUNTED, '').strip() for q in qs if q['kind'] in ('playing order', 'bars of rest', 'who sings', 'bar length')]
+    known = number_words(said) | said_places(said)['time'] | {int(x) for n in notes for ab in re.findall(r'\bbars? (\d+)(?:-(\d+))?|repeat (\d+)-(\d+)|only the (\d+)(?:st|nd|rd|th) time|page (\d+) system (\d+) staff (\d+)', n) for x in ab if x} | {int(x) for q in qs if q['kind'] == 'bar length' for x in re.findall(r'\d+', q['note'].split('answer "')[1].split('"')[0])}
+    forms_known = FORMS.replace('Add ", with repeats"', breves.FORM + 'Add ", with repeats"') if any(q['kind'] == 'bar length' for q in qs) else FORMS
+    got = ask(forms_known.replace('{questions}', '\n'.join('- ' + n for n in notes) or '(none)').replace('{said}', said)
               .replace('{parts}', '\n'.join(f'{i}. {p}' for i, p in enumerate(parts, 1))), FORMS_SCHEMA)
     commas = lambda form: re.sub(r'^(?:(?:S|A|T|B|Bar|Mz)\d?[ +,]+)+(?=\S+ sings\b)', lambda m: re.sub(r'[ +,]+', ', ', m.group(0)), form.strip())
     forms = {f['part']: commas(f['form']) for f in got['forms']}; told, left = [], []; whole = every_staff(forms.values(), said)
@@ -166,7 +167,8 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
         if re.search(r'(?i)最[下底]|\b(?:bottom|lowest|last)\b', said):
             form = re.sub(r'(?i)(page (\d+) system (\d+) staff )(last|\d+)\b', lowest, form)
         a, bad, rest = playing_order.take_rests(form, systems, trial)
-        b, bad2, rest = playing_order.take(rest, systems, trial)
+        e, bad5, rest = breves.take(rest, systems, trial)
+        b, bad2, rest = playing_order.take(rest, systems, trial); b, bad2 = e + b, bad5 + bad2
         d, bad4, rest = names_over.take(rest, systems, voices, trial, staff_name, NAME.match)
         c, bad3, rest = one_staff(rest, dict(systems=systems), trial); c, bad3 = d + c, bad4 + bad3
         named = {int(x) for x in re.findall(r'\d+', re.sub(r'x\s*\d+', '', form))}       # how often is shown back, the bars are checked
@@ -363,7 +365,7 @@ def joined_systems(said, fused, out, tops):
             return ' '
         out['joins'] = sorted(set(out.get('joins') or []) | {joins})
         # what was said before about a place on this page counted its systems as they were: it is taken back
-        gone = [(kind, k) for kind in ('systems', 'swaps', 'notes', 'rests') for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
+        gone = [(kind, k) for kind in ('systems', *places.BY_BAR) for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
         for kind, k in gone:
             del out[kind][k]
         for kind, given in (out.get('order') or {}).items():       # the playing order: an entry that names a bar of this page
@@ -818,14 +820,15 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out.get('lengths') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of(); was = places.entries(out); earlier = copy.deepcopy(out)
     open_bad, said = without_stand_ins(a.said)
     aside_told, aside_bad, said = set_aside(said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
+    long_told, long_bad, said = breves.take(said, fused['systems'], out)
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
-    order_told, order_bad = rest_told + order_told, rest_bad + order_bad
+    order_told, order_bad = rest_told + long_told + order_told, rest_bad + long_bad + order_bad
     # what is said of the staves is laid down first, the more exact later (lines_of): what is said of some bars is checked against it
     base = copy.deepcopy(out.get('systems') or {}); trial = copy.deepcopy(out); left = names_over.take(said, fused['systems'], voices, trial, staff_name, NAME.match)[2]
     ones, _, left = one_staff(left, fused, trial)

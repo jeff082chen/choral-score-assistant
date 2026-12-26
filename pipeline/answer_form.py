@@ -62,6 +62,7 @@ FORMS = {
     'swaps': (dict, lambda k, v: _text(_BAR + _ONSET)(k) and _list(_text(r'(?:staff|voice):.+'))(v), '"p3.s1.b2@1": ["voice:S"]'),
     'notes': (dict, lambda k, v: _text(_BAR + _ONSET)(k) and _list(_edit)(v), '"p3.s1.b2@1": [{"staff": 0, "op": "add", "pitches": [["C", 0, 4]]}]'),
     'rests': (dict, lambda k, v: _text(_BAR)(k) and _made({}, {x: _whole() for x in ('before', 'after', 'is')})(v), '"p3.s1.b2": {"before": 16}'),
+    'lengths': (dict, lambda k, v: _text(_BAR)(k) and type(v) is int and v == 8, '"p3.s1.b2": 8'),
     'voices': (dict, lambda k, v: _made(dict(kind=lambda x: x in KINDS), dict(group=_any_text, bars=_text(f'(?:{_RANGES})?'), timbre=_any_text))(v),
                f'"S": {{"kind": one of {", ".join(KINDS)}, "group": "", "bars": "", "timbre": ""}}'),
     'groups': (dict, lambda k, v: _list(_text())(v), '"choir 1": ["S1", "A1"]'),

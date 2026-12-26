@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, places, playing_order, questions, rules  # noqa: E402
+import answer_form, breves, places, playing_order, questions, rules  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -684,6 +684,7 @@ def report(out, text=None):
                     unc.append((no[si][c], '+'.join(role['voices']), s['page'], b['status']))
     n = sum(st.values())
     unread = answer_form.told(unread, voices, places.found(os.path.join(out, 'work')) or {}, playing_order.slots(fused['systems']))
+    at = playing_order.slots(fused['systems'])
     L = ['# Run report', ''] + (['## ENTRIES OF answers.json THAT WERE NOT USED', '', 'The program does not read them as they are written. Answer again where they still hold:', '']
                                 + [f'- {x}' for x in unread.values()] + [''] + ([] if left_out else ['## The run', '']) if unread else []) + (['## ANSWERS OF YOURS THAT WERE NOT USED', '', 'The systems they were given for are not the same now. Give them again if they still hold:', '']
                                 + [f'- {x}' for x in left_out.values()] + ['', '## The run', ''] if left_out else []) + [
@@ -726,6 +727,8 @@ def report(out, text=None):
     if exp.get('systems_joined_by_hand'):
         L += ['', '## Systems put together by your answer (the page was read as separate systems there)', '']
         L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' for x in exp['systems_joined_by_hand']]
+    if answers.get('lengths'):
+        L += ['', '## Bars whose length you gave', '', *breves.reported(answers['lengths'], at)]
     if exp.get('notes_by_hand'):
         L += ['', '## Notes written by hand (from your answers, not read from the page)', '']
         L += [f'- bar {x["bar"]} (page {x["page"]}): {", ".join(x["voices"])}' for x in exp['notes_by_hand']]

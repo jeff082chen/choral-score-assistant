@@ -34,6 +34,13 @@ def test_each_fusion_has_its_own(tmp_path, monkeypatch):
     res, _ = fuse.run(j); assert braced(d for d in decisions.collect(res['systems']) if d['step'] == 'voices') == KB
 
 
+def test_a_page_is_made_with_the_answers_in_force_only(tmp_path, monkeypatch):
+    import lyric_text
+    j = job(tmp_path, monkeypatch); (tmp_path / 'work' / 'staves.json').write_text(json.dumps({'1': [1]})); got = []; kept = dict(lengths={'p1.s0.b0': 8})
+    monkeypatch.setattr(fuse, 'fuse_page', lambda *a, **k: got.append(a[-1]) or [system(lengths=[], repeats=[])]); monkeypatch.setattr(lyric_text, 'read', lambda *a, **k: {}); monkeypatch.setattr(fuse, 'decide', lambda s: None)
+    monkeypatch.setattr(fuse.places, 'in_force', lambda *a: (kept, {})); fuse.run(j); assert got[-1] is kept
+
+
 def test_a_system_left_out_of_the_piece_is_among_the_decisions_with_its_rule(tmp_path, monkeypatch):
     """in every fusion: no staff of fused.json is there to keep the record"""
     import lyric_text
