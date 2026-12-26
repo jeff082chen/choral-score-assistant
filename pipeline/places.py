@@ -17,7 +17,8 @@ WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars
 
 class Told(str):
     """a line of the reply about a staff, with the place and the name it was made from: what is worked out from it later is taken from these
-    and never from the words. staff: (system, staff, name); bars: [(system, staff, first bar, last bar, name)], all counted from 0"""
+    and never from the words. staff: (system, staff, name); bars: [(system, staff, first bar, last bar, name, the moment
+    of the first bar it begins at)], all counted from 0"""
     def __new__(cls, text, **place):
         line = super().__new__(cls, text); vars(line).update(place); return line
 

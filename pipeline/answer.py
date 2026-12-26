@@ -460,7 +460,7 @@ def bar_changes(said, fused, voices, out):
         at = f'b{col}' + (f'@{on}' if on else ''); here = out.setdefault('systems', {}).setdefault(places.slot(s), {})
         here['changes'] = [c for c in here.get('changes') or [] if c['from'] != at] + [{'staff': k, 'from': at, 'voices': t} for k, t in enumerate(names)]
         told.append(places.Told(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{(fb + [len(every) + 1])[si + 1] - 1}) -> {" | ".join(names)}',
-                                bars=[(si, k, col, s['ncol'] - 1, t) for k, t in enumerate(names)]))
+                                bars=[(si, k, col, s['ncol'] - 1, t, on) for k, t in enumerate(names)]))
         return ' '
     def pitches(text):
         out = []
@@ -573,16 +573,50 @@ def of_some(r):
 
 
 def parts_hold(told, fused, voices, out):
-    """the lines about some bars of a staff or a system, each told as the answer leaves those bars: where another line of it holds there, that is said"""
-    rows = was_is.rows_of(fused['systems'], voices, out); new = []
+    """the lines about some bars of a staff or a system, each told as the answer leaves those bars: where something else holds there, that is said, and what"""
+    rows = was_is.rows_of(fused['systems'], voices, out); new = []; about = [x for x in told if getattr(x, 'bars', None)]
     for x in places.with_places(told):
         if not getattr(x, 'bars', None):
             new.append(x); continue
-        si = x.bars[0][0]; want = [(k, c, n) for sj, k, a, b, n in x.bars if sj == si for c in range(a, b + 1)]      # in the system it begins in
-        there = lambda k, c: questions.now_named(questions.role_at(rows[si][k], c, fused['systems'][si]['lengths'][c]))
-        ok = all(there(k, c) == questions.now_named(questions.role_of(n)) for k, c, n in want)
-        new.append(x if ok else x + ': only in part, another line of this answer holds over it (see below what changes)')
+        there = lambda si, k, c: questions.now_named(questions.role_at(rows[si][k], c, fused['systems'][si]['lengths'][c]))
+        ok = all(there(si, k, c) == questions.now_named(questions.role_of(n)) for si, k, a, b, n, _ in x.bars for c in range(a, b + 1))
+        over = ' and '.join(f'"{y}"' for y in about if y is not x and overlap(x, y) == 'around')
+        new.append(x if ok else x + f': only in part, {over + ", which is about less," if over else "what was said before"} holds over it (see below what changes)')
     return new
+
+
+def overlap(x, y):
+    """how two lines about some bars stand to each other: None where they share no bar of a staff or say the same of all they share, 'inside' where x lies
+    wholly inside y, which says more, 'around' the other way round, else 'odds': neither is the more exact, and the user is to say which holds"""
+    span = lambda b: ((b[2], b[5]), (b[3] + 1, 0)); same = lambda a, b: questions.role_of(a[4]) == questions.role_of(b[4])
+    shared = [(a, b) for a in x.bars for b in y.bars if a[:2] == b[:2] and max(span(a)[0], span(b)[0]) < min(span(a)[1], span(b)[1])]
+    if all(same(a, b) for a, b in shared):
+        return None
+    within = lambda p, q: all(any(a[:2] == b[:2] and span(b)[0] <= span(a)[0] and span(a)[1] <= span(b)[1] for b in q.bars) for a in p.bars)
+    i, o = within(x, y), within(y, x)
+    return 'odds' if i == o else 'inside' if i else 'around'
+
+
+def lay_bars(told, base, fused, out):
+    """the lines of one answer about some bars, laid down again from what stood there before it (base) where two of them meet and differ: the wider first,
+    whichever was written first, and of two of which neither is the more exact neither -> [the pairs of these]"""
+    lines = [x for x in told if getattr(x, 'bars', None)]; pairs = [(x, y, overlap(x, y)) for i, y in enumerate(lines) for x in lines[:i]]
+    if not any(how in ('inside', 'odds') for _, _, how in pairs):       # each more exact line was written behind the wider one, and lies on it
+        return []
+    odd = [(x, y) for x, y, how in pairs if how == 'odds']; void = [x for pair in odd for x in pair]; now = out.setdefault('systems', {})
+    for slot in dict.fromkeys(places.slot(fused['systems'][b[0]]) for x in lines for b in x.bars):
+        here = now.setdefault(slot, {}); here.pop('changes', None); was = base.get(slot) or {}
+        here.update({k: copy.deepcopy(was[k]) for k in ('changes', 'every') if k in was and k not in here})
+    for x in sorted((x for x in lines if not any(x is v for v in void)), key=lambda x: -sum(b[3] + 1 - b[2] - F(b[5]) / 1000 for b in x.bars)):
+        for si, k, a, b, name, on in x.bars:
+            s = fused['systems'][si]; here = now.setdefault(places.slot(s), {}); here.pop('every', None)
+            new = {'staff': k, 'from': f'b{a}' + (f'@{on}' if on else ''), 'to': f'b{b}', 'voices': name}
+            here['changes'] = names_over.laid_over(here.get('changes') or [], new, s['ncol']) + [new]
+    for slot in [slot for slot, here in now.items() if not here]:
+        del now[slot]
+    if not now:
+        del out['systems']
+    return odd
 
 
 def lines_of(renames, told, fused, voices):
@@ -823,6 +857,10 @@ def main():
                         pass
         else:
             ans['unclear'].append('NOT APPLIED: ' + why)
+    apart = lay_bars(bar_told, base, fused, out)
+    for x, y in apart:
+        ans['unclear'].append(f'NOT APPLIED: "{x}" and "{y}" speak in part of the same bars and do not say the same, and neither lies wholly inside the other. Neither is used: please say who sings which bars')
+    bar_told = [x for x in bar_told if not any(x is v for pair in apart for v in pair)]
     lines = lines_of(done, bar_told, fused, voices)
     for x, y in at_odds(lines):
         x['void'] = y['void'] = True

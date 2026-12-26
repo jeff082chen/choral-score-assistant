@@ -411,8 +411,57 @@ def test_a_part_of_a_line_is_checked_against_the_names_said_with_it(tmp_path, mo
 
 def test_a_line_about_bars_that_another_holds_over_is_told_so(tmp_path, monkeypatch, capsys):
     said(tmp_path, monkeypatch, 'page 1 system 1 staff 1 bars 1-2 are Mz; page 1 system 1 staff 1 bar 2 is Ct; bar 3: Bar, T1, T2; bar 4: S, T1, T2'); out = capsys.readouterr().out
-    assert 'bars 1-2 -> Mz: only in part' in out and 'bar 2 -> Ct\n' in out
+    assert 'bars 1-2 -> Mz: only in part, "page 1 system 1 staff 1 bar 2 -> Ct", which is about less, holds over it' in out and 'bar 2 -> Ct\n' in out
     assert '-> Bar | T1 | T2: only in part' in out and '-> S | T1 | T2\n' in out
+
+
+WIDE, IN, PART = 'page 1 system 1 staff 1 bars 1-4 are Mz', 'page 1 system 1 staff 1 bars 2-3 are Ct', 'page 2 system 1 staff 1 bars 3-5 are Ct'
+ROWS = dict(rows=(('S', 'A', 'T'),) * 3)
+
+
+def sung(tmp_path, got, k=0):
+    """who sings staff k in every bar, with the stored answer applied"""
+    return [questions.now_named(questions.role_at(v['staves'][k], c)) for v in applied(tmp_path, got)['systems'] for c in range(2)]
+
+
+@pytest.mark.parametrize('text', [f'{WIDE}; {IN}', f'{IN}; {WIDE}'])
+def test_the_line_about_fewer_bars_holds_whichever_was_written_first(tmp_path, monkeypatch, capsys, text):
+    got = said(tmp_path, monkeypatch, text, **ROWS); out = capsys.readouterr().out
+    assert not got['unclear'] and sung(tmp_path, got) == ['Mz', 'Ct', 'Ct', 'Mz', 'S', 'S']
+    assert 'bars 1-4 -> Mz: only in part, "page 1 system 1 staff 1 bars 2-3 -> Ct", which is about less, holds over it' in out and 'bars 2-3 -> Ct\n' in out
+
+
+@pytest.mark.parametrize('one, two', [(WIDE, PART), (WIDE, WIDE.replace('Mz', 'Ct')), ('bar 1: Mz, A, T', 'bar 1: Ct, A, T'), ('bar 1: Mz, A, T', 'page 1 system 1 staff 1 bars 2-3 are Ct')])
+def test_two_lines_that_share_some_bars_and_differ_are_put_to_the_user(tmp_path, monkeypatch, one, two):
+    for n, text in enumerate((f'{one}; {two}', f'{two}; {one}')):
+        d = tmp_path / str(n); d.mkdir(); got = said(d, monkeypatch, text, **ROWS)
+        assert not got.get('systems') and not got['confirmed'] and len(got['unclear']) == 1 and 'Neither is used' in got['unclear'][0] and 'Mz' in got['unclear'][0] and 'Ct' in got['unclear'][0]
+
+
+def test_lines_that_are_not_used_are_not_told_as_understood(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, f'{WIDE}; {PART}; page 1 system 1 staff 2 bar 2 is Bar', **ROWS); understood = capsys.readouterr().out.split('NOT understood')[0]
+    assert 'staff 2 bar 2 -> Bar' in understood and '-> Mz' not in understood and '-> Ct' not in understood
+
+
+def test_lines_at_odds_about_bars_leave_the_other_lines_and_what_was_there(tmp_path, monkeypatch):
+    said(tmp_path, monkeypatch, 'page 1 system 1 staff 1 bars 1-2 are S1', **ROWS); got = said(tmp_path, monkeypatch, f'{WIDE}; {PART}; page 1 system 1 staff 2 bar 2 is Bar; page 1 system 1 staff 3: B')
+    assert len(got['unclear']) == 1 and sung(tmp_path, got) == ['S1', 'S1', 'S', 'S', 'S', 'S'] and sung(tmp_path, got, 1)[:2] == ['A', 'Bar'] and sung(tmp_path, got, 2)[0] == 'B'
+
+
+@pytest.mark.parametrize('two', [PART.replace('Ct', 'Mz'), PART.replace('page 2', 'page 3').replace('3-5', '5-6')])
+def test_lines_about_bars_that_agree_or_do_not_meet_are_both_taken(tmp_path, monkeypatch, two):
+    got = said(tmp_path, monkeypatch, f'{WIDE}; {two}', **ROWS); assert not got['unclear'] and sung(tmp_path, got)[:4] == ['Mz'] * 4 and sung(tmp_path, got)[4] != 'S'
+
+
+def test_a_line_that_begins_inside_a_bar_lies_inside_the_one_about_the_bar(tmp_path):
+    line = lambda *b: places.Told('x', bars=[b]); whole, half, cross = line(0, 0, 0, 1, 'Mz', 0), line(0, 0, 0, 1, 'Ct', 2), line(0, 0, 0, 0, 'S', 1)
+    assert (answer.overlap(half, whole), answer.overlap(whole, half), answer.overlap(half, line(0, 0, 0, 0, 'S', 0)), answer.overlap(cross, half)) == ('inside', 'around', 'odds', 'odds')
+    assert answer.overlap(line(0, 0, 0, 0, 'S', 0), line(0, 0, 1, 1, 'A', 0)) is None
+
+
+def test_a_line_that_goes_on_in_the_next_system_is_checked_there_too(tmp_path, monkeypatch, capsys):
+    said(tmp_path, monkeypatch, f'{WIDE}; page 2 system 1 staff 1 bar 4 is Ct', **ROWS); out = capsys.readouterr().out
+    assert 'bars 1-4 -> Mz: only in part, "page 2 system 1 staff 1 bar 4 -> Ct"' in out
 
 
 LINES = [ALL, 'L1: 1=T1, 3=B', SYS, 'L1 p1: S, T, B', 'L1 p2 s1: 2=T', ONE, 'page 1 system 1 staff 2 is Mz', 'page 2 system 1 staff 2 is Ct', 'L1: 1=?, 2=?, 3=?']
@@ -459,7 +508,7 @@ def test_what_a_line_is_about_is_taken_from_its_record_and_not_from_its_words(tm
     voices, fused = piece(tmp_path); told = [places.Told('any other words', staff=(1, 1, 'T2')), 'words about no staff']
     assert [(x['hit'], x['names'], x['at'], x['text']) for x in answer.lines_of([], told, fused, voices)] == [([1], {1: 'T2'}, 0, '"page 2 system 1 staff 2: T2"')]
     out = {'systems': {'p2.s0': dict(staves=[None, 'T2', None])}}; n = fused['systems'][1]['ncol']
-    told = [places.Told('in other words', bars=[(1, 1, 0, n - 1, who)]) for who in ('T2', 'Mz')] + ['words about no staff']
+    told = [places.Told('in other words', bars=[(1, 1, 0, n - 1, who, 0)]) for who in ('T2', 'Mz')] + ['words about no staff']
     got = answer.parts_hold(told, fused, voices, out); assert got[0] == 'in other words' and got[1].startswith('in other words: only in part') and got[2] == told[2]
 
 
