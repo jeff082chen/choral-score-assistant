@@ -18,7 +18,7 @@ def piece(*rows):
 
 def told(systems, layout):
     mine = [i for i, s in enumerate(systems) if questions.layout_key(s['staves']) == questions.layout_key([questions.role_of(n) for n in layout.split()])]
-    return H.lines(dict(rows=systems[mine[0]]['staves'], hints=H.hints(systems, questions.numbers_down(systems), mine)), 'L2')[::2]
+    return H.lines(dict(rows=systems[mine[0]]['staves'], at=mine, hints=H.hints(systems, questions.numbers_down(systems), mine)), 'L2')[::2]
 
 
 def one(names, above='', beside=None):
@@ -55,7 +55,7 @@ def test_only_the_systems_of_the_layout_are_named():
 def test_the_solo_of_an_earlier_system_with_as_many_voices_is_told():
     s = piece(('instrument S-solo S A', '', {}), ('S S A', '', {}), ('S A', '', {}), ('S S A', '', {}))
     got, = told(s, 'S S A')
-    assert 'the place of staff 1 is S-solo (page 1 system 1, before page 1 system 2; page 1 system 1, before page 2 system 2)' in got and got.endswith('`L2: 1=S-solo, 2=?, 3=?`.')
+    assert 'the place of staff 1 is S-solo (page 1 system 1, before page 1 system 2; page 1 system 1, before page 2 system 2)' in got and got.endswith('`L2: 1=S-solo, 2=?, 3=?` (for every system of L2; for one alone, as said above).')
 
 
 def test_the_staff_is_counted_among_all_and_only_the_last_such_system_counts():
@@ -126,7 +126,9 @@ def seen(systems, i, k, **more):
 
 def test_a_brace_passed_over_for_the_words_under_it_is_told():
     s = seen(piece(('T S+A B', '', {}), ('T S+A B', '', {})), 1, 1, braced=True)
-    got, = told(s, 'T S+A B'); assert 'a brace joins staves 2 and 3, as at a piano (page 1: 2).' in got and got.endswith('If they are the piano, write `L2: 1=?, 2=piano, 3=piano`.')
+    got, = told(s, 'T S+A B'); assert 'a brace joins staves 2 and 3, as at a piano (page 1: 2).' in got and got.endswith('If they are the piano, write `L2 p1 s2: 1=?, 2=piano, 3=piano`.')
+    s[0]['evidence']['staves'][1]['braced'] = True; got, = told(s, 'T S+A B'); assert '(page 1: 1, 2)' in got and '`L2: 1=?, 2=piano, 3=piano` (for every system' in got
+    assert '`L2: 1=piano, 2=piano`.' in told(seen(piece(('S A', '', {})), 0, 0, braced=True), 'S A')[0]
     assert told(seen(piece(('S piano piano', '', {})), 0, 1, braced=True), 'S piano piano') == []
 
 
@@ -134,6 +136,8 @@ def test_a_percussion_clef_on_that_staff_in_other_systems_is_told():
     drum = ['percussion', 2, 0]
     got, = told(seen(piece(('instrument S A', '', {}), ('S S A', '', {})), 0, 0, clef=drum), 'S S A')
     assert 'staff 1 has a percussion clef (page 1: 1).' in got and got.endswith('`L2: 1=percussion, 2=?, 3=?`.')
+    got, = told(seen(piece(('instrument S A', '', {}), ('S S A', '', {}), ('S S A', '', {})), 0, 0, clef=drum), 'S S A')          # one of several may be it: no line that would name them all
+    assert '`' not in got and got.endswith('in one of the systems here, answer for that system alone, as said above, with 1=percussion.')
     assert told(seen(piece(('instrument S A', '', {}), ('S S A', '', {})), 0, 0, clef=['G', 2, 0]), 'S S A') == []
     assert told(seen(piece(('instrument S A B', '', {}), ('S S A', '', {})), 0, 0, clef=drum), 'S S A') == []       # another number of staves
     assert told(seen(piece(('instrument S A', '', {}), ('instrument S A', '', {})), 0, 0, clef=drum), 'instrument S A') == []

@@ -28,7 +28,7 @@ def voice_rows(system):
 
 def hints(systems, numbers, mine):
     """what to say about the layout the systems `mine` (their indices) have; numbers: the number of each system on its page
-    -> [[the sentence, {staff, from 0: the name to copy}]]"""
+    -> [[the sentence, {staff, from 0: the name to copy}, the one system the line is for or '' for all]]; no names: the sentence has it all"""
     out = []; rows = systems[mine[0]]['staves']; vst = voice_rows(systems[mine[0]]); place = lambda i: f'page {systems[i]["page"]} system {numbers[i]}'
     over = {i: words_over(s) for i, s in enumerate(systems)}; read = lambda at: '; '.join(f'{place(i)} "{over[i][0]}"' for i in at)
     if rules.on('solo-printed-over') and vst and vst[0] == 0:
@@ -56,14 +56,15 @@ def hints(systems, numbers, mine):
             at = [i for i in mine if (((systems[i].get('evidence') or {}).get('staves') or [{}] * len(rows))[k]).get('braced') and {rows[k]['role'], rows[k + 1]['role']} & {'voice'}]
             if at:
                 out.append([f'In the picture a brace joins staves {k + 1} and {k + 2}, as at a piano ({places_said([(systems[i]["page"], numbers[i]) for i in at])}). A few words were read under '
-                            'them, so they are not taken for one. If they are the piano', {k: 'piano', k + 1: 'piano'}])
+                            'them, so they are not taken for one. If they are the piano', {k: 'piano', k + 1: 'piano'}, f' p{systems[at[0]]["page"]} s{numbers[at[0]]}' if len(at) == 1 < len(mine) else ''])
     if rules.on('percussion-elsewhere'):
         for k in vst:
             at = [i for i, s in enumerate(systems) if len(s['staves']) == len(rows)
                   and ((((s.get('evidence') or {}).get('staves') or [{}] * len(rows))[k]).get('clef') or ['?'])[0] == 'percussion']
             if at:
                 out.append([f'In other systems with as many staves, staff {k + 1} has a percussion clef ({places_said([(systems[i]["page"], numbers[i]) for i in at])}). '
-                            'If it is the same staff here', {k: 'percussion'}])
+                            + ('If it is the same staff here' if len(mine) == 1 else f'If it is the same staff in one of the systems here, answer for that system alone, as said above, with {k + 1}=percussion.'),
+                            {k: 'percussion'} if len(mine) == 1 else {}])
     if rules.on('staff-more-elsewhere'):
         for k in vst:
             here = rows[k]['voices']
@@ -80,6 +81,9 @@ def hints(systems, numbers, mine):
 
 
 def lines(q, layout):
-    """the hints of a question as questions.md shows them, each with the line to copy"""
-    n = len(q['rows'])
-    return [x for said, names in q.get('hints') or () for x in (f'{said}, write `{layout}: ' + ', '.join(f'{k + 1}={names.get(k, "?")}' for k in range(n)) + '`.', '')]
+    """the hints of a question as questions.md shows them, each with the line to copy and what it is for"""
+    n = len(q['rows']); out = []; several = len(q.get('at') or ()) > 1
+    for said, names, *one in q.get('hints') or ():
+        one = one[0] if one else ''; line = ', '.join(f'{k + 1}={names.get(k, "?")}' for k in range(n))
+        out += [f'{said}, write `{layout}{one}: {line}`' + (f' (for every system of {layout}; for one alone, as said above)' if several and not one else '') + '.' if names else said, '']
+    return out
