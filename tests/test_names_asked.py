@@ -4,7 +4,7 @@ import json, os, sys
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..', 'pipeline'), HERE]
-import answer, answer_form, kept, places, questions, run, voices as V  # noqa: E402
+import answer, answer_form, kept, names_over, places, questions, run, voices as V  # noqa: E402
 
 COUNT = "3 voice staves of 4 without printed names: assumed [['S'], ['A'], ['T']]"
 TEXT = 'text beside the staves read as voice names that cannot be right there: passed over, the staves are named by position'
@@ -456,10 +456,10 @@ def test_a_line_about_the_only_system_of_a_layout_still_is_the_more_exact(tmp_pa
 
 
 def test_what_a_line_is_about_is_taken_from_its_record_and_not_from_its_words(tmp_path):
-    voices, fused = piece(tmp_path); told = [places.Told('any other words', staff=(1, 1, 'T2')), 'page 1 system 1 staff 2 -> T2']
+    voices, fused = piece(tmp_path); told = [places.Told('any other words', staff=(1, 1, 'T2')), 'words about no staff']
     assert [(x['hit'], x['names'], x['at'], x['text']) for x in answer.lines_of([], told, fused, voices)] == [([1], {1: 'T2'}, 0, '"page 2 system 1 staff 2: T2"')]
     out = {'systems': {'p2.s0': dict(staves=[None, 'T2', None])}}; n = fused['systems'][1]['ncol']
-    told = [places.Told('in other words', bars=[(1, 1, 0, n - 1, who)]) for who in ('T2', 'Mz')] + ['page 2 system 1 staff 2 bar 2 -> Mz']
+    told = [places.Told('in other words', bars=[(1, 1, 0, n - 1, who)]) for who in ('T2', 'Mz')] + ['words about no staff']
     got = answer.parts_hold(told, fused, voices, out); assert got[0] == 'in other words' and got[1].startswith('in other words: only in part') and got[2] == told[2]
 
 
@@ -468,3 +468,15 @@ def test_a_line_the_model_put_in_the_form_keeps_its_record(tmp_path):
     ask = lambda prompt, schema: dict(forms=[dict(part=1, form='page 2 system 1 staff 2 is T2')])
     told, left = answer.in_forms([part], part, [], fused['systems'], voices, {}, ask)
     assert not left and told[0].startswith('"') and told[0].staff == (1, 1, 'T2')
+
+
+def test_a_line_about_a_staff_without_its_record_is_a_fault_of_the_program(tmp_path):
+    voices, fused = piece(tmp_path)
+    for said in ('page 2 system 1 staff 2 is T2', 'page 1 system 1 staff 2 bar 2 is Ct', 'page 1 system 1 staff 2 bars 1-4 are Mz', 'bar 2: T, Bar, B'):
+        out = {}; told = answer.one_staff(said, fused, out)[0] or names_over.take(said, fused['systems'], voices, out, answer.staff_name, answer.NAME.match)[0] or answer.bar_changes(said, fused, voices, out)[0]
+        assert told and places.with_places(told) == told
+        for lost in (told[0].strip() + ' ', f'"{said}" -> {told[0]}'):
+            for use in (lambda t: answer.lines_of([], t, fused, voices), lambda t: answer.parts_hold(t, fused, voices, out)):
+                with pytest.raises(AssertionError, match='lost the place'):
+                    use([lost])
+    assert places.with_places(['"from bar 2 to the end of its system (please)" -> tempo 60', 'tempo 60'])

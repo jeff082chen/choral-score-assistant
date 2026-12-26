@@ -575,7 +575,7 @@ def of_some(r):
 def parts_hold(told, fused, voices, out):
     """the lines about some bars of a staff or a system, each told as the answer leaves those bars: where another line of it holds there, that is said"""
     rows = was_is.rows_of(fused['systems'], voices, out); new = []
-    for x in told:
+    for x in places.with_places(told):
         if not getattr(x, 'bars', None):
             new.append(x); continue
         si = x.bars[0][0]; want = [(k, c, n) for sj, k, a, b, n in x.bars if sj == si for c in range(a, b + 1)]      # in the system it begins in
@@ -593,7 +593,7 @@ def lines_of(renames, told, fused, voices):
     for r in renames:
         text = f'{r["layout"].strip()}{" p" + r["pages"].strip() if r.get("pages") else ""}{" s" + r["systems"].strip() if r.get("systems") else ""}: {", ".join(n or "?" for n in r["names"])}'
         out.append(dict(text=f'"{text}"', hit=systems_meant(r, voices), names={k: staff_name(n) for k, n in enumerate(r['names']) if n and k not in r.get('unnamed', ())}, level=1 if of_some(r) else 0, r=r))
-    for i, x in enumerate(told):
+    for i, x in enumerate(places.with_places(told)):
         if getattr(x, 'staff', None):
             si, k, name = x.staff; out.append(dict(text=f'"{at[si]} staff {k + 1}: {name}"', hit=[si], names={k: name}, level=2, r=None, at=i))
     return sorted(out, key=lambda x: (x['level'], -len(x['hit'])))

@@ -22,6 +22,18 @@ class Told(str):
         line = super().__new__(cls, text); vars(line).update(place); return line
 
 
+_ABOUT = re.compile(r'(?:^|" -> )(?:page \d+ system \d+ staff \d+(?: bars? \d+(?:-\d+)?(?: from note \d+)?)?|from bar \d+(?: note [^>]*)? to the end of its system \([^)]*\)) -> ')
+
+
+def with_places(told):
+    """these lines of a reply, each of which has the place it is about where its words are those of a line about a staff: a Told that was joined, cut or
+    formatted is a bare text again, and would pass for a line about nothing"""
+    for x in told:
+        if _ABOUT.search(x) and not (getattr(x, 'staff', None) or getattr(x, 'bars', None)):
+            raise AssertionError(f'a line of the reply lost the place it was made from: {x}')
+    return told
+
+
 def slot(s):
     return f'p{s["page"]}.s{s["system"]}'
 
