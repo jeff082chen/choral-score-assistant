@@ -478,7 +478,10 @@ register('keyboard-same-count',
          thresholds=[('systems', 5, 'systems of that many staves with the keyboard on the same staves', UNMEASURED),
                      ('words', 5, 'words under a staff on the average, below which the page is one the text reading reads badly', UNMEASURED)],
          reads=[], evidence=['page-text', 'other-systems'], makes='layout', follows=['keyboard-same-clefs'])
-# changes nothing in the 174 development pieces (measured 2026-12-26 on the stored readings); kept until the held-back scores are measured too
+# Four rules here have never been tried on a real page: keyboard-wordless, instrument-named, solo-numbered and name-without-number are without effect
+# on 232 scores, or covered by the rules after them (2026-12-26). They stay in use because without them it is worse and nothing says so (made-up examples,
+# tests/test_rules_never_tried.py), and where one of them decides, the user is asked about it (voices.untried).
+# Without keyboard-wordless: the two staves of the piano become two more voices.
 register('keyboard-wordless',
          'in a piece with a keyboard, the two lowest staves of a kind of system, a treble over a bass clef, are the keyboard where they never have words while every staff above has some',
          thresholds=[('systems', 5, 'systems with that many staves', UNMEASURED), ('share', 0.9, 'share of those systems without words there, and with these clefs', UNMEASURED),
@@ -501,14 +504,14 @@ register('role-by-place',
          thresholds=[('sung', 0.2, "share of the piece's systems with words under a staff, below which nothing in it is sung", UNMEASURED)],
          reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='layout', follows=['roles-carried', 'percussion-clef'],
          departs='it cannot be left out: every staff has to be taken for something')
-# changes nothing in the 174 development pieces (measured 2026-12-26 on the stored readings); kept until the held-back scores are measured too
+# without it (never tried on a real page, see keyboard-wordless): the staff of a flute is a voice of the choir, named by its place
 register('instrument-named', "a staff with an instrument's name before it is no voice", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
          departs='it cannot be left out: the names of the voices are found from the staves that are left')
 register('solo-told-apart',
          "'Solo' alone does not say who sings: with two solo staves in a system one without a name is the solo of the voice below it, or the soloist who sang last; an unnamed staff goes on "
          'as the solo of the last system with as many staves',
          thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-staves', 'other-systems'], makes='layout')
-# changes nothing in the 174 development pieces (measured 2026-12-26 on the stored readings); kept until the held-back scores are measured too
+# without it (never tried on a real page, see keyboard-wordless): two staves have one name, and one of the two is missing from the list of the voices
 register('solo-numbered', 'two solo staves of one system that are still of one name are numbered from the second on', thresholds=[], reads=[], evidence=['page-text', 'other-staves'],
          makes='layout', follows=['solo-told-apart'], departs='it cannot be left out: two staves of a system cannot have one name')
 register('number-alone', 'a part number stands only where another part of that voice is named in the piece: else a bar number or a full stop was read as one',
@@ -516,7 +519,8 @@ register('number-alone', 'a part number stands only where another part of that v
 register('stacked-names',
          'two names printed under each other beside one staff are read row by row; they are used where every row is the name of a voice, a letter alone only as a capital, and what most systems have at that place does not replace them. '
          'The capital was asked for after the results were seen: of the staves read row by row in the development scores three had a small letter alone, and none was print (one speck of '
-         'the scan, two pieces of a clef the cut ran into); the scores held back have to confirm it',
+         'the scan, two pieces of a clef: on a bent page the left end of a staff is found too far right, and the cut runs into the clef). That stays so: reading again from the end seen on '
+         'the page made no name better, so the capital is the guard against it; the scores held back have to confirm it',
          thresholds=[('reach', 2, 'staff spacings above and below the staff, up to the middle to its neighbour', 'chosen on one score whose lower letter stands that far below the staff'), ('tall', 2.5, 'staff spacings; taller print is the bracket', UNMEASURED),
                      ('letter', 0.7, 'staff spacings, the least height of a row', UNMEASURED), ('speck', 0.05, 'square staff spacings', UNMEASURED), ('rows', 4, 'rows of names beside a staff at most', UNMEASURED)],
          reads=[], evidence=['page-text'], makes='layout')
@@ -530,8 +534,11 @@ register('names-by-clef',
          'in a piece without names the voices are named by clef and place in the fullest system; one treble and one bass staff are two voices each where they mostly hold two notes at a time',
          thresholds=[('shared', 0.25, "share of a staff's bars with notes in which two sound together, above which it holds two voices", UNMEASURED)],
          reads=['adopted'], evidence=['clef', 'other-staves', 'other-systems'], makes='layout', departs='it cannot be left out: every voice needs a name')
+# without it (never tried on a real page, see keyboard-wordless): 'S' beside S1 and S2 is one voice more, and neither of the two sings there
 register('name-without-number', 'a name without a number in a piece whose voices of that name are numbered does not say which one it is: it is not used',
          thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout')
+register('name-printed', 'the name printed before a staff is the voice that sings it, where no other rule had a reason to change it; the record keeps the words as they were read',
+         thresholds=[], reads=[], evidence=['page-text'], makes='layout', departs='it cannot be left out: it changes nothing, it only says where the name is from')
 register('names-of-the-piece', 'a system with as many voice staves as the piece has takes the voices of the piece in their order, unless every staff is named in print',
          thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout', departs='it cannot be left out: every voice staff needs a voice')
 register('names-in-order', "in a system with fewer staves the named ones fix the place, and the others take the piece's voices between them that suit their clef",

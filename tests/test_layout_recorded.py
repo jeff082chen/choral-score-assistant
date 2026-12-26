@@ -70,6 +70,8 @@ def told(systems, info):
                 rules_seen.add(d['rule']); f = d['field']
                 if f == 'piece_voices':
                     continue
+                if d['rule'] == 'name-printed':          # the name as it was read, no change
+                    assert d['before'] is None and d['after'] == now['voices'] and d['read'] == r['label'] and sum(x['field'] == 'voices' for x in r[decisions.KEY]) == 1; continue
                 was = now[f] if f != 'role' or now[f] else d['before'] if d['before'] in (None, now['kind']) else 'other'
                 assert d['before'] == was, (d, now); now[f] = d['after']
             end[-1].append((now['role'] or now['kind'], now['voices'] if now['role'] == 'voice' else None))
@@ -109,6 +111,7 @@ PIECES = {     # rule: (the staves of every system, and the width of a system wh
     'names-completed': ([[st(label='S1'), G, st('F', 'B')], [st(label='S2'), st('F', 'B')]], (0, 1, 'piece_voices', None, ['S2'])),
     'names-by-clef': ([[G, F, F]], (0, 1, 'piece_voices', None, ['Bar'])),
     'name-without-number': ([[st(label='S1'), st(label='S2'), st('F', 'B')], [st(label='S'), st('F', 'B')]], (1, 0, 'voices', ['S'], None)),
+    'name-printed': ([[st(label='S.'), st('F', 'B')]], (0, 0, 'voices', None, ['S'])),
     'names-of-the-piece': ([[G, F, F]], (0, 2, 'voices', None, ['B'])),
     'names-in-order': ([[st(label='S'), st(label='A'), st('F', 'B')], [st(label='S'), F]], (1, 1, 'voices', None, ['B'])),
     'names-spread': ([[G, G, F], [G, F]], (1, 0, 'voices', None, ['S', 'A'])),
@@ -132,6 +135,15 @@ def test_each_rule_is_recorded_where_it_changed_a_staff(rule, monkeypatch):
     if 'cannot be left out' not in (rules.REGISTRY[rule].departs or ''):
         monkeypatch.setattr(rules, 'SKIP', rules.SKIP | {rule}); info = of_piece(rows)[1]; again = V.assign(dict(systems=systems), info)[0]
         assert (again != got or rule in SHARED) and all(d['rule'] != rule for i in info for r in i['staves'] for d in r.get(decisions.KEY, []))
+
+
+@pytest.mark.parametrize('rule', PIECES)
+def test_every_sung_staff_has_a_record_of_where_its_name_is_from(rule):
+    systems, info = of_piece(PIECES[rule][0]); rows = V.assign(dict(systems=systems), info)[0]
+    for i, r in zip(info, rows):
+        for x, y in zip(i['staves'], r):
+            last = [d for d in x.get(decisions.KEY, []) if d['field'] == 'voices'][-1:]
+            assert y['role'] != 'voice' or (last and last[0]['after'] == y['voices'])
 
 
 def test_every_rule_of_the_layout_has_a_case():
