@@ -54,6 +54,8 @@ More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and
 
 ## Voices that hold two notes at once (every voice file should be one line)
 
+The bar is the one in which the two sound together. Look at the bar before it too: a note read too long there sounds on into this one.
+
 - bar 2 (page 1): A
 
 ## Bar lengths to check (one wrong length shifts every bar after it)
