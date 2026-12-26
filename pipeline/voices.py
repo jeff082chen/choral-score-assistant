@@ -33,7 +33,8 @@ VOICE_NAMES = [   # (pattern on the cleaned label, voice)
     (r'^(a|alt|alto|altos|alti|contralto|altus)\.?\d?$', 'A'), (r'^(ct|countertenor|countertenors|contratenor)\.?\d?$', 'Ct'), (r'^(t|ten|tenor|tenors|tenori|tenore)\.?\d?$', 'T'),
     (r'^(bar|bari|barit|baritone|baritones)\.?\d?$', 'Bar'), (r'^(b|bass|basses|bassi|basso|bassus)\.?\d?$', 'B'),
 ]
-INSTRUMENT_NAMES = r'^(pno|piano|pf|pianoforte|org|organ|kbd|keyboard|double|bass guitar|guitar|harp|vln|violin|cello|flute|' + '|'.join(rules.words('instrument-named', 'percussion')) + r')\.?$'
+INSTRUMENT_NAMES = r'^(pno|piano|pf|pianoforte|org|organ|kbd|keyboard|double|bass guitar|guitar|harp|vln|violin|cello|flute|' + '|'.join(w for k in ('percussion', 'whole words', 'short forms') for w in rules.words('instrument-named', k)) + r')\.?$'
+INSTRUMENTS_ALONE = '(' + '|'.join(rules.words('instrument-named', 'alone')) + r')\.?'
 DEFAULT_ORDER = {1: ['V'], 2: ['S', 'A'], 3: ['S', 'A', 'B'], 4: ['S', 'A', 'T', 'B'], 5: ['S', 'A', 'T', 'Bar', 'B'],
                  6: ['S1', 'S2', 'A', 'T', 'Bar', 'B'], 8: ['S1', 'S2', 'A1', 'A2', 'T1', 'T2', 'B1', 'B2']}
 
@@ -85,7 +86,7 @@ def label_voices(text):
     A Roman number set apart from the name is one too (roman_numbers)."""
     text = roman_numbers(text)
     toks = [clean(t) for t in re.split(r'[\s/&,+]+|\band\b', text) if clean(t)]
-    if any(re.match(INSTRUMENT_NAMES, t) for t in toks):
+    if any(re.match(INSTRUMENT_NAMES, t) for t in toks) or len(toks) == 1 and re.fullmatch(INSTRUMENTS_ALONE, toks[0]):
         return None
     out = []
     for raw in re.split(r'[\s/&,+]+|\band\b', text):

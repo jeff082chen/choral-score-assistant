@@ -383,6 +383,7 @@ register('own-note-first',
 LOOKED_UP = 'listed before the pages were looked through for them, and found described in public: '
 FROM_KNOWLEDGE = 'UNVERIFIED: common ways to print it as far as is known, for which no public description was found; listed before the pages were looked through for them'
 WORDS_SEEN = 'put together after the pages of the development scores had been seen, and scores later looked at for this too: it says how those print it, not how every score does'
+USAGE = 'usual words of printed music, not seen in the development scores: not tried'
 register('direction-order',
          'words on a page about how often a repeat is played or where to jump ("three times", "D.S. al Fine") say an order the files do not play by '
          'themselves: they are put to the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on '
@@ -510,7 +511,12 @@ register('role-by-place',
          departs='it cannot be left out: every staff has to be taken for something')
 # without it (never tried on a real page, see keyboard-wordless): the staff of a flute is a voice of the choir, named by its place
 register('instrument-named', "a staff with an instrument's name before it is no voice", thresholds=[], reads=[], evidence=['page-text'], makes='layout',
-         words=[('percussion', ('perc', 'percussion'), 'usual words of printed music; one development score has them, nine staves, each looked at on its page')],
+         words=[('percussion', ('perc', 'percussion'), 'usual words of printed music; one development score has them, nine staves, each looked at on its page'),
+                ('whole words', ('violins', 'viola', 'violas', 'violoncello', 'celli', 'contrabass', 'flutes', 'piccolo', 'recorder', 'recorders', 'oboe', 'oboes', 'clarinet', 'clarinets', 'bassoon', 'bassoons',
+                                 'saxophone', 'saxophones', 'horn', 'horns', 'trumpet', 'trumpets', 'trombone', 'trombones', 'tuba', 'timpani', 'drum', 'drums', 'marimba', 'vibraphone', 'glockenspiel', 'xylophone',
+                                 'triangle', 'tambourine', 'cymbal', 'cymbals', 'chimes', 'cajon', 'djembe', 'harpsichord', 'cembalo', 'celesta', 'synth', 'klavier', 'orgel', 'orgue', 'organo'), USAGE),
+                ('short forms', ('vla', 'vlns', 'vcl', 'gtr', 'picc', 'bsn', 'sax', 'tpt', 'tbn', 'trb', 'timp', 'glock', 'tamb', 'cym', 'cemb'), USAGE + '. None of two letters: fl was read beside a staff of the altos, from specks'),
+                ('alone', ('strings', 'brass', 'continuo', 'accompaniment', 'accomp'), USAGE + '. Only where nothing else stands there: such a word is part of other texts too')],
          departs='it cannot be left out: the names of the voices are found from the staves that are left')
 register('solo-told-apart',
          "'Solo' alone does not say who sings: with two solo staves in a system one without a name is the solo of the voice below it, or the soloist who sang last; an unnamed staff goes on "
@@ -538,7 +544,6 @@ register('two-groups',
          'and how to name the staves of each group. No name is used for it and no staff is given to another voice',
          thresholds=[('common', 3, 'names that stand in both runs', UNMEASURED + ': thought of, not tried against other numbers; of the 174 development pieces only one (182) has such names, and the wording comes from it')],
          reads=[], evidence=['page-text'], makes='prompt')
-USAGE = 'usual words of printed music, not seen in the development scores: not tried'
 register('solo-printed-over',
          'words over the top staff of a system that can mean a line sung alone or by a few are told under the question who sings the staves, with the place and as they were read; no name is changed',
          thresholds=[], reads=[], evidence=['page-text'], makes='prompt',
