@@ -319,13 +319,14 @@ def first_endings(bars, said=None):
     playing_order.lengthen(bars, said)
 
 
-def flatten(bars, order, bar_events, off=()):
+def flatten(bars, order, bar_events, off=(), late=True):
     """off: the positions of the playing order at which these are silent (playing_order.resting); a tie into one ends there.
+    late: with the notes whose tie finds no partner (False only to reckon the lines of a voice without them, voice_lines)
     -> [(start, duration, pitch)] in quarter notes on the played timeline; ties joined; plus fermata spans"""
     t = F(0); played = []
     for k, i in enumerate(order):
         played.append((t, i if k not in off else None)); t += bars[i]['L']
-    notes, open_ties, ferm = [], {}, []
+    notes, open_ties, ferm, loose = [], {}, [], []
     for t_bar, i in played:
         if i is None:
             notes += [(s0, d0, pitch) for pitch, (s0, d0) in open_ties.items()]; open_ties = {}
@@ -338,15 +339,22 @@ def flatten(bars, order, bar_events, off=()):
                     s0, d0 = open_ties.pop(pitch)
                     rec = (s0, d0 + e['dur'], pitch)
                 else:
-                    open_ties.pop(pitch, None)
+                    if pitch in open_ties:          # tied on, and the next note of that pitch is not the one it is tied to
+                        loose.append((*open_ties.pop(pitch), pitch))
                     rec = (st, e['dur'], pitch)
                 if tie:
                     open_ties[pitch] = (rec[0], rec[1])
                 else:
                     notes.append(rec)
-        # a tie that finds no partner ends where it was written
+    # A tie that finds no partner ends where it was written: at the end, and also where the pitch comes again later and is not the note it was tied to
     for pitch, (s0, d0) in open_ties.items():
         notes.append((s0, d0, pitch))
+    # (loose). If the pitch begins again before that, it ends there: one voice does not sing it twice at once, and one_at_a_time would give the later note
+    # the length of the longer one. What sounds already on that pitch is not written a second time.
+    for s0, d0, pitch in sorted(loose, key=lambda n: -n[1]) if late else ():
+        if not any(n[2] == pitch and n[0] <= s0 < n[0] + n[1] for n in notes):
+            again = min((n[0] for n in notes if n[2] == pitch and n[0] > s0), default=s0 + d0)
+            notes.append((s0, min(d0, again - s0), pitch))
     return sorted(notes), ferm, t
 
 
@@ -554,6 +562,20 @@ def between_listed(bars):
     return out
 
 
+def in_empty_lines(lines, late, crossed=()):
+    """the lines of a voice with the late notes put in (rules: tied-note-empty-line): each goes to the lines in which nothing sounds or begins while it
+    lasts, several that begin together from the top as in lines_of. What the lines had stays as it was; one that finds no such line is in none of them"""
+    out = [list(l) for l in lines]; by = collections.defaultdict(list)
+    for n in late:
+        by[n[0]].append(n)
+    for t, new in sorted(by.items()):
+        new = sorted(new, key=lambda n: -n[2]); end = t + max(n[1] for n in new)
+        free = [i for i, l in enumerate(out) if not any(n[0] < end and n[0] + n[1] > t for n in l)]
+        for p, i in enumerate(free[::-1] if any(a <= t < b for a, b in crossed) else free):
+            out[i].append(pick(new, p, len(free)))
+    return [sorted(l) for l in out]
+
+
 def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True, off=()):
     """the lines of a voice, top to bottom, each a single line of melody: one where it does not divide, else those of split_divisi. Where
     more sounds than the lines hold, one of its notes is left out of them (the voice's own file keeps them all).
@@ -562,13 +584,20 @@ def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True, of
     a note of the voice's own is then left out or shorter: the lines are those of its own notes alone (rules: own-note-first).
     Of several that are all its own the lowest stays in one line. Which of those is right the pages of 001-121 do not tell: of 12
     places both notes are the voice's at 6, neither at 4, the highest at 1 and the lowest at 1.
-    notes: all the voice sings, as played; events: the same bar by bar, as build gives them"""
+    notes: all the voice sings, as played; events: the same bar by bar, as build gives them.
+    The notes whose tie finds no partner come last, into what is empty then (rules: tied-note-empty-line)"""
     def lines(ns):
         got = (split_divisi(ns, crossed, sure) if divide else None) or [ns]
         return got if len(got) > 1 or not overlaps(ns) else lines_of(ns, 1)
+    def lines_with_late(ns, ev):
+        plain = flatten(bars, order, ev, off, late=False)[0] if ev and rules.on('tied-note-empty-line') else ns
+        late = collections.Counter(ns) - collections.Counter(plain)
+        return in_empty_lines(lines(plain), late, crossed) if late else lines(ns)
     if not rules.on('own-note-first') or not any(e.get('added') for i in order for e in (events[i] if events else ())):
-        return lines(notes)
-    without = lambda out: lines(flatten(bars, order, [[dict(e, notes=[n for n in e['notes'] if n[0] not in e[out]]) for e in b] for b in events], off)[0])
+        return lines_with_late(notes, events)
+    def without(out):
+        ev = [[dict(e, notes=[n for n in e['notes'] if n[0] not in e[out]]) for e in b] for b in events]
+        return lines_with_late(flatten(bars, order, ev, off)[0], ev)
     own, got = without('added'), without('unsure')
     held = lambda n: any(m[2] == n[2] and m[0] <= n[0] and n[0] + n[1] <= m[0] + m[1] for g in got for m in g)
     return got if all(held(n) for l in own for n in l) else own
