@@ -57,3 +57,8 @@ def test_another_system_with_text_that_is_no_name_is_still_asked_about():
     assert any('two groups of singers' in n for _, n in got)
     _, got = notes(row(TWO), [st(label='S'), st(label='S'), st('F', 'B')])
     assert [('two groups of singers' in n, 'cannot be right there' in n) for _, n in got if 'assumed' not in n] == [(True, False), (False, True)]
+
+
+def test_the_rule_can_be_left_out(monkeypatch):
+    monkeypatch.setattr(V.rules, 'SKIP', {'two-groups'}); _, got = notes(row(TWO), [G, G, G, G, F])
+    assert V.two_groups([[n] for n in TWO.split()]) is None and 'cannot be right there' in got[0][1] and 'group' not in got[1][1]

@@ -890,13 +890,13 @@ def credible(lab, clefs):
 def two_groups(lab):
     """the names of one system's voice staves, one a staff, run through the voices from the top twice, with three or more names in both runs
     -> the first staff of the second run, else None. (S S A T B is one choir, S A T B A one with a staff out of its place)"""
-    if not all(len(l) == 1 for l in lab):
+    if not rules.on('two-groups') or not all(len(l) == 1 for l in lab):
         return None
     names = [l[0] for l in lab]; place = [VOICES_DOWN.get(re.sub(r'\d+$', '', v)) for v in names]
     if None in place:
         return None
     back = [i for i in range(1, len(names)) if (place[i], names[i]) <= (place[i - 1], names[i - 1])]
-    return back[0] if len(back) == 1 and len(set(names[:back[0]]) & set(names[back[0]:])) >= 3 else None
+    return back[0] if len(back) == 1 and len(set(names[:back[0]]) & set(names[back[0]:])) >= rules.value('two-groups', 'common') else None
 
 
 def as_a_group(groups, clefs, systems):

@@ -528,6 +528,11 @@ register('name-by-layout', 'a name before a staff that was missed or misread is 
          thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout', follows=['number-alone'])
 register('name-not-credible', 'a name read before two staves of a system, or before a staff whose clef that voice is never written in, is a misreading',
          thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-staves'], makes='layout')
+register('two-groups',
+         'names that run through the voices from the top twice beside the staves of one system look like two groups of singers (two choirs, or a choir and soloists): the question about them says so '
+         'and how to name the staves of each group. No name is used for it and no staff is given to another voice',
+         thresholds=[('common', 3, 'names that stand in both runs', UNMEASURED + ': thought of, not tried against other numbers; of the 174 development pieces only one (182) has such names, and the wording comes from it')],
+         reads=[], evidence=['page-text'], makes='prompt')
 register('names-completed', 'the staves without a name in the system that names the most voices are the missing partner of a numbered name, or are named by their clef',
          thresholds=[], reads=[], evidence=['page-text', 'clef', 'other-staves'], makes='layout', departs='it cannot be left out: every voice needs a name')
 register('names-by-clef',
