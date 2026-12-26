@@ -233,7 +233,7 @@ def build(fused, voices, default_tempo, said=None):
                         # A staff shared by several voices, or a section's staff that divides into its parts: of the
                         # notes that sound together (also one held while the other line moves: lines of different
                         # rhythm), the top one to the first, the bottom one to the last; a single note is sung by
-                        # all of them. Where the user says the lines cross, the other way round. More notes than
+                        # all of them, but for a voice that rests there (beside_rest). Where the user says the lines cross, the other way round. More notes than
                         # voices: the ones between go by the chord they stand in (between).
                         added, unsure = set(), set()       # pitches of this event the voice has besides its own; and of these, the ones not known to be its own: two voices have them, or one engine alone reads them
                         alike = st['bars'][c].get('status') == 'agree' or written is not BAR.adopted(st['bars'][c])     # both engines, or an answer
@@ -242,6 +242,12 @@ def build(fused, voices, default_tempo, said=None):
                             stack = sorted((x for x in flat if x[0] <= on < x[0] + x[1]), key=lambda x: (-x[2], x[3]))
                             if questions.swapped(role0, c, e['onset'], tag):
                                 stack = stack[::-1]
+                            if of > 1 and len(stack) == 1 and written is BAR.adopted(st['bars'][c]) and rules.on('rest-beside'):
+                                line = beside_rest(st['bars'][c], F(on), stack[0][2])
+                                if line and k == ((of - 1 if line == 'upper' else 0) if not questions.swapped(role0, c, e['onset'], tag) else (0 if line == 'upper' else of - 1)):
+                                    if part is None and v == role['voices'][k]:
+                                        bars[-1].setdefault('beside_rest', []).append(dict(staff=sk, voice=v, onset=on, name=name_of(pitches[0])))
+                                    continue
                             if len(stack) > 1:
                                 mine = [pick(stack, *which)]
                                 if of > 1:
@@ -373,6 +379,34 @@ def pick(stack, i, k):
     """the note of a stack for line i of k: from the top, the last line the lowest; fewer notes than lines: the lines
     take them from the top"""
     return stack[min(i, len(stack) - 1) if i < k - 1 else len(stack) - 1]
+
+
+def beside_rest(bar, on, pitch):
+    """a note alone on a shared staff: 'upper' or 'lower', the line it is of, where both engines read a rest of another line at
+    its moment (rules: rest-beside); None where they do not. A rest of the whole bar says nothing: that bar may be another
+    line's altogether. Which line rests is told by the heights homr saw the two at"""
+    for name in ('a', 'h'):
+        evs = bar.get(name) or []
+        note = next((e for e in evs if not e['rest'] and F(e['onset']) == on and any(midi_pitch(p) == pitch for p in e['pitches'])), None)
+        rest = note and next((e for e in evs if e['rest'] and not e.get('whole_rest') and e.get('voice') != note.get('voice')
+                              and F(e['onset']) <= on < F(e['onset']) + F(e['dur'])), None)
+        if not rest:
+            return None
+    if not (rest.get('pos') and note.get('pos')) or rest['pos'][1] == note['pos'][1]:
+        return None
+    return 'lower' if rest['pos'][1] < note['pos'][1] else 'upper'
+
+
+def beside_listed(xs):
+    """the entries of notes_beside_a_rest, one line for a voice on a staff of a system: every bar and note of it"""
+    out = []
+    for (page, system, staff, voice), ys in itertools.groupby(xs, key=lambda x: (x['page'], x['system'], x['staff'], x['voice'])):
+        at = {}
+        for y in ys:
+            at.setdefault(y['bar'], []).append(f'beat {F(y["onset"]) + 1} {y["note"]}')
+        out.append(dict(page=page, system=system, staff=staff, bar=min(at), voice=voice, why=f'staff {staff}: {voice} does not sing '
+                        + '; '.join(f'bar {b}: {", ".join(n)}' for b, n in at.items()) + ': a rest is printed for it there, as both engines read it'))
+    return out
 
 
 def between(stack, k):
@@ -1100,6 +1134,11 @@ def main():
         rep['notes_between_listed'] = [dict(page=x['page'], system=x['system'] + 1, bar=x['first'] + 1, stem=x['stem'], both=x['both'], why=x['why']) for x in between_listed(bars)]
         for x in rep['notes_between_listed']:
             print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
+    silent = sorted((dict(bar=i + 1, page=b['page'], system=b['system'] + 1, staff=x['staff'] + 1, voice=x['voice'], onset=str(x['onset']), note=x['name'])
+              for i, b in enumerate(bars) for x in b.get('beside_rest') or []), key=lambda x: (x['page'], x['system'], x['staff'], x['voice'], x['bar'], F(x['onset'])))
+    if silent:      # notes a voice of a shared staff does not get because it has a rest there
+        rep['notes_beside_a_rest'] = silent
+        rep['notes_beside_a_rest_listed'] = beside_listed(silent)
     if order_cut:
         print(f'CHECK bar {order_cut[0] + 1} (page {bars[order_cut[0]]["page"]}): the playing order goes round in a circle and was stopped there', file=sys.stderr)
     missing = playing_order.rests_open(voices, fused['systems'], answers.get('rests'))

@@ -380,6 +380,16 @@ register('own-note-first',
          'notes alone. In the file of the voice too an added note tied on neither breaks off nor takes away an own one of the same pitch. That file '
          'keeps both, and they are listed. Of notes that are all its own the lowest stays in one line, as before',
          thresholds=[], reads=['adopted'], evidence=['voices'], makes='mark')
+register('rest-beside',
+         'a note alone on a staff shared by several voices is sung by all of them, unless one of them rests there: where both engines read a rest of '
+         'another line at the moment of the note, the voice of that line does not get the note. The rest stands above the note or below it, and that says '
+         'whose rest it is; with more than two voices on the staff only the outermost one on that side is held to rest. A rest one engine alone reads is '
+         'not enough, and a rest of the whole bar is left aside. '
+         '(On the development scores 98 notes in 6 scores, all 98 with that rest on the page, 62 of them in one score; of 36 rests one engine alone read 12 were there: '
+         'taking those too would do 24 wrong. The condition was set after these 98 had been seen, so these scores are no independent check of it. At 32 of the 98 the voice numbers of '
+         'Audiveris name the other line, and the page bears out the heights. Where the lines cross, so that the note of the lower voice stands above the rest of the '
+         'upper one, the heights say the wrong voice)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['voices'], makes='mark')
 
 LOOKED_UP = 'listed before the pages were looked through for them, and found described in public: '
 FROM_KNOWLEDGE = 'UNVERIFIED: common ways to print it as far as is known, for which no public description was found; listed before the pages were looked through for them'

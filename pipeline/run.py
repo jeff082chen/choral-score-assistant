@@ -750,6 +750,8 @@ def report(out, text=None):
         L += [f'- page {d["page"]}: "{d["text"]}" is printed and not followed' for d in x['printed_not_followed']]
     if exp.get('first_endings_unsure'):
         L += ['', '## First endings of more bars than one bracket shows', ''] + [f'- page {x["page"]}: {x["why"]}' for x in exp['first_endings_unsure']]
+    if exp.get('notes_beside_a_rest_listed'):
+        L += ['', '## Notes a voice does not sing because it rests', ''] + [f'- page {x["page"]}, system {x["system"]}: {x["why"]}' for x in exp['notes_beside_a_rest_listed']]
     if exp.get('notes_between_listed'):
         L += ['', '## Notes between two voices of one staff', ''] + [f'- page {x["page"]}, system {x["system"]}: {x["why"]}' for x in exp['notes_between_listed']]
     if exp.get('rests_missing'):
