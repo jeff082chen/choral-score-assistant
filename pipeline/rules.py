@@ -388,7 +388,16 @@ register('rest-beside',
          '(On the development scores 98 notes in 6 scores, all 98 with that rest on the page, 62 of them in one score; of 36 rests one engine alone read 12 were there: '
          'taking those too would do 24 wrong. The condition was set after these 98 had been seen, so these scores are no independent check of it. At 32 of the 98 the voice numbers of '
          'Audiveris name the other line, and the page bears out the heights. Where the lines cross, so that the note of the lower voice stands above the rest of the '
-         'upper one, the heights say the wrong voice)',
+         'upper one, the heights say the wrong voice. On the scores kept apart from development it met too few places to judge by a share; all of them came out right and nothing worse)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['voices'], makes='mark')
+register('bar-rest-beside',
+         'on a staff shared by several voices, a line that both engines mark with a rest of the whole bar does not sing the notes of the other line in that bar: they '
+         'were given to every voice. Whose rest it is, is told as in rest-beside, and all the notes of the bar have to stand on the same side of it. Left as it was: a bar with two '
+         'notes at once, and one where an engine reads the rest shorter than the bar. The two conditions, that no two notes sound at once and that all stand on one side, are there '
+         'to change less: there was no example to measure either on. '
+         '(On the development scores 8 bars in 3 scores, 5 of them in one, all 8 right on the page; of 24 bars where one engine alone reads such a line 1 has it, so that is not enough. '
+         'The condition was set after these had been seen: these scores are no independent check of it. The scores kept apart from development had no such bar, so there is no independent '
+         'evidence at all. If a page shows it wrong once, it is to be switched off and measured again)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['voices'], makes='mark')
 
 LOOKED_UP = 'listed before the pages were looked through for them, and found described in public: '

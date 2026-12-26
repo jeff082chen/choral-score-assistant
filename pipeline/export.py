@@ -211,6 +211,7 @@ def build(fused, voices, default_tempo, said=None):
                 # every note of the staff in this bar, to see what sounds together: (start, duration, pitch, its event, tie)
                 flat = [(on, dur, midi_pitch(p), j, t) for j, (e, (on, dur, pitches, ties)) in enumerate(played)
                         for p, t in zip(pitches, ties)]
+                whole_bar = bar_rest(st['bars'][c]) if rules.on('bar-rest-beside') else None
                 for j, (e, (on, dur, pitches, ties)) in enumerate(played):
                     role = questions.role_at(role0, c, e['onset'])
                     if role['role'] in ('keyboard', 'instrument'):
@@ -243,11 +244,11 @@ def build(fused, voices, default_tempo, said=None):
                             stack = sorted((x for x in flat if x[0] <= on < x[0] + x[1]), key=lambda x: (-x[2], x[3]))
                             if questions.swapped(role0, c, e['onset'], tag):
                                 stack = stack[::-1]
-                            if of > 1 and len(stack) == 1 and written is BAR.adopted(st['bars'][c]) and rules.on('rest-beside'):
-                                line = beside_rest(st['bars'][c], F(on), stack[0][2])
+                            if of > 1 and len(stack) == 1 and written is BAR.adopted(st['bars'][c]):
+                                line = whole_bar or (beside_rest(st['bars'][c], F(on), stack[0][2]) if rules.on('rest-beside') else None)
                                 if line and k == ((of - 1 if line == 'upper' else 0) if not questions.swapped(role0, c, e['onset'], tag) else (0 if line == 'upper' else of - 1)):
                                     if part is None and v == role['voices'][k]:
-                                        bars[-1].setdefault('beside_rest', []).append(dict(staff=sk, voice=v, onset=on, name=name_of(pitches[0])))
+                                        bars[-1].setdefault('beside_rest', []).append(dict(staff=sk, voice=v, onset=on, name=name_of(pitches[0]), whole=bool(whole_bar)))
                                     silent.append((v, len(bars) - 1, on, stack[0][2]))
                                     continue
                             if len(stack) > 1:
@@ -279,7 +280,7 @@ def build(fused, voices, default_tempo, said=None):
 
 
 def end_ties(bars, per_voice, silent):
-    """a note tied to one its voice does not get (silent, rules: rest-beside) is not tied: it ends where it is written. Left
+    """a note tied to one its voice does not get (silent, rules: rest-beside and bar-rest-beside) is not tied: it ends where it is written. Left
     tied it would wait for a partner that never comes, and be in no file"""
     for v, i, on, pitch in silent:
         before = per_voice[v][i] if on else per_voice[v][i - 1] if i else []
@@ -401,6 +402,25 @@ def beside_rest(bar, on, pitch):
     if not (rest.get('pos') and note.get('pos')) or rest['pos'][1] == note['pos'][1]:
         return None
     return 'lower' if rest['pos'][1] < note['pos'][1] else 'upper'
+
+
+def bar_rest(bar):
+    """'upper' or 'lower', the line of a shared staff that sings, where both engines mark the other line with a rest of the whole bar
+    (rules: bar-rest-beside); None where they do not, where two notes sound at once, or where notes stand on both sides of the rest"""
+    alone = []
+    for name in ('a', 'h'):
+        evs = bar.get(name) or []
+        notes = sorted((e for e in evs if not e['rest']), key=lambda e: F(e['onset']))
+        rests = [e for e in evs if e.get('whole_rest') and e.get('voice') not in {n.get('voice') for n in notes}]
+        if not notes or len(rests) != 1 or any(len(n['pitches']) != 1 for n in notes) \
+                or any(F(m['onset']) < F(n['onset']) + F(n['dur']) for n, m in zip(notes, notes[1:])):
+            return None
+        alone.append((rests[0], notes))
+    rest, notes = alone[1]                       # homr's: it says where on the page they stand
+    if not rest.get('pos') or not all(n.get('pos') for n in notes):
+        return None
+    y = rest['pos'][1]
+    return 'lower' if all(n['pos'][1] > y for n in notes) else 'upper' if all(n['pos'][1] < y for n in notes) else None
 
 
 def beside_listed(xs):
@@ -1140,7 +1160,7 @@ def main():
         rep['notes_between_listed'] = [dict(page=x['page'], system=x['system'] + 1, bar=x['first'] + 1, stem=x['stem'], both=x['both'], why=x['why']) for x in between_listed(bars)]
         for x in rep['notes_between_listed']:
             print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["why"]}', file=sys.stderr)
-    silent = sorted((dict(bar=i + 1, page=b['page'], system=b['system'] + 1, staff=x['staff'] + 1, voice=x['voice'], onset=str(x['onset']), note=x['name'])
+    silent = sorted((dict(bar=i + 1, page=b['page'], system=b['system'] + 1, staff=x['staff'] + 1, voice=x['voice'], onset=str(x['onset']), note=x['name'], whole=x['whole'])
               for i, b in enumerate(bars) for x in b.get('beside_rest') or []), key=lambda x: (x['page'], x['system'], x['staff'], x['voice'], x['bar'], F(x['onset'])))
     if silent:      # notes a voice of a shared staff does not get because it has a rest there
         rep['notes_beside_a_rest'] = silent
