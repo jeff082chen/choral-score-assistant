@@ -1,0 +1,32 @@
+"""dev/mutate.py: a change the tests let pass is told, and the tree itself is never touched."""
+import os, sys
+import pytest
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dev'))
+import mutate  # noqa: E402
+
+CODE = 'def f(x):\n    y = x + 1\n    return y if x < 9 else 0\n'
+
+
+@pytest.fixture
+def tree(tmp_path):
+    (tmp_path / 'm.py').write_text(CODE); (tmp_path / 'test_m.py').write_text('import m\n\n\ndef test_it():\n    assert m.f(1) == 2\n'); return tmp_path
+
+
+def test_only_what_the_tests_let_pass_comes_back(tree, capsys):
+    a, b = ['m.py', 'x + 1', 'x + 2'], ['m.py', 'x < 9', 'x < 8']
+    assert mutate.main([a, b, a], ['test_m.py'], str(tree)) == [b]          # each change by itself: the last is noticed as the first was
+    assert [l.split(' |')[0] for l in capsys.readouterr().out.splitlines()] == ['noticed', 'NOT NOTICED', 'noticed'] and (tree / 'm.py').read_text() == CODE
+
+
+@pytest.mark.parametrize('change, tests, says', [
+    (['m.py', 'z', 'q'], ['test_m.py'], 'found 0 times'), (['m.py', 'x', 'q'], ['test_m.py'], 'not once'), (['m.py', 'x + 1', 'x'], ['test_none.py'], 'did not run')])
+def test_a_change_or_a_test_that_is_not_there_is_an_error(tree, change, tests, says):
+    with pytest.raises(SystemExit) as e:
+        mutate.main([change], tests, str(tree))
+    assert says in str(e.value)
+
+
+def test_tests_that_fail_already_say_nothing(tree):
+    (tree / 'm.py').write_text(CODE.replace('+ 1', '+ 5'))
+    with pytest.raises(SystemExit, match='without any change'):
+        mutate.main([], ['test_m.py'], str(tree))
