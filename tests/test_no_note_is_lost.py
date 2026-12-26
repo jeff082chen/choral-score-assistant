@@ -25,6 +25,11 @@ def test_a_tie_that_finds_no_partner_ends_where_it_was_written_also_when_the_pit
     assert export.flatten(BAR4(2), [0, 1], events)[0] == [(0, 2, 61), (2, 2, 63), (4, 2, 65), (6, 2, 61)]
 
 
+def test_another_pitch_that_begins_meanwhile_does_not_end_it():
+    events = [[ev(0, 3, (65, True)), ev(1, 1, (60, False))], [ev(0, 1, (65, False)), ev(2, 1, (65, False))]]
+    assert export.flatten(BAR4(2), [0, 1], events)[0] == [(0, 3, 65), (1, 1, 60), (4, 1, 65), (6, 1, 65)]
+
+
 def test_a_tied_note_longer_than_the_time_to_the_next_of_its_pitch_ends_there():
     events = [[ev(0, 4, (65, True)), ev(3, 1, (65, False))]]
     assert export.flatten(BAR4(1), [0], events)[0] == [(0, 3, 65), (3, 1, 65)]
