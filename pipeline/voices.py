@@ -73,9 +73,17 @@ def clean(t):
     return re.sub(r'[^a-zà-ÿ.]', '', t.lower())
 
 
+def roman_numbers(text):
+    """the text beside a staff with a Roman number set apart from the name (Soprano II, S.II) as a number, its strokes often read as l, | or !; not where
+    a word goes on (Solo Instrument), and a single | or ! says nothing by itself (read_names)"""
+    return re.sub(r'(?<=[A-Za-zà-ÿ])(?:\.\s*|\s+)([Il|!]{2,3}|[Il])\.?(?=$|[\s/&,+])', lambda m: str(len(m.group(1))), text)
+
+
 def label_voices(text):
     """printed staff name -> list of voices it names ([] = unknown, None = an instrument). A number printed with
-    the name belongs to it (A1, Tenor 2); after a one-letter name, l / I and Z are a badly read 1 and 2."""
+    the name belongs to it (A1, Tenor 2); after a one-letter name, l / I and Z are a badly read 1 and 2.
+    A Roman number set apart from the name is one too (roman_numbers)."""
+    text = roman_numbers(text)
     toks = [clean(t) for t in re.split(r'[\s/&,+]+|\band\b', text) if clean(t)]
     if any(re.match(INSTRUMENT_NAMES, t) for t in toks):
         return None
@@ -98,6 +106,17 @@ def label_voices(text):
         else:
             return []                                  # other text beside the staff: not a name
     return out
+
+
+def read_names(texts):
+    """label_voices of the texts beside the staves of one system. A single | or ! behind a name is the edge of the bracket more often than a I: it is
+    the number 1 only where another staff of the system has that name with a 2"""
+    names = [label_voices(t) for t in texts]; two = {v[:-1] for l in names for v in l or [] if v.endswith('2')}
+    for k, t in enumerate(texts):
+        one = label_voices(re.sub(r'(?<=[A-Za-zà-ÿ])(?:\.\s*|\s+)[|!]\.?\s*$', ' 1', t))
+        if one and len(one) == 1 and one[0].endswith('1') and one[0][:-1] in two:
+            names[k] = one
+    return names
 
 
 import numpy as np
@@ -689,7 +708,7 @@ def assign(fused, info):
                 layout_note(inf['staves'][k], 'solo-numbered', 'voices', [read_as[k]], [v])
         solo.append(here)
         vst = [k for k in vst if k not in here]
-        lab = [label_voices(inf['staves'][k]['label']) for k in vst]
+        lab = read_names([inf['staves'][k]['label'] for k in vst])
         for k, l in zip(vst, lab):
             if 'label_before' in inf['staves'][k]:
                 layout_note(inf['staves'][k], 'stacked-names', 'voices', label_voices(inf['staves'][k]['label_before']), l)
