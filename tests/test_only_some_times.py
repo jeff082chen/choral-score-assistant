@@ -129,11 +129,12 @@ def ask(*marks, order=None):
     d, s, v, r = reading(*marks); return P.only_open(d, s, v, r, order), s
 
 
-def test_the_question_gives_the_answer_to_copy_with_an_end_that_is_only_suggested():
+def test_the_question_leaves_the_end_open_and_says_what_happens_without_an_answer():
     open_, s = ask((0, 2, 2)); q, = P.only_asked(open_, s); note = q['note']
-    assert 'answer "S sings bars 3-7 only the 2nd time"' in note and 'at bar 3 (page 1 system 1 bar 3)' in note
-    assert 'bar 7 (page 1 system 2 bar 3) is only a suggestion' in note and 'right at 3 of the 5 places' in note and 'nothing is changed' in note
-    out = {}; told, bad, _ = P.take(note.split('answer "')[1].split('"')[0], s, out); assert out['order']['only'] == [at('p1.s0.b2', 'p1.s2.b2', ['S'], [2])] and not bad
+    assert 'answer "S sings bars 3-M only the 2nd time"' in note and 'at bar 3 (page 1 system 1 bar 3)' in note
+    assert 'suggestion' not in note and 'bar 7' not in note and 'Without an answer S sings these bars every time they are played' in note and 'only' not in q
+    form = note.split('answer "')[1].split('"')[0]; assert not P.take(form, s, {})[0]           # copied as it stands it changes nothing
+    out = {}; told, bad, _ = P.take(form.replace('M', '7'), s, out); assert out['order']['only'] == [at('p1.s0.b2', 'p1.s2.b2', ['S'], [2])] and not bad
 
 
 def test_the_end_is_the_next_mark_of_the_same_voice_or_the_repeat_or_not_known():
@@ -143,7 +144,7 @@ def test_the_end_is_the_next_mark_of_the_same_voice_or_the_repeat_or_not_known()
     assert ends((0, 1, 2), (0, 4, 2), (1, 1, 2), (1, 4, 2)) == [(['S', 'A'], 1, 4)] and ends((0, 1, 2), (1, 1, 1)) == [(['S'], 1, 6), (['A'], 1, 6)]
     assert ends((0, 1, 1), (0, 4, 2), (1, 2, 2)) == [(['S'], 1, 3), (['S'], 4, 6), (['A'], 2, 6)] and ends((0, 7, 2)) == [(['S'], 7, None)]
     assert ends((0, 2, 2), (0, 7, 2))[0] == (['S'], 2, 6)                                    # the next one is behind the repeat
-    q, = P.only_asked(*ask((0, 7, None))); assert 'S sings bars 8-M only the Nth time", with N the number printed, with M the last bar' in q['note']
+    q, = P.only_asked(*ask((0, 7, None))); assert 'S sings bars 8-M only the Nth time", with N the number printed, with M the last bar that is meant' in q['note']
 
 
 def test_what_was_answered_is_not_asked_again_and_a_staff_without_a_voice_is_not_asked_about():
