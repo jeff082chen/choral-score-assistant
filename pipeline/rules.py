@@ -514,7 +514,9 @@ register('solo-numbered', 'two solo staves of one system that are still of one n
 register('number-alone', 'a part number stands only where another part of that voice is named in the piece: else a bar number or a full stop was read as one',
          thresholds=[], reads=[], evidence=['page-text', 'other-systems'], makes='layout')
 register('stacked-names',
-         'two names printed under each other beside one staff are read row by row; they are used where every row is the name of a voice, a letter alone only as a capital, and what most systems have at that place does not replace them',
+         'two names printed under each other beside one staff are read row by row; they are used where every row is the name of a voice, a letter alone only as a capital, and what most systems have at that place does not replace them. '
+         'The capital was asked for after the results were seen: of the staves read row by row in the development scores three had a small letter alone, and none was print (one speck of '
+         'the scan, two pieces of a clef the cut ran into); the scores held back have to confirm it',
          thresholds=[('reach', 2, 'staff spacings above and below the staff, up to the middle to its neighbour', 'chosen on one score whose lower letter stands that far below the staff'), ('tall', 2.5, 'staff spacings; taller print is the bracket', UNMEASURED),
                      ('letter', 0.7, 'staff spacings, the least height of a row', UNMEASURED), ('speck', 0.05, 'square staff spacings', UNMEASURED), ('rows', 4, 'rows of names beside a staff at most', UNMEASURED)],
          reads=[], evidence=['page-text'], makes='layout')
