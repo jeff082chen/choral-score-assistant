@@ -1,0 +1,214 @@
+"""The questions that ask for the names of the staves (questions.py: why_asked, open_rows): every staff with what was seen beside it and no
+name put forward; and an answer that names only some of them (answer.py, questions.clashes, kept.py)."""
+import json, os, sys
+import pytest
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, '..', 'pipeline'), HERE]
+import answer, answer_form, kept, places, questions, run, voices as V  # noqa: E402
+
+COUNT = "3 voice staves of 4 without printed names: assumed [['S'], ['A'], ['T']]"
+TEXT = 'text beside the staves read as voice names that cannot be right there: passed over, the staves are named by position'
+CLEFS = [['G', 2, 0], ['G', 2, -1], ['F', 4, 0]]
+
+
+def role(name):
+    return questions.role_of(name)
+
+
+def piece(tmp_path, rows=(('S', 'A', 'T'), ('S', 'A', 'T'), ('S', 'A', 'T', 'B')), flags=(), listed=('S', 'A', 'T', 'B'), labels=('Sop.', '', 'x | y')):
+    """a piece of one system a page, as the steps before the questions leave it"""
+    import cv2, numpy as np
+    work = tmp_path / 'work'; (work / 'pages').mkdir(parents=True, exist_ok=True); fused, vs = [], []
+    for p, row in enumerate(rows, 1):
+        cv2.imwrite(str(work / 'pages' / f'p-{p:03d}.png'), np.full((900, 1200), 255, np.uint8))
+        fused.append(dict(page=p, system=0, ncol=2, lengths=['4', '4'], conflicts=[], staves=[dict(staff=k, top=100 + 120 * k, bottom=140 + 120 * k, spacing=10, bars=[dict(events=[], L='4')] * 2) for k in range(len(row))]))
+        staves = [role(n) for n in row]
+        vs.append(dict(page=p, system=0, staves=staves, layout_read=questions.layout_key(staves),
+                       evidence=dict(staves=[dict(label=labels[k] if k < len(labels) else '', clef=CLEFS[k] if k < 3 else None, lyrics=3) for k in range(len(row))])))
+    shapes = places.numbered({places.slot(s): places.shape(s, v['layout_read']) for s, v in zip(fused, vs)}, fused)
+    for name, d in (('job.json', dict(pdf='x.pdf', source=dict(kind='pdf'), work='work')), ('work/fused.json', dict(pages=[1], systems=fused)), ('work/staves.json', {}), ('work/' + places.FILE, shapes),
+                    ('work/voices.json', dict(voices=list(listed), tempos=[[1, 0, 0, 96]], flags=list(flags), systems=vs)), ('work/questions.json', [])):
+        (tmp_path / name).write_text(json.dumps(d))
+    return json.load(open(work / 'voices.json')), dict(systems=fused)
+
+
+def flag(note=COUNT, **more):
+    return dict(system=0, page=1, note=note, **more)
+
+
+def asked(tmp_path, monkeypatch, **kw):
+    piece(tmp_path, **kw); monkeypatch.setattr(sys, 'argv', ['questions.py', str(tmp_path / 'job.json'), '--out', str(tmp_path / 'out')])
+    with pytest.raises(SystemExit):
+        questions.main()
+    return (tmp_path / 'out' / 'questions.md').read_text(), json.load(open(tmp_path / 'work' / 'questions.json'))
+
+
+def said(tmp_path, monkeypatch, text, model=None, **kw):
+    """answers.json after an answer; model: what the model makes of it, where it is asked"""
+    if not (tmp_path / 'job.json').exists():
+        piece(tmp_path, **kw)
+    def ask(*_):
+        assert model is not None, 'the model is not to be asked'
+        return dict(voices=[], reading_options=[], settings={}, confirmed=False, unclear=[], renames=model)
+    monkeypatch.setattr(answer.guide, 'ask', ask); monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), text]); answer.main()
+    return json.load(open(tmp_path / 'answers.json'))
+
+
+def applied(tmp_path, answers):
+    """voices.json as voices.py writes it with these answers"""
+    p = tmp_path / 'work' / 'voices.json'; v = json.load(open(p)); f = json.load(open(tmp_path / 'work' / 'fused.json')); rows = [x['staves'] for x in v['systems']]
+    questions.apply_answers(rows, f['systems'], answers); p.write_text(json.dumps(v)); return v
+
+
+# ---- the question
+@pytest.mark.parametrize('note, uncertain, tendency', [(COUNT, True, 'most often wrong'), (TEXT, False, 'wrong about half of the time')])
+def test_every_staff_is_listed_with_what_was_seen_and_no_name(tmp_path, monkeypatch, note, uncertain, tendency):
+    md, qs = asked(tmp_path, monkeypatch, flags=[flag(note, **(dict(uncertain=True) if uncertain else {}))]); part = md.split('## 1.')[1]
+    assert '| 1 | treble clef | Sop. | |' in part and '| 2 | treble clef with an 8 below | (nothing read) | |' in part and '| 3 | bass clef | x / y | |' in part
+    assert '`L1: 1=?, 2=?, 3=?`' in part and 'Taken as' not in part and 'assumed' not in part
+    assert 'Without an answer the staves are taken like this: 1 S, 2 A, 3 T.' in part and f'this was {tendency}.' in part and 'no suggestion' in part
+    assert '`L1 p1 s1: 1=?, 2=?, 3=?` for page 1, system 1' in part and 'They are: page 1: 1; page 2: 1.' in part         # each system of the layout, and how to answer for one
+    assert qs[0]['note'] == note and '{' not in part
+
+
+def test_a_layout_of_one_system_is_not_offered_system_by_system(tmp_path, monkeypatch):
+    md, _ = asked(tmp_path, monkeypatch, rows=(('S', 'A', 'T'), ('S', 'A', 'T', 'B')), flags=[flag(uncertain=True)])
+    assert 'need not all be the same' not in md
+
+
+def test_a_reading_guessed_by_position_keeps_its_names_and_says_it_is_guessed(tmp_path, monkeypatch):
+    md, qs = asked(tmp_path, monkeypatch, flags=[flag(f"{questions.BY_POSITION}['S', 'A', 'T'] by position")])
+    assert 'Taken as (guessed by position, not read from the page): v:S v:A v:T (layout L1).' in md and '1=?' not in md and 'rows' not in qs[0]
+
+
+def test_the_note_of_voices_py_is_the_one_known_as_a_guess():
+    s = dict(page=1, system=0, ncol=1, staves=[dict(bars=[], spacing=10)] * 2); r = dict(label='', kind='', lyrics=3, clef=['G', 2, 0])
+    flags = V.assign(dict(systems=[s]), [dict(staves=[dict(r), dict(r)])])[2]
+    assert [questions.why_asked(f) for f in flags] == ['guess']
+
+
+# ---- the answer
+def test_the_line_filled_in_is_read_without_the_model(tmp_path, monkeypatch):
+    got = said(tmp_path, monkeypatch, 'L1: 1=T1, 2=T2, 3=Bar+B')
+    assert got['systems'] == {f'p{p}.s0': dict(staves=['T1', 'T2', 'Bar+B'], every='v:S v:A v:T') for p in (1, 2)}
+
+
+@pytest.mark.parametrize('text', ['L1: 1=T, 2=?, 3=B', 'L1: 1=T, 2=, 3=B', 'L1: 1=T, 3=B', 'L1: 3=B, 1=T', 'L1: T, ?, B', 'L1: T, , B', 'L1：1=T、2=？、3=B'])
+def test_a_staff_left_open_stays_and_is_said_so(tmp_path, monkeypatch, capsys, text):
+    got = said(tmp_path, monkeypatch, text)
+    assert got['systems']['p1.s0'] == dict(staves=['T', None, 'B'], every='v:S v:A v:T', blank=[1]) and not got['unclear']
+    out = capsys.readouterr().out
+    assert '-> T | A | B' in out and 'staff 2: not named in the answer, it stays as it was taken: A' in out and out.count('not named') == 1
+    assert answer_form.split(got)[1] == []                                 # and is a form the program reads
+
+
+def test_a_comma_at_the_end_is_no_staff(tmp_path, monkeypatch):
+    assert said(tmp_path, monkeypatch, 'L1: T, Bar, B,')['systems']['p1.s0']['staves'] == ['T', 'Bar', 'B']
+
+
+def test_a_line_copied_and_not_filled_in_changes_nothing(tmp_path, monkeypatch, capsys):
+    got = said(tmp_path, monkeypatch, 'L1: 1=?, 2=?, 3=?')
+    assert not got.get('systems') and not got['unclear'] and 'no staff is named in the answer, all stay as they were taken: S | A | T' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('text', ['L1: 1=T, 4=B', 'L1: 1=T, 1=B'])
+def test_a_staff_that_is_not_there_or_named_twice_is_not_taken(tmp_path, monkeypatch, text):
+    voices, _ = piece(tmp_path)
+    assert answer.written_out(text, voices) == ([], text)
+
+
+@pytest.mark.parametrize('text', ['L1: 1=T, 2=Bar, 3=B; L1 p2 s1: 1=Bar', 'L1 p2 s1: 1=Bar; L1: 1=T, 2=Bar, 3=B'])
+def test_one_system_can_be_answered_otherwise_in_any_order(tmp_path, monkeypatch, capsys, text):
+    got = said(tmp_path, monkeypatch, text)['systems']
+    assert got['p1.s0']['staves'] == ['T', 'Bar', 'B'] and got['p2.s0'] == dict(staves=['Bar', 'Bar', 'B'], blank=[1, 2])
+    assert 'staff 3: not named in the answer, it stays as it was taken: B' in capsys.readouterr().out       # what it now stands as
+
+
+def test_an_earlier_answer_stands_where_a_later_one_leaves_a_staff_open(tmp_path, monkeypatch):
+    said(tmp_path, monkeypatch, 'L1: 1=T, 2=Bar, 3=B')
+    applied(tmp_path, json.load(open(tmp_path / 'answers.json')))
+    assert said(tmp_path, monkeypatch, 'L1: 1=T1')['systems']['p1.s0'] == dict(staves=['T1', 'Bar', 'B'], every='v:S v:A v:T', blank=[1, 2])
+
+
+def test_a_staff_named_later_on_its_own_is_not_open_any_more(tmp_path, monkeypatch):
+    said(tmp_path, monkeypatch, 'L1: 1=T')
+    assert said(tmp_path, monkeypatch, 'page 1 system 1 staff 2 is Bar')['systems']['p1.s0'] == dict(staves=['T', 'Bar', None], blank=[2])
+
+
+def test_in_the_user_s_own_words_what_they_say_nothing_of_is_said_too(tmp_path, monkeypatch, capsys):
+    model = [dict(layout='L1', staves_now='', names=['S', 'A', 'B'], pages='', systems='')]
+    got = said(tmp_path, monkeypatch, '三行的系統，第一行是女高音，第三行是男低音', model)
+    assert got['systems']['p1.s0'] == dict(staves=['S', 'A', 'B'], every='v:S v:A v:T', blank=[1])
+    assert 'staff 2: not named in the answer, it stays as it was taken: A' in capsys.readouterr().out
+
+
+# ---- a system that contradicts itself
+def partly(tmp_path, staves, blank, **kw):
+    piece(tmp_path, **kw); look(tmp_path, {}); a = dict(systems={'p1.s0': dict(staves=staves, **(dict(blank=blank) if blank else {}))}); return a, applied(tmp_path, a)
+
+
+@pytest.mark.parametrize('staves, blank, says', [
+    (['A', None, 'T'], [1], 'A is on staves 1 and 2; S, B of the voices of the piece have no staff. Taken as: 1 A, 2 A (not named in your answer), 3 T'),
+    (['S', 'A', None], [2], 'B of the voices of the piece has no staff. Taken as: 1 S, 2 A, 3 T (not named in your answer)'),
+    (['S', None, 'T+B'], [1], None), (['S1', None, 'T+B'], [1], None),
+    (['A', 'A', 'T'], [], None)])          # all of it said by the user: as before
+def test_what_a_partly_named_system_contradicts_itself_in(tmp_path, staves, blank, says):
+    a, v = partly(tmp_path, staves, blank)
+    assert questions.clashes(a, v) == ([f'page 1 system 1: {says}'] if says else [])
+
+
+def test_a_voice_that_is_nowhere_since_the_answer_is_still_one_of_the_piece(tmp_path):
+    a, v = partly(tmp_path, ['S', 'T', None], [2], rows=(('S', 'A', 'B'),), listed=('S', 'T', 'B')); v['systems'][0]['layout_read'] = 'v:S v:A v:B'
+    assert questions.clashes(a, v) == ['page 1 system 1: A of the voices of the piece has no staff. Taken as: 1 S, 2 T, 3 B (not named in your answer)']
+
+
+def look(tmp_path, a, **kw):
+    return kept.check(str(tmp_path), '1-3', a, kw.pop('go', False), kw.pop('answered', False), **kw)
+
+
+def test_the_run_stops_for_it_once_also_with_go(tmp_path):
+    a, _ = partly(tmp_path, ['A', None, 'T'], [1])
+    yes, told = look(tmp_path, a, go=True)
+    assert not yes and any('A is on staves 1 and 2' in x for x in told) and any('contradicts itself' in x for x in told)
+    assert look(tmp_path, a, go=True) == (True, []) and look(tmp_path, a, go=True) == (True, [])
+    assert look(tmp_path, dict(a, confirmed=True)) == (True, [])
+
+
+def test_once_shown_a_yes_lets_it_pass_and_another_answer_stops_again(tmp_path):
+    a, _ = partly(tmp_path, ['A', None, 'T'], [1])
+    assert not look(tmp_path, a, answered=True)[0]
+    assert look(tmp_path, dict(a, confirmed=True), answered=True) == (True, [])
+    b = dict(systems={'p1.s0': dict(staves=['T', None, None], blank=[1, 2])}); applied(tmp_path, b)
+    assert not look(tmp_path, b, go=True)[0]
+
+
+def test_staves_left_open_without_a_contradiction_do_not_stop(tmp_path):
+    a, _ = partly(tmp_path, ['S', None, 'T+B'], [1])
+    assert look(tmp_path, a, go=True) == (True, [])
+
+
+def test_the_report_names_each_staff_left_open(tmp_path):
+    a, v = partly(tmp_path, ['S', None, 'T+B'], [1]); a['systems']['p2.s0'] = dict(staves=['S', None, 'T+B'], blank=[1])
+    assert questions.blanks_said(a, v) == ['page 1 system 1, page 2 system 1: staff 2 was not named in your answer, it stays as it was taken: A']
+    assert questions.blanks_said(dict(systems={'p1.s0': dict(staves=['S', None, 'T'])}), v) == []
+
+
+# ---- answers of the form before
+def test_an_answer_of_the_form_before_is_read_as_before(tmp_path):
+    old = dict(systems={'p1.s0': dict(staves=['A', None, 'T']), 'p2.s0': dict(staves=['T', 'Bar', 'B'], every='v:S v:A v:T')})
+    assert answer_form.split(old) == (old, [])
+    piece(tmp_path); look(tmp_path, {}); v = applied(tmp_path, old)
+    assert [questions.now_named(x) for x in v['systems'][0]['staves']] == ['A', 'A', 'T'] and [questions.now_named(x) for x in v['systems'][1]['staves']] == ['T', 'Bar', 'B']
+    assert questions.clashes(old, v) == [] and look(tmp_path, old, go=True) == (True, [])
+    odd = dict(layouts={'v:S v:A v:T': ['T', 'Bar', 'B']}, systems={'p1.s0': dict(staves=['S'], blank='2')})
+    assert [x[0] for x in answer_form.split(odd)[1]] == [('layouts', 'v:S v:A v:T'), ('systems', 'p1.s0')]
+
+
+def test_the_report_of_a_run_lists_them_and_says_nothing_where_there_are_none(tmp_path):
+    from test_run_report import _piece as reported
+    reported(tmp_path); p = tmp_path / 'work' / 'voices.json'; v = json.load(open(p)); f = tmp_path / 'answers.json'
+    v['systems'] = [dict(x, page=n, system=0) for n, x in enumerate(v['systems'], 1)]; p.write_text(json.dumps(v)); s = v['systems'][0]
+    f.write_text(json.dumps(dict(systems={places.slot(s): dict(staves=[None] * len(s['staves']), blank=[0])}))); run.report(str(tmp_path))
+    text = (tmp_path / 'out' / 'report.md').read_text()
+    assert '## Staves you did not name' in text and f'staff 1 was not named in your answer, it stays as it was taken: {questions.now_named(s["staves"][0])}' in text
+    f.write_text('{}'); run.report(str(tmp_path)); assert 'did not name' not in (tmp_path / 'out' / 'report.md').read_text()

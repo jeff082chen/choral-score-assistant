@@ -81,6 +81,14 @@ def voices_called(text):
     return set(_SHORT.findall(text)) | {v for p, vs in _CALLED + _TOGETHER if p.search(text) for v in vs.split()}
 
 
+def speaks_of(name, said):
+    """does a text speak of what a staff is called ("S1", "S+A", "piano")? Its number is not looked at"""
+    if name == 'piano':
+        return bool(re.search(r'(?i)鋼琴|钢琴|伴奏|\bpianos?\b|\bkeyboard\b|\baccompaniment\b', said))
+    called = voices_called(said)
+    return name.lower() in said.lower() or any(m and m.group(0) in called for v in name.split('+') for m in [re.match('[A-Za-z]+', v)])
+
+
 def one_for_all(names, said):
     """does a correction give one voice where the user speaks of the men or the women together?"""
     alone = set(_SHORT.findall(said)) | {v for p, vs in _CALLED if p.search(said) for v in vs.split()}

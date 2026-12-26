@@ -55,7 +55,7 @@ def _setting(name, v):
 # key -> (how it is held, the test of one entry: of its value, or of its name and its value; what it should look like).
 # dict: an entry for every name; list: an entry for every item; None: one value
 FORMS = {
-    'systems': (dict, lambda k, v: _text(_SYSTEM)(k) and _made({}, dict(staves=_list(_or_none(_text())), every=_text(), changes=_list(_change)))(v),
+    'systems': (dict, lambda k, v: _text(_SYSTEM)(k) and _made({}, dict(staves=_list(_or_none(_text())), blank=_list(_whole()), every=_text(), changes=_list(_change)))(v),
                 '"p3.s1": {"staves": ["S", "A", null]}, places counted from 0'),
     'swaps': (dict, lambda k, v: _text(_BAR + _ONSET)(k) and _list(_text(r'(?:staff|voice):.+'))(v), '"p3.s1.b2@1": ["voice:S"]'),
     'notes': (dict, lambda k, v: _text(_BAR + _ONSET)(k) and _list(_edit)(v), '"p3.s1.b2@1": [{"staff": 0, "op": "add", "pitches": [["C", 0, 4]]}]'),

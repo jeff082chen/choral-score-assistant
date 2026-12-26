@@ -16,6 +16,8 @@ The answers go into answers.json next to JOB.json (voices.py and export.py read 
   {"order":    {"times": [...], "jumps": [...], "endings": [...]}, how often repeats are played, D.S. / D.C., first endings (playing_order.py)
    "systems":  {"p3.s1": {"staves": ["S", "A", null, "piano", "piano"],    who is on each staff of a system, top to bottom: voices ("S", "S+A",
                                                                    "Tenor Solo"), "piano", "instrument", "skip" (no music to be played: role_of); null: as read
+                          "blank": [2],                            the staves the user left open when naming the others (answer.py): told in the report, and
+                                                                   where the system then contradicts itself the run stops once (clashes)
                           "every": "v:S v:A v:T k: k:",            said of every system read like this one: asked about where another one turns up
                           "changes": [{"staff": 0, "from": "b2@3/2", "to": "b4", "voices": "S Solo"}]}},   from a moment of a bar to the end of a bar ("to"
                                                                    left out: of the system). Places are counted from 0; whether they are still the same: places.py
@@ -24,7 +26,7 @@ The answers go into answers.json next to JOB.json (voices.py and export.py read 
    "confirmed": true}                                               the reading is right as it now stands: run.py goes on
 An answered question is not asked again. An entry in another form is not used, and the run stops once to say so (answer_form.py).
 """
-import argparse, glob, collections, json, os, sys
+import argparse, glob, collections, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lexicon, omr
@@ -107,6 +109,56 @@ def role_of(text):
     if low in ('instrument', '-') or low.startswith('instrument:'):
         return dict(role='instrument', voices=[])
     return dict(role='voice', voices=[v.strip() for v in t.split('+') if v.strip()])
+
+
+def now_named(x):
+    """what a staff is taken for, as an answer would name it (role_of)"""
+    return {'keyboard': 'piano'}.get(x['role'], '+'.join(x['voices']) or x['role'])
+
+
+def left_blank(answers, voices):
+    """-> [(system, its number on the page, [the staves (from 0) the user named nothing for when naming the others])]"""
+    given = answers.get('systems') or {}
+    if not any(g.get('blank') for g in given.values()):
+        return []
+    return [(si, n, given[places.slot(v)]['blank']) for si, (v, n) in enumerate(zip(voices['systems'], numbers_down(voices['systems'])))
+            if (given.get(places.slot(v)) or {}).get('blank')]
+
+
+def by_place(told):
+    """[(page, system number, text)] -> one line for each text, with every place it holds for"""
+    out = collections.OrderedDict()
+    for p, n, text in told:
+        out.setdefault(text, []).append(f'page {p} system {n}')
+    return [f'{", ".join(at)}: {text}' for text, at in out.items()]
+
+
+def blanks_said(answers, voices):
+    """the staves left open in an answer, each with what it is taken for: for the report"""
+    return by_place([(v['page'], n, f'staff {k + 1} was not named in your answer, it stays as it was taken: {now_named(v["staves"][k])}')
+                     for si, n, ks in left_blank(answers, voices) for v in [voices['systems'][si]] for k in ks])
+
+
+def clashes(answers, voices):
+    """the systems of which the user named some staves and which, with the others as they were taken, contradict themselves: a
+    voice on two staves, or a voice of the piece on none -> [what the user is told]"""
+    read = [x.partition(':')[2] for v in voices['systems'] for x in (v.get('layout_read') or '').split() if x.startswith('v:')]
+    listed = list(dict.fromkeys([*voices['voices'], *(n for x in read for n in x.split('+') if n)]))
+    plain = lambda v: v.rstrip('0123456789')
+    same = lambda a, b: a == b or plain(a) == plain(b) and plain(a) in (a, b)          # S has a staff where S1 has one, and S1 where S has
+    told = []
+    for si, n, ks in left_blank(answers, voices):
+        v = voices['systems'][si]; row = v['staves']; at = collections.OrderedDict()
+        for k, x in enumerate(row):
+            for name in dict.fromkeys(x['voices']):
+                at.setdefault(name, []).append(k)
+        here = [*at, *(name for x in row for c in x.get('changes') or [] for name in c['voices'])]
+        two = [f'{name} is on staves {" and ".join(str(k + 1) for k in on)}' for name, on in at.items() if len(on) > 1]
+        none = [name for name in listed if not any(same(name, x) for x in here)]
+        if two or none:
+            told.append((v['page'], n, '; '.join(two + [f'{", ".join(none)} of the voices of the piece {"has" if len(none) == 1 else "have"} no staff'] * bool(none))
+                         + f'. Taken as: {", ".join(f"{k + 1} {now_named(x)}" + " (not named in your answer)" * (k in ks) for k, x in enumerate(row))}'))
+    return by_place(told)
 
 
 def apply_answers(rows, systems, answers):
@@ -225,7 +277,12 @@ def find(fused, voices, answers, tops=None):
             asked[key]['systems'] += 1
             continue
         asked[key] = dict(kind='layout' if f.get('uncertain') else 'names', system=si, page=f['page'], note=f['note'],
-                          layout=key, systems=1)
+                          layout=key, systems=1, asked_for=why_asked(f))
+        if asked[key]['asked_for'] in TAKEN:
+            ev = (vs[si].get('evidence') or {}).get('staves') or []
+            asked[key]['rows'] = [dict(clef=(ev[k] if k < len(ev) else {}).get('clef'), label=' '.join(((ev[k] if k < len(ev) else {}).get('label') or '').split()),
+                                       taken=now_named(x)) for k, x in enumerate(vs[si]['staves'])]
+            asked[key]['at'] = [[v['page'], n] for v, n in zip(vs, numbers_down(vs)) if layout_key(v['staves']) == key]
         qs.append(asked[key])
     for q in qs:
         q['note'] += f' (the same in {q["systems"]} systems)' if q['systems'] > 1 else ''
@@ -238,7 +295,7 @@ def find(fused, voices, answers, tops=None):
             new.setdefault(like['every'], (like, []))[1].append(si)
     ids = layout_ids(voices)[0] if new else {}
     for like, at in new.values():
-        names = ', '.join(like['staves'])
+        names = ', '.join(x or '?' for x in like['staves'])
         qs.append(dict(kind='layout', system=at[0], page=systems[at[0]]['page'], layout=layout_key(vs[at[0]]['staves']), systems=len(at),
                        note=f'You said of the systems read like this one: {names}. ' + ('This one was' if len(at) == 1 else 'These were')
                             + ' not among them then, and that answer is not used here. If it holds here too, answer '
@@ -385,6 +442,51 @@ def percussion_questions(work, systems):
     return qs, lines
 
 
+# How often the staves were right when they were taken without an answer, by why the question is asked. Each such question of the
+# development scores (001-121 and the 28 others released for it) was compared with the printed page in 2026-12; 3 of the 86
+# could not be told from the page. Other staves than the list: 13 right, 32 wrong. Text beside the staves that
+# does not fit: 7 right, 9 wrong. Named by position: 18 right, 4 wrong. The user is told the tendency, not the numbers.
+TAKEN = dict(count='most often wrong', text='wrong about half of the time')
+
+
+BY_POSITION = 'no staff names printed: assumed '         # how voices.assign begins the note of a reading guessed by position
+
+
+def why_asked(flag):
+    """what a question about the staves of a layout is after: 'guess' where nothing is printed and the staves were named by their
+    position; 'count' where the staves are not as many as those of the piece's list, 'text' where text beside them does not fit as names: these two
+    ask for the names"""
+    return 'count' if flag.get('uncertain') else 'guess' if flag['note'].startswith(BY_POSITION) else 'text'
+
+
+def shown_note(q):
+    """the note of a question as the list shows it: where the names are asked for, what they are taken for is told below, as what happens"""
+    return re.sub(r": assumed \[.*\](?=$| \(the same in)", '', q['note']) if q.get('asked_for') in TAKEN else q['note']
+
+
+def clef_said(clef):
+    """a clef as fuse.py holds it, [sign, line, octaves], in words"""
+    if not clef:
+        return 'no clef read'
+    name = {'G2': 'treble clef', 'F4': 'bass clef', 'C3': 'alto clef', 'C4': 'tenor clef'}.get(f'{clef[0]}{clef[1] if len(clef) > 1 else ""}', f'{clef[0]} clef')
+    return name + {-1: ' with an 8 below', 1: ' with an 8 above'}.get(clef[2] if len(clef) > 2 else 0, '')
+
+
+def open_rows(q, ids):
+    """the staves of a layout one by one, with what was seen beside each, and a line for the user to put the names in"""
+    i = ids.get(q['layout'], '?'); rows = q['rows']; line = ', '.join(f'{k}=?' for k in range(1, len(rows) + 1))
+    return ['| staff | clef | printed beside it | who is it? |', '|---|---|---|---|',
+            *(f'| {k} | {clef_said(r["clef"])} | ' + (r['label'].replace('|', '/') or '(nothing read)') + ' | |' for k, r in enumerate(rows, 1)), '',
+            f'Please say what each staff is, top to bottom. To write it out, copy this line and put a name in place of each "?": `{i}: {line}` '
+            '(two voices on one staff: "S+A"; the piano: "piano"; a staff that is no music: "skip"). '
+            f'That line holds for every system of layout {i}.', '',
+            *([f'The {len(q["at"])} systems of this layout need not all be the same. Where one is different, answer for it alone, with its page and its number on the page: '
+               f'`{i} p{q["at"][0][0]} s{q["at"][0][1]}: {line}` for page {q["at"][0][0]}, system {q["at"][0][1]}. They are: '
+               + '; '.join(f'page {p}: {", ".join(str(n) for x, n in q["at"] if x == p)}' for p in dict.fromkeys(p for p, _ in q['at'])) + '.', ''] if len(q['at']) > 1 else []),
+            f'Without an answer the staves are taken like this: {", ".join(f"{k} {r['taken']}" for k, r in enumerate(rows, 1))}. This says what will happen, it is no suggestion: '
+            f'in the scores checked so far this was {TAKEN[q["asked_for"]]}. A staff you leave open is taken like this too.', '']
+
+
 def advice(q, s, ids):
     """the lines under a question that say how to answer it; s is the system it is about, ids the short names of the
     layouts. Every kind of question find() and percussion_questions() make has its own lines here."""
@@ -410,8 +512,10 @@ def advice(q, s, ids):
         return [f'If these are cross noteheads (spoken or percussive): "unpitched": "{spec}". If the staff is an instrument: '
                 f'answer "page {s["page"]} system {q["number"]} staff {q["staff"] + 1} is an instrument". If it is sung on pitch without words, '
                 'no answer is needed.', '']
+    if q.get('asked_for') in TAKEN:
+        return open_rows(q, ids)
     if 'layout' in q:
-        return [f'Taken as: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
+        return [f'Taken as{" (guessed by position, not read from the page)" if q.get("asked_for") == "guess" else ""}: {q["layout"]} (layout {ids.get(q["layout"], "?")}). If that is wrong, say what each staff is, top to bottom '
                 '(two voices on one staff: "S+A"; a staff that is no music: "skip"), for all systems of the layout or for a page or system.', '']
     return []
 
@@ -472,7 +576,7 @@ def main():
         k = min(1.0, 1600 / crop.shape[1])
         q['image'] = f'questions/q{n}.png'
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
-        L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', q['note'], '', f'![]({q["image"]})', '']
+        L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', shown_note(q), '', f'![]({q["image"]})', '']
         L += advice(q, s, ids)
     if not qs:
         L += ['Nothing to ask.', '']

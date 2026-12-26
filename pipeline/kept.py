@@ -12,12 +12,12 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
   ranges    the ranges of bars kept by number, each with the places of the bars it was written for; stopped: those the run stopped for
   shown     the systems as fuse.py found them (places.py): how many bars, where the staves are, how they were read
   places    every answer kept by its place, with the systems it was given for; passed_over: those not used that the user has let go,
-            also the entries of answers.json in no form that is read (answer_form.py)
+            also the entries of answers.json in no form that is read (answer_form.py) and the systems that contradict themselves (questions.clashes)
 
 No record means it is not known what was confirmed, which is taken as not confirmed."""
 import hashlib, json, os, re
 import bars as BAR
-import answer_form, places, playing_order
+import answer_form, places, playing_order, questions
 from jsonio import dump_atomic
 
 FILE = 'kept.json'
@@ -125,9 +125,15 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     other = unlike(was['reading'], now, only_pages=not same) if was else []
     since = bool(was) and (was['passed'] or answered or not was['confirmed'])         # confirmed since the run last stopped
     right = go or confirmed and since and not other
-    yes = right and not (stop or lost or unknown or odd)
+    # an answer that names some staves of a system and leaves others open, and the system contradicts itself with those as they were taken
+    # (questions.clashes): the run stops for it once. Shown, it passes with whatever lets the reading pass
+    held = places.without(answers, {*lost, *out})
+    clash = questions.clashes(held, json.load(open(os.path.join(out_dir, 'work', 'voices.json'))))
+    let = [x for x in clash if was and (x in was.get('passed_over', ()) or right and x in was['stopped'])]
+    out += let; clash = [x for x in clash if x not in let]
+    yes = right and not (stop or lost or unknown or odd or clash)
     if keep:
-        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd]), shown=now_there, places=at_place,
+        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd, *clash]), shown=now_there, places=at_place,
                          passed_over=sorted(out)), path, ensure_ascii=False, indent=1)
     said = []
     if odd:
@@ -142,6 +148,9 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
             'Give them again for the systems as they are now, or run with --go to go on without them.', '']
     if unknown:
         said += ['Please check that these answers stand where you meant them:'] + [f'- {x}' for x in unknown.values()] + ['Correct them, or run with --go if they are right.', '']
+    if clash:
+        said += ['You named some staves of these systems and left others open. With those as they were taken, the system contradicts itself:'] + [f'- {x}' for x in clash] + [
+            'Name the staves that are not right, or run with --go if it is right as it stands.', '']
     if confirmed and not right:
         said += (['The reading you confirmed is not the one that is there now:'] + [f'- {x}' for x in other] if other else
                  ['It is not known which reading was confirmed: please look at it once more.'] if was is None else ['This reading is not confirmed yet.']) + [AGAIN, '']

@@ -251,7 +251,7 @@ def test_a_part_the_model_takes_for_the_whole_system_is_read_once_more(tmp_path,
     """it names bars; what the model made of it names none for the staff, and the bars would be lost without a word"""
     first = dict(voices=[dict(voice='T', kind=kind, bars='2')], renames=[dict(layout='L1', names=['S Solo', 'B'], pages='1', systems='1')], reading_options=[], settings={}, confirmed=False, unclear=[])
     got = answered(tmp_path, monkeypatch, first, 'page 1 system 1 staff 1 bar 2 is S Solo')
-    assert got['systems']['p1.s0'] == (dict(changes=[{'staff': 0, 'from': 'b1', 'to': 'b1', 'voices': 'S Solo'}]) if part else dict(staves=['S Solo', 'B']))
+    assert got['systems']['p1.s0'] == (dict(changes=[{'staff': 0, 'from': 'b1', 'to': 'b1', 'voices': 'S Solo'}]) if part else dict(staves=['S Solo', 'B'], blank=[1]))       # B was not spoken of
     assert (not got['voices']) == part
 
 

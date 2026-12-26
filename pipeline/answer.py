@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import answer_form, gm, guide, names_over, omr, places, playing_order, questions, was_is
 from jsonio import dump_atomic  # noqa: E402
-from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said  # noqa: E402
+from said import as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of  # noqa: E402
 from said import places as said_places  # noqa: E402
 import bars as BAR  # noqa: E402
 
@@ -239,6 +239,7 @@ def written_out(said, voices):
         L3: Solo, S, A, T, B, piano, piano          every system of layout L3 (names by commas, or by spaces)
         L2 p8 s3: T, B, piano, piano                layout L2 on page 8, third system from the top (p5-6, s2-3)
         'v:S v:A k: k:' is T B piano piano          the layout quoted as it is shown
+        L3: 1=S, 2=?, 3=T                           staff by staff, as questions.md writes it out; one left out, empty or "?" is not named
     -> ([rename entries as the model gives them], the answer without them)"""
     ids, _ = questions.layout_ids(voices)
     found = []
@@ -249,7 +250,16 @@ def written_out(said, voices):
             return m.group(0)
         n = len(next(k for k, i in ids.items() if i == lay).split())
         body = m.group('names').strip()
-        names = [x.strip() for x in re.split(r'[,，、|]', body) if x.strip()] if re.search(r'[,，、|]', body) else body.split()
+        names = [x.strip() for x in re.split(r'[,，、|]', body)] if re.search(r'[,，、|]', body) else body.split()
+        by_number = [re.fullmatch(r'(\d+)\s*[=＝]\s*(.*)', x) for x in names if x]
+        if by_number and all(by_number):
+            at = {int(x.group(1)): x.group(2) for x in by_number}
+            if len(at) < len(by_number) or not set(at) <= set(range(1, n + 1)):
+                return m.group(0)
+            names = [at.get(k, '') for k in range(1, n + 1)]
+        elif len(names) != n:
+            names = [x for x in names if x]
+        names = [None if re.fullmatch(r'[?？_\s]*', x) else x for x in names]
         if len(names) != n:
             return m.group(0)               # not in the form: left to the model, which tells what it cannot place
         found.append(dict(layout=lay, names=names, pages=m.group('pages') or '', systems=m.group('systems') or ''))
@@ -259,7 +269,7 @@ def written_out(said, voices):
     q0, q1 = '[\'"‘“「]', '[\'"’”」]'
     rest = re.sub(r'(?<![A-Za-z0-9])(?P<id>L\d+)' + scope + r'\s*(?:[:：=]|->|→)\s*(?P<key>)' + names, take, said)
     rest = re.sub(q0 + r'(?P<key>[vkis]:[^\'"’”」]*)' + q1 + '(?P<id>)' + scope + r'\s*(?:is|are|[:：=]|->|→|是|改成)\s*' + names, take, rest)
-    return found, rest
+    return sorted(found, key=lambda r: bool(r['pages'] or r['systems'])), rest       # what is said of one system holds over what is said of all, in any order
 
 
 def set_aside(said, fused, out):
@@ -485,6 +495,8 @@ def one_staff(said, fused, out):
         here = out.setdefault('systems', {}).setdefault(places.slot(s), {}); here.pop('every', None)
         row = here.get('staves') or [None] * len(s['staves'])
         here['staves'] = row[:staff - 1] + [name] + row[staff:]
+        if staff - 1 in here.get('blank', ()):
+            here['blank'] = [k for k in here['blank'] if k != staff - 1]
         told.append(f'page {page} system {system} staff {staff} -> {name}'); return ' '
     for pat in _STAFF:
         said = pat.sub(take, said)
@@ -509,24 +521,30 @@ def place_rename(r, voices, out):
     key = next((k for k, i in ids.items() if i == r['layout'].strip() or k == r['layout'].strip()), None)
     if key is None:
         return None, f'no layout "{r["layout"]}"'
-    names = [staff_name(n) for n in r['names']]
+    names = [n and staff_name(n) for n in r['names']]; now = [questions.now_named(x) for x in next(v['staves'] for v in voices['systems'] if questions.layout_key(v['staves']) == key)]
     if len(names) != len(key.split()):
         return None, (f'layout {ids[key]} "{key}" has {len(key.split())} staves, the answer names {len(names)} '
-                      f'({", ".join(names)}): say what each staff is, top to bottom, two voices on one staff as "S+A"')
+                      f'({", ".join(n or "?" for n in names)}): say what each staff is, top to bottom, two voices on one staff as "S+A"')
     pages, nums = numbers(r.get('pages')), numbers(r.get('systems'))
     hit = [si for p, ss in where.items() for num, si, i in ss if i == ids[key] and (pages is None or p in pages)
            and (nums is None or num in nums)]
     if not hit:
         return None, f'no system with layout {ids[key]} "{key}" on page(s) {r.get("pages") or "any"}, system(s) {r.get("systems") or "any"}'
+    if not any(names):
+        return f'layout {ids[key]} "{key}": no staff is named in the answer, all stay as they were taken: {" | ".join(now)}', None
     vs = voices['systems']
     reads = lambda v: v.get('layout_read')
+    blank = [k for k, n in enumerate(names) if n is None or k in r.get('unnamed', ())]
     whole = {reads(vs[si]) for si in hit if pages is None and nums is None and all(sj in hit for sj, v in enumerate(vs) if reads(v) == reads(vs[si]))}
     for si in hit:
         here = out.setdefault('systems', {}).setdefault(places.slot(vs[si]), {}); here.pop('every', None)
-        here.update(staves=names, **(dict(every=reads(vs[si])) if reads(vs[si]) in whole and reads(vs[si]) else {}))
+        here.pop('blank', None); old = here.get('staves') or [None] * len(names)
+        here.update(staves=[n or o for n, o in zip(names, old)], **(dict(every=reads(vs[si])) if reads(vs[si]) in whole and reads(vs[si]) else {}), **(dict(blank=blank) if blank else {}))
+    stays = {k: ' / '.join(dict.fromkeys(out['systems'][places.slot(vs[si])]['staves'][k] or now[k] for si in hit)) for k in blank}
+    left = ''.join(f'\n    staff {k + 1}: not named in the answer, it stays as it was taken: {x}' for k, x in stays.items())
     scope = 'every system' if pages is None and nums is None else \
         ', '.join(f'page {vs[si]["page"]} system {next(n for n, sj, _ in where[vs[si]["page"]] if sj == si)}' for si in hit)
-    return f'layout {ids[key]} "{key}" ({scope}) -> {" | ".join(names)}', None
+    return f'layout {ids[key]} "{key}" ({scope}) -> {" | ".join(n or stays[k] for k, n in enumerate(names))}{left}', None
 
 
 def nothing_of(ans, options, bars=False):
@@ -602,6 +620,11 @@ def main():
             bar_told += told
             if astray and rest.strip() in ans['unclear']:        # no: then the user is told why it could not be placed
                 ans['unclear'].remove(rest.strip()); ans['renames'] += astray
+        for r in ans['renames']:        # the model repeats the name a staff has where the user says nothing of it: that is told as it is
+            key = next((k for k, i in questions.layout_ids(voices)[0].items() if r['layout'].strip() in (k, i)), None)
+            row = next((v['staves'] for v in voices['systems'] if questions.layout_key(v['staves']) == key), [])
+            r['unnamed'] = [k for k, (n, x) in enumerate(zip(r['names'], row)) if x['role'] in ('voice', 'keyboard') and staff_name(n) == questions.now_named(x)
+                            and not speaks_of(questions.now_named(x), rest)]
     # what the user wrote out stands; the model's reading of the rest does not touch those layouts
     ans['renames'] = written + [r for r in ans['renames'] if r['layout'] not in {w['layout'] for w in written}]
     if os.environ.get('CSA_DEBUG'):

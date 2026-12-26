@@ -246,7 +246,7 @@ def test_questions_step_writes_every_kind_of_question(tmp_path, monkeypatch):
     flag = dict(system=0, page=1, note='two staves without names', uncertain=True)
     code, md, qs = _ask(_question_job(tmp_path, flags=[flag]), tmp_path, monkeypatch)
     assert code == 3 and {q['kind'] for q in qs} == {'layout', 'tempo'}
-    assert 'Taken as:' in md and 'layout L1' in md
+    assert 'staves are taken like this: 1 S, 2 A.' in md and '`L1: 1=?, 2=?`' in md
     # every kind a question can have gets its lines without a field it does not carry
     import questions
     s = dict(page=1, system=0)
