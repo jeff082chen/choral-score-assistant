@@ -305,7 +305,7 @@ def flatten(bars, order, bar_events, off=()):
     t = F(0); played = []
     for k, i in enumerate(order):
         played.append((t, i if k not in off else None)); t += bars[i]['L']
-    notes, open_ties, ferm = [], {}, []
+    notes, open_ties, ferm, loose = [], {}, [], []
     for t_bar, i in played:
         if i is None:
             notes += [(s0, d0, pitch) for pitch, (s0, d0) in open_ties.items()]; open_ties = {}
@@ -318,15 +318,22 @@ def flatten(bars, order, bar_events, off=()):
                     s0, d0 = open_ties.pop(pitch)
                     rec = (s0, d0 + e['dur'], pitch)
                 else:
-                    open_ties.pop(pitch, None)
+                    if pitch in open_ties:          # tied on, and the next note of that pitch is not the one it is tied to
+                        loose.append((*open_ties.pop(pitch), pitch))
                     rec = (st, e['dur'], pitch)
                 if tie:
                     open_ties[pitch] = (rec[0], rec[1])
                 else:
                     notes.append(rec)
-        # a tie that finds no partner ends where it was written
+    # A tie that finds no partner ends where it was written: at the end, and also where the pitch comes again later and is not the note it was tied to
     for pitch, (s0, d0) in open_ties.items():
         notes.append((s0, d0, pitch))
+    # (loose). If the pitch begins again before that, it ends there: one voice does not sing it twice at once, and one_at_a_time would give the later note
+    # the length of the longer one. What sounds already on that pitch is not written a second time.
+    for s0, d0, pitch in sorted(loose, key=lambda n: -n[1]):
+        if not any(n[2] == pitch and n[0] <= s0 < n[0] + n[1] for n in notes):
+            again = min((n[0] for n in notes if n[2] == pitch and n[0] > s0), default=s0 + d0)
+            notes.append((s0, min(d0, again - s0), pitch))
     return sorted(notes), ferm, t
 
 
