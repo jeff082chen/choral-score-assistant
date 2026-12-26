@@ -397,7 +397,9 @@ register('bar-rest-beside',
          'to change less: there was no example to measure either on. '
          '(On the development scores 8 bars in 3 scores, 5 of them in one, all 8 right on the page; of 24 bars where one engine alone reads such a line 1 has it, so that is not enough. '
          'The condition was set after these had been seen: these scores are no independent check of it. The scores kept apart from development had no such bar, so there is no independent '
-         'evidence at all. If a page shows it wrong once, it is to be switched off and measured again)',
+         'evidence at all. If a page shows it wrong once, it is to be switched off and measured again. '
+         'Of both rules on rests: where the note left out goes on from one tied to it, that one ends as long as it is written. The development scores have 2 such places in 2 '
+         'scores, those kept apart none, so there is no independent evidence of this part either)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['voices'], makes='mark')
 
 LOOKED_UP = 'listed before the pages were looked through for them, and found described in public: '
