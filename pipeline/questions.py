@@ -12,6 +12,7 @@ A question is raised where the evidence on the page does not settle who plays a 
   no words  a voice staff with notes but no words while other voices have words (cross noteheads: spoken or
             percussive lines carry no pitch; or an instrument that was taken for a voice); not for a voice that
             has words in a good part of its other systems (a held vowel, a vocalise)
+  octave    a treble clef that may have an 8 under it, on staves that sound as written (rules: octave-clef-ask)
 The answers go into answers.json next to JOB.json (voices.py and export.py read it):
   {"order":    {"times": [...], "jumps": [...], "endings": [...]}, how often repeats are played, D.S. / D.C., first endings (playing_order.py)
    "systems":  {"p3.s1": {"staves": ["S", "A", null, "piano", "piano"],    who is on each staff of a system, top to bottom: voices ("S", "S+A",
@@ -21,6 +22,7 @@ The answers go into answers.json next to JOB.json (voices.py and export.py read 
                           "every": "v:S v:A v:T k: k:",            said of every system read like this one: asked about where another one turns up
                           "changes": [{"staff": 0, "from": "b2@3/2", "to": "b4", "voices": "S Solo"}]}},   from a moment of a bar to the end of a bar ("to"
                                                                    left out: of the system). Places are counted from 0; whether they are still the same: places.py
+   "octaves":  {"p3.s1": {"0": -1}},                                a staff on a treble clef that sounds an octave lower (-1) or as written (0), counted from 0
    "unpitched": "T2:9-40,B2:1-8",                                   voices without pitch, with written bars
    "settings": {"lyrics_language": "客語", "hakka_accent": "hailu"},  SETTINGS below; questions.md lists them with their values
    "confirmed": true}                                               the reading is right as it now stands: run.py goes on
@@ -370,6 +372,7 @@ def find(fused, voices, answers, tops=None):
         qs.append(dict(kind='systems', rule='system-cut-doubt', system=on[0], page=x['page'], whole=True, pairs=x['pairs'],
                        note=f'The systems of page {x["page"]} may be cut wrong. No line that joins the staves was found at the left end between '
                             + ', '.join(f'system {a} and system {b}' for a, b in x['pairs']) + f', and the systems of this page have {", ".join(str(len(systems[si]["staves"])) for si in on)} staves, top to bottom'))
+    qs += eights(systems, voices)
     for x in fused.get('set_aside') or []:
         qs.append(dict(kind='set aside', page=x['page'], slot=slot_of(x), aside=x,
                        note=f'{said_aside(x)}. Is it music of the piece?'))
@@ -498,6 +501,24 @@ TAKEN = dict(count='most often wrong', text='wrong about half of the time')
 BY_POSITION = 'no staff names printed: assumed '         # how voices.assign begins the note of a reading guessed by position
 
 
+def eights(systems, voices):
+    """the questions about the 8 under a clef (fuse.eights_asked), one for the staves of the same voices"""
+    of = collections.OrderedDict(); number = numbers_down(systems)
+    for si, (s, v) in enumerate(zip(systems, voices['systems'])):
+        for k, st in enumerate(s['staves']):
+            if st.get('eight_asked'):
+                of.setdefault('+'.join(v['staves'][k]['voices']), []).append((si, k))
+    out = []
+    for names, at in of.items():
+        places_ = [f'page {systems[si]["page"]} system {number[si]} staff {k + 1}' for si, k in at]; one = len(at) == 1; both = all(systems[si]['staves'][k]['eight_asked'] == 'both' for si, k in at)
+        there = f'An 8 may be printed under the treble clef of {names}: {", ".join(places_)}. ' + ('Two ways of reading the page see it. ' if both else 'It was seen in the picture only, where another mark can look like it. ') \
+            + f'{"This staff sounds" if one else "These staves sound"} as written now'
+        out.append(dict(kind='octave', system=at[0][0], page=systems[at[0][0]]['page'], clefs=at, note=there,
+                        parts=playing_order.parts(f'Is there an 8 under the clef of {"this staff" if one else "these staves"}?', [f'{there}.', 'With an 8 under the clef a staff sounds an octave lower than written.'], [f'{x} sounds an octave lower' for x in places_],
+                                                  [f'If the 8 is there, {"this is the line" if one else "these are the lines; leave out a staff that has none"}.', 'If there is none, no answer is needed.'], whole=True)))
+    return out
+
+
 def why_asked(flag):
     """what a question about the staves of a layout is after: 'guess' where nothing is printed and the staves were named by their
     position; 'told' where a rule decided that no real page has tried yet; 'count' where the staves are not as many as those of the piece's list, 'text' where text beside them does not fit as names: these two
@@ -589,6 +610,20 @@ def shown(q, s, ids):
             '### Answer', '', *(['```text', *p['lines'], '```', ''] if p['lines'] else []), *(f'- {x}' for x in p['filling']), f'- {HOW}', '']
 
 
+def clef_ends(work, systems, at):
+    """the left ends of these staves (system, staff), one under another, each with its place"""
+    import cv2, numpy as np
+    rows = []; number = numbers_down(systems)
+    for si, k in at:
+        s = systems[si]; st = s['staves'][k]; sp = st['spacing']; page = os.path.join(work, 'rect', f'p-{s["page"]:03d}.png')
+        img = cv2.imread(page if os.path.exists(page) else os.path.join(work, 'pages', f'p-{s["page"]:03d}.png')); x = int(s['extents'][0][0]) if s['extents'] else 0
+        crop = img[max(0, int(st['top'] - 3 * sp)):int(st['bottom'] + 5 * sp), max(0, int(x - 8 * sp)):int(x + 22 * sp)]
+        crop = cv2.resize(crop, (900, max(1, round(crop.shape[0] * 900 / crop.shape[1]))), interpolation=cv2.INTER_AREA)
+        head = np.full((44, 900, 3), 255, np.uint8); cv2.putText(head, f'page {s["page"]} system {number[si]} staff {k + 1}', (10, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 2)
+        rows += [head, crop]
+    return np.vstack(rows)
+
+
 TITLE = 'Questions before the run goes on'
 HOW = 'How to fill it in: see the end.'
 COPY = 'If that is so on the page, this can be copied to the line under Answer:'
@@ -670,6 +705,10 @@ What was read stays as it is, and is done as the question says. A staff left as 
 - `bar 51 swap B`: where the lines of a divided voice cross, the whole bar.
 - `bar 51 note 2 swap B`: the same from the second note of the staff that holds B.
 
+### An 8 under a treble clef
+
+- `page 8 system 2 staff 3 sounds an octave lower`: or `sounds as written`.
+
 ### Two systems that are one
 
 - `page 5 systems 1+2 are one system`: a staff was cut off from the system it belongs to. Say this before anything else about that page: its systems and bars are counted anew afterwards.
@@ -720,7 +759,7 @@ def main():
         s = q['aside'] if 'aside' in q else fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
         img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
         crop = img[max(0, int(s['staves'][0]['top'] - (34 if q.get('above') else 4) * sp)):int(s['staves'][-1 if not q.get('above') else 0]['bottom'] + 5 * sp)]
-        crop = img if q.get('whole') else crop; k = min(1.0, 1600 / crop.shape[1])
+        crop = clef_ends(work, fused['systems'], q['clefs']) if 'clefs' in q else img if q.get('whole') else crop; k = min(1.0, 1600 / crop.shape[1])
         q['image'] = f'questions/{"look" if q in notices else "q"}{n}.png'
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         if q in notices:

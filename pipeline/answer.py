@@ -363,7 +363,7 @@ def joined_systems(said, fused, out, tops):
             return ' '
         out['joins'] = sorted(set(out.get('joins') or []) | {joins})
         # what was said before about a place on this page counted its systems as they were: it is taken back
-        gone = [(kind, k) for kind in ('systems', 'swaps', 'notes', 'rests') for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
+        gone = [(kind, k) for kind in ('systems', *places.BY_BAR) for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
         for kind, k in gone:
             del out[kind][k]
         for kind, given in (out.get('order') or {}).items():       # the playing order: an entry that names a bar of this page
@@ -547,6 +547,30 @@ def one_staff(said, fused, out):
         name_staff(out, places.slot(s), staff - 1, name, len(s['staves']))
         told.append(places.Told(f'page {page} system {system} staff {staff} -> {name}', staff=(si, staff - 1, name))); return ' '
     for pat in _STAFF:
+        said = pat.sub(take, said)
+    return told, bad, said
+
+
+_OCTAVE = [re.compile(r'(?i)p(?:ages?)?\.?\s*(?P<page>\d+)\s*,?\s*s(?:ystems?)?\.?\s*(?P<system>\d+)\s*,?\s*staff\s*(?P<staff>\d+)\s*sounds?\s*(?:(?P<low>(?:an|one)\s+octave\s+lower)|as\s+written)'),
+           re.compile(r'第\s*(?P<page>\d+)\s*頁\s*第?\s*(?P<system>\d+)\s*(?:個)?系統\s*第?\s*(?P<staff>\d+)\s*行\s*(?:要|應該)?(?:(?P<low>低(?:一個)?八度)|照寫的音高)')]
+
+
+def octaves(said, fused, out):
+    """the octave a staff on a treble clef sounds in, written out:
+        page 8 system 2 staff 3 sounds an octave lower        (第 8 頁第 2 系統第 3 行低八度), or: sounds as written
+    kept in answers.json "octaves"; fuse.py goes by it. -> ([what was understood], [what could not be done], the answer without them)"""
+    told, bad = [], []
+
+    def take(m):
+        page, system, staff = (int(m.group(k)) for k in ('page', 'system', 'staff')); here = [s for s in fused['systems'] if s['page'] == page]
+        s = here[system - 1] if 1 <= system <= len(here) else None; at = f'page {page} system {system} staff {staff}'
+        if s is None or not 1 <= staff <= len(s['staves']):
+            bad.append(f'{at}: there is no such staff'); return ' '
+        if (s['staves'][staff - 1].get('clef') or [''])[0] != 'G':
+            bad.append(f'{at} has no treble clef as read here: its octave cannot be set'); return ' '
+        out.setdefault('octaves', {}).setdefault(places.slot(s), {})[str(staff - 1)] = -1 if m.group('low') else 0
+        told.append(f'{at} sounds {"an octave lower than written" if m.group("low") else "as written"}'); return ' '
+    for pat in _OCTAVE:
         said = pat.sub(take, said)
     return told, bad, said
 
@@ -818,14 +842,15 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out.get('octaves') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of(); was = places.entries(out); earlier = copy.deepcopy(out)
     open_bad, said = without_stand_ins(a.said)
     aside_told, aside_bad, said = set_aside(said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
+    octave_told, octave_bad, said = octaves(said, fused, out)
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
-    order_told, order_bad = rest_told + order_told, rest_bad + order_bad
+    order_told, order_bad = octave_told + rest_told + order_told, octave_bad + rest_bad + order_bad
     # what is said of the staves is laid down first, the more exact later (lines_of): what is said of some bars is checked against it
     base = copy.deepcopy(out.get('systems') or {}); trial = copy.deepcopy(out); left = names_over.take(said, fused['systems'], voices, trial, staff_name, NAME.match)[2]
     ones, _, left = one_staff(left, fused, trial)

@@ -197,6 +197,14 @@ register('octave-vote',
 register('octave-clef-image',
          'a voice whose staves nearly all show an 8 hanging under the treble clef sounds an octave lower',
          thresholds=[('staves', 3, 'staves of the voice', UNMEASURED), ('seen', 0.8, "share of the voice's staves", UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef', 'clef'], makes='octave', follows=['tenor-octave', 'octave-vote'])
+register('octave-answered', 'a staff on a treble clef sounds an octave lower, or as written, where the user says so: this goes before every other rule about its octave',
+         thresholds=[], reads=[], evidence=['answers'], makes='octave', departs=None)
+register('octave-clef-ask',
+         'the user is asked whether an 8 is printed under a treble clef that sounds as written, for voices that are no tenor: where the image shows one on nearly all staves of these voices, or on a '
+         'staff where Audiveris read one too. Nothing is changed. (On the development scores 2 questions, and for both the 8 is printed; measured on the pages before they were straightened there was a third, where the image took another mark for it. '
+         'That is why it is asked and not done. With both sources on one staff none of the staves looked at was wrong, but only one of them is of a voice that is no tenor)',
+         thresholds=[('staves', 3, 'staves of the voices', UNMEASURED), ('seen', 0.8, 'share of these staves', UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef', 'clef'], makes='prompt',
+         follows=['octave-clef-image'])
 register('clef-vote',
          'engines name different clefs: the clef the staff has in the other systems decides',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems'], makes='pitch')

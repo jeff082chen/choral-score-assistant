@@ -140,6 +140,15 @@ def of_the_rest(before, after):
     return out
 
 
+def of_octaves(before, after, systems):
+    """the staves on a treble clef that sound an octave lower, or as written"""
+    old, new = (x.get('octaves') or {} for x in (before, after)); seen = {}; out = []; text = {None: 'as read', -1: 'an octave lower', 0: 'as written'}
+    for s in systems:
+        seen[s['page']] = n = seen.get(s['page'], 0) + 1; a, b = (x.get(places.slot(s)) or {} for x in (old, new))
+        out += [f'page {s["page"]} system {n} staff {int(k) + 1}, octave: {text[a.get(k)]} -> {text[b.get(k)]}' for k in sorted({*a, *b}, key=int) if a.get(k) != b.get(k)]
+    return out
+
+
 def lines(before, after, systems, voices):
     """every place where the answers after say other than those before, 'where: was -> is'"""
-    return of_staves(before, after, systems, voices) + of_order(before, after, systems) + of_the_rest(before, after)
+    return of_staves(before, after, systems, voices) + of_order(before, after, systems) + of_octaves(before, after, systems) + of_the_rest(before, after)

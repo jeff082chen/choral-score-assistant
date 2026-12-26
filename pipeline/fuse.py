@@ -1026,6 +1026,25 @@ def misread_clefs(systems, rows):
     return out
 
 
+def eights_asked(systems, rows, shifts, answered=()):
+    """the staves on a treble clef that sound as written though an 8 may be printed under the clef (rules: octave-clef-ask), of
+    voices that are no tenor -> {slot of the staff: 'image' (the image shows an 8 on nearly all staves of these voices), or 'both' (Audiveris read one there too)}.
+    answered: the staves (slot of the system, number) the user has spoken of"""
+    of = collections.defaultdict(list)
+    for s, r in zip(systems, rows):
+        for k, (st, role) in enumerate(zip(s['staves'], r)):
+            if role['role'] == 'voice' and role['voices'] and not any(v.startswith('T') for v in role['voices']) and st['clef'] and st['clef'][0] == 'G':
+                of[tuple(role['voices'])].append((places.slot(s), k, st))
+    out = {}
+    for sts in of.values() if rules.on('octave-clef-ask') else []:
+        looked = [st['eight'] for _, _, st in sts if st.get('eight') is not None]
+        most = len(looked) >= rules.value('octave-clef-ask', 'staves') and sum(looked) >= rules.value('octave-clef-ask', 'seen') * len(looked)
+        for slot, k, st in sts:
+            if st.get('eight') and (most or st['a_oct'] == -1) and shifts.get(tuple(st['slot']), 0) != -1 and (slot, k) not in answered:
+                out[tuple(st['slot'])] = 'both' if st['a_oct'] == -1 else 'image'
+    return out
+
+
 def run(job_path, pages=None, lang='eng'):
     from common import load_job, wpath
     job = load_job(job_path)
@@ -1047,7 +1066,7 @@ def run(job_path, pages=None, lang='eng'):
     rows, names, flags = V.assign(dict(systems=first), info)
     import questions                # what the user answered about the staves counts here as it does in voices.py
     here = {places.slot(s): places.shape(s, questions.layout_key(r)) for s, r in zip(first, rows)}
-    questions.apply_answers(rows, first, places.in_force(answers, work, here)[0])
+    in_force = places.in_force(answers, work, here)[0]; questions.apply_answers(rows, first, in_force)
     names = list(dict.fromkeys(names + [v for r in rows for x in r for v in x['voices']]))
     # a system the user called no music (every staff "skip": an ossia set apart, a table of ranges) is not part of
     # the piece: it is left out here, so that no later step counts its bars
@@ -1098,6 +1117,14 @@ def run(job_path, pages=None, lang='eng'):
                 shifts[tuple(st['slot'])] = -1; shift_by[tuple(st['slot'])] = 'tenor-octave'
             elif len({voice_shift.get(v, 0) for v in sung}) == 1 and (voice_by.get(sung[0]) != 'octave-vote' or rules.on('octave-vote')):
                 shifts[tuple(st['slot'])] = voice_shift.get(sung[0], 0); shift_by[tuple(st['slot'])] = voice_by.get(sung[0], 'octave-vote')
+    # what the user said of a staff on a treble clef (answers.json "octaves") goes before all of these; the others may be asked about
+    said = in_force.get('octaves') or {}
+    for s, r in zip(first, rows):
+        for k, st in enumerate(s['staves']):
+            d = (said.get(places.slot(s)) or {}).get(str(k))
+            if d is not None and st['clef'] and st['clef'][0] == 'G':
+                shifts[tuple(st['slot'])] = d; shift_by[tuple(st['slot'])] = 'octave-answered'
+    asked = eights_asked(first, rows, shifts, {(places.slot(s), k) for s in first for k in range(len(s['staves'])) if str(k) in (said.get(places.slot(s)) or {})})
     systems = []; carry = {}; left = []
     for p in plist:
         for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by, misread):
@@ -1106,6 +1133,8 @@ def run(job_path, pages=None, lang='eng'):
     for s, r in zip(systems, rows):
         for st, role in zip(s['staves'], r):
             st['role'] = role['role']
+            if tuple(st['slot']) in asked:
+                st['eight_asked'] = asked[tuple(st['slot'])]
     decisions.handed_on(systems, [i['staves'] for i in info])
     lengths_from_later(systems)
     for s in systems:
