@@ -42,6 +42,20 @@ def found(systems):
     return out
 
 
+def unfilled(system, c):
+    """whether no staff of a bar was read to fill eight quarters with several notes: a whole note alone in it is then not made a breve (rules: breve)"""
+    read = [r for b in (st['bars'][c] for st in system.get('staves') or [] if c < len(st.get('bars') or [])) for r in (BAR.reading(b, 'homr'), BAR.reading(b, 'audiveris'), BAR.adopted(b))]
+    return not any(len(r or []) > 1 and _notes(r) and _end(r) == LONG for r in read)
+
+
+def not_filled(ns, systems):
+    """what the user is told about the bars given eight beats in which that is so ('' where there are none). ns: their numbers"""
+    at = {n: (s, c) for s, row in zip(systems, playing_order.numbers(systems)) for c, n in enumerate(row)}
+    xs = [n for n in ns if n in at and unfilled(*at[n])]
+    return '' if not xs else (f'in bar{"s" * (len(xs) > 1)} {listed(xs)} no staff was read to fill {LONG} beats with several notes, so a whole note read there still sounds 4 beats, '
+                              f'with silence behind it: only the bar is {LONG} beats long')
+
+
 def listed(ns):
     """[4, 12, 13] -> '4, 12-13'"""
     out = []
@@ -95,7 +109,7 @@ def take(said, systems, out):
                 out.setdefault('lengths', {})[at[x - 1]] = LONG
             else:
                 have.pop(at[x - 1], None)
-        told.append(f'bar{"s" * (len(ns) > 1)} {listed(ns)}: ' + (f'{LONG} beats long' if n == LONG else 'as long as read'))
+        told.append(f'bar{"s" * (len(ns) > 1)} {listed(ns)}: ' + (f'{LONG} beats long' if n == LONG else 'as long as read') + (f'. NOTE: {short}' if n == LONG and (short := not_filled(ns, systems)) else ''))
         return ' '
     for pat in _SAID:
         said = pat.sub(one, said)
@@ -111,10 +125,10 @@ def changed(before, after, systems):
     return out
 
 
-def reported(lengths, at):
+def reported(lengths, at, systems):
     """the lines of report.md about them; at: the bars of the piece (playing_order.slots)"""
     ns = sorted(at.index(k) + 1 for k in lengths); many = len(ns) > 1
-    return [f'- bar{"s" * many} {listed(ns)}: {LONG} beats. "bar {ns[0]} is 4 beats long" takes it back for bar {ns[0]}.']
+    return [f'- bar{"s" * many} {listed(ns)}: {LONG} beats. "bar {ns[0]} is 4 beats long" takes it back for bar {ns[0]}.'] + [f'- {x[0].upper()}{x[1:]}.' for x in [not_filled(ns, systems)] if x]
 
 
 # the form of such an answer for the local model (answer.in_forms): shown to it only where the question was asked
