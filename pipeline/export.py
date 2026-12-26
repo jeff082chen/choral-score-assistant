@@ -230,7 +230,7 @@ def build(fused, voices, default_tempo, said=None):
                             carried.append((whole[v], k, None))
                     for v, k, part in carried:
                         if v not in per_voice:
-                            continue
+                            sys.exit(f'page {s["page"]}, system {s["system"] + 1}, staff {sk + 1} is sung by {v}, which is no voice of this piece ({", ".join(names)}): its notes would be in no file. Run voices.py again')
                         ps = sorted(((midi_pitch(p), t) for p, t in zip(pitches, ties)), key=lambda x: -x[0])
                         # A staff shared by several voices, or a section's staff that divides into its parts: of the
                         # notes that sound together (also one held while the other line moves: lines of different
@@ -474,6 +474,35 @@ def mark_left_out(bars, order, parts, voice_of, leaves):
             at = t + x['onset']
             x['left_out'] = [v for v in x['to'] if v in x.get('left_out', []) or sounds(parts[v], at, x['note']) and not sounds(lines[v], at, x['note'])]
         t += bars[i]['L']
+
+
+def in_no_line(bars, order, parts, voice_of, leaves):
+    """the notes of a voice that divides that none of its lines (so not all.mid either) sings when they begin, once for each place on the
+    page: at that moment the voice has more notes than lines. Its own file has them. Those that mark_left_out names are not told again
+    -> [dict(bar, page, system, voice, onset, note)], in the order of the page"""
+    lines = collections.defaultdict(list)
+    for name, notes in leaves:
+        lines[voice_of.get(name, name)] += notes
+    starts, t = [], F(0)
+    for i in order:
+        starts.append(t); t += bars[i]['L']
+    out = {}
+    for v in sorted(set(voice_of.values()), key=list(parts).index):
+        for at, _, p in (n[:3] for n in parts[v]):
+            if any(n[2] == p and n[0] <= at < n[0] + n[1] for n in lines[v]):
+                continue
+            k = max(j for j, start in enumerate(starts) if start <= at); i = order[k]; on = at - starts[k]
+            if not any(x['note'] == p and x['onset'] == on and v in x.get('left_out', []) for x in bars[i].get('between') or []):
+                out[(i, on, -p, v)] = dict(bar=i + 1, page=bars[i]['page'], system=bars[i]['system'] + 1, voice=v, onset=str(on), note=sounding(p, bars[i].get('key')))
+    return [out[k] for k in sorted(out)]
+
+
+def sounding(p, fifths):
+    """a midi number as the name of the note, its black keys as the key signature has them: flats in a key of flats, else sharps"""
+    if p < 0:
+        return 'a note without pitch'
+    names = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] if (fifths or 0) < 0 else ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+    return f'{names[p % 12]}{p // 12 - 1}'
 
 
 def said_left_out(xs):
@@ -1049,7 +1078,9 @@ def main():
             sys.exit(f'no percussion sound "{said_key}" for {inst["name"]} (a key 35-81 or a name such as: hand clap, cowbell, low conga, cabasa, tambourine)')
         ev = [[] for _ in bars]
         for b, strokes in inst['bars'].items():         # by the bars read, without the rests put in
-            if int(b) < len(number) and not bars[number[int(b)] - 1].get('put_in'):
+            if not 0 <= int(b) < len(number):
+                sys.exit(f'{inst["name"]} has strokes in bar {int(b) + 1} as read, and the score has {len(number)}: they would be in no file. Run percussion.py again')
+            if not bars[number[int(b)] - 1].get('put_in'):
                 for on, du, place in strokes:
                     key = gm.drum(said_key, place) if said_key else gm.drum(inst['name'], place)
                     ev[number[int(b)] - 1].append(dict(onset=F(on), dur=F(du), fermata=False, notes=[(-(key or 38), False)]))
@@ -1131,6 +1162,11 @@ def main():
                                     for x in written_at(overlaps(parts[v]), bars, order)]
     for x in rep['two_notes_in_one_line']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}{playing_order.nth_time(x)}): {x["voice"]} holds two notes at once', file=sys.stderr)
+    omitted = in_no_line(bars, order, parts, voice_of, leaves)
+    if omitted:
+        rep['notes_in_no_line'] = omitted
+        for x in omitted:
+            print(f'CHECK bar {x["bar"]} (page {x["page"]}): {x["voice"]} has more notes at once than lines; {x["note"]} on beat {F(x["onset"]) + 1} is in the file of the voice only', file=sys.stderr)
     rep['systems_joined_by_hand'] = [dict(page=x['page'], system=x['system'] + 1, of=x['joined_by_hand']) for x in fused['systems'] if x.get('joined_by_hand')]
     # the playing order, where the user set it or the pages print words about it: how it is played, what is not followed
     left = playing_order.unanswered(voices.get('directions'), answers.get('order'))

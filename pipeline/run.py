@@ -46,6 +46,7 @@ work/omr there or run anew):
 OUT_DIR gets job.json, work/ (intermediate data), out/midi, out/audio and out/report.md.
 """
 import argparse, collections, itertools, json, os, shlex, shutil, subprocess, sys, urllib.request
+from fractions import Fraction
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
@@ -752,6 +753,9 @@ def report(out, text=None):
         L += ['', '## First endings of more bars than one bracket shows', ''] + [f'- page {x["page"]}: {x["why"]}' for x in exp['first_endings_unsure']]
     if exp.get('notes_beside_a_rest_listed'):
         L += ['', '## Notes a voice does not sing because it rests', ''] + [f'- page {x["page"]}, system {x["system"]}: {x["why"]}' for x in exp['notes_beside_a_rest_listed']]
+    if exp.get('notes_in_no_line'):
+        L += ['', '## Notes in the file of a voice only', '', 'At these places a voice that divides has more notes at once than lines. The note is in the file of the voice, not in all.mid nor in the files of its lines.', '']
+        L += [f'- bar {x["bar"]} (page {x["page"]}, system {x["system"]}): {x["voice"]}, beat {Fraction(x["onset"]) + 1}, {x["note"]}' for x in exp['notes_in_no_line']]
     if exp.get('notes_between_listed'):
         L += ['', '## Notes between two voices of one staff', ''] + [f'- page {x["page"]}, system {x["system"]}: {x["why"]}' for x in exp['notes_between_listed']]
     if exp.get('rests_missing'):
