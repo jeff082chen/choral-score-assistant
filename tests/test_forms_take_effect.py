@@ -1,0 +1,112 @@
+"""Every form of an answer that the page of questions and the instructions show does what it says: handed in on a drawn piece, without the model, the reply says something
+changes, the steps after it can read all of what is kept, and the files that sound are other files than without it. (`S sings bars 7-9 only the last time` was
+taken, the reply said so, and the files stayed as they were: what was kept for it was in no form the later steps read.)"""
+import json, os, re, sys
+from fractions import Fraction as F
+import cv2, pytest
+HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(HERE, '..', 'pipeline'); sys.path[:0] = [PIPE, HERE]
+import answer, answer_form, export, fuse, lyric_text, places, questions, voices as V  # noqa: E402
+from test_keyboard_braced import word  # noqa: E402
+from test_layout_rules import X0, X1, page, staff  # noqa: E402
+from test_set_aside import note  # noqa: E402
+
+TOPS = (100, 180, 500, 580)         # two pages, two systems on each, a staff of S and one of T in each, four bars in a system: bars 1-16
+ENDS = [X0, 325, 550, 775, X1]
+BOTH = 'S sings bars 3-4 only '
+
+# a form as it is shown -> (what is handed in first, the same form with bars, pages and names of this piece)
+SHOWN = {
+    'L2: S+A, T+B, piano, piano': ('', 'L1: S+A, T+B'), 'L2 p8 s3: T, B, piano, piano': ('', 'L1 p2 s1: A, B'), 'pages 6-11 L2: T, B, piano, piano': ('', 'pages 1-2 L1: A, B'), 'L2: 1=S+A, 2=T+B': ('', 'L1: 1=S+A, 2=T+B'),
+    'bar 29: T, B, piano, piano': ('', 'bar 3: A, B'), 'bar 29 note 3: T, B, piano, piano': ('', 'bar 3 note 3: A, B'), 'bar 51 swap B': ('', 'bar 3 swap S'), 'bar 51 note 2 swap B': ('', 'bar 3 note 2 swap S'),
+    'page 8 system 2 staff 1 bars 56-57 are S Solo': ('', 'page 1 system 2 staff 1 bars 6-7 are S Solo'),
+    'bar 12 note 3 A set G4': ('', 'bar 12 note 3 T set G4'), 'bar 12 note 3 A add E4': ('', 'bar 12 note 3 T add E4'), 'bar 12 note 3 A drop': ('', 'bar 12 note 3 T drop'), 'bar 12 beat 2.5 A insert E4 len 0.5': ('', 'bar 12 beat 2.5 T insert E4 len 0.5'),
+    'bar 12 is 3 beats long': ('', 'bar 12 is 3 beats long'), 'bars 12-13, 20 are 2.5 beats long': ('', 'bars 12-13, 15 are 2.5 beats long'), 'bar 12 is 6 eighth notes long': ('', 'bar 12 is 6 eighth notes long'),
+    'bar 12 is as long as read': ('bar 12 is 3 beats long', 'bar 12 is as long as read'),
+    'page 8 system 2 staff 3 sounds an octave lower': ('', 'page 2 system 2 staff 1 sounds an octave lower'), 'sounds as written': ('page 2 system 2 staff 1 sounds an octave lower', 'page 2 system 2 staff 1 sounds as written'),
+    'page 5 systems 1+2 are one system': ('', 'page 2 systems 1+2 are one system'),
+    'repeat 113-120 x3': ('', 'repeat 3-6 x3'), 'after bar 72 go back to bar 10, stop at bar 49': ('', 'after bar 12 go back to bar 2, stop at bar 9'),
+    'after bar 40 go back to bar 1, after bar 20 go to bar 41': ('', 'after bar 12 go back to bar 1, after bar 6 go to bar 13'), 'with repeats': ('repeat 3-6 x3\nafter bar 12 go back to bar 1', 'after bar 12 go back to bar 1, with repeats'),
+    'after bar 72 no jump': ('after bar 12 go back to bar 1', 'after bar 12 no jump'), 'bars 36-45 are the first ending': ('repeat 1-6 x2', 'bars 5-6 are the first ending'),
+    'bars 36-45 are no first ending': ('repeat 1-6 x2\nbars 5-6 are the first ending', 'bars 5-6 are no first ending'), 'leave out bars 6-7': ('', 'leave out bars 6-7'), 'do not leave out bars 6-7': ('leave out bars 6-7', 'do not leave out bars 6-7'),
+    'S sings bars 7-9 only the 2nd time': ('repeat 3-6 x3', BOTH + 'the 2nd time'), 'the 1st and 3rd time': ('repeat 3-6 x3', BOTH + 'the 1st and 3rd time'), 'the last time': ('repeat 3-6 x3', BOTH + 'the last time'),
+    'S sings bars 7-9 every time': ('repeat 3-6 x3\n' + BOTH + 'the last time', 'S sings bars 3-4 every time'),
+    'before bar 20 rest 16 bars': ('', 'before bar 10 rest 16 bars'), 'after bar 20 rest 16 bars': ('', 'after bar 16 rest 16 bars'), 'bar 20 is 16 bars of rest': ('', 'bar 10 is 16 bars of rest'),
+    'tempo half = 60': ('', 'tempo half = 60'), 'page 2 system 3 bar 1': ('', 'leave out page 2 system 2 bar 1'),
+    # in the instructions only (docs/usage)
+    'L3: Solo, S, A, T, B, piano, piano': ('', 'L1: Solo, B'), 'L2 p8 s3: T, B': ('', 'L1 p2 s1: A, B'), 'L2 p8 s3: 1=T, 2=B, 3=?, 4=piano': ('', 'L1 p2 s1: 1=A, 2=?'), 'L2: 1=S, 2=A, 3=?, 4=piano': ('', 'L1: 1=?, 2=piano'),
+    'pages 6-11 L2: 1=T, 2=B, 3=?, 4=piano': ('', 'pages 1-1 L1: 1=A, 2=?'), 'bar 29: S, A, T, B, piano, piano': ('', 'bar 7: A, T'), 'bar 29 note 3: …': ('', 'bar 7 note 3: A, T'), 'page 8 system 3 staff 2 is T': ('', 'page 1 system 2 staff 2 is B'),
+    'bars 14-16 from note 2 are T+B': ('', 'page 2 system 2 staff 2 bars 14-16 from note 2 are T+B'), 'bar 12 note 3 A set G4 E4': ('', 'bar 12 note 3 T set G4 E4'), 'bar 12 swap A': ('', 'bar 3 swap S'), 'bars 12-13, 20 are 8 beats long': ('', 'bars 12-13, 15 are 8 beats long'),
+    'repeat 1-45 x2': ('', 'repeat 1-6 x2'), 'leave out bars 6-7 and 27-28': ('', 'leave out bars 6-7 and 10-11'), 'tempo 72': ('', 'tempo 72')}
+CHINESE = {
+    '第 113-120 小節奏 3 次': ('', '第 3-6 小節奏 3 次'), '第 72 小節後回到第 10 小節，停在第 49 小節': ('', '第 12 小節後回到第 2 小節，停在第 9 小節'), '第 40 小節後回到第 1 小節，第 20 小節後跳到第 41 小節': ('', '第 12 小節後回到第 1 小節，第 6 小節後跳到第 13 小節'),
+    '第 72 小節後不跳': ('after bar 12 go back to bar 1', '第 12 小節後不跳'), '第 36-45 小節是第一結尾': ('repeat 1-6 x2', '第 5-6 小節是第一結尾'), '略過第 6-7 小節': ('', '略過第 6-7 小節'), '不要略過第 6-7 小節': ('leave out bars 6-7', '不要略過第 6-7 小節'),
+    '第 12 小節是 3 拍': ('', '第 12 小節是 3 拍'), '第 12 小節是 6 個八分音符長': ('', '第 12 小節是 6 個八分音符長'), '第 12 小節照讀到的長度': ('bar 12 is 3 beats long', '第 12 小節照讀到的長度'),
+    '第 20 小節前休 16 小節': ('', '第 10 小節前休 16 小節'), '第 20 小節是 16 小節休止': ('', '第 10 小節是 16 小節休止'), 'S 第 7-9 小節只在第 2 次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在第 2 次唱'),
+    '只在最後一次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在最後一次唱'), '第 12 小節 第 3 個音 A 加 E4': ('', '第 12 小節 第 3 個音 T 加 E4'), '第 14-16 小節從第 2 個音起是 T+B': ('', '第 2 頁第 2 系統第 2 行第 14-16 小節從第 2 個音起是 T+B'), '不是第一結尾': ('repeat 1-6 x2\nbars 5-6 are the first ending', '第 5-6 小節不是第一結尾'), '第 2 頁第 3 系統第 1 小節': ('', '略過第 2 頁第 2 系統第 1 小節'),
+    '第 8 頁第 2 系統第 1 行第 56-57 小節是 S Solo': ('', '第 1 頁第 2 系統第 1 行第 6-7 小節是 S Solo')}
+
+
+class Drawn:
+    """the piece in a folder, and the steps on it"""
+    def __init__(self, root, mp):
+        self.root, self.job, self.mp, self.known = root, str(root / 'job.json'), mp, {}; work = root / 'work'; (work / 'pages').mkdir(parents=True); sts = [staff(t) for t in TOPS]; pages = (1, 2)
+        for p in pages:
+            cv2.imwrite(str(work / 'pages' / f'p-{p:03d}.png'), page(sts, [*ENDS[1:-1], X1 - 1]))
+        for name, d in (('../job.json', dict(pdf='x.pdf', source=dict(kind='pdf'), work='work', pages='1-2')), ('staves.json', {str(p): sts for p in pages}), ('page_info.json', {str(p): dict(w=1200, h=800) for p in pages})):
+            (work / name).write_text(json.dumps(d))
+
+        def read(job_work, p, staves):
+            def ev(k, c, q):
+                x = dict(note(ENDS[c] + 30 + 45 * q, (0, c)), onset=F(q), clef=['G', 2, 0], key=0, time=(4, 4), repeat=(0, 0), endings=[], staff=1, mlen=F(4))
+                low = ('CDEF'[(c + q) % 4], 0, 4); return dict(x, pitches=[low] if k % 2 else [low, ('GABG'[(c + 2 * q) % 4], 0, 4)], ties=[False] * (2 - k % 2))
+            return {k: dict(events=[ev(k, c, q) for c in range(4) for q in range(4)], clef=['G', 2, 0], kind=None) for k in range(4)}
+        for name, f in (('read_homr', read), ('read_audiveris', lambda *a: {}), ('audiveris_staves', lambda *a: []), ('group_systems', lambda img, st: ([[0, 1], [2, 3]], img))):
+            mp.setattr(fuse, name, f)
+        mp.setattr(lyric_text, 'read', lambda *a, **k: {}); mp.setattr(V, 'ocr_words', lambda *a, **k: [word('la', t + 58, x) for t in TOPS for x in (200, 300, 400, 600)])
+        mp.setattr(V, 'margin_name', lambda gray, st, *a: 'ST'[TOPS.index(st['lines'][0] if 'lines' in st else st['top']) % 2]); mp.setattr(answer.guide, 'ask', lambda *a, **k: pytest.fail('the model is asked'))
+
+    def step(self, main, *more):
+        self.mp.setattr(sys, 'argv', ['x', self.job, *more])
+        try:
+            main()
+        except SystemExit as e:
+            assert e.code in (0, 3), e.code
+
+    def read(self):
+        self.step(fuse.main); self.step(V.main); self.step(questions.main)
+
+    def files(self):
+        """the files that sound, as they are after the answers there are"""
+        a = self.root / 'answers.json'; said = {k: v for k, v in (json.loads(a.read_text()) if a.exists() else {}).items() if k != 'said'}; key = json.dumps(said, sort_keys=True)
+        if key not in self.known:
+            self.read(); tempo = (said.get('settings') or {}).get('tempo'); midi = self.root / 'out' / 'midi'
+            for f in midi.glob('*') if midi.exists() else ():
+                f.unlink()
+            self.step(export.main, '--no-audio', '--tempo', str(tempo or 96)); self.known[key] = {f.name: f.read_bytes() for f in midi.iterdir()}
+        return self.known[key]
+
+
+@pytest.fixture(scope='module')
+def drawn(tmp_path_factory):
+    with pytest.MonkeyPatch.context() as mp:
+        yield Drawn(tmp_path_factory.mktemp('piece'), mp)
+
+
+@pytest.mark.parametrize('shown', [*SHOWN, *CHINESE])
+def test_what_is_taken_is_done(drawn, capsys, shown):
+    first, line = {**SHOWN, **CHINESE}[shown]; (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read()
+    if first:
+        drawn.step(answer.main, first)
+    before = drawn.files(); capsys.readouterr(); drawn.step(answer.main, line); told = capsys.readouterr().out
+    assert 'NOT ' not in told and 'nothing' not in told.split('What this answer changes')[1].split('\n')[1], told
+    kept, unread = questions.read_answers(drawn.job); assert unread == []                                  # every later step reads it through this
+    assert places.in_force(kept, str(drawn.root / 'work'))[1] == {}
+    after = drawn.files(); assert after and after != before, told
+
+
+def test_every_form_that_is_shown_has_a_case_here():
+    whole = lambda x: re.search(r'\d', x) and re.search(r'\b(?:bars?|pages?|repeat|tempo|L\d)\b', x) and not x.startswith('--')
+    text = open(os.path.join(HERE, '..', 'docs', 'usage.zh-TW.md'), encoding='utf-8').read(); quoted = {re.sub(r'^--answer "(.*)"$', r'\1', x) for x in re.findall(r'`([^`\n]+)`', text)}
+    shown = {x for l in questions.GENERAL for x in re.findall(r'`([^`]+)`', l)} | {x for x in quoted if whole(x)}; assert len(shown) > 50
+    assert shown - set(SHOWN) == set()
+    assert set(re.findall(r'「([^」\n]*第 \d[^」\n]*)」', text)) - set(CHINESE) == set()

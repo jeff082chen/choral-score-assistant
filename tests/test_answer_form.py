@@ -13,7 +13,7 @@ GOOD = dict(
     unpitched='T2:9-40,Tenor Solo', joins=['p5.st0-5'], swaps={'p1.s0.b1@1/2': ['voice:S', 'staff:0']}, rests={'p1.s0.b0': dict(before=16)},
     notes={'p1.s0.b0@0': [dict(staff=0, op='drop', pitches=[]), dict(staff=1, op='insert', pitches=[['B', -1, 3]], dur='3/2')]},
     systems={'p1.s1': dict(staves=['T', None], every='v:S v:A', changes=[{'staff': 0, 'from': 'b2@3/2', 'to': 'b3', 'voices': 'S Solo'}])},
-    order=dict(times=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b1>2', 'times': 3}], endings=[{'from': None, 'to': 'p1.s0.b1'}], only=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b0', 'voices': ['S'], 'times': [2, 'last']}],
+    order=dict(times=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b1>2', 'times': 3}], endings=[{'from': None, 'to': 'p1.s0.b1'}], only=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b0', 'voices': ['S'], 'times': [1, 2]}, {'from': 'p1.s0.b0', 'to': 'p1.s0.b0', 'voices': ['A'], 'times': 'last'}],
                jumps=[dict(after='p1.s1.b2', to='p1.s0.b0', stop=None, coda_from=None, coda_to=None, repeats=False)]))
 OLD = [(dict(layouts={'v:S v:A': ['T', 'B']}), 'L1: T, B'), (dict(layouts={'v:S v:A': 'T B'}), 'L1: T, B'),
        (dict(staves={'p1.s1.st1': 'T'}), 'page 1 system 2 staff 2 is T'), (dict(bars={'p1.s1.b2': ['T', 'B']}), 'bar 7: T, B')]
@@ -40,7 +40,7 @@ def test_every_form_the_program_writes_is_read_as_it_stands():
     ('joins', 'p5.st0-5'), ('swaps', {'p1.s0': ['voice:S']}), ('swaps', {'p1.s0.b1': ['S']}), ('rests', {'p1.s0.b0': 16}), ('rests', {'p1.s0.b0': dict(before='16')}), ('rests', {'p1.s0.b0': dict(before=True)}), ('notes', {'p1.s0.b0': [dict(staff=0, op='add', pitches=['C4'])]}),
     ('systems', {'page 1': dict(staves=['S'])}), ('systems', {'p1.s0': dict(staves='S A')}), ('systems', {'p1.s0': dict(stafs=['S'])}), ('systems', {'p1.s0': dict(changes=[{'staff': 0, 'from': 'p1.s0.b2', 'voices': 'S'}])}),
     ('order', ['x']), ('order', dict(times=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b1', 'times': '3'}])), ('order', dict(jumps=[dict(to='p1.s0.b0')])), ('order', dict(endings=[{'to': 'bar 3'}])),
-    ('order', dict(only=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b0', 'voices': 'S', 'times': [2]}])), ('order', dict(coda=['x'])), ('metronome', False), ('layouts', ['T', 'B'])])
+    ('order', dict(only=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b0', 'voices': 'S', 'times': [2]}])), *(('order', dict(only=[{'from': 'p1.s0.b0', 'to': 'p1.s0.b0', 'voices': ['S'], 'times': x}])) for x in ([2, 'last'], 'first', 2)), ('order', dict(coda=['x'])), ('metronome', False), ('layouts', ['T', 'B'])])
 def test_a_value_that_is_not_what_its_key_holds_is_the_only_thing_left_out(key, value):
     raw = dict({k: v for k, v in GOOD.items() if k != key}, **{key: value}); good, bad = answer_form.split(raw)
     assert len(bad) == 1 and bad[0][0][0] == key and {k: v for k, v in good.items() if k != key} == {k: v for k, v in GOOD.items() if k != key}

@@ -306,6 +306,7 @@ def test_every_line_a_question_shows_is_taken_without_the_model(tmp_path, monkey
     lines = lines_shown((tmp_path / 'out' / 'questions.md').read_text()); assert bool(lines) == (name not in NO_LINE)
     for x in lines:
         asked, said = handed_in(tmp_path, monkeypatch, capsys, x); assert not asked and 'NOT ' not in said, (x, said)
+        assert questions.read_answers(str(tmp_path / 'job.json'))[1] == [], x
 
 
 def test_no_example_at_the_end_of_the_page_needs_the_model(tmp_path, monkeypatch, capsys):

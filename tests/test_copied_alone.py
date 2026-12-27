@@ -2,7 +2,7 @@
 import json, os, re, sys
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, '..', 'pipeline'), HERE]
-import answer, breves, names_over, places, playing_order, questions, staff_hints  # noqa: E402
+import answer, answer_form, breves, names_over, places, playing_order, questions, staff_hints  # noqa: E402
 import test_names_over as T  # noqa: E402
 
 LAYOUT = 'v:S v:A'
@@ -95,6 +95,7 @@ def test_it_is_applied(tmp_path, monkeypatch, capsys, case):
     make, n = CASES[case]; ss, v = score(); lines = make(ss, v, monkeypatch)['copy']; assert len(lines) == n
     for line in lines:
         kept, said = alone(tmp_path, monkeypatch, capsys, line)
+        assert answer_form.split(kept)[1] == [], line            # every later step reads it through this
         assert any(kept.get(k) for k in KEPT) and not kept['unclear'] and 'NOT ' not in said and 'nothing' not in said.split('What this answer changes')[1].split('\n')[1], (line, said)
 
 
