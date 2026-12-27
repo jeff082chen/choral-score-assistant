@@ -774,6 +774,7 @@ def doubtful_lengths(fused):
         for c, L in enumerate(ls):
             if playing_order.put_in(s, c)[2]:       # the user has said what this bar is
                 continue
+            # (homr's is the usual length of its own bars, not a signature read on the page: metre_h in fuse.py; what leaving it out here would change was not measured)
             force = {F(4 * t[0], t[1]) for t in ((s.get('metre_a') or [None] * len(ls))[c], (s.get('metre_h') or [None] * len(ls))[c]) if t}
             agreed = any(notes(BAR.reading(st['bars'][c], 'audiveris')) and notes(BAR.reading(st['bars'][c], 'homr'))
                          and fill(BAR.reading(st['bars'][c], 'audiveris')) == fill(BAR.reading(st['bars'][c], 'homr')) == L

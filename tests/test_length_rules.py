@@ -44,7 +44,7 @@ def test_usual_length_off_lets_the_staves_vote_where_two_show_the_usual_length(m
     monkeypatch.setattr(rules, 'SKIP', {'usual-length'})
     shows = lambda: collections.defaultdict(set, {U: {0, 1}, F(3): {2, 3, 4}})
     c = dict(votes=votes(U, U, F(3), F(3), F(3)), homr=F(3), a=shows(), h=shows(),
-             in_force={U}, rests=collections.Counter())
+             in_force={U}, printed=None, rests=collections.Counter())
     assert fuse.bar_lengths([c], U, None)[0]['count'] == F(3)
 
 

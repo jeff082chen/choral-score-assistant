@@ -7,7 +7,7 @@ import fuse  # noqa: E402
 U = F(4)
 
 
-def col(votes=None, homr=None, a=None, h=None, in_force=(U,), rests=None):
+def col(votes=None, homr=None, a=None, h=None, in_force=(U,), rests=None, printed=None):
     """a: {length: parts} as Audiveris shows it, h as homr does; votes from them unless given"""
     a, h = a or {}, h or {}
     sa, sh = collections.defaultdict(set, {k: set(v) for k, v in a.items()}), collections.defaultdict(set, {k: set(v) for k, v in h.items()})
@@ -15,7 +15,7 @@ def col(votes=None, homr=None, a=None, h=None, in_force=(U,), rests=None):
         votes = collections.Counter({k: len(sa[k] | sh[k]) for k in set(a) | set(h)})
     if homr is None and h:
         homr = max(h, key=lambda k: len(h[k]))
-    return dict(votes=collections.Counter(votes), homr=homr, a=sa, h=sh, in_force=set(in_force), rests=collections.Counter(rests or {}))
+    return dict(votes=collections.Counter(votes), homr=homr, a=sa, h=sh, in_force=set(in_force), printed=printed, rests=collections.Counter(rests or {}))
 
 
 def one(c, usual=U, before=None, around=True):
@@ -68,6 +68,14 @@ def test_rest_length_gives_a_silent_bar_the_length_before_or_the_metre_or_the_re
     assert one(col(votes={}), usual=F(0), before=F(3), around=False)['length'] == F(3)
     assert one(col(votes={}, in_force=(F(3),)), usual=F(0), around=False) == dict(length=F(3), by='rest-length', count=F(0), counted=F(0))
     assert one(col(votes={}, in_force=(), rests={F(2): 3}), usual=F(0), around=False)['length'] == F(2)
+
+
+def test_rest_length_takes_the_signature_audiveris_read_before_the_one_homr_works_out():
+    both = dict(votes={}, in_force=(F(3), U), rests={F(2): 3})
+    assert one(col(printed=U, **both), usual=F(0), around=False)['length'] == U                  # the longer one, read
+    assert one(col(printed=F(3), **both), usual=F(0), around=False)['length'] == F(3)
+    assert one(col(**both), usual=F(0), around=False)['length'] == F(3)                          # none read: as before
+    assert one(col(printed=U, **both), usual=F(0), before=F(6), around=False)['length'] == F(6)  # the bars before come first
 
 
 def test_a_bar_with_a_length_is_not_touched_by_rest_length():

@@ -148,7 +148,9 @@ register('cut-to-metre',
          'a bar Audiveris alone shows at the usual length, where homr reads three parts longer, has the length homr reads',
          thresholds=[('long', 3, 'usual bar length of the system', UNMEASURED), ('homr_parts', 3, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature', 'length'], makes='length', follows=['both-read-length'])
 register('single-reading-length',
-         'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length',
+         'a length unlike the usual one that one engine shows in one part only, with no time signature for it, gives way to the usual length. The time signature is the one Audiveris read or the one homr writes. '
+         'homr\'s is not read on the page: its upper number is the middle one of the lengths of homr\'s own bars around it, so it says how long homr mostly reads the bars there. It is kept as evidence: '
+         'without it, on the development pieces, this rule set 2 wrong bars of the system right and 20 right ones wrong, and 2 were wrong either way (looked up on the pages by one person)',
          thresholds=[('parts', 2, 'parts of the system', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['other-staves', 'time-signature', 'length'], makes='length', follows=['both-read-length', 'cut-to-metre'])
 register('keyboard-no-cross',
          'the staves of a keyboard are not looked at for cross noteheads',
@@ -296,7 +298,9 @@ register('grace-both',
          'a grace note stands only where both engines read one before the same note',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=[], makes='mark')
 register('rest-length',
-         'a bar in which every part rests, in a system that shows no length, is as long as its time signature or its whole rests',
+         'a bar in which every part rests, in a system that shows no length, is as long as the bars of the system before, or else as its time signature says, or else as its whole rests. The time signature is the one Audiveris read; '
+         'only without one is it the one homr writes, which is worked out from the lengths of homr\'s own bars and not read on the page. (The order is a matter of principle. On the development pieces it changed '
+         '2 of the 21 such bars with a signature Audiveris read, both from wrong to right; they are one passage printed in two scores, so one example)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems', 'time-signature', 'length'], makes='length')
 register('breve',
          'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
@@ -487,14 +491,15 @@ register('count-left-open',
          'words that leave to the performers how often a passage is repeated ("as many times as desired", "unspecified number of repeats") are put to the user, with a picture of them and the bars of '
          'the repeat read there. No number is right by the page, so no line to copy is given, only how to write one; without an answer nothing is changed. Words of one direction stand on one line '
          '(the first list was put together after the 2 development scores that print such words had been seen, and both are found because of that: it is no test, and '
-         'how many others there are, or how often the words mean something else, is not known)',
+         'how many others there are, or how often the words mean something else, is not known. Too few places in the scores held back to tell (no evidence apart from the development scores); should it be found to speak up once where it should not, the wording that led to it is taken out)',
          thresholds=[], reads=['adopted'], evidence=['page-text', 'answers'], makes='prompt', follows=['direction-order'],
          words=[('seen', (r'as\s+many\s+times\s+as\s+desired', r'unspecified\s+number\s+of\s+repeats'), WORDS_SEEN),
                 ('not seen', (r'any\s+number\s+of\s+times', r'repeat(?:ed)?\s+as\s+(?:often|long|many\s+times)\s+as\s+(?:needed|necessary|you\s+like)', r'repeat(?:ed)?\s+as\s+(?:often|long)\s+as\s+desired',
                                r'repeat(?:ed)?\s+(?:as\s+desired|as\s+needed|ad\s+lib(?:itum)?\.?)'), USAGE)])
 register('repeat-on-its-own',
          'words that tell each singer or group to repeat for itself ("repeat individually", "repeat until line ends") are pointed out: no order of the bars plays that, so nothing is asked and nothing is changed. '
-         'Words of one direction stand on one line (the first list was put together after the 3 development scores that print such words had been seen, and they are found because of that: it is no test)',
+         'Words of one direction stand on one line (the first list was put together after the 3 development scores that print such words had been seen, and they are found because of that: it is no test. '
+         'Too few places in the scores held back to tell (no evidence apart from the development scores); should it be found to speak up once where it should not, the wording that led to it is taken out)',
          thresholds=[], reads=[], evidence=['page-text'], makes='prompt', follows=['direction-order'], informs=True,
          words=[('seen', (r'repeat(?:ing)?\s+individually', r'repeat\s+until\s+line\s+ends', r'iterari\s+\W?ad\s+lib'), WORDS_SEEN),
                 ('not seen', (r'repeat(?:ing)?\s+independently', r'repeat\s+in\s+(?:your\s+)?own\s+time'), USAGE)])

@@ -86,6 +86,7 @@ def alone(systems):
     out, metre = [], None
     for si, s in enumerate(systems) if rules.on('breve-alone') and rules.on('breve') else ():
         for c, L in enumerate(s.get('lengths') or []):
+            # (homr's is the usual length of its own bars, not a signature read on the page: metre_h in fuse.py; what leaving it out here would change was not measured)
             for t in [t for key in ('metre_a', 'metre_h') if (t := (s.get(key) or [None] * (c + 1))[c])]:
                 metre = F(4 * t[0], t[1])
             read = [[e for e in BAR.adopted(st['bars'][c]) or [] if not e['rest'] and e['pitches']] for st in s.get('staves') or [] if c < len(st.get('bars') or [])]

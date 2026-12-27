@@ -88,7 +88,8 @@ def top(votes, prefer):
 def bar_lengths(cols, usual, before=None):
     """The length of each bar of a system, from what its staves show. cols, one per bar: votes (Counter(length ->
     staves showing it), staff_vote), homr (the length most of homr's staves show, or None), a and h ({length: parts
-    whose reading by that engine shows it}), in_force (the lengths the time signatures in force give), rests
+    whose reading by that engine shows it}), in_force (the lengths by the time signature Audiveris
+    read and by the one homr writes: metre_h below), printed (the length by the one Audiveris read, or None), rests
     (Counter of the lengths of the whole rests read there); usual: the system's usual length; before: the usual
     length of the system before. -> one dict per bar: length, by (the rule that set it, or None), count (the length
     by the count of staves, usual-length applied) and counted (the length by the count alone).
@@ -129,19 +130,20 @@ def bar_lengths(cols, usual, before=None):
             elif rules.on('single-reading-length') and L != usual and usual and len(sa[L] | sh[L]) < rules.value('single-reading-length', 'parts') and not both[L] and L not in x['in_force'] and not flux \
                     and (v[usual] or (L > usual and x['in_force'] <= {usual})):
                 # A length unlike the usual one that one engine shows in one part only, with no time signature
-                # read there, between bars of the usual length, is that reading's mistake where another
+                # for it there, between bars of the usual length, is that reading's mistake where another
                 # reading shows the usual length, or where the bar would be longer than usual (a note too
                 # many, a missed bar line; a bar shorter than the others at a change of metre is often read
-                # by one engine alone)
+                # by one engine alone). What homr writes as a time signature counts here for what it is, the usual
+                # length of its own bars around this one (metre_h): it says that homr mostly reads that length.
                 L = usual; by = 'single-reading-length'
         if not L and rules.on('rest-length'):
             # Every part rests through the bar (the bars before the voices enter) and nothing in the system
             # shows a length: the bar is as long as the bars of the system before, or as the time signature
-            # read there says, or else as long as the engines made its whole rests. Without this the silence
+            # read there says (Audiveris's; only without one the one homr writes, worked out from its own bars), or else as long as the engines made its whole rests. Without this the silence
             # had no length and was left out. The length is a guess the report lists (export.doubtful_lengths).
             # Where there is none of these (a system no engine reads anything in, at the head of a piece), the
             # systems that follow give it (lengths_from_later).
-            L = before or (min(x['in_force']) if x['in_force'] else x['rests'].most_common(1)[0][0] if x['rests'] else L)
+            L = before or x['printed'] or (min(x['in_force']) if x['in_force'] else x['rests'].most_common(1)[0][0] if x['rests'] else L)
             by = 'rest-length'
         out.append(dict(length=L, by=by, count=L0, counted=counted(x)))
     return out
@@ -611,6 +613,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             return list(c.most_common(1)[0][0]) if c else None
         metre_a = [metre([r['a']['time'][c] for r in rows if r['a'] and r['a_bars'] and len(r['a']['time']) == ncol])
                              for c in range(ncol)]
+        # not a time signature read on the page: homr always writes one, and works its upper number out from the length
+        # most of its own bars have (only the lower one may be read)
         metre_h = [metre([e.get('time') for r in rows if r['h_bars'] for e in (r['h_bars'][c] or [])[:1]])
                              for c in range(ncol)]
         sysrec['metre_a'], sysrec['metre_h'] = metre_a, metre_h
@@ -631,7 +635,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 if b and notes_of(b):
                     out[fill_of(b)].add(part(i))
             return out
-        cols = [dict(votes=col_votes[c], homr=h_len[c], a=shown(c, 'a_bars'), h=shown(c, 'h_bars'), in_force=in_force(c),
+        cols = [dict(votes=col_votes[c], homr=h_len[c], a=shown(c, 'a_bars'), h=shown(c, 'h_bars'), in_force=in_force(c), printed=F(4 * metre_a[c][0], metre_a[c][1]) if metre_a[c] else None,
                      rests=collections.Counter(F(e['dur']) for r in rows for bs in (r['a_bars'], r['h_bars']) if bs and bs[c]
                                                for e in bs[c] if e.get('whole_rest') and F(e['dur']) > 0))
                 for c in range(ncol)]
