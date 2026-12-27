@@ -1560,3 +1560,4 @@ homr 每一小節都會寫一個拍號，但分子不是從頁面讀來的，是
 - 說了反覆、結尾或跳躍而演奏順序和原來相同時，回覆多一句「the bars are played in the same order as before」。
 - 開發組題目裡「只在第幾次」的 6 處，那幾小節讀到的都是奏 2 次，所以題目不必另外說反覆。
 - `page 2 system 3 bar 1` 這種指名，原本小節長度、單音修改、swap、`bar N: 名單` 四種寫法不收。現在在讀這幾種寫法之前先換成編號（`playing_order.by_number`），每一種示範寫法都測「用頁、系統、小節指名」和「用編號」存下來的內容相同，而且不經過模型。原本 `repeat page 2 system 3 bar 1 - 9 x3` 把 9 當成整首的編號，現在退回並請使用者寫清楚。
+- `sounds an octave lower` 說的那一行本來就低八度時，回覆寫「an octave lower already, as read: nothing changes」，不再寫成一項改變。

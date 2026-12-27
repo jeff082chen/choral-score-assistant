@@ -127,3 +127,12 @@ def test_two_systems_put_together_take_back_what_was_said_of_the_octave_there():
     finally:
         Q.staves_joined = old
     assert out['octaves'] == {'p2.s0': {'0': -1}} and '1 earlier answers' in told[0]
+
+
+@pytest.mark.parametrize('staff, now, want', [
+    (dict(shift=-1, a_oct=None), -1, 'an octave lower already, as read: nothing changes'), (dict(shift=-1, a_oct=-1), 0, 'as read -> as written'), (dict(shift=0, a_oct=None), 0, 'as written already, as read: nothing changes'),
+    (dict(shift=0, a_oct=0), -1, 'as read -> an octave lower'), (dict(shift=0, a_oct=-1), 0, 'as read -> as written'), ({}, -1, 'as read -> an octave lower')])
+def test_an_octave_that_is_so_already_is_not_told_as_a_change(staff, now, want):
+    ss = [dict(page=1, system=0, staves=[staff])]; of = lambda d: dict(octaves={'p1.s0': {'0': d}})
+    assert was_is.of_octaves({}, of(now), ss) == [f'page 1 system 1 staff 1, octave: {want}']
+    assert was_is.of_octaves(of(-1 - now), of(now), ss) == [f'page 1 system 1 staff 1, octave: {dict([(-1, "an octave lower"), (0, "as written")])[-1 - now]} -> {dict([(-1, "an octave lower"), (0, "as written")])[now]}']

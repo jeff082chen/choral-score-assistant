@@ -150,9 +150,14 @@ def of_the_rest(before, after):
 def of_octaves(before, after, systems):
     """the staves on a treble clef that sound an octave lower, or as written"""
     old, new = (x.get('octaves') or {} for x in (before, after)); seen = {}; out = []; text = {None: 'as read', -1: 'an octave lower', 0: 'as written'}
+
+    def told(s, k, was, now):
+        # shift: the octave the staff was given (fuse.py). Where it is none and Audiveris read an 8, what sounds is not known here
+        st = s['staves'][int(k)] if int(k) < len(s.get('staves') or ()) else {}; read = st.get('shift') if st.get('shift') or not st.get('a_oct') else None
+        return f'{text[now]} already, as read: nothing changes' if was is None and now == read else f'{text[was]} -> {text[now]}'
     for s in systems:
         seen[s['page']] = n = seen.get(s['page'], 0) + 1; a, b = (x.get(places.slot(s)) or {} for x in (old, new))
-        out += [f'page {s["page"]} system {n} staff {int(k) + 1}, octave: {text[a.get(k)]} -> {text[b.get(k)]}' for k in sorted({*a, *b}, key=int) if a.get(k) != b.get(k)]
+        out += [f'page {s["page"]} system {n} staff {int(k) + 1}, octave: {told(s, k, a.get(k), b.get(k))}' for k in sorted({*a, *b}, key=int) if a.get(k) != b.get(k)]
     return out
 
 
