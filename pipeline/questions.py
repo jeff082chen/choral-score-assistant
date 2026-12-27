@@ -760,6 +760,7 @@ What was read stays as it is, and is done as the question says. A staff left as 
 
 - `L2: S+A, T+B, piano, piano`: every system of layout L2, top to bottom.
 - `L2 p8 s3: T, B, piano, piano`: the third system on page 8 alone.
+- `pages 6-11 L2: T, B, piano, piano`: the systems of layout L2 on pages 6 to 11. What you say of one system goes before it.
 - `L2: 1=S+A, 2=T+B`: the same with the number of each staff. Between two staves a comma or a new line.
 - Names: a voice (S, A1, Tenor Solo), two voices on one staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table).
 - `bar 29: T, B, piano, piano`: where the voices change staff inside a system, what the staves are from bar 29 to the end of that system.

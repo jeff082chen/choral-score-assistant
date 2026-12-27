@@ -296,10 +296,12 @@ def written_out(said, voices):
     """Corrections the user wrote out in the sure form, which needs no model to be understood:
         L3: Solo, S, A, T, B, piano, piano          every system of layout L3 (rows_named: names by commas, by new lines, or by spaces)
         L2 p8 s3: T, B, piano, piano                layout L2 on page 8, third system from the top (p5-6, s2-3)
+        pages 6-11 L2: Desc, S, A, T, B             layout L2 on those pages (第 6-11 頁 L2：), as "L2 p6-11:"
         'v:S v:A k: k:' is T B piano piano          the layout quoted as it is shown
         L3: 1=S, 2=?, 3=T                           staff by staff, as questions.md writes it out; one left out, empty or "?" is not named
     -> ([rename entries as the model gives them], the answer without them)"""
     ids, _ = questions.layout_ids(voices); own = {questions.now_named(x) for v in voices['systems'] for x in v['staves']} | set(voices['voices'])
+    said = re.sub(r'(?im)(?:(?<![A-Za-z])p(?:ages?)?\.?\s*(\d+(?:\s*[-–~,]\s*\d+)*)|第\s*(\d+(?:\s*[-–~到至,、]\s*\d+)*)\s*頁)\s*的?\s*,?\s*(L\d+)(?=(?:\s+s(?:ystems?)?\.?\s*\d[\d\s,-]*)?\s*(?:[:：=]|->|→))', _pages_behind, said)
     said = on_one_line(said, {i: len(questions.layout_staves(k)) for k, i in ids.items()}, own); found = []
 
     def take(m):
@@ -319,6 +321,11 @@ def written_out(said, voices):
     rest = re.sub(r'(?<![A-Za-z0-9])(?P<id>L\d+)' + scope + r'\s*(?:[:：=]|->|→)\s*(?P<key>)' + names, take, said)
     rest = re.sub(q0 + r'(?P<key>[vkis]:[^\'"’”」]*)' + q1 + '(?P<id>)' + scope + r'\s*(?:is|are|[:：=]|->|→|是|改成)\s*' + names, take, rest)
     return sorted(found, key=lambda r: bool(r['pages'] or r['systems'])), rest       # what is said of one system holds over what is said of all, in any order
+
+
+def _pages_behind(m):
+    """the pages written before the layout, put behind it: "pages 6-11 L2" -> "L2 p6-11\""""
+    return f'{m.group(3)} p{re.sub("[–~到至]", "-", m.group(1) or m.group(2)).replace("、", ",")}'
 
 
 def set_aside(said, fused, out):
@@ -725,6 +732,11 @@ def said_back(lines, by, voices, out):
                         + '; other lines of this answer are about the same systems, see below')
         else:
             told.append(f'{x["text"]} is NOT USED, because every staff it names is named by ' + ' and '.join(dict.fromkeys(by[si, k][-1]['text'] for si in x['hit'] for k in x['names'])))
+    for x in (x for x in lines if x['r'] and x['names'] and x['r'].get('pages')):          # a page has systems of other layouts too: named, not passed over in silence
+        pages, nums = numbers(x['r']['pages']), numbers(x['r'].get('systems')); down = questions.numbers_down(vs)
+        other = [f'{at[si]} ({ids[questions.layout_key(v["staves"])]})' for si, v in enumerate(vs) if si not in x['hit'] and v['page'] in pages and (nums is None or down[si] in nums)]
+        if other:
+            told.append(f'{x["text"]} says nothing of the systems of another layout on the pages it names: {", ".join(other)}')
     for si in [si for si in range(len(vs)) if about[si] > 1 and any(x['r'] and x['names'] and si in x['hit'] for x in lines)]:
         rows = [(k, staff(si, k), by.get((si, k), [])) for k in range(len(vs[si]['staves']))]
         told.append(f'{at[si]}, with all lines about it -> {" | ".join(s[1] for _, s, _ in rows)}'
@@ -749,6 +761,9 @@ def place_rename(r, voices, out, named=None):
     if len(names) != len(questions.layout_staves(key)):
         return None, (f'layout {ids[key]} "{key}" has {len(questions.layout_staves(key))} staves, the answer names {len(names)} '
                       f'({", ".join(n or "?" for n in names)}): say what each staff is, top to bottom, two voices on one staff as "S+A"')
+    there = [v['page'] for v in voices['systems']]; empty = sorted(p for p in numbers(r.get('pages')) or () if not min(there) <= p <= max(there))
+    if empty:
+        return None, f'this piece has no page{"s" if empty[1:] else ""} {", ".join(map(str, empty))}, so "{ids[key]} p{r["pages"].strip()}" is not used at all: please name only its pages, {min(there)} to {max(there)}'
     hit = systems_meant(r, voices)
     if not hit:
         return None, f'no system with layout {ids[key]} "{key}" on page(s) {r.get("pages") or "any"}, system(s) {r.get("systems") or "any"}'
