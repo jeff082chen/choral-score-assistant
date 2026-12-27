@@ -871,11 +871,12 @@ def main():
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
     octave_told, octave_bad, said = octaves(said, fused, out)
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
+    said, place_bad = playing_order.by_number(said, fused['systems'])          # the forms after this one take a bar by its number
     long_told, long_bad, said = breves.take(said, fused['systems'], out)
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
     out_told, out_bad, said = leave_out.take(said, fused['systems'], out)
     tempo_told, tempo_bad, said = tempos.take(said, out)
-    order_told, order_bad = octave_told + rest_told + long_told + order_told + out_told + tempo_told, octave_bad + rest_bad + long_bad + order_bad + out_bad + tempo_bad
+    order_told, order_bad = octave_told + rest_told + long_told + order_told + out_told + tempo_told, octave_bad + rest_bad + place_bad + long_bad + order_bad + out_bad + tempo_bad
     # what is said of the staves is laid down first, the more exact later (lines_of): what is said of some bars is checked against it
     base = copy.deepcopy(out.get('systems') or {}); trial = copy.deepcopy(out); left = names_over.take(said, fused['systems'], voices, trial, staff_name, NAME.match)[2]
     ones, _, left = one_staff(left, fused, trial)

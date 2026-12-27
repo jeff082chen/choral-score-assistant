@@ -127,6 +127,35 @@ def named(text, systems, at):
     return f'p{page}.s{here[nth - 1]["system"]}.b{bar - 1}', None
 
 
+_PLACE = r'(?:p(?:age)?\.?\s*\d+[\s,，]*s(?:ystem)?\.?\s*\d+[\s,，]*(?:bar|b|m)\.?\s*\d+(?!\d)|第?\s*\d+\s*頁[\s,，]*第?\s*\d+\s*個?系統[\s,，]*第?\s*\d+\s*小節)'
+_LINK = r'\s*(?:-|–|,(?!\s*第)|、|\bto\b|\band\b|到|至|和)\s*'
+_PLACES = re.compile(r'(?i)(?<![A-Za-z0-9])' + _PLACE + '(?:' + _LINK + _PLACE + r')*(?P<more>' + _LINK + r'(?:第\s*)?\d+(?!\d|\s*(?:頁|行|個?系統|次|拍)))?')
+
+
+def by_number(said, systems):
+    """'page 2 system 3 bar 1' (第 2 頁第 3 系統第 1 小節) in an answer as the number the bar is counted by, 'bar 9' (第 9 小節), so that every form that
+    names a bar takes it; ranges and lists of them too. A place there is not, or one with a bare number behind it (which could be meant either way), leaves
+    its line out and is told. -> (the answer, [what could not be placed])"""
+    at, bad, out = slots(systems), [], []
+    for line in re.split(r'(?<=[\n;；。])', said):
+        why = []
+
+        def one(m):
+            text = m.group(0); ns = []
+            if m.group('more'):
+                why.append(f'"{text}": please give the last bar by its page and system too, or both by their numbers'); return text
+            for x in re.findall('(?i)' + _PLACE, text):
+                key, no = named(x, systems, at)
+                if no:
+                    why.append(no); return text
+                ns.append(at.index(key) + 1)
+            links = re.split('(?i)' + _PLACE, text)[1:-1]; row = str(ns[0]) + ''.join(f'{b}{n}' for b, n in zip(links, ns[1:]))
+            return f'第 {row} 小節' if '頁' in text else f'bar{"s" * (len(ns) > 1)} {row}'
+        new = _PLACES.sub(one, line)
+        bad += [f'{line.strip()}: {why[0]}'] if why else []; out.append('\n' if why else new)
+    return ''.join(out), bad
+
+
 def said_times(times):
     """[2] -> 'the 2nd time'"""
     if times == 'last':

@@ -5,7 +5,7 @@ import json, os, re, sys
 from fractions import Fraction as F
 import cv2, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(HERE, '..', 'pipeline'); sys.path[:0] = [PIPE, HERE]
-import answer, answer_form, export, fuse, lyric_text, places, questions, voices as V  # noqa: E402
+import answer, answer_form, export, fuse, lyric_text, places, playing_order, questions, voices as V  # noqa: E402
 from test_keyboard_braced import word  # noqa: E402
 from test_layout_rules import X0, X1, page, staff  # noqa: E402
 from test_set_aside import note  # noqa: E402
@@ -102,6 +102,49 @@ def test_what_is_taken_is_done(drawn, capsys, shown):
     kept, unread = questions.read_answers(drawn.job); assert unread == []                                  # every later step reads it through this
     assert places.in_force(kept, str(drawn.root / 'work'))[1] == {}
     after = drawn.files(); assert after and after != before, told
+
+
+def by_place(line):
+    """the bars of a line named by page, system and bar of the system (four bars in a system, two systems on a page)"""
+    en = lambda n: f'page {(n - 1) // 8 + 1} system {(n - 1) % 8 // 4 + 1} bar {(n - 1) % 4 + 1}'; zh = lambda n: f'第 {(n - 1) // 8 + 1} 頁第 {(n - 1) % 8 // 4 + 1} 系統第 {(n - 1) % 4 + 1} 小節'
+    line = re.sub(r'第 (\d+)-(\d+) 小節', lambda m: f'{zh(int(m[1]))}到{zh(int(m[2]))}', re.sub(r'(?<!系統)第 (\d+) 小節', lambda m: zh(int(m[1])), line))
+    return re.sub(r'(?:\bbars?|\brepeat|(?<=and)|(?<=,)) (\d+)(?:-(\d+))?(?!\d|st|nd|rd|th| system| bars? of)', lambda m: ('repeat ' if 'repeat' in m[0] else ' ' if m[0][0] == ' ' else '') + en(int(m[1])) + (f' - {en(int(m[2]))}' if m[2] else ''), line)
+
+
+PLACED = {x: by_place(line) for x, (_, line) in {**SHOWN, **CHINESE}.items() if re.search(r'\bbars? \d|repeat \d|第 \d+(?:-\d+)? 小節', line) and not re.search(r'staff|行|system|系統', line)}
+
+
+@pytest.mark.parametrize('shown', PLACED)
+def test_a_bar_named_by_its_place_is_the_bar_with_that_number(drawn, capsys, shown):
+    first, line = {**SHOWN, **CHINESE}[shown]; assert not re.search(r'\bbars? \d+-|repeat \d', PLACED[shown]) and PLACED[shown] != line; got = []
+    for x in (line, PLACED[shown]):         # and the model is not asked (Drawn)
+        (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read()
+        if first:
+            drawn.step(answer.main, first)
+        capsys.readouterr(); drawn.step(answer.main, x); assert 'NOT ' not in capsys.readouterr().out, x
+        d = json.loads((drawn.root / 'answers.json').read_text()); d.pop('said'); got.append(d)
+    assert got[0] == got[1], PLACED[shown]
+
+
+REFUSED = {'page 2 system 1 bar 2-4 are 3 beats long': 'please give the last bar by its page and system too', 'page 2 system 9 bar 1 is 3 beats long': 'page 2 has 2 systems as read here, not 9',
+           '第 2 頁第 1 系統第 7 小節是 3 拍': 'system 1 of page 2 has 4 bars as read here, not 7', 'page 1 system 1 bar 2 note 1 S set G4; page 5 system 1 bar 1 swap S': 'page 5 has 0 systems'}
+
+
+@pytest.mark.parametrize('line', REFUSED)
+def test_a_place_there_is_not_is_told(drawn, capsys, line):
+    (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); capsys.readouterr(); drawn.step(answer.main, line); told = capsys.readouterr().out
+    assert 'NOT APPLIED' in told and REFUSED[line] in told and ('becomes G4' in told) == ('G4' in line), told
+
+
+def test_only_what_names_a_bar_by_its_place_is_rewritten():
+    ss = [dict(page=p, system=k, ncol=4) for p in (1, 2) for k in (0, 1)]; f = lambda x: playing_order.by_number(x, ss)
+    for x in ('page 2 system 1 staff 1 bars 9-10 are S Solo', 'L2 p2 s1: T, B', 'bar 12 is 3 beats long;\nyes. 第 2 頁第 1 系統第 2 行是 T。', 'page 2 systems 1+2 are one system'):
+        assert f(x) == (x, [])
+    assert f('p2 s1 b2, p2 s2 b1 and page 1, system 1, bar 1 are 3 beats long')[0] == 'bars 10, 13 and 1 are 3 beats long'
+    assert f('第 2 頁第 1 系統第 2 小節，第 2 行') == ('第 10 小節，第 2 行', []) and f('第2頁第1個系統第2小節，第 2 頁第 2 系統是 T') == ('第 10 小節，第 2 頁第 2 系統是 T', [])
+    assert f('第 2 頁第 1 系統第 2 小節、第 2 行') == ('第 10 小節、第 2 行', []) and f('第 2 頁第 1 系統第 2 小節、3 個系統')[1] == []
+    assert f('第 2 頁第 2 系統第 4 小節後回到第 1 頁第 1 系統第 1 小節,第 20 小節後跳到第 2 頁第 1 系統第 1 小節') == ('第 16 小節後回到第 1 小節,第 20 小節後跳到第 9 小節', [])
+    assert f('page 2 system 1 bar 2 swap S\npage 9 system 1 bar 1 swap S\ntempo half = 60')[0] == 'bar 10 swap S\n\ntempo half = 60'
 
 
 def test_every_form_that_is_shown_has_a_case_here():
