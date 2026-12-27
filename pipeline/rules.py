@@ -378,7 +378,9 @@ register('order-bound',
                       'an upper bound derived from the input, not measured')], reads=['adopted'], evidence=['answers'], makes='prompt')
 register('first-ending',
          'the bars from a bracket numbered 1 to the sign that ends the repeat are its first ending, left out the last time; the bracket nearest to the '
-         'sign counts. A first ending never begins where the repeat begins: nothing would be left to be repeated, so a 1 read there is none',
+         'sign counts. A first ending never begins where the repeat begins: nothing would be left to be repeated, so a 1 read there is none. A bracket holds for the '
+         'whole system, over whichever staff it was read, a one-line staff of percussion too: on the development scores one piece (and its copy) has brackets '
+         'there, a first and a second ending, and both are printed; none was read there that is not',
          thresholds=[('longest', 4, 'bars read from the page',
                       'set without a measurement (UNMEASURED), and left as it is after one: of the 34 repeat ends read on 001-121 it goes against the page at '
                       'one, where a printed ending of 10 bars has a 1 read nearer to the sign as well; without a limit that one stays wrong and two more '

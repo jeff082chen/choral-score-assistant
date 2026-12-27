@@ -527,6 +527,14 @@ def in_no_bar(events, bars, ext, pos):
     return [f'staff {pos + 1}: notes homr read outside every bar of the system are not in the output ({len(lost)}): {bar_text.text(lost)}']
 
 
+def endings_over(a, A, idx):
+    """the brackets of endings Audiveris read over each bar of this staff's system, over whichever of its staves they stand. Where its
+    system is not one here (staves of it stand in another), the staff's own only: which system the others belong to is not known"""
+    if 'system_endings' in a and all(j in idx for j, x in A.items() if x['system'] == a['system']):
+        return a['system_endings']
+    return [r[2] for r in a['repeats']]
+
+
 def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=(), answers=None):
     import cv2
     shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
@@ -648,7 +656,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                 sysrec.setdefault('ends_unseen', []).append(c)          # played as read, and asked about
             sysrec['repeats'].append((rs, re_))
             # endings (volta brackets) that an engine sees starting over this bar, by number
-            ends = {n for r in rows if r['a'] and r['a_bars'] for n, t in r['a']['repeats'][c][2] if t == 'start'} | \
+            ends = {n for r in rows if r['a'] and r['a_bars'] for n, t in endings_over(r['a'], A, idx)[c] if t == 'start'} | \
                    {n for r in rows if r['h_bars'] and r['h_bars'][c] for e in r['h_bars'][c] for n, t in e.get('endings', ()) if t == 'start'}
             sysrec['endings'].append(sorted(ends))
         for r in rows:

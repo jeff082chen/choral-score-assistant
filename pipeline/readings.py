@@ -181,6 +181,13 @@ def read_audiveris(job_work, page, staves):
                       repeats=[(m['repeat_start'], m['repeat_end'], m['endings']) for m in ms],
                       time=[m['time'] for m in ms], tempo=[m['tempo'] for m in ms], key=ms[0]['key'], keys=[m['key'] for m in ms],
                       again=[m['again'] for m in ms])
+    # a bracket of an ending is one for the whole system, over whichever staff it is printed: also over one that is no staff
+    # here (a one-line staff of percussion)
+    for k, (movement, nth) in enumerate(sheet['movements']):
+        rows = [p[nth] for p in movements.get(movement + 1, ((), ()))[1] if nth < len(p)]
+        for a in out.values():
+            if a['system'] == k:
+                a['system_endings'] = [[e for ms in rows if len(ms) == len(a['bars']) for e in ms[c]['endings']] for c in range(len(a['bars']))]
     return out
 
 
