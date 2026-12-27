@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import answer_form, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, was_is
+import answer_form, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, tempos, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import NAME_HERE, as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of, stand_in, without_stand_ins  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -859,7 +859,8 @@ def main():
     long_told, long_bad, said = breves.take(said, fused['systems'], out)
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
     out_told, out_bad, said = leave_out.take(said, fused['systems'], out)
-    order_told, order_bad = octave_told + rest_told + long_told + order_told + out_told, octave_bad + rest_bad + long_bad + order_bad + out_bad
+    tempo_told, tempo_bad, said = tempos.take(said, out)
+    order_told, order_bad = octave_told + rest_told + long_told + order_told + out_told + tempo_told, octave_bad + rest_bad + long_bad + order_bad + out_bad + tempo_bad
     # what is said of the staves is laid down first, the more exact later (lines_of): what is said of some bars is checked against it
     base = copy.deepcopy(out.get('systems') or {}); trial = copy.deepcopy(out); left = names_over.take(said, fused['systems'], voices, trial, staff_name, NAME.match)[2]
     ones, _, left = one_staff(left, fused, trial)
@@ -881,6 +882,8 @@ def main():
                         .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
                         a.timeout, SCHEMA, None, 3000)
         ans['settings'], unasked = settings_said(ans.get('settings'), rest)
+        if 'tempo' in ans['settings'] and tempos.another_note(rest):          # a number without the note it counts would be played as quarter notes
+            number = ans['settings'].pop('tempo'); ans['unclear'].append(f'the tempo {number}: which note it counts is not taken from other words. Please write it as "tempo half = 60"')
         if ans['renames'] and OF_BARS.search(rest) and not any(v.get('bars') and v['kind'] not in ('sung', 'not mentioned') for v in ans['voices']):
             # it names bars, and a whole system was made of it: said of a part of one, it is read once more
             ans['renames'], ans['unclear'] = [], [rest.strip()]

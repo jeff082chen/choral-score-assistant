@@ -41,7 +41,7 @@ def test_long_lines_are_told_apart_and_no_word_is_lost(x):
 
 def test_the_parts_are_not_kept_and_the_note_says_all_of_it(tmp_path, monkeypatch):
     _, md, qs = _ask(_question_job(tmp_path), tmp_path, monkeypatch); q, = qs
-    assert 'parts' not in q and 'answer "tempo 72"; otherwise no answer is needed' in q['note'] and '\ntempo N\n' in md
+    assert 'parts' not in q and 'as "tempo half = 60"; otherwise no answer is needed' in q['note'] and '\ntempo quarter = N\n' in md
 
 
 # ---- handed in as a whole

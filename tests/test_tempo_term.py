@@ -48,6 +48,6 @@ def test_the_question_shows_the_words(tmp_path, monkeypatch):
         return _ask(job, d, monkeypatch)
     code, md, qs = ask('term', dict(tempo_term='Andante espressivo')); md = ' '.join(md.split())
     assert code == 3 and [q['kind'] for q in qs] == ['tempo']
-    assert 'begin at 90 beats per minute. The words "Andante espressivo" were read there; they do not change it. If the score' in qs[0]['note'] and '- The words "Andante espressivo" were read there; they do not change it.' in md
+    assert 'begin at 90 quarter notes a minute. The words "Andante espressivo" were read there; they do not change it. If the score' in qs[0]['note'] and '- The words "Andante espressivo" were read there; they do not change it.' in md
     code, md, qs = ask('none', {})
-    assert code == 3 and 'were read there' not in md and 'begin at 90 beats per minute. If the score' in qs[0]['note']
+    assert code == 3 and 'were read there' not in md and 'begin at 90 quarter notes a minute. If the score' in qs[0]['note']

@@ -39,26 +39,32 @@ STEP_CHANGE = {'meno mosso': 0.88, 'piu mosso': 1.12}
 RAMP_BARS = 2                                   # a rit. / accel. with nothing after it is spread over this many bars
 
 
-def unsure_units(bars, marks):
-    """the metronome marks whose number was read but not the note it counts (voices.note_value), for the report"""
+def opening_mark(bars, marks):
+    """the metronome mark of the beginning: the first one, where it stands in the first system. One that comes later is a change of tempo
+    (the piece begins with a word alone, 'Andante')"""
+    i, e = next(((i, e) for i in sorted(marks) for e in marks[i] if e['kind'] == 'mark'), (None, None))
+    return e if e and [bars[i][k] for k in ('page', 'system')] == [bars[0][k] for k in ('page', 'system')] else None
+
+
+def unsure_units(bars, marks, fixed=None):
+    """the metronome marks whose number was read but not the note it counts (voices.note_value), for the report; that of the beginning
+    is not played where a tempo is given for it (fixed)"""
+    given = opening_mark(bars, marks) if fixed else None
     return [dict(bar=i + 1, page=bars[i]['page'], printed=e['printed'], bpm=e['bpm'])
-            for i in sorted(marks) for e in marks[i] if e.get('unit_unsure')]
+            for i in sorted(marks) for e in marks[i] if e.get('unit_unsure') and e is not given]
 
 
 def tempo_profile(bars, marks, fixed):
     """the written tempo, bar by bar: -> ([[(offset in the bar, bpm)] per bar], first tempo, where it comes from).
     A metronome mark sets the tempo; rit. and accel. change it gradually up to the next tempo direction; a tempo
-    returns to the last mark; meno / piu mosso step it."""
+    returns to the last mark; meno / piu mosso step it. A tempo that is given (fixed) is that of the beginning: it stands in place of the
+    mark there, and every later mark is played as printed."""
     printed = [(i, e['bpm']) for i in sorted(marks) for e in marks[i] if e['kind'] == 'mark']
-    # The first mark is the tempo of the beginning when it stands in the first system. One that comes later is a
-    # change of tempo (the piece begins with a word alone, 'Andante'): the beginning then has the default, not
-    # the tempo of a later section.
-    first = (bars[0]['page'], bars[0]['system']) if bars else None
-    opening = printed[0][1] if printed and (bars[printed[0][0]]['page'], bars[printed[0][0]]['system']) == first else None
+    # without a mark at the beginning it has the default, not the tempo of a later section
+    first = opening_mark(bars, marks); opening = first and first['bpm']
     base = fixed or opening or 90
     source = 'option --tempo' if fixed else 'printed metronome mark' if opening else \
         f'default (the first metronome mark is at bar {printed[0][0] + 1})' if printed else 'default (no mark found)'
-    scale = fixed / (opening or 90) if fixed and printed else 1.0      # a chosen tempo keeps the printed proportions
     cur = ref = base
     profile = [[] for _ in bars]
     ramp = None                                  # (first bar, last bar, from, to)
@@ -67,7 +73,7 @@ def tempo_profile(bars, marks, fixed):
         for e in marks.get(i, []):
             ramp = None
             if e['kind'] == 'mark':
-                cur = ref = e['bpm'] * scale
+                cur = ref = fixed if fixed and e is first else e['bpm']
             elif e['kind'] == 'a tempo':
                 cur = ref
             elif e['kind'] in STEP_CHANGE:
@@ -1153,7 +1159,7 @@ def main():
     by_page = {p: [s for s in fused['systems'] if s['page'] == p] for p in sorted({s['page'] for s in fused['systems']})}
     rep = dict(tracks_share_a_channel=shared, bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],
                first_endings=[i for i, b in enumerate(bars) if b['ending'] == 1],
-               tempo=base, tempo_source=tempo_source, opening_tempo_assumed=tempo_source.startswith('default'), tempo_unit_unsure=unsure_units(bars, marks), tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
+               tempo=base, tempo_source=tempo_source, opening_tempo_assumed=tempo_source.startswith('default'), tempo_unit_unsure=unsure_units(bars, marks, a.tempo), tempo_marks={str(k): [e.get('printed', e['kind']) for e in v] for k, v in marks.items()},
                fermatas=len(set(ferms)), voices={v: len(n) for v, n in tracks.items()},
                timbres={v: gm.NAMES[prog.get(v, prog[''])] for v in names},
                accompaniment={n: len(x) for n, x in acc.items()}, percussion={n: len(x) for n, x in perc.items()}, midi_files=len(files),

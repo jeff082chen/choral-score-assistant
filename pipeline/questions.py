@@ -34,7 +34,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr, rules
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, breves, free_repeats, leave_out, names_over, places, playing_order, staff_hints  # noqa: E402
+import answer_form, breves, free_repeats, leave_out, names_over, places, playing_order, staff_hints, tempos  # noqa: E402
 from said import NAME_HERE, stand_in  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
@@ -50,7 +50,7 @@ SETTINGS = collections.OrderedDict(
                   values=['auto', 'on', 'off'], default='auto'),
     note_names=dict(about='note names printed on the pages: letter (C D E), fixed do, movable do, jianpu (numbers), none',
                     values=['letter', 'fixed', 'movable', 'jianpu', 'none'], default='letter'),
-    tempo=dict(about='beats per minute of the practice audio, when the printed tempo is not wanted (a number)', values=None, default='',
+    tempo=dict(about='quarter notes a minute at the beginning of the practice audio, up to the next tempo number read in the score (a number)', values=None, default='',
                shown='as printed in the score'))
 
 
@@ -68,7 +68,7 @@ def take_settings(answers, new):
         vals = SETTINGS[k]['values']
         if k == 'tempo':
             try:
-                v = str(float(v)) if 20 <= float(v) <= 300 else ''
+                v = str(float(v)) if tempos.LEAST <= float(v) <= tempos.MOST else ''
             except ValueError:
                 v = ''
         if not v or vals and v not in vals:
@@ -282,7 +282,6 @@ def staves_joined(upper, lower, tops):
 
 
 # the notes a metronome mark may count, in quarters: for the question where the note was not made out
-NOTES_COUNTED = (('an eighth note', 0.5), ('a quarter note', 1), ('a dotted quarter note', 1.5), ('a half note', 2))
 
 
 def find(fused, voices, answers, tops=None):
@@ -392,21 +391,21 @@ def find(fused, voices, answers, tops=None):
     numbers = [t for t in voices.get('tempos') or [] if isinstance(t[3], (int, float))]
     if systems and not (answers.get('settings') or {}).get('tempo') and not any((t[0], t[1]) == first for t in numbers):
         term = ((voices.get('systems') or [{}])[0].get('evidence') or {}).get('tempo_term')
-        there = 'No tempo number was read at the beginning: the files begin at 90 beats per minute' + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
+        there = 'No tempo number was read at the beginning: the files begin at 90 quarter notes a minute' + (f' (the first number read is {numbers[0][3]}, on page {numbers[0][0]}; it holds from there on)' if numbers else '')
         words, case = f'The words "{term}" were read there; they do not change it' if term else '', 'If the score prints a tempo here, or you want another'
         qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
-                       note=there + (f'. {words}' if words else '') + f'. {case}, answer "tempo 72"; otherwise no answer is needed.',
-                       parts=playing_order.parts('Is a tempo printed at the beginning, or do you want another one?', [f'{there}.', *([f'{words}.'] if words else [])], ['tempo N'],
-                                                 [f'{case}, put the number of beats a minute for N.', 'Otherwise no answer is needed.'])))
+                       note=there + (f'. {words}' if words else '') + f'. {case}, answer with the note it counts and the number, as "tempo half = 60"; otherwise no answer is needed.',
+                       parts=playing_order.parts('Is a tempo printed at the beginning, or do you want another one?', [f'{there}.', *([f'{words}.'] if words else [])], [tempos.FORM],
+                                                 [f'{case}, N is its number. If the number counts another note than a quarter note, write that note in place of "quarter": {tempos.WHICH}.',
+                                                  'It holds up to the next tempo number read in the score.', 'Otherwise no answer is needed.'])))
     # a number was read there, but not the note it counts: the tempo may be half or twice what is printed
     opening = [e for e in ((voices.get('systems') or [{}])[0].get('evidence') or {}).get('tempo') or [] if e['kind'] == 'mark']
     if systems and not (answers.get('settings') or {}).get('tempo') and opening and opening[0].get('unit_unsure'):
         n = opening[0]['printed']; there = f'The tempo number {n} was read at the beginning, but not which note it counts: the files begin at {opening[0]["bpm"]:g} quarter notes a minute.'
         qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
-                       note=f'{there} If the score prints another note, answer with the quarter notes a minute, for {n}: '
-                            + ', '.join(f'{note} "tempo {n * q:g}"' for note, q in NOTES_COUNTED) + '; otherwise no answer is needed.',
-                       parts=playing_order.parts('Which note does the printed tempo count?', [there], ['tempo N'],
-                                                 [f'If the score prints another note, N is the quarter notes a minute, for {n}: ' + ', '.join(f'{note} {n * q:g}' for note, q in NOTES_COUNTED) + '.',
+                       note=f'{there} If the score prints another note, answer with it: "tempo NOTE = {n}", with one of these for NOTE: {tempos.WHICH}; otherwise no answer is needed.',
+                       parts=playing_order.parts('Which note does the printed tempo count?', [there], [f'tempo NOTE = {n}'],
+                                                 [f'If the score prints another note, write it in place of NOTE: {tempos.WHICH}.',
                                                   'Otherwise no answer is needed.'])))
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
     qs += breves.asked(systems, answers.get('lengths'))
@@ -780,10 +779,16 @@ Where one sign stands for several bars of rest (a thick line with a number over 
 - `bar 20 is 16 bars of rest`: the sign itself was counted as bar 20.
 - The bars after it are counted anew afterwards; all bar numbers of one answer are the ones of the list above.
 
+### Tempo
+
+- `tempo half = 60`: what the score prints at the beginning, the note and its number. The notes: %s.
+- `tempo 72`: a number alone counts quarter notes.
+- It holds up to the next tempo number read in the score; from there on the printed numbers are played.
+
 ### Numbers of bars
 
 Bars are counted by this program (the list above gives the first bar of every system) and can differ from the numbers printed in the score. A bar can also be named as `page 2 system 3 bar 1`.
-'''.replace('{name}', NAME_HERE).split('\n')
+'''.replace('{name}', NAME_HERE).replace('%s', tempos.WHICH).split('\n')
 
 
 def main():

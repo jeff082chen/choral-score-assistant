@@ -178,6 +178,18 @@ def test_a_late_metronome_mark_is_a_change_not_the_opening_tempo():
     assert base == 60 and [p[0][1] for p in prof] == [60, 60, 60, 60]
 
 
+def test_a_tempo_that_is_given_is_that_of_the_beginning_alone():
+    bars = [dict(L=F(4), page=1, system=0)] * 2 + [dict(L=F(4), page=2, system=0)] * 3
+    mark = lambda n, **k: dict(kind='mark', bpm=float(n), printed=n, **k); play = lambda marks: [p[0][1] for p in export.tempo_profile(bars, marks, 60)[0]]
+    assert play({2: [mark(52)]}) == [60, 60, 52, 52, 52]                                      # none at the beginning: what is printed later is played as printed
+    assert play({0: [mark(80)], 3: [mark(100)]}) == [60, 60, 60, 100, 100]                    # the mark of the beginning gives way, no later one does
+    assert play({0: [mark(80)], 1: [mark(80)]}) == [60, 80, 80, 80, 80]                       # also a second one in the first system
+    assert play({1: [dict(kind='meno mosso')], 2: [dict(kind='a tempo')]})[2:] == [60, 60, 60] and play({0: [mark(80)], 2: [dict(kind='a tempo')]}) == [60] * 5
+    marks = {0: [mark(80, unit_unsure=True)], 3: [mark(100, unit_unsure=True)]}
+    assert [x['bar'] for x in export.unsure_units(bars, marks, 60)] == [4] and [x['bar'] for x in export.unsure_units(bars, marks)] == [1, 4]
+    late = {3: [mark(100, unit_unsure=True)]}; assert [x['bar'] for x in export.unsure_units(bars, late, 60)] == [4]
+
+
 def _bar(*durs):
     t = F(0); ev = []
     for d in durs:
@@ -238,7 +250,7 @@ def _ask(job, tmp_path, monkeypatch):
 def test_questions_step_runs_for_a_piece_with_no_tempo_number(tmp_path, monkeypatch):
     code, md, qs = _ask(_question_job(tmp_path), tmp_path, monkeypatch)
     assert code == 3 and [q['kind'] for q in qs] == ['tempo']
-    assert 'tempo: page 1, system 1' in md and 'tempo N' in md and 'no answer is needed' in md
+    assert 'tempo: page 1, system 1' in md and 'tempo quarter = N' in md and 'no answer is needed' in md
     assert (tmp_path / 'out' / 'questions' / 'q1.png').exists()
 
 
