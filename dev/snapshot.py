@@ -7,10 +7,10 @@ all that the steps write in one comparable form.
   snapshot.py compare OLD NEW [--added decisions.json]   what differs, artefact by artefact; exit 1 when anything
                                            does. --added: artefacts only NEW may hold (newer code adds them)
 
-Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics, the report as run.py writes it;
-with --host also the grace check (grace_check.py), between the questions and the export, asking the model at that address (dev/model_tape.py replay
-answers there from a tape, without a model). Not run: the engines (their outputs are the input) and the other
-steps that call a model (guide, roman, answer).
+Steps run: fuse, percussion, voices, questions, the grace check, export (no audio), review list, lyrics, the report as run.py
+writes it. The grace check (grace_check.py) runs as run.py --no-model has it; with --host it asks the model at that address
+(dev/model_tape.py replay answers there from a tape, without a model). Not run: the engines (their outputs are the input) and
+the other steps that call a model (guide, roman, answer).
 The job folder itself is never written to: its work folder is copied (page images and engine outputs by link).
 "The same" means the same in every field of every artefact below: a restructuring step must leave all of them
 equal; a step meant to change the reading is judged on the list of differences.
@@ -30,6 +30,7 @@ STEPS = [       # (name, script, arguments after the job, exit codes that are no
     ('percussion', 'percussion.py', [], (0,)),
     ('voices', 'voices.py', [], (0,)),
     ('questions', 'questions.py', ['--out', '{out}'], (0, 3)),
+    ('grace', 'grace_check.py', ['--without', 'no-model'], (0,)),
     ('export', 'export.py', ['--out', '{out}', '--no-audio'], (0,)),
     ('review', 'review.py', ['{root}'], (0,)),
     ('lyrics', 'lyrics.py', [], (0,)),
@@ -89,43 +90,13 @@ def timeless(x):
     return re.sub(r'("|&quot;)seconds\1: ?[0-9.]+(, ?)?', '', x) if isinstance(x, str) else x
 
 
-def with_adopted(work, fused):
-    """the fusion with what grace_check.py adopted laid over it (stage 2A, step 3: work/adopted.json), so that it can
-    be compared with the fused.json of the code before, which grace_check.py rewrote. Written here from the description
-    of the file, not by calling the pipeline, so that the two are a check on each other:
-      {"fused": sha256 of work/fused.json, "voices": sha256 of work/voices.json,
-       "top": {field: value}, "bars": {"PAGE.SYSTEM.STAFF.COLUMN": {field: value, or null for a field taken away}}}
-    A file that was made for another fused.json or voices.json is not laid over, and the snapshot fails."""
-    ad = json.load(open(os.path.join(work, 'adopted.json')))
-    sha = lambda name: hashlib.sha256(open(os.path.join(work, name), 'rb').read()).hexdigest()
-    if ad.get('fused') != sha('fused.json') or ad.get('voices') != sha('voices.json'):
-        raise SystemExit(f'{work}: adopted.json was made for another fused.json or voices.json')
-    fused.update(ad.get('top') or {})
-    todo = dict(ad.get('bars') or {})
-    for s in fused['systems']:
-        for k, st in enumerate(s['staves']):
-            for c, b in enumerate(st['bars']):
-                for field, value in (todo.pop(f'{s["page"]}.{s["system"]}.{k}.{c}', None) or {}).items():
-                    if value is None:
-                        b.pop(field, None)
-                    else:
-                        b[field] = value
-    if todo:
-        raise SystemExit(f'{work}: adopted.json names bars the fusion does not have: {sorted(todo)[:5]}')
-    return fused
-
-
 def collect(root, cfg, log):
     """every artefact of a finished run -> {name: data}"""
     work, out = os.path.join(root, cfg.get('work', 'work')), os.path.join(root, 'out')
     art = {'steps': log}
-    for name in sorted(os.listdir(work)):       # every file the steps left there; adopted.json is laid over the fusion (below)
-        if name.endswith('.json') and name not in INPUTS + ('adopted.json',):
+    for name in sorted(os.listdir(work)):       # every file the steps left there
+        if name.endswith('.json') and name not in INPUTS:
             art[name] = json.load(open(os.path.join(work, name)))
-    if 'fused.json' in art and os.path.exists(os.path.join(work, 'adopted.json')):
-        art['fused.json'] = with_adopted(work, art['fused.json'])
-        if 'decisions.json' in art:     # the arbitration's decisions, kept in adopted.json, beside those of the fusion
-            art['decisions.json']['decisions'] += json.load(open(os.path.join(work, 'adopted.json'))).get('decisions') or []
     for base, _, files in os.walk(out):
         for f in sorted(files):
             p = os.path.join(base, f); rel = 'out/' + os.path.relpath(p, out)
@@ -162,9 +133,9 @@ def make(a):
             j = copy_job(job, root)
             log = []
             steps = list(STEPS)
-            if a.host:              # the model's part, where run.py has it: after the questions, before the export
-                at = [x[0] for x in steps].index('export')
-                steps.insert(at, ('arbitrate', 'grace_check.py', ['--host', a.host] + (['--grace-model', a.model] if a.model else []), (0,)))
+            if a.host:              # the model is asked there; without --host the step runs as run.py --no-model has it
+                at = [x[0] for x in steps].index('grace')
+                steps[at] = ('grace', 'grace_check.py', ['--host', a.host] + (['--grace-model', a.model] if a.model else []), (0,))
             for step, script, args, ok in steps:
                 args = [x.format(out=os.path.join(root, 'out'), root=root) for x in args]
                 if step == 'export' and said(root).get('tempo'):        # as run.py does: the tempo the user set

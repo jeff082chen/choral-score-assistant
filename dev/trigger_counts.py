@@ -5,8 +5,8 @@ one for no-rule (what stands where no rule decided), counted from the decisions 
 
 usage: trigger_counts.py DIR [DIR ...] > counts.tsv
 
-A DIR is a folder dev/snapshot.py made (decisions.json holds the model's decisions too, under decisions, step other
-than fuse) or a work folder (decisions.json, and adopted.json when the model ran). Its score is the part of its name
+A DIR is a folder dev/snapshot.py made or a work folder: decisions.json, and adopted.json with those of the model's step
+(a snapshot of before 2026-12-27 holds these in decisions.json, under decisions, step other than fuse). Its score is the part of its name
 before '__' (dev/snapshot.py names a job 001__01-piece), else the whole name.
 
 Columns, each a count of decisions, none folded into another:
