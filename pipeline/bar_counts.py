@@ -1,0 +1,156 @@
+"""How many bars a system has, as the user says it: "page 3 system 2 has 5 bars" (rules: count-answered).
+
+The engines count the bars of some systems differently, and the count taken is wrong on some pages. The user says what the page shows; it is kept by
+the place of the system in answers.json:
+
+  "counts": {"p3.s1": 5}
+
+fuse.py then takes the system from a reading with as many bars: one of Audiveris (it may have read the page twice), else homr's, else homr's and
+Audiveris's notes between the lines counted in the image, and then the report says so. Where nothing has them the system stays as it was, and the
+run stops once to say so (places.misfit).
+
+Another count in one system must change no other. A page that was read twice by Audiveris is taken from one of the two readings by how
+well its bars agree, and a system cut otherwise would change that choice for the whole page. So the choice is made without the answer, and the
+systems the user spoke of are then put in (put_in): where both readings of Audiveris have that many bars, from the one its page was taken from."""
+import re
+import breves, decisions, places, playing_order
+
+MOST = 40
+_ASK = r'p(?:age|\.)?\s*(?P<page>\d+)\s*[,，]?\s*s(?:ystem|\.)?\s*(?P<nth>\d+)\s+has\s+'
+_ZH = r'第\s*(?P<page>\d+)\s*頁\s*第?\s*(?P<nth>\d+)\s*(?:個)?系統\s*'
+_SAID = [re.compile(r'(?i)(?<![A-Za-z0-9])' + _ASK + r'(?P<n>\d+)\s+(?:bars?|measures?)(?![A-Za-z])(?!\s+of\b)'), re.compile(_ZH + r'有\s*(?P<n>\d+)\s*(?:個)?小節(?!\s*[休的])')]
+_BACK = [re.compile(r'(?i)(?<![A-Za-z0-9])' + _ASK + r'as\s+many\s+bars\s+as\s+read(?![A-Za-z])'), re.compile(_ZH + r'的?小節數\s*照讀到的')]
+
+
+def bars(n):
+    return f'{n} bar{"s" * (n != 1)}'
+
+
+def take(said):
+    """-> ([(what was written, page, which system of the page, how many bars; None: as read)], the answer without them). They are laid down last
+    (lay_down): all else in the answer goes by the bars as they are counted now"""
+    found = []
+
+    def one(m):
+        found.append((' '.join(m.group(0).split()), int(m['page']), int(m['nth']), int(m['n']) if 'n' in m.groupdict() else None)); return ' '
+    for pat in _SAID + _BACK:
+        said = pat.sub(one, said)
+    return found, said
+
+
+def by_bar(out, slot, systems):
+    """the answers that name bars of this system by their place, in words"""
+    at = playing_order.slots(systems); told = []
+    for name, (value, where) in places.entries(out).items():
+        here = [p for p in where if re.match(re.escape(slot) + r'\.b\d', p)]
+        if here:
+            ns = sorted({at.index(p) + 1 for p in (re.sub('@.*', '', p) for p in here) if p in at})
+            kind = name.partition(' ')[0]; told.append(('who sings from a bar on' if kind == 'systems' else places.WHAT[kind]) + (f' (bar{"s" * (len(ns) > 1)} {", ".join(map(str, ns))})' if ns else ''))
+    return told
+
+
+def lay_down(found, systems, out):
+    """-> ([understood], [what could not be placed])"""
+    told, bad, of = [], [], {}
+    for _, page, nth, n in found:
+        of.setdefault((page, nth), set()).add(n)
+    for what, page, nth, n in dict.fromkeys(found):
+        here = [s for s in systems if s['page'] == page]; old = out.get('counts') or {}
+        if not 1 <= nth <= len(here):
+            bad.append(f'{what}: page {page} has {len(here)} systems as read here'); continue
+        s = here[nth - 1]; slot = places.slot(s); name = f'page {page} system {nth}'
+        if len(of[page, nth]) > 1:
+            bad.append(f'{what}: this answer gives that system two numbers of bars, and neither is used'); continue
+        if n is None and slot not in old:
+            bad.append(f'{what}: no number was given for it before, so there is nothing to take back'); continue
+        if n is not None and not 1 <= n <= MOST:
+            bad.append(f'{what}: a system can be given 1 to {MOST} bars'); continue
+        first = by_bar(out, slot, systems) if n != s['ncol'] else []
+        if first:
+            bad.append(f'{what}: answers of yours name bars of that system by number, and with another number of bars they would mean others: {"; ".join(first)}. '
+                       'Take these back first, then say how many bars it has, then give them again by the new numbers'); continue
+        if n is None:
+            del old[slot]; told.append(f'{name}: as many bars as read. The bars after it are counted anew'); continue
+        out.setdefault('counts', {})[slot] = n; more = n - s['ncol']; last = s is systems[-1]
+        told.append(f'{name}: {bars(n)}, ' + ('as it has now' if not more else f'not {s["ncol"]}' + ('' if last else f'. Every bar after it is counted {abs(more)} {"higher" if more > 0 else "lower"} from now on')
+                                              + '. All of this answer was read by the numbers as they were; the next one goes by the new list in questions.md'))
+    if 'counts' in out and not out['counts']:
+        del out['counts']
+    return told, bad
+
+
+def changed(before, after, systems):
+    """what an answer changes, for the reply (was_is.py)"""
+    a, b = (x.get('counts') or {} for x in (before, after)); seen = {}; out = []; word = lambda v: 'as read' if v is None else str(v)
+    for s in systems:
+        seen[s['page']] = nth = seen.get(s['page'], 0) + 1; k = places.slot(s)
+        if a.get(k) != b.get(k):
+            out.append(f'page {s["page"]} system {nth}, number of bars: {word(a.get(k))} -> {word(b.get(k))}')
+    return out
+
+
+IMAGE = '; neither reading program had that many, so the notes were put between the bar lines counted in the picture: please look at them'
+
+
+def doubted(ns, check):
+    """which bars of this system are in the list of lengths to check. ns: the numbers of its bars; check: the entries of that list"""
+    at = sorted({x['bar'] for x in check} & set(ns))
+    return '' if not at else f' The length of bar{"s" * (len(at) > 1)} {breves.listed(at)} is not sure (see "Bar lengths to check"): if it is wrong on the page, say how long it is, as "bar {at[0]} is 3 beats long".'
+
+
+def reported(counts, systems, check=()):
+    """the lines of report.md about them. check: the bars whose length is in doubt (export_report.json)"""
+    seen, out = {}, []; no = playing_order.numbers(systems)
+    for s_, s in enumerate(systems):
+        seen[s['page']] = nth = seen.get(s['page'], 0) + 1; n = counts.get(places.slot(s))
+        if n is not None:
+            out.append(f'- page {s["page"]} system {nth}: ' + (f'{bars(n)}{IMAGE if s.get("count_from") == WHOSE[2] else ""}.{doubted(no[s_], check)} "page {s["page"]} system {nth} has as many bars as read" takes it back.' if n == s['ncol'] else
+                       f'you said {bars(n)}, and no reading of the page has that many there. It stays at {s["ncol"]}.'))
+    return out
+
+
+COUNTED = re.compile(r'(?:^|; )bar count: ')
+
+
+def how(systems):
+    """{place of a system: how to answer}, for the line of the report that says the readings count its bars differently (COUNTED)"""
+    seen, out = {}, {}
+    for s in systems:
+        seen[s['page']] = nth = seen.get(s['page'], 0) + 1
+        out[places.slot(s)] = f'. Where the page shows another number of bars, say it: "page {s["page"]} system {nth} has N bars"'
+    return out
+
+
+def wanted(answers, work, now):
+    """the numbers of bars the user gave for systems that are still those they were given for, by place"""
+    given = answers.get('counts') or {}; now = {k: dict(g, bars=given.get(k, g['bars'])) for k, g in now.items()}
+    return {k: n for k, n in given.items() if k in (places.in_force(dict(counts={k: n}), work, now)[0].get('counts') or {})}
+
+
+def of_page(counts, page):
+    """-> {which system of the page, from 0: how many bars}"""
+    return {int(k.split('.s')[1]): n for k, n in (counts or {}).items() if k.startswith(f'p{page}.s')}
+
+
+WHOSE = ('audiveris', 'homr', 'image:barlines')          # the first that has the number of bars the user gave
+
+
+def put_in(systems, counts, steps):
+    """the systems the user gave the number of bars of, in the place of those of the fusion (systems, changed). steps: for every Audiveris
+    reading, in the order they were merged, ({page: whether merge took it whole, 'main' or 'alt', or None: bar by bar}, the systems as fused with
+    the user's numbers, how two of one system become one: a function of both, bar by bar as in that merge). A system whose number of
+    bars is Audiveris's own goes before one with homr's, and that before one cut at the lines of the image (count_from); among those alike it is
+    taken as merge took the page. -> the places done"""
+    done = []; tops = lambda s: [st['top'] for st in s['staves']]
+    for i, s in enumerate(systems):
+        slot = places.slot(s); have = None
+        of = [(taken.get(s['page']), next((x for x in fused if places.slot(x) == slot and x['ncol'] == counts[slot] and tops(x) == tops(s)), None), merged) for taken, fused, merged in steps] if slot in counts else []
+        best = min((WHOSE.index(x['count_from']) for _, x, _ in of if x), default=None)
+        for whole, new, merged in of:
+            new = new if new and WHOSE.index(new['count_from']) == best else None
+            have = new or have if whole == 'alt' else have or new if whole == 'main' or not new or not have else merged(have, new)
+        if have:
+            if have['ncol'] != s['ncol']:
+                decisions.note(have, 'count-answered', 'ncol', s['ncol'], have['ncol'], ('answers',))
+            systems[i] = have; done.append(slot)
+    return done

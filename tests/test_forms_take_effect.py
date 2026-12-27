@@ -31,6 +31,7 @@ SHOWN = {
     'S sings bars 7-9 only the 2nd time': ('repeat 3-6 x3', BOTH + 'the 2nd time'), 'the 1st and 3rd time': ('repeat 3-6 x3', BOTH + 'the 1st and 3rd time'), 'the last time': ('repeat 3-6 x3', BOTH + 'the last time'),
     'S sings bars 7-9 every time': ('repeat 3-6 x3\n' + BOTH + 'the last time', 'S sings bars 3-4 every time'),
     'before bar 20 rest 16 bars': ('', 'before bar 10 rest 16 bars'), 'after bar 20 rest 16 bars': ('', 'after bar 16 rest 16 bars'), 'bar 20 is 16 bars of rest': ('', 'bar 10 is 16 bars of rest'),
+    'page 3 system 2 has 5 bars': ('', 'page 2 system 2 has 5 bars'), 'page 3 system 2 has as many bars as read': ('page 2 system 2 has 5 bars', 'page 2 system 2 has as many bars as read'),
     'tempo half = 60': ('', 'tempo half = 60'), 'page 2 system 3 bar 1': ('', 'leave out page 2 system 2 bar 1'),
     # in the instructions only (docs/usage)
     'L3: Solo, S, A, T, B, piano, piano': ('', 'L1: Solo, B'), 'L2 p8 s3: T, B': ('', 'L1 p2 s1: A, B'), 'L2 p8 s3: 1=T, 2=B, 3=?, 4=piano': ('', 'L1 p2 s1: 1=A, 2=?'), 'L2: 1=S, 2=A, 3=?, 4=piano': ('', 'L1: 1=?, 2=piano'),
@@ -43,6 +44,7 @@ CHINESE = {
     '第 12 小節是 3 拍': ('', '第 12 小節是 3 拍'), '第 12 小節是 6 個八分音符長': ('', '第 12 小節是 6 個八分音符長'), '第 12 小節照讀到的長度': ('bar 12 is 3 beats long', '第 12 小節照讀到的長度'),
     '第 20 小節前休 16 小節': ('', '第 10 小節前休 16 小節'), '第 20 小節是 16 小節休止': ('', '第 10 小節是 16 小節休止'), 'S 第 7-9 小節只在第 2 次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在第 2 次唱'),
     '只在最後一次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在最後一次唱'), '第 12 小節 第 3 個音 A 加 E4': ('', '第 12 小節 第 3 個音 T 加 E4'), '第 14-16 小節從第 2 個音起是 T+B': ('', '第 2 頁第 2 系統第 2 行第 14-16 小節從第 2 個音起是 T+B'), '不是第一結尾': ('repeat 1-6 x2\nbars 5-6 are the first ending', '第 5-6 小節不是第一結尾'), '第 2 頁第 3 系統第 1 小節': ('', '略過第 2 頁第 2 系統第 1 小節'),
+    '第 3 頁第 2 系統的小節數照讀到的': ('page 2 system 2 has 5 bars', '第 2 頁第 2 系統的小節數照讀到的'),
     '第 8 頁第 2 系統第 1 行第 56-57 小節是 S Solo': ('', '第 1 頁第 2 系統第 1 行第 6-7 小節是 S Solo')}
 
 
@@ -57,7 +59,8 @@ class Drawn:
 
         def read(job_work, p, staves):
             def ev(k, c, q):
-                x = dict(note(ENDS[c] + 30 + 45 * q, (0, c)), onset=F(q), clef=['G', 2, 0], key=0, time=(4, 4), repeat=(0, 0), endings=[], staff=1, mlen=F(4))
+                x = dict(note(ENDS[c] + 30 + 45 * q, (0, c + (p == 2 and k == 3 and c == 3 and q > 1))),        # the last staff: five bars where the one over it has four
+                         onset=F(q), clef=['G', 2, 0], key=0, time=(4, 4), repeat=(0, 0), endings=[], staff=1, mlen=F(4))
                 low = ('CDEF'[(c + q) % 4], 0, 4); return dict(x, pitches=[low] if k % 2 else [low, ('GABG'[(c + 2 * q) % 4], 0, 4)], ties=[False] * (2 - k % 2))
             return {k: dict(events=[ev(k, c, q) for c in range(4) for q in range(4)], clef=['G', 2, 0], kind=None) for k in range(4)}
         for name, f in (('read_homr', read), ('read_audiveris', lambda *a: {}), ('audiveris_staves', lambda *a: []), ('group_systems', lambda img, st: ([[0, 1], [2, 3]], img))):
@@ -78,11 +81,13 @@ class Drawn:
     def files(self):
         """the files that sound, as they are after the answers there are"""
         a = self.root / 'answers.json'; said = {k: v for k, v in (json.loads(a.read_text()) if a.exists() else {}).items() if k != 'said'}; key = json.dumps(said, sort_keys=True)
+        self.read()         # also where the files are known: the next answer goes by what was read with this one
         if key not in self.known:
-            self.read(); tempo = (said.get('settings') or {}).get('tempo'); midi = self.root / 'out' / 'midi'
+            tempo = (said.get('settings') or {}).get('tempo'); midi = self.root / 'out' / 'midi'
             for f in midi.glob('*') if midi.exists() else ():
                 f.unlink()
             self.step(export.main, '--no-audio', '--tempo', str(tempo or 96)); self.known[key] = {f.name: f.read_bytes() for f in midi.iterdir()}
+            assert places.in_force(questions.load_answers(self.job), str(self.root / 'work'))[1] == {}, said
         return self.known[key]
 
 
@@ -99,8 +104,7 @@ def test_what_is_taken_is_done(drawn, capsys, shown):
         drawn.step(answer.main, first)
     before = drawn.files(); capsys.readouterr(); drawn.step(answer.main, line); told = capsys.readouterr().out
     assert 'NOT ' not in told and 'nothing' not in told.split('What this answer changes')[1].split('\n')[1], told
-    kept, unread = questions.read_answers(drawn.job); assert unread == []                                  # every later step reads it through this
-    assert places.in_force(kept, str(drawn.root / 'work'))[1] == {}
+    assert questions.read_answers(drawn.job)[1] == []                                  # every later step reads it through this
     after = drawn.files(); assert after and after != before, told
 
 

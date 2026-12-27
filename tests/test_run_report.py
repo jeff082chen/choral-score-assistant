@@ -43,6 +43,15 @@ def test_the_report_is_as_before(tmp_path):
     assert report_of(tmp_path) == open(EXPECTED).read()
 
 
+
+def test_the_report_says_how_to_answer_about_the_bars_of_a_system_and_what_was_answered(tmp_path):
+    import run
+    _piece(tmp_path); f = tmp_path / 'work' / 'fused.json'; d = json.load(open(f)); d['systems'][1]['conflicts'] = ['bar count: audiveris 2, homr 3, image 3 -> kept 2', 'key: x']; json.dump(d, open(f, 'w')); run.report(str(tmp_path))
+    md = (tmp_path / 'out' / 'report.md').read_text(); assert '-> kept 2. Where the page shows another number of bars, say it: "page 2 system 1 has N bars"\n- page 2 system 1: key: x\n' in md and 'number of bars you gave' not in md
+    (tmp_path / 'answers.json').write_text(json.dumps(dict(counts={'p2.s0': 2}))); run.report(str(tmp_path))
+    assert '## Systems whose number of bars you gave\n\n- page 2 system 1: 2 bars. The length of bar 4 is not sure' in (tmp_path / 'out' / 'report.md').read_text()
+
+
 if __name__ == '__main__':
     import tempfile, pathlib
     with tempfile.TemporaryDirectory() as d:

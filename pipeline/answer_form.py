@@ -71,6 +71,7 @@ FORMS = {
     'octaves': (dict, lambda k, v: _text(_SYSTEM)(k) and isinstance(v, dict) and all(_text(r'\d+')(n) and d in (-1, 0) and not isinstance(d, bool) for n, d in v.items()),
                 '"p3.s1": {"0": -1}, the staves of a system counted from 0: -1 an octave lower, 0 as written'),
     'lengths': (dict, lambda k, v: _text(_BAR)(k) and _length(v), '"p3.s1.b2": 8 or "5/2", quarter notes, from 1/2 to 16'),
+    'counts': (dict, lambda k, v: _text(_SYSTEM)(k) and _whole(1)(v) and v <= 40, '"p3.s1": 5, the bars of a system'),
     'voices': (dict, lambda k, v: _made(dict(kind=lambda x: x in KINDS), dict(group=_any_text, bars=_text(f'(?:{_RANGES})?'), timbre=_any_text))(v),
                f'"S": {{"kind": one of {", ".join(KINDS)}, "group": "", "bars": "", "timbre": ""}}'),
     'groups': (dict, lambda k, v: _list(_text())(v), '"choir 1": ["S1", "A1"]'),

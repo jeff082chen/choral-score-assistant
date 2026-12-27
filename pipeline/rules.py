@@ -118,6 +118,12 @@ register('several-lines',
 register('bar-count',
          'engines count the bars of a system differently: three staves of homr, or the image, decide',
          thresholds=[('independent_staves', 3, 'staves of the system that are no keyboard', UNMEASURED)], reads=['audiveris', 'homr'], evidence=['image:barlines', 'other-staves', 'staff'], makes='layout')
+register('count-answered',
+         'a system has as many bars as the user says it has: it is taken from a reading that has that number itself, one of Audiveris before homr; where there is none, it is cut at the lines counted in the '
+         'image, and where these are not as many either nothing changes and the run stops to say so. Which reading a page is taken from is settled before, without the answer, so no system the user did not speak of changes. (Measured by hand on the 17 systems of '
+         '11 development scores whose bars had been counted wrong: 74 bars of voices went from wrong to right and 4 from right to wrong; 4 of the 17 systems and 50 of the 74 are in one score. That a reading '
+         'which has the number itself goes first was settled after a first measurement on the same bars had given 74 and 10, so this is the weaker evidence)',
+         thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'image:barlines'], makes='layout', follows=['bar-count'])
 register('bar-order',
          "Audiveris's bars of a system, where they do not run one after the other (a bar ends before it starts, or the next starts inside it), are no reading of its bar lines",
          thresholds=[('overlap', 2, 'staff spacing two neighbouring bars may share (the bar line between them)', 'measured on 001-121: Audiveris bars share up to 1.5; the one system whose bars ran into each other, 17.6 to 21.3')],

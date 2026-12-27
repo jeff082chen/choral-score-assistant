@@ -58,6 +58,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
 import decisions  # noqa: E402
 import bar_text  # noqa: E402
 import as_read  # noqa: E402
+import bar_counts  # noqa: E402
 import breves  # noqa: E402
 import bars as BAR  # noqa: E402
 import places  # noqa: E402
@@ -190,6 +191,19 @@ def staff_taken(sx, sy, bar, was, origin):
             decisions.note(bar, 'second-reading', f, o, oy.get(f, 0), origin)
 
 
+def agreeing(m, a):
+    """the bars both engines read alike, in each of two fusions of a page"""
+    return [sum(b['status'] == 'agree' for s in f for st in s['staves'] for b in st['bars']) for f in (m, a)]
+
+
+def taken_whole(m, a):
+    """how merge takes a page (m, a: its systems in the two fusions): None bar by bar, 'main' or 'alt' whole from that fusion"""
+    if len(m) == len(a) and all(x['ncol'] == y['ncol'] and len(x['staves']) == len(y['staves']) for x, y in zip(m, a)):
+        return None
+    agree = agreeing(m, a)
+    return 'alt' if agree[1] > agree[0] else 'main'
+
+
 def merge(main, alt, heads=False, variants=('', ''), twice=()):
     """Two fusions of the same pages that differ only in which Audiveris reading was used. Audiveris reads bent
     pages better when they are straightened and flat pages better as they are, and no measure of the bend
@@ -208,15 +222,15 @@ def merge(main, alt, heads=False, variants=('', ''), twice=()):
     out = []; note = collections.Counter()
     for page in sorted(by_page):
         m, a = by_page[page]
-        same = len(m) == len(a) and all(x['ncol'] == y['ncol'] and len(x['staves']) == len(y['staves']) for x, y in zip(m, a))
-        if not same:
-            agree = [sum(b['status'] == 'agree' for s in f for st in s['staves'] for b in st['bars']) for f in (m, a)]
-            out += a if agree[1] > agree[0] else m
+        whole = taken_whole(m, a)
+        if whole:
+            agree = agreeing(m, a)
+            out += a if whole == 'alt' else m
             was = taken_before(m[0], 'a', 'audiveris' + variants[0]) if m else 'audiveris' + variants[0]   # an earlier merge took it whole
-            for x in (a if agree[1] > agree[0] else []):         # the main reading's page stands as it is: no decision
+            for x in (a if whole == 'alt' else []):         # the main reading's page stands as it is: no decision
                 decisions.note(x, 'second-reading', 'a', was, 'audiveris' + variants[1], (was, 'audiveris' + variants[1]))
                 decisions.note(x, 'second-reading', 'agreeing_bars', agree[0], agree[1], (was, 'audiveris' + variants[1]))
-            note['pages_taken_whole_from_' + ('alt' if agree[1] > agree[0] else 'main')] += 1
+            note['pages_taken_whole_from_' + whole] += 1
             continue
         for x, y in zip(m, a):
             if page in twice and x['lengths'] != y['lengths']:
@@ -424,10 +438,23 @@ def bar_lines_in_gaps(ext, lines, bars):
     return [(a, b) for a, b in zip(cuts[:-1], cuts[1:])], said
 
 
-def system_columns(idx, staves, A, H, binimg, made):
+def columns_of(n, idx, staves, A, H, binimg, span, sp):
+    """a reading of the system with n bars, for the number the user gave (count-answered): Audiveris's, else homr's, else the bar lines of the image
+    -> (extents, whether they are homr's own, whose), or None"""
+    a = collections.Counter(tuple(A[j]['extents']) for j in idx if j in A and len(A[j]['extents'] or ()) == n and not out_of_order(A[j]['extents'], sp))
+    if a:
+        return list(a.most_common(1)[0][0]), False, 'audiveris'
+    h = next((j for j in idx if j in H and len({e['bar'] for e in H[j]['events']}) == n), None)
+    if h is not None:
+        return own_extents(H[h]['events'], span), True, 'homr'
+    lines = image_barlines(binimg, [staves[j] for j in idx], [])
+    return (lines, False, 'image:barlines') if lines and len(lines) == n else None
+
+
+def system_columns(idx, staves, A, H, binimg, made, count=None):
     """the bar columns of one system (staves idx) from the engines' readings A, H and the bar lines in the image:
     bar-count, image-bar-lines; their decisions appended to made -> (extents or None where the system is left out
-    (no engine read it), whether they are homr's own, the conflict to report)"""
+    (no engine read it), whether they are homr's own, the conflict to report). count: how many bars the user says it has"""
     # bar columns of the system
     ext = None; conflict = None; own = False
     lean = []          # what image_barlines says of bar lines leaning as far as it looks (said once)
@@ -480,6 +507,13 @@ def system_columns(idx, staves, A, H, binimg, made):
                 made.append(('bar-count', 'extents', [list(e) for e in ext], [list(e) for e in ext_h], ('audiveris', 'homr', 'image:barlines')))
                 ext = ext_h; own = True
             conflict = note + f' -> kept {len(ext)}'
+    if ext and count:
+        found = (ext, own, None) if len(ext) == count else columns_of(count, idx, staves, A, H, binimg, span, sp)
+        if found and found[2]:
+            made.append(('count-answered', 'extents', [list(e) for e in ext], [list(e) for e in found[0]], ('answers', found[2])))
+        if found:
+            # settled by the answer; whose bars they are goes to put_in (bar_counts.py)
+            count_from = found[2] or ('homr' if own else 'audiveris'); ext, own = found[:2]; conflict = None; made.append(('count-answered', 'from', None, count_from, ('answers', count_from)))
     if own:
         # homr gives no bar lines: own_extents puts them between its notes. Where the image shows as many bars,
         # the bar lines measured there are the exact ones.
@@ -538,7 +572,7 @@ def endings_over(a, A, idx):
     return [r[2] for r in a['repeats']]
 
 
-def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=(), answers=None):
+def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=(), answers=None, counts=None):
     import cv2
     shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
     staves, added = with_engine_staves(staves_all, audiveris_staves(job_work, page))
@@ -553,9 +587,10 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
     merged, joins = joined_groups(groups, staves, binimg)
     groups, first_group, by_hand = hand_joined(merged, told, staves, staves_all)
     number = {id(x): k for k, x in enumerate(staves_all)}     # a staff's place down the page as the image detector found it
+    counts = counts or {}               # how many bars a system has, as the user says (by its place on the page)
     for si, idx in enumerate(groups):
         made = []                   # decisions about the system, noted on it once it is made: (rule, field, before, after, from)
-        ext, own, conflict = system_columns(idx, staves, A, H, binimg, made)
+        ext, own, conflict = system_columns(idx, staves, A, H, binimg, made, counts.get(si))
         if ext is None:
             continue
         ncol = len(ext)
@@ -583,6 +618,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         sysrec = dict(page=page, system=si, ncol=ncol, staves=[], lengths=[], length_by=[], repeats=[], endings=[], conflicts=[])
         # the place of its first group of staves as the image shows them (no longer read: answers.json "joins" names staves)
         sysrec['group'] = first_group[si]
+        for whose in [y for rule, field, _, y, *_ in made if (rule, field) == ('count-answered', 'from')]:
+            sysrec['count_from'] = whose                 # whose reading has as many bars as the user says
         if by_hand[si] > 1:
             sysrec['joined_by_hand'] = by_hand[si]      # the user said these systems are one (answers.json "joins")
         if tuple(idx) in joins:
@@ -1062,8 +1099,8 @@ def eights_asked(systems, rows, shifts, answered=()):
     return out
 
 
-def run(job_path, pages=None, lang='eng', without=()):
-    """without: the answers it is made without (as_read.py)"""
+def run(job_path, pages=None, lang='eng', without=(), counts=None):
+    """without: the answers it is made without (as_read.py). counts: the numbers of bars the user gave (bar_counts.py)"""
     from common import load_job, wpath
     job = load_job(job_path)
     work = wpath(job)
@@ -1077,7 +1114,7 @@ def run(job_path, pages=None, lang='eng', without=()):
     answers = {k: v for k, v in (questions.load_answers(job_path) or {}).items() if k not in without}      # systems the user said are one are put together before all else
     first = []; carry = {}
     for p in plist:
-        first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p))
+        first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p), counts=bar_counts.of_page(counts, p))
     import voices as V
     settle_clefs(first)
     info, _ = V.analyse(job_path, dict(systems=first))
@@ -1145,7 +1182,7 @@ def run(job_path, pages=None, lang='eng', without=()):
     asked = eights_asked(first, rows, shifts, {(places.slot(s), k) for s in first for k in range(len(s['staves'])) if str(k) in (said.get(places.slot(s)) or {})})
     systems = []; carry = {}; left = []
     for p in plist:
-        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by, misread, in_force):
+        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by, misread, in_force, counts=bar_counts.of_page(counts, p)):
             (left if (s['page'], s['system']) in out_of_piece else systems).append(s)
     # the role voices.py gave each staff (voice, keyboard, instrument, ...), for the rules that read it (system-key)
     for s, r in zip(systems, rows):
@@ -1191,6 +1228,7 @@ def aside_record(s):
 
 def mended(a, work, without=()):
     """the fusion of the piece with everything mended in it -> (the fusion, the systems of the pages (places.py), its fusions and merges for decisions.json)"""
+    import questions
     from common import load_job
     left = dict(without=without) if without else {}
     have = [v for v in ('-rect', '', '-heads') if glob.glob(os.path.join(work, 'omr', 'audiveris' + v, 'p-*', '*.mxl'))] or ['']
@@ -1205,15 +1243,26 @@ def mended(a, work, without=()):
     made_in = lambda f: decisions.collect(f['systems'], to_json, mark=True) + f.pop('left_out')
     fusions = [dict(reading='audiveris' + have[0], decisions=made_in(res))]
     merges = []
+    pages_of = lambda f: {p: [s for s in f['systems'] if s['page'] == p] for p in {s['page'] for s in f['systems']}}
+    given = questions.load_answers(a.job).get('counts') if rules.on('count-answered') else None
+    # the fusions with the numbers of bars the user gave, for the systems they were given for (bar_counts.py)
+    steps = [({}, *run(a.job, a.pages, a.lang, counts=given, **left), None)] if given else []
     for v in have[1:]:
         readings.AUD_VARIANT = v
         alt, there = run(a.job, a.pages, a.lang, **left)
         fusions.append(dict(reading='audiveris' + v, decisions=made_in(alt)))
+        if given:
+            m, x = pages_of(res), pages_of(alt); how = (v == '-heads', (have[0], v), read_twice(first_from, where(), v))
+            steps.append(({p: taken_whole(m.get(p, []), x.get(p, [])) for p in {*m, *x}}, *run(a.job, a.pages, a.lang, counts=given, **left), lambda x, y, how=how: merge(dict(systems=[x]), dict(systems=[y]), *how)['systems'][0]))
         res = merge(res, alt, v == '-heads', (have[0], v), read_twice(first_from, where(), v))
         # the systems of the page as it was taken, and those left out of the piece as the first fusion has them
         here = {**there, **here}; here.update({places.slot(s): places.shape(s, (here.get(places.slot(s)) or {}).get('read', '')) for s in res['systems']})
         merges.append(dict(reading='audiveris' + v, decisions=decisions.collect(res['systems'], to_json, mark=True)))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
+    if given:
+        done = bar_counts.put_in(res['systems'], bar_counts.wanted(dict(counts=given), work, here), [(taken, f['systems'], one) for taken, f, _, one in steps])
+        here.update({places.slot(s): places.shape(s, next(h[places.slot(s)] for _, _, h, _ in steps if places.slot(s) in h)['read']) for s in res['systems'] if places.slot(s) in done})
+        print('systems with the number of bars the user gave:', ', '.join(done) or 'none')
     sy = res['systems']
     with decisions.watch('fermata-image', sy):
         seen = fermatas(work, sy) if rules.on('fermata-image') else 0

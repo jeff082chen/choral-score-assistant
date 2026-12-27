@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, as_read, breves, leave_out, places, playing_order, questions, rules  # noqa: E402
+import answer_form, as_read, bar_counts, breves, leave_out, places, playing_order, questions, rules  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -745,6 +745,8 @@ def report(out, text=None):
     if exp.get('systems_joined_by_hand'):
         L += ['', '## Systems put together by your answer (the page was read as separate systems there)', '']
         L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' for x in exp['systems_joined_by_hand']]
+    if answers.get('counts'):
+        L += ['', '## Systems whose number of bars you gave', '', *bar_counts.reported(answers['counts'], fused['systems'], exp.get('bar_lengths_to_check') or ())]
     if answers.get('lengths'):
         L += ['', '## Bars whose length you gave', '', *breves.reported(answers['lengths'], at, fused['systems']), *(f'- {x[0].upper()}{x[1:]}.' for x in as_read.told(fused, voices))]
     if exp.get('notes_by_hand'):
@@ -805,7 +807,8 @@ def report(out, text=None):
     blanks = questions.blanks_said(answers, voices) + [f'{x}. This was so before your answer too' for x in questions.clashes(answers, voices, stood=True)]
     L += ['', '## Staves you did not name', ''] + [f'- {x}' for x in blanks] if blanks else []
     L += ['', '## Layout notes', ''] + [f'- page {f["page"]}: {f["note"]}' for f in voices['flags']] or ['- none']
-    L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' for s in fused['systems'] for c in s['conflicts']]
+    how = bar_counts.how(fused['systems'])
+    L += [f'- page {s["page"]} system {s["system"] + 1}: {c}' + (how[places.slot(s)] if bar_counts.COUNTED.search(c) else '') for s in fused['systems'] for c in s['conflicts']]
     L += [f'- page {x["page"]} system {x["system"] + 1}: {questions.said_aside(x)}' for x in fused.get('set_aside') or []]
     open(os.path.join(out, 'out', 'report.md'), 'w').write('\n'.join(L) + '\n')
     print('report:', os.path.join(out, 'out', 'report.md'))

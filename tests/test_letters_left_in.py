@@ -17,7 +17,7 @@ def heard(tmp_path, monkeypatch, capsys, text, model=None):
 
 FORMS = [m.group(1) for m in re.finditer(r'(?m)^  (\S.*?)(?: {2,}|$)', answer.FORMS.split('The questions the user')[0]) if re.search(r'\b[A-Z]\b|NAME', m.group(1))]
 LINES = ['tempo N', 'tempo quarter = N', 'tempo = N', 'repeat A-B x2', 'repeat 3-6 xN', 'repeat 3-B x2', 'repeat 3-6 x N', 'after bar 3 go back to bar N, stop at bar 5', 'after bar 3 go back to bar 1, stop at bar M', 'after bar 3 go back to bar 1, after bar X go to bar Y',
-         'bar 4 is N bars of rest', 'before bar 4 rest N bars', 'S sings bars 1-2 only the Nth time', 'page P systems 1+2 are one system', 'page 1 systems A+B are one system', 'page 1 systems 1+B are one system',
+         'bar 4 is N bars of rest', 'page 1 system 2 has N bars', 'page 1 system 2 is two systems, the first has N staves', 'before bar 4 rest N bars', 'S sings bars 1-2 only the Nth time', 'page P systems 1+2 are one system', 'page 1 systems A+B are one system', 'page 1 systems 1+B are one system',
          'page P system 1 staff 1 is T', 'page 1 system S staff 1 is T', 'page 1 system 1 staff K is T', 'page 1 system 1 staff 1 is NAME', 'page 1 system 1 staff 1 bars 1-2 are NAME', 'page 1 system 1 staff 1 bars 1-M are T',
          'L1: NAME, A, T', 'L1: 1=S+NAME, 2=A, 3=T', 'bar 2: S, NAME, T', '第 P 頁第 1 系統第 1 行是 T', '第 1 頁第 S 系統第 1 行是 T', '第 1 頁第 1 系統第 K 行是 T']
 

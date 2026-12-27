@@ -11,7 +11,7 @@ NAME_HERE = 'NAME'          # what stands for a name in a line that says how to 
 _L = r'(?-i:[A-HJ-Z])(?!\w)'
 _LETTER = [re.compile('(?i)' + p) for p in (        # a letter where a number belongs. "staff S" is no such place: it can be the staff of S
     rf'\b(?:pages?|systems?|bars?|measures?|tempo)\s*[ =:]\s*({_L})', rf'\btempo\b[^\n=＝]*[=＝]\s*({_L})', rf'\bstaff\s+(?![SATBM])({_L})', rf'\brepeat\s+({_L})\s*[-–]', rf'\b(?:pages|systems|bars|measures|repeat)\s+\d+[-–+]({_L})',
-    rf'(?<=\d)\s*x\s?({_L})', rf'\b(?:is|rest)\s+({_L})\s+bars?\b', r'\b((?-i:N))th\s+time\b', rf'第\s*({_L})\s*(?:頁|個?系統|小節|行|次)')]
+    rf'(?<=\d)\s*x\s?({_L})', rf'\b(?:is|rest|has)\s+({_L})\s+(?:bars?|staves|staff)\b', r'\b((?-i:N))th\s+time\b', rf'第\s*({_L})\s*(?:頁|個?系統|小節|行|次)')]
 
 
 def stand_in(line):

@@ -11,8 +11,8 @@ import playing_order
 
 FILE = 'systems.json'
 KEPT = 'kept.json'
-BY_BAR = ('swaps', 'notes', 'rests', 'octaves', 'lengths')          # octaves: by system
-WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars of rest', octaves='the octave of a staff', lengths='how long a bar is', times='how often bars are played', jumps='a jump', endings='a first ending', only='bars sung only some of the times', left_out='bars left out')
+BY_BAR = ('swaps', 'notes', 'rests', 'octaves', 'lengths', 'counts')          # octaves, counts: by system
+WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars of rest', octaves='the octave of a staff', lengths='how long a bar is', counts='how many bars a system has', times='how often bars are played', jumps='a jump', endings='a first ending', only='bars sung only some of the times', left_out='bars left out')
 
 
 class Told(str):
@@ -113,7 +113,7 @@ def misfit(value, places, now, at):
         here = f'Page {page[1:]} has ' + (', '.join(f'system {x["number"]} ({staves(len(x["staves"]))}: {x["read"]})' for k, x in now.items() if x['number'] and k.startswith(page + '.')) or 'no systems') + ' now'
         if g is None:
             return f'there is no {said(s, at)} now. {here}'
-        n = len(value['staves']) if p == s and value.get('staves') else None
+        n = len(value['staves']) if p == s and type(value) is not int and value.get('staves') else None
         if n not in (None, len(g['staves'])) or s in at and len(at[s]['staves']) != len(g['staves']):
             return f'it was given for {staves(n or len(at[s]["staves"]))}, {said(s, now)} has {len(g["staves"])}. {here}'
         if s in at:
@@ -121,6 +121,8 @@ def misfit(value, places, now, at):
                 to = where_now(at[s], k, now, page)
                 if to != (s, k):
                     return (f'staff {k + 1} of what was {said(s, at)} is ' + (f'staff {to[1] + 1} of {said(to[0], now)}' if to else 'no staff') + f' now. {here}')
+        if type(value) is int and p == s and g['bars'] != value:           # "counts"
+            return f'no reading of the page has {value} bar{"s" * (value != 1)} there; that system has {g["bars"]} now'
         b = re.search(r'\.b(\d+)', p)
         if b and int(b.group(1)) >= g['bars']:
             return f'there is no {said(p, now)}: that system has {g["bars"]} bars now'

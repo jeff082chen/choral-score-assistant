@@ -442,7 +442,7 @@ def test_fuse_page_records_the_join_of_groups_in_its_decisions(tmp_path, monkeyp
     monkeypatch.setattr(fuse, 'read_homr', lambda work, page, staves: {})
     monkeypatch.setattr(fuse, 'group_systems', lambda img, staves: ([[0, 1], [2, 3]], img))
     monkeypatch.setattr(fuse, 'joined_groups', lambda groups, staves, b: ([[0, 1, 2, 3]], {(0, 1, 2, 3): [2, 2]}))
-    monkeypatch.setattr(fuse, 'system_columns', lambda idx, staves, A, H, b, made: ([(X0, 500), (500, X1)], False, None))
+    monkeypatch.setattr(fuse, 'system_columns', lambda idx, staves, A, H, b, made, count=None: ([(X0, 500), (500, X1)], False, None))
     systems = fuse.fuse_page(str(tmp_path), 1, sts, None, None)
     made = [d for d in decisions.collect(systems) if d['rule'] == 'join-groups']
     assert [(d['before'], d['after'], d['at']) for d in made] == [([[0, 1], [2, 3]], [2, 2], dict(page=1, system=0))]

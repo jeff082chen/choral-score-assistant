@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import answer_form, as_read, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, tempos, was_is
+import answer_form, as_read, bar_counts, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, tempos, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import NAME_HERE, as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of, stand_in, without_stand_ins  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -843,6 +843,8 @@ def done_now(job, work, fused, voices, answers, earlier):
     gone = leave_out.numbers(answers.get('order'), slots); gone = gone if gone - leave_out.numbers(earlier.get('order'), slots) else set()
     if not lengths and not notes and not gone:
         return []
+    if (answers.get('counts') or {}) != (earlier.get('counts') or {}):          # the bars are counted anew: the piece of now and the one to come do not have the same bars
+        return ['what this makes of the notes in the bars you named is not worked out here, for the bars of a system are counted anew with this answer: see report.md after the next run']
     if lengths:
         was = sys.argv
         with tempfile.TemporaryDirectory(dir=work) as d:
@@ -900,11 +902,12 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out.get('octaves') or {}, out.get('lengths') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out.get('octaves') or {}, out.get('lengths') or {}, out.get('counts') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of(); was = places.entries(out); earlier = copy.deepcopy(out)
     open_bad, said = without_stand_ins(a.said)
     aside_told, aside_bad, said = set_aside(said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
+    counted, said = bar_counts.take(said)          # laid down last: all else is said by the bars as they are now
     octave_told, octave_bad, said = octaves(said, fused, out)
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
     said, place_bad = playing_order.by_number(said, fused['systems'])          # the forms after this one take a bar by its number
@@ -923,7 +926,7 @@ def main():
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
     bar_told, bar_bad = aside_told + join_told + order_told + staff_told + bar_told, open_bad + aside_bad + join_bad + order_bad + staff_bad + bar_bad
     written, rest = written_out(said, voices); unasked = {}
-    if (written or bar_told or bar_bad) and not re.search(r'\w', rest):
+    if (written or bar_told or bar_bad or counted) and not re.search(r'\w', rest):
         # all of the answer is corrections written out: nothing is left for the model to read
         ans = dict(voices=[], renames=[], reading_options=out['reading_options'], settings={}, confirmed=False, unclear=[])
     else:
@@ -1031,6 +1034,8 @@ def main():
     # what was in force before and no longer comes about with this answer, or only one part of it without another
     was_undone = playing_order.undone(fused['systems'], earlier.get('order'), names)
     ans['unclear'] += [f'NOT APPLIED with this answer: {x}' for x in playing_order.undone(fused['systems'], out.get('order'), names) if x not in was_undone]
+    count_told, count_bad = bar_counts.lay_down(counted, fused['systems'], out)
+    placed += count_told; ans['unclear'] += ['NOT APPLIED: ' + b for b in count_bad]
     changes = was_is.lines(earlier, out, fused['systems'], voices)      # in the bar numbers the answer was given in
     anew = playing_order.rests_done(fused, out)          # the last thing done: every number above is one of the old count
     placed += [anew] if anew else []

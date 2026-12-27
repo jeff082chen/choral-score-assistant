@@ -803,6 +803,11 @@ A note is named by its bar, its place in the bar (rests are not counted) and the
 
 - `page 8 system 2 staff 3 sounds an octave lower`: or `sounds as written`.
 
+### How many bars a system has
+
+- `page 3 system 2 has 5 bars`: where another number was read. The bars after it are counted anew.
+- `page 3 system 2 has as many bars as read`: takes it back.
+
 ### Two systems that are one
 
 - `page 5 systems 1+2 are one system`: a staff was cut off from the system it belongs to. Say this before anything else about that page: its systems and bars are counted anew afterwards.
