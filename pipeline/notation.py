@@ -198,6 +198,7 @@ def write(path, title, names, bars, per_voice, fused, voices, tempo=None, dynami
     dynamics: {(voice, bar index): [(onset, mark)]} when they were read; jumps: the D.S. / D.C. the user wrote out
     (playing_order.said_order)"""
     at_start, at_end = jump_signs(jumps)
+    kept = [(i, b) for i, b in enumerate(bars) if not b.get('left_out')]          # the others are not written, and these keep their numbers
     where = clefs(fused, voices)
     si_of = {(s['page'], s['system']): i for i, s in enumerate(fused['systems'])}
     x = ['<?xml version="1.0" encoding="UTF-8"?>',
@@ -210,16 +211,16 @@ def write(path, title, names, bars, per_voice, fused, voices, tempo=None, dynami
         x.append(f'<part id="P{k + 1}">')
         state = dict(ties={}); key = metre = clef = None; t0 = F(0)
         base = v.rstrip('0123456789')
-        for i, b in enumerate(bars):
+        for j, (i, b) in enumerate(kept):
             x.append(f'<measure number="{i + 1}">')
             si = si_of.get((b['page'], b['system']))
-            if i and (b['page'], b['system']) != (bars[i - 1]['page'], bars[i - 1]['system']):
+            if j and (b['page'], b['system']) != (kept[j - 1][1]['page'], kept[j - 1][1]['system']):
                 x.append('<print new-system="yes"/>')
-            opens, closes = endings(bars, i)
+            opens, closes = endings([y for _, y in kept], j)
             if b.get('repeat_start') or opens:
                 x.append('<barline location="left">' + ('<bar-style>heavy-light</bar-style>' if b.get('repeat_start') else '') + opens
                          + ('<repeat direction="forward"/>' if b.get('repeat_start') else '') + '</barline>')
-            a = ['<divisions>%d</divisions>' % DIV] if not i else []
+            a = ['<divisions>%d</divisions>' % DIV] if not j else []
             if (b.get('key') or 0) != key:
                 key = b.get('key') or 0; a.append(f'<key><fifths>{key}</fifths></key>')
             if b.get('metre') and b['metre'] != metre:
@@ -230,7 +231,7 @@ def write(path, title, names, bars, per_voice, fused, voices, tempo=None, dynami
                 a.append(f'<clef><sign>{c[0]}</sign><line>{c[1]}</line>' + (f'<clef-octave-change>{c[2]}</clef-octave-change>' if c[2] else '') + '</clef>')
             if a:
                 x.append('<attributes>' + ''.join(a) + '</attributes>')
-            if not i and tempo:
+            if not j and tempo:
                 x.append(f'<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>{int(tempo)}</per-minute>'
                          f'</metronome></direction-type><sound tempo="{int(tempo)}"/></direction>')
             x += at_start.get(i, [])

@@ -498,6 +498,13 @@ register('repeat-on-its-own',
          thresholds=[], reads=[], evidence=['page-text'], makes='prompt', follows=['direction-order'], informs=True,
          words=[('seen', (r'repeat(?:ing)?\s+individually', r'repeat\s+until\s+line\s+ends', r'iterari\s+\W?ad\s+lib'), WORDS_SEEN),
                 ('not seen', (r'repeat(?:ing)?\s+independently', r'repeat\s+in\s+(?:your\s+)?own\s+time'), USAGE)])
+register('ossia-read',
+         'the word "Ossia" in a system or right over it is pointed out: two versions of some bars may be printed one behind the other, and then the files play both. Which of '
+         'them is to be sung is the user\'s to say, and which bars are the other version is not worked out: no line to copy is given. A word farther over the staff than the staff '
+         'is high belongs to a staff that stands apart and is no part of the piece. (Of the development scores one prints it over bars in the line, at two places, and the word was read '
+         'at one of them; another prints it at a staff apart. The rule was made after both had been seen, and was not tested on others)',
+         thresholds=[], reads=[], evidence=['page-text', 'image:staves', 'extents'], makes='prompt', follows=['direction-order'], informs=True,
+         words=[('seen', (r'ossia',), WORDS_SEEN)])
 register('sign-read',
          'the bar a D.S. goes back to is put into the answer to copy where Audiveris read one sign (segno) in the piece, over a bar that is not behind the jump, and the '
          'question shows the place it was read at. With none, with two or more, or with one over no bar, the user fills it in. Without an answer nothing is changed. '

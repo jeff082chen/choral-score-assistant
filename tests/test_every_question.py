@@ -4,7 +4,7 @@ them in one piece. A rule that is registered as one that asks and has no such ca
 import ast, glob, json, os, re, sys
 import cv2, numpy as np, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(HERE, '..', 'pipeline'); sys.path[:0] = [PIPE, HERE]
-import free_repeats, names_over, playing_order as P, questions, rules  # noqa: E402
+import free_repeats, leave_out, names_over, playing_order as P, questions, rules  # noqa: E402
 from test_playing_order import line  # noqa: E402
 
 TOPS = (400, 1000)
@@ -51,7 +51,7 @@ class Piece:
                 self.directions.append(d)
 
     def printed(self, w):
-        out = P.printed(w, self.systems) + names_over.printed(w, self.systems) + free_repeats.printed(w, self.systems); have = {d['kind'] for d in out}
+        out = P.printed(w, self.systems) + names_over.printed(w, self.systems) + free_repeats.printed(w, self.systems) + leave_out.printed(w, self.systems); have = {d['kind'] for d in out}
         return out + [d for d in P.verses(w, self.systems) if 'verses' not in have]
 
     def ask(self, tmp_path, monkeypatch):
@@ -182,6 +182,7 @@ CASES = {
     'direction-order': (jump, '"D.S. al Fine"'),
     'count-left-open': (lambda p, n: p.words(n, line('can be repeated as many times as desired', 100, 1400)), 'Words that leave open how often something is repeated were read'),
     'repeat-on-its-own': (lambda p, n: p.words(n, line('enter and repeat individually', 100, 1400)), 'Words that tell each singer or group to repeat for itself were read'),
+    'ossia-read': (lambda p, n: p.words(n, line('Ossia', 320, 370, 10)), 'The word for another version of some bars was read'),
     'sign-read': (sign, 'The sign (\U0001d10b) was read over bar'),
     'fine-again': (fine, 'Fine: page'),
     'direction-only': (only, '"2nd time only"'),

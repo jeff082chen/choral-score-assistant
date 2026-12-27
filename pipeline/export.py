@@ -21,7 +21,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
-import free_repeats, grace_places, playing_order, rules  # noqa: E402
+import free_repeats, grace_places, leave_out, playing_order, rules  # noqa: E402
 from playing_order import first_endings  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -281,6 +281,7 @@ def build(fused, voices, default_tempo, said=None):
         put_rests_in(systems, bars, [*per_voice.values(), *accomp.values()], tempo_marks)
     playing_order.repeats_set(bars, said)
     first_endings(bars, said)
+    leave_out.mark(bars, [*per_voice.values(), *accomp.values()], said)
     return bars, per_voice, tempo_marks, accomp
 
 
@@ -1179,7 +1180,8 @@ def main():
     left += playing_order.verses_open(voices.get('directions'), fused['systems'], voices, questions.repeats_read(fused['systems']), answers.get('order'))
     left += free_repeats.open_(voices.get('directions'), fused['systems'], questions.repeats_read(fused['systems']), answers.get('order'))[0]
     if left or any(said_order.values()) or order_notes or order_cut:
-        rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.endings_not_done(bars, said_order) + playing_order.not_done(order, said_order) + off_notes,
+        rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.endings_not_done(bars, said_order) + playing_order.not_done(order, said_order) + leave_out.not_done(bars, said_order) + off_notes,
+                                    **({'left_out': [dict(first=a + 1, last=b + 1) for a, b in leave_out.runs(i for i, x in enumerate(bars) if x.get('left_out'))]} if any(x.get('left_out') for x in bars) else {}),
                                     **({'only': [dict(voices=x['voices'], first=x['from'] + 1, last=x['to'] + 1, times=playing_order.said_times(x['times'])) for x in said_order['only']]} if said_order['only'] else {}),
                                     repeats_after_a_jump=sorted({'taken' if j['repeats'] else 'not taken (the convention)' for j in said_order['jumps']}),
                                     printed_not_followed=[dict(page=d['page'], text=d['text']) for d in left],

@@ -8,6 +8,7 @@ What the user says is kept in answers.json "order", by places of the pages, whic
    "endings": [{"from": "p5.s0.b3", "to": "p6.s1.b1"}],         the first ending of the repeat that ends with bar "to"; "from" null: it has none
   "only": [{"from": "p2.s0.b0", "to": "p2.s1.b0", "voices": ["S"], "times": [2]}]}     bars these voices sing only some of the times
                                                                 they are played ("last" for the last time); in the others they rest (resting)
+  "left_out": bars played in no file (leave_out.py)
 
 Also here: the bars of rest the user puts in where one sign stands for several bars (a thick line with a number), and with
 them the number every bar is counted by (numbers). answers.json "rests", by the place of a bar read from the page:
@@ -355,16 +356,16 @@ def rests_asked(voices, systems, rests):
 
 
 def said_order(order, systems):
-    """answers.json "order" as indices of the bars -> (dict(times=[(first, last, times)], jumps=[...], endings=[(first or None, last)], only=[dict(from, to, voices, times)]),
+    """answers.json "order" as indices of the bars -> (dict(times=[(first, last, times)], jumps=[...], endings=[(first or None, last)], only=[dict(from, to, voices, times)], left_out=[(first, last)]),
     [what no longer fits the bars as they are read now])"""
-    at = {k: i for i, k in enumerate(slots(systems))}; bad = []; said = dict(times=[], jumps=[], endings=[], only=[])
+    at = {k: i for i, k in enumerate(slots(systems))}; bad = []; said = dict(times=[], jumps=[], endings=[], only=[], left_out=[])
     signs = {}          # the bar that is the sign of a rest -> the last bar of that rest
     for s in systems:
         for c in s.get('rests') or {}:
             sign = put_in(s, c)[2]; place = f'p{s["page"]}.s{s["system"]}.b{c}'
             if sign:
                 signs[place] = f'{place}>{sign - 1}' if sign > 1 else place
-    for kind in ('times', 'jumps', 'endings', 'only'):
+    for kind in ('times', 'jumps', 'endings', 'only', 'left_out'):
         for x in (order or {}).get(kind) or []:
             keys = {k: v for k, v in x.items() if k not in ('times', 'repeats', 'voices') and v}
             for k in ('after' if kind == 'jumps' else 'to', 'stop', 'coda_from'):      # what ends with the sign of a rest ends with its last bar
@@ -377,6 +378,8 @@ def said_order(order, systems):
                 said['times'].append((at[keys['from']], at[keys['to']], x['times']))
             elif kind == 'only':
                 said['only'].append(dict(x, **{k: at[v] for k, v in keys.items()}))
+            elif kind == 'left_out':
+                said['left_out'].append((at[keys['from']], at[keys['to']]))
             elif kind == 'endings':
                 said['endings'].append((at[keys['from']] if 'from' in keys else None, at[keys['to']]))
             else:
@@ -546,7 +549,8 @@ def bar_order(bars, said=None, cut=None):
     bar it goes back to, repeats are not taken again and first endings are left out (the convention), unless the user
     says so. The convention holds up to the bar jumped from, or to the coda: what comes after is new.
     An order that takes more steps than it can need goes round in a circle: it is stopped there, and cut (a list) gets
-    the index of the bar it stopped at"""
+    the index of the bar it stopped at.
+    The bars the user leaves out (leave_out.mark) are passed over every time"""
     jumps = list((said or {}).get('jumps') or [])
     order, i, start, played = [], 0, 0, collections.Counter()
     now, free = None, True          # the jump under way; whether repeats are taken
@@ -587,7 +591,7 @@ def bar_order(bars, said=None, cut=None):
                 played.clear()
             continue
         i += 1
-    return order
+    return [i for i in order if not bars[i].get('left_out')]
 
 
 def not_done(order, said):

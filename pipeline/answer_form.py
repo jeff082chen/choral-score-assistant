@@ -80,7 +80,8 @@ ORDER = {
     'jumps': (_made(dict(after=_place, to=_place), {**{k: _or_none(_place) for k in ('stop', 'coda_from', 'coda_to')}, 'repeats': _flag}), '{"after": "p5.s0.b2", "to": "p3.s0.b0"}'),
     'endings': (_made({'from': _or_none(_place), 'to': _place}), '{"from": "p5.s0.b3", "to": "p6.s1.b1"}'),
     'only': (_made({'from': _place, 'to': _place, 'voices': _list(_text()), 'times': _list(lambda n: n == 'last' or _whole(1)(n))}),
-             '{"from": "p2.s0.b0", "to": "p2.s1.b0", "voices": ["S"], "times": [2]}')}
+             '{"from": "p2.s0.b0", "to": "p2.s1.b0", "voices": ["S"], "times": [2]}'),
+    'left_out': (_made({'from': _place, 'to': _place}), '{"from": "p1.s1.b2", "to": "p1.s1.b3"}')}
 
 
 def empty(v):

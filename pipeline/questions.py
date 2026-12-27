@@ -34,7 +34,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr, rules
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, breves, free_repeats, names_over, places, playing_order, staff_hints  # noqa: E402
+import answer_form, breves, free_repeats, leave_out, names_over, places, playing_order, staff_hints  # noqa: E402
 from said import NAME_HERE, stand_in  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
@@ -419,6 +419,7 @@ def find(fused, voices, answers, tops=None):
         qs += playing_order.verses_asked(playing_order.verses_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
         qs += playing_order.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
         qs += free_repeats.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
+        qs += leave_out.asked(voices['directions'], systems, answers.get('order'))
     return qs
 
 
@@ -626,7 +627,8 @@ def asked_as(q, s, ids):
 # what only informs is not known to be right, so nothing in it can be copied as an answer: how to say it, with letters for the numbers
 IN_LETTERS = {'system-cut-doubt': 'Please look which staves belong together on this page. If they are right, there is nothing to do. If two of the systems counted here are one, say so in the form '
                          '"page P systems A+B are one system", with the numbers you see for the letters. If staves are missing or the page is cut off at the left, scanning it again is the surest way.',
-              'repeat-on-its-own': 'There is nothing to answer.'}
+              'repeat-on-its-own': 'There is nothing to answer.',
+              'ossia-read': 'If you want one version only, look on the page which bars are the other one, and write "leave out bars A-B", with their numbers for the letters.'}
 
 
 def told_apart(x):
@@ -766,6 +768,7 @@ What was read stays as it is, and is done as the question says. A staff left as 
 - `after bar 72 no jump`: takes one back.
 - `bars 36-45 are the first ending`: these bars are left out the last time a repeat is played.
 - `bars 36-45 are no first ending`: none are.
+- `leave out bars 6-7`: these bars are not played at all; `do not leave out bars 6-7` takes it back.
 
 ### Bars of rest
 

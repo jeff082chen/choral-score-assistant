@@ -182,5 +182,5 @@ def test_only_a_prompt_can_be_one_that_informs():
     for bad in (dict(makes='layout', informs=True), dict(makes='prompt', informs='yes')):
         with pytest.raises(ValueError, match='only a prompt'):
             rules.register('test-informs', **more, **bad)
-    assert [n for n, r in rules.REGISTRY.items() if r.informs] == ['repeat-on-its-own', 'system-cut-doubt']
+    assert [n for n, r in rules.REGISTRY.items() if r.informs] == ['repeat-on-its-own', 'ossia-read', 'system-cut-doubt']
     assert rules.informs(dict(rule='system-cut-doubt')) and not rules.informs(dict(rule='solo-before')) and not rules.informs(dict(kind='x'))

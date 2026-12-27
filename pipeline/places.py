@@ -12,7 +12,7 @@ import playing_order
 FILE = 'systems.json'
 KEPT = 'kept.json'
 BY_BAR = ('swaps', 'notes', 'rests', 'octaves', 'lengths')          # octaves: by system
-WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars of rest', octaves='the octave of a staff', lengths='how long a bar is', times='how often bars are played', jumps='a jump', endings='a first ending', only='bars sung only some of the times')
+WHAT = dict(swaps='lines that cross', notes='notes written by hand', rests='bars of rest', octaves='the octave of a staff', lengths='how long a bar is', times='how often bars are played', jumps='a jump', endings='a first ending', only='bars sung only some of the times', left_out='bars left out')
 
 
 class Told(str):

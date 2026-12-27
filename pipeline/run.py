@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, breves, places, playing_order, questions, rules  # noqa: E402
+import answer_form, breves, leave_out, places, playing_order, questions, rules  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -749,6 +749,7 @@ def report(out, text=None):
         L += ['', '## Playing order', '', f'The bars are played in this order: {x["bars"]}.' + (f' Repeats after a jump: {"; ".join(x["repeats_after_a_jump"])}.' if x['repeats_after_a_jump'] else '')]
         L += [f'- NOT FINISHED: {order_stopped(x["stopped_at"])}'] if x.get('stopped_at') else []
         L += [f'- NOT APPLIED: {n}' for n in x['not_applied']]
+        L += [f'- {leave_out.named(o["first"] - 1, o["last"] - 1)}: left out as you said, of every MIDI and sound file and of the score file (score.musicxml); the other bars keep their numbers' for o in x.get('left_out') or []]
         L += [f'- {", ".join(o["voices"])}: bar{"s" * (o["last"] > o["first"])} {playing_order.spans(range(o["first"] - 1, o["last"]))} {"are" if o["last"] > o["first"] else "is"} sung only {o["times"]} they are played, in the MIDI and the sound. The score file (score.musicxml) prints them once, as the page does, and does not say so'
               for o in x.get('only') or []]
         L += [f'- page {d["page"]}: "{d["text"]}" is printed and not followed' for d in x['printed_not_followed']]

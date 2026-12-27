@@ -3,7 +3,7 @@ before and after and what the pages were read as, by the same functions the late
 from what the answer was understood as: so an entry that says other than the user meant shows here."""
 import re
 from fractions import Fraction as F
-import breves, places, playing_order, questions
+import breves, leave_out, places, playing_order, questions
 
 ROLES = dict(k='keyboard', i='instrument', s='skip', v='voice')
 KINDS = dict(swaps='lines that cross', notes='notes written by hand')
@@ -100,6 +100,10 @@ def of_order(before, after, systems):
 
     def times(o):
         return {(v, i): 'only ' + playing_order.said_times(x['times']) for x in o.get('only') or [] if x['from'] in at and x['to'] in at for v in x['voices'] for i in range(n(x['from']), n(x['to']) + 1)}
+    gone = lambda o: {i for x in o.get('left_out') or [] if x['from'] in at and x['to'] in at for i in range(n(x['from']), n(x['to']) + 1)}
+    old, new = gone(a), gone(b)
+    for these, was, now in ((new - old, 'played', 'left out'), (old - new, 'left out', 'played')):
+        out += [f'{leave_out.named(x, y)}: {was} -> {now}' for x, y in leave_out.runs(i - 1 for i in these)]
     old, new = times(a), times(b)
     for v in dict.fromkeys(v for v, _ in [*old, *new]):
         got = [(i, old.get((v, i), 'every time'), new.get((v, i), 'every time')) for w, i in sorted({*old, *new}) if w == v and old.get((v, i)) != new.get((v, i))]
