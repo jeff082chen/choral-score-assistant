@@ -481,6 +481,12 @@ register('direction-order',
                 ('jumps', (r'd\s?[.,]\s?s\b\.?', r'ds\.?', r'dal\s+segno', r'd\s?[.,]\s?c\b\.?', r'dc\.?', r'da\s+capo'), 'the usual terms of notation and their abbreviations; only together with al Fine or al Coda, since notes are read as "dS"'),
                 ('jumps, first letter lost', (r'[cs]\s?\.',), WORDS_SEEN + ': "D.C. al Fine" read as "C. al Fine" (1 score); only together with al Fine or al Coda'),
                 ('jumps, written out', (r'da\s+capo', r'dal\s+segno'), WORDS_SEEN + ': "Da Capo" with nothing read of where it ends (1 score)')])
+register('sign-read',
+         'the bar a D.S. goes back to is put into the answer to copy where Audiveris read one sign (segno) in the piece, over a bar that is not behind the jump, and the '
+         'question shows the place it was read at. With none, with two or more, or with one over no bar, the user fills it in. Without an answer nothing is changed. '
+         '(On the development scores 2 signs in 2 scores, both read, both at the right bar, and in all the pieces none read where there is none; one person looked at the '
+         'pages. So few say nothing about how many are read in general. Its reading of the coda sign is not used: all 85 of them were rehearsal marks in a frame or numbers of a tempo)',
+         thresholds=[], reads=['audiveris'], evidence=['extents', 'answers'], makes='prompt')
 register('direction-only',
          'words over a staff such as "2nd time only" say that its voice sings there some of the times only, while the files sing it every time: they are put to '
          'the user with an answer to copy, and without an answer nothing is changed. Words of one direction stand on one line and belong to the first staff down the page. '

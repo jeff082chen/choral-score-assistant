@@ -11,7 +11,8 @@ Evidence, all from the page image through OCR (tesseract) and from the layout:
 - a system with the same staves as the system before keeps the same voices in the same order; when the number of
   voice staves changes and nothing is printed, voices are matched in order by clef, and the system is flagged.
 """
-import argparse, collections, csv, io, json, os, re, statistics, sys
+import argparse, collections, csv, glob, io, json, os, re, statistics, sys, zipfile
+import xml.etree.ElementTree as ET
 os.environ.setdefault('OMP_THREAD_LIMIT', '1')      # see run.py: one thread per tesseract call
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -572,7 +573,27 @@ def analyse(job_path, fused, lang='eng'):
                          text_above=' '.join(w[0] for w in sorted(above, key=lambda w: w[2]) if w[1] >= 50)[:200]))
     os.makedirs(os.path.dirname(mpath), exist_ok=True)
     dump_atomic(margins, mpath, ensure_ascii=False)
-    return info, playing_order.printed(words_by_page, systems) + names_over.printed(words_by_page, systems)
+    directions = playing_order.printed(words_by_page, systems)
+    if rules.on('sign-read') and any(d['kind'] == 'jump' and d['to'] == 'sign' for d in directions):
+        directions += playing_order.signs({p: sign_boxes(work, p) for p in words_by_page}, systems)
+    return info, directions + names_over.printed(words_by_page, systems)
+
+
+def sign_boxes(work, page):
+    """the signs a D.S. goes back to that Audiveris read on a page -> [(x0, y0, x1, y1)] in the pixels of the image the bars are measured on: of
+    a page that was straightened only its reading of the straightened image is taken"""
+    kind = 'audiveris-rect' if os.path.exists(os.path.join(work, 'rect', f'p-{page:03d}.png')) else 'audiveris'
+    out = []
+    for book in sorted(glob.glob(os.path.join(work, 'omr', kind, f'p-{page:03d}', '*.omr'))):
+        with zipfile.ZipFile(book) as z:
+            for name in z.namelist():
+                if re.fullmatch(r'sheet#\d+/sheet#\d+\.xml', name):
+                    for e in ET.fromstring(z.read(name)).iter():
+                        b = e.find('bounds') if e.get('shape') == 'SEGNO' else None
+                        if b is not None:
+                            x, y, w, h = (int(b.get(k)) for k in 'xywh')
+                            out.append((x, y, x + w, y + h))
+    return out
 
 
 def assign(fused, info):

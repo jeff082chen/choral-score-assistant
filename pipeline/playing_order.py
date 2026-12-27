@@ -879,7 +879,18 @@ def printed(words_by_page, systems):
                           and max(v[2] - w[4], w[2] - v[4]) < rules.value('direction-order', 'alone') * h]
                 here = _over(w, systems, page)
                 if here and not beside:
-                    out.append(dict(kind='fine', page=page, text='Fine', system=here[0], col=here[1]))
+                    out.append(dict(kind='fine', page=page, text='Fine', system=here[0], col=here[1], box=[round(v) for v in w[2:6]]))
+    return out
+
+
+def signs(boxes_by_page, systems):
+    """the signs (segno) Audiveris read: {page: [(x0, y0, x1, y1)]} -> [dict(kind 'sign', page, text, box | system, col)], each at the bar it
+    stands over; without system and col where it stands over none (rules: sign-read)"""
+    out = []
+    for page, boxes in sorted(boxes_by_page.items()):
+        for box in sorted(boxes, key=lambda b: (b[1], b[0])):
+            here = _over((None, None, *box), systems, page)
+            out.append(dict(kind='sign', page=page, text='\U0001d10b', box=list(box), **(dict(system=here[0], col=here[1]) if here else {})))
     return out
 
 
@@ -990,16 +1001,24 @@ def asked(directions, systems, repeats, order):
         fine = [f for f in directions if f['kind'] == 'fine']
         # a jump is taken at the end of a line of music; words that end before its last bar were set to the left of where they hold
         at_end = bar and d['col'] == systems[d['system']]['ncol'] - 1; first = str(bar) if at_end else 'A'
-        back = '1' if d['to'] == 'start' else 'N'
+        sign = [f for f in directions if f['kind'] == 'sign'] if d['to'] == 'sign' else []
+        # one sign, over a bar, and before the jump: else which bar it is stays for the user to say
+        known = len(sign) == 1 and where(sign[0]) and (not bar or where(sign[0]) <= bar)
+        back = '1' if d['to'] == 'start' else str(where(sign[0])) if known else 'N'
         end = str(where(fine[0])) if len(fine) == 1 else 'M'
         here = [f'"{d["text"]}" is printed' + (f' over bar {bar}' if bar else '') + '.', 'The files play the bars in the order they are printed and do not jump.',
+                *[f'The sign (\U0001d10b) was read ' + (f'over bar {where(f)} (page {f["page"]}).' if where(f) else f'on page {f["page"]}, over no bar.') for f in sign],
                 *([f'"Fine" was read over bar {where(f)} (page {f["page"]}).' for f in fine] if d['then'] != 'coda' else []), *(['Where it ends was not read.'] if d['then'] is None else [])]
         answer = f'after bar {first} go back to bar {back}, ' + (f'stop at bar {end}' if d['then'] != 'coda' else 'after bar X go to bar Y')
         letters = [*([] if at_end else [('A', 'the last bar before it goes back (please look on the page)' if bar else 'the bar it stands at')]), *([('N', 'the bar of the sign it goes back to')] if back == 'N' else []),
                    *([('M', 'the bar where Fine stands')] if d['then'] == 'fine' and end == 'M' else [('M', 'the bar where it ends then (where Fine stands, or the last bar)')] if d['then'] is None and end == 'M' else []),
                    *([('X', 'the last bar before the coda is taken'), ('Y', 'the first bar of the coda')] if d['then'] == 'coda' else [])]
+        # where the program read what stands in the line, to be compared with the page
+        looks = [dict(name=f'{name}: page {f["page"]}, bar {where(f)}', page=f['page'], box=f['box']) for name, fs in (('The sign', sign), ('Fine', fine if d['then'] != 'coda' else [])) for f in fs if where(f) and f.get('box')] if known else []
+        if looks:
+            here.append('The program read these places; the pictures show each of them. Please compare them with the page.')
         after = 'After the jump repeats are not taken again and first endings are left out; write "with repeats" behind it if they are taken.'; none = 'If the files should not jump, no answer is needed.'
-        qs.append(dict(kind='playing order', system=si, page=d['page'], above=True,
+        qs.append(dict(kind='playing order', system=si, page=d['page'], above=True, **(dict(looks=looks) if looks else {}),
                        note=f'{" ".join(here)} To follow it, answer "{answer}"' + ''.join((' and ' if k == 'Y' else ', with ' if k in 'AN' else ', ') + f'{k} {v}' for k, v in letters) + f'. {after} {none} {COUNTED}',
                        parts=parts('Should the files follow this jump?', here, [answer], [*(f'{k}: {v}.' for k, v in letters), after, none], whole=not letters)))
     return qs

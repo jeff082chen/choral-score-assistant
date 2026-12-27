@@ -637,7 +637,7 @@ def shown(q, s, ids):
     """the three blocks of a question, always in this order: what is asked; what was read in this score, with the picture; the line to fill in"""
     p = asked_as(q, s, ids); p['copy'] = [x for x in p['copy'] if not stand_in(x)]      # a line that still wants a name or a number is not one to copy
     return ['### Question', '', p['ask'], '', '### This score', '', *(f'- {x}' for x in p['here']), *([f'- {COPY}'] if p['copy'] else []), '', *(['```text', *p['copy'], '```', ''] if p['copy'] else []), f'![]({q["image"]})', '',
-            '### Answer', '', *(['```text', *p['lines'], '```', ''] if p['lines'] else []), *(f'- {x}' for x in p['filling']), f'- {HOW}', '']
+            *(x for l in q.get('looks') or [] for x in (f'{l["name"]}:', '', f'![]({l["image"]})', '')), '### Answer', '', *(['```text', *p['lines'], '```', ''] if p['lines'] else []), *(f'- {x}' for x in p['filling']), f'- {HOW}', '']
 
 
 def clef_ends(work, systems, at):
@@ -652,6 +652,18 @@ def clef_ends(work, systems, at):
         head = np.full((44, 900, 3), 255, np.uint8); cv2.putText(head, f'page {s["page"]} system {number[si]} staff {k + 1}', (10, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 2)
         rows += [head, crop]
     return np.vstack(rows)
+
+
+def place_shown(work, systems, look):
+    """a place read on a page (look: page, box in the pixels the bars are measured on), framed, with the staff under it"""
+    import cv2
+    page = os.path.join(work, 'rect', f'p-{look["page"]:03d}.png')
+    img = cv2.imread(page if os.path.exists(page) else os.path.join(work, 'pages', f'p-{look["page"]:03d}.png'))
+    x0, y0, x1, y1 = (int(v) for v in look['box'])
+    st = min((s['staves'][0] for s in systems if s['page'] == look['page'] and s['staves'][0]['bottom'] > y1), key=lambda st: st['top']); sp = st['spacing']
+    cv2.rectangle(img, (int(x0 - .6 * sp), int(y0 - .6 * sp)), (int(x1 + .6 * sp), int(y1 + .6 * sp)), (0, 0, 220), max(2, int(sp / 8)))
+    crop = img[max(0, int(y0 - 3 * sp)):int(st['bottom'] + 3 * sp), max(0, int(x0 - 16 * sp)):int(x1 + 24 * sp)]; k = min(1.0, 900 / crop.shape[1])
+    return cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
 
 
 TITLE = 'Questions before the run goes on'
@@ -794,6 +806,8 @@ def main():
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         if q in notices:
             continue
+        for i, l in enumerate(q.get('looks') or [], 1):
+            l['image'] = f'questions/q{n}-{i}.png'; cv2.imwrite(os.path.join(out, l['image']), place_shown(work, fused['systems'], l))
         L += [f'## {n}. {q["kind"]}: page {q["page"]}, system {s["system"] + 1}', '', *shown(q, s, ids)]
     L = [f'# {TITLE}', '', *top(len(asked)), '', *L, *look_at(notices), *what_was_read(fused, voices, plines), *how_to_answer(load_answers(a.job))]
     open(os.path.join(out, 'questions.md'), 'w').write('\n'.join(laid_out(L)) + '\n')

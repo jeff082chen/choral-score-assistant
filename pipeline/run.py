@@ -118,7 +118,7 @@ IO = {
     'fuse': (['work/omr', 'work/staves.json', 'work/page_info.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
              ['work/fused.json', 'work/decisions.json', 'work/systems.json'], ('CSA_TESSDATA',)),
     'percussion': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'answers.json', 'job.json'], ['work/percussion.json'], ('CSA_TESSDATA',)),
-    'voices': (['work/fused.json', 'work/pages', 'work/rect', 'work/page_info.json', 'answers.json', 'job.json'],
+    'voices': (['work/fused.json', 'work/omr', 'work/pages', 'work/rect', 'work/page_info.json', 'answers.json', 'job.json'],
                ['work/voices.json'], ('CSA_TESSDATA',)),
     'questions': (['work/fused.json', 'work/voices.json', 'work/percussion.json', 'work/pages', 'work/rect', 'answers.json', 'job.json'],
                   ['work/questions.json', 'out/questions.md', 'out/questions']),
