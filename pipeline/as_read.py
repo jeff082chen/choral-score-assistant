@@ -157,7 +157,7 @@ def ties(fused, voices, ns=None):
     """what became of the notes held over the bar lines of a bar whose length the user gave -> sentences"""
     by = collections.defaultdict(list)
     for what, n, on, note, was, now, v, to in elsewhere(fused, voices):
-        near = {n - 1} if what in ('anew', 'held') else {was} if what == 'home' else set(range(n, max(x for x in (n, was, now) if x) + 1))
+        near = {n - 1} if what in ('anew', 'held') else {was} if what == 'home' else set(range(n, max(x for x in (n, was, now) if x is not None) + 1))
         if ns is None or near & set(ns):
             by[what, n, on, was, now, note, to].append(v)
     out = []

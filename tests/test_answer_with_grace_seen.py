@@ -92,6 +92,12 @@ def test_a_note_that_is_there_only_before_or_only_now_is_told(monkeypatch, was, 
     assert as_read.ties({}, {}) == ['S: C4 of bar 5 (beat 2) is not as it was read'] == as_read.ties({}, {}, {5}) and as_read.ties({}, {}, {4}) == []
 
 
+@pytest.mark.parametrize('was, now', [(None, 1), (1, None)])
+def test_the_same_in_the_first_bar(monkeypatch, was, now):
+    monkeypatch.setattr(as_read, 'elsewhere', lambda *a: [('other', 1, 0, 'C4', was, now, 'S', now and (now, 2))])
+    assert as_read.ties({}, {}, {1}) == ['S: C4 of bar 1 (beat 1) is not as it was read'] and as_read.ties({}, {}, {2}) == []
+
+
 @pytest.fixture
 def folder(tmp_path):
     _piece(tmp_path); run.report(str(tmp_path)); return tmp_path, tmp_path / 'out' / 'report.md'
