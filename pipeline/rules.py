@@ -300,7 +300,8 @@ register('grace-both',
 register('rest-length',
          'a bar in which every part rests, in a system that shows no length, is as long as the bars of the system before, or else as its time signature says, or else as its whole rests. The time signature is the one Audiveris read; '
          'only without one is it the one homr writes, which is worked out from the lengths of homr\'s own bars and not read on the page. (The order is a matter of principle. On the development pieces it changed '
-         '2 of the 21 such bars with a signature Audiveris read, both from wrong to right; they are one passage printed in two scores, so one example)',
+         '2 of the 21 such bars with a signature Audiveris read, both from wrong to right; they are one passage printed in two scores, so one example. No evidence apart from the development scores: '
+         'the scores held back have too few places to tell. Should a page show, once, that a signature read made a right length wrong, the order goes back to what it was)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['other-systems', 'time-signature', 'length'], makes='length')
 register('breve',
          'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
