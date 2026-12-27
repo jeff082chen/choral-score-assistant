@@ -190,6 +190,7 @@ def test_the_staves_whose_notes_do_not_end_with_the_bar_are_named():
     three, four = bar(ev(1, 2)), bar(ev(2, 2)); s = piece((three, four, bar(ev(2, 2), a=ev(2, 1)), bar(ev(4, rest=True)), bar([], []))); told, _, _ = B.take('bar 1 is 3 beats long', s, {})
     assert told == ['bar 1: 3 beats long. NOTE: in bar 1 (staff 2 from the top) the notes that were read do not end where the bar ends now: please look at them on the page']          # one reading of staff 3 does
     at = B.playing_order.slots(s); assert B.reported({'p1.s0.b0': 3}, at, s)[1].startswith('- In bar 1 (staff 2-3 from the top) the notes')                                  # the fusion kept the other one
+    silent = piece((bar(ev(1, rest=True), a=ev(2), events=ev(2)),)); assert B.unfilled([1], silent, {'p1.s0.b0': 1}) == ''          # a rest that fills the bar is a reading too (scores 068)
     assert B.unfilled([1], piece((HOLDS, bar(ev(8)))), {'p1.s0.b0': 8}) == ''        # a whole note in a bar of eight has its own words
 
 

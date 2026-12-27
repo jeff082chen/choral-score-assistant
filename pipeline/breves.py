@@ -83,8 +83,8 @@ def unfilled(ns, systems, lengths, kept=False):
     for n in [n for n in ns if n in at]:
         s, c = at[n]; L = F(lengths[slots[n - 1]]); ks = []
         for k, st in enumerate(s.get('staves') or []):
-            b = st['bars'][c] if c < len(st.get('bars') or []) else None; read = [] if b is None else [r for r in (BAR.adopted(b), *(() if kept else (BAR.reading(b, 'homr'), BAR.reading(b, 'audiveris')))) if _notes(r)]
-            if read and L not in map(_end, read) and not (L == LONG and any(len(r) == 1 and _end(r) == rules.value('breve', 'whole') for r in read)):          # (that one: not_filled)
+            b = st['bars'][c] if c < len(st.get('bars') or []) else None; read = [] if b is None else [r for r in (BAR.adopted(b), *(() if kept else (BAR.reading(b, 'homr'), BAR.reading(b, 'audiveris')))) if r]
+            if any(map(_notes, read)) and L not in map(_end, read) and not (L == LONG and any(len(r) == 1 and _end(r) == rules.value('breve', 'whole') for r in read)):          # (that one: not_filled)
                 ks.append(k + 1)
         out += [f'bar {n} (staff {listed(ks)} from the top)'] if ks else []
     return '' if not out else f'in {", ".join(out)} the notes that were read do not end where the bar ends now: please look at them on the page'
