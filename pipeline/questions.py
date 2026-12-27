@@ -767,6 +767,21 @@ What was read stays as it is, and is done as the question says. A staff left as 
 - `bar 51 swap B`: where the lines of a divided voice cross, the whole bar.
 - `bar 51 note 2 swap B`: the same from the second note of the staff that holds B.
 
+- `page 8 system 2 staff 1 bars 56-57 are S Solo`: some bars of one staff alone.
+
+### A note that is wrong or missing
+
+A note is named by its bar, its place in the bar (rests are not counted) and the voice of its staff. C4 is middle C; F#4, Bb3.
+
+- `bar 12 note 3 A set G4`: the third note of the altos in bar 12 becomes a G4; it keeps its length.
+- `bar 12 note 3 A add E4`: an E4 sounds together with it.
+- `bar 12 note 3 A drop`: it is taken away.
+- `bar 12 beat 2.5 A insert E4 len 0.5`: a note where none was read, with its beat and its length in quarter notes (the first beat is 1).
+
+### Bars that are twice as long
+
+- `bars 12-13, 20 are 8 beats long`: bars read as 4 quarter notes long that hold 8 (double whole notes, for example). No other length can be given yet.
+
 ### An 8 under a treble clef
 
 - `page 8 system 2 staff 3 sounds an octave lower`: or `sounds as written`.
@@ -785,6 +800,11 @@ What was read stays as it is, and is done as the question says. A staff left as 
 - `bars 36-45 are the first ending`: these bars are left out the last time a repeat is played.
 - `bars 36-45 are no first ending`: none are.
 - `leave out bars 6-7`: these bars are not played at all; `do not leave out bars 6-7` takes it back.
+
+### Bars a voice sings only some of the times
+
+- `S sings bars 7-9 only the 2nd time`: also `the 1st and 3rd time`, `the last time`; several voices: S, A.
+- `S sings bars 7-9 every time`: takes it back.
 
 ### Bars of rest
 
