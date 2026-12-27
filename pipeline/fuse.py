@@ -60,6 +60,7 @@ import bar_text  # noqa: E402
 import as_read  # noqa: E402
 import bar_counts  # noqa: E402
 import breves  # noqa: E402
+import system_cuts  # noqa: E402
 import bars as BAR  # noqa: E402
 import places  # noqa: E402
 import reread  # noqa: E402
@@ -572,7 +573,7 @@ def endings_over(a, A, idx):
     return [r[2] for r in a['repeats']]
 
 
-def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=(), answers=None, counts=None):
+def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=(), answers=None, counts=None, cuts=()):
     import cv2
     shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
     staves, added = with_engine_staves(staves_all, audiveris_staves(job_work, page))
@@ -585,7 +586,12 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
     groups, binimg = group_systems(img, staves)
     image_groups = groups
     merged, joins = joined_groups(groups, staves, binimg)
-    groups, first_group, by_hand = hand_joined(merged, told, staves, staves_all)
+    groups, first_group, by_hand = hand_joined(merged, told, staves, staves_all); lower = set()
+    if cuts and rules.on('cut-answered'):
+        got = system_cuts.cut(groups, first_group, by_hand, cuts, staves, staves_all)
+        if isinstance(got, str):
+            raise JoinAnswer(got)
+        groups, first_group, by_hand, lower = got
     number = {id(x): k for k, x in enumerate(staves_all)}     # a staff's place down the page as the image detector found it
     counts = counts or {}               # how many bars a system has, as the user says (by its place on the page)
     for si, idx in enumerate(groups):
@@ -620,6 +626,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         sysrec['group'] = first_group[si]
         for whose in [y for rule, field, _, y, *_ in made if (rule, field) == ('count-answered', 'from')]:
             sysrec['count_from'] = whose                 # whose reading has as many bars as the user says
+        if idx[0] in lower:
+            sysrec['cut_by_hand'] = True                 # the user said it is a system of its own (answers.json "cuts")
+            made.append(('cut-answered', 'system', None, 'cut', ('answers', 'image:staves')))
         if by_hand[si] > 1:
             sysrec['joined_by_hand'] = by_hand[si]      # the user said these systems are one (answers.json "joins")
         if tuple(idx) in joins:
@@ -870,14 +879,12 @@ def crowded(systems):
     """A system with at least twice as many staves as the score's usual system may be two systems or more taken as
     one (join-groups, or a brace or line at the left that runs from one system into the next): nothing here is
     changed, the system says so, and the review and the report list it. -> how many systems were noted"""
-    top = collections.Counter(len(s['staves']) for s in systems).most_common(2)
-    # the usual count is the one most systems have; where two counts are as common there is none, and nothing is noted
-    usual = top[0][0] if top and (len(top) == 1 or top[0][1] > top[1][1]) else 0
+    usual = system_cuts.usual(systems)         # where two counts are as common there is none, and nothing is noted
     n = 0
     for s in systems:
-        if usual and len(s['staves']) >= 2 * usual:
+        if system_cuts.many(s, usual):
             s['conflicts'].append(f'{len(s["staves"])} staves, twice or more the {usual} of most systems of this score: '
-                                  'it may be two systems or more read as one; check its bars against the page')
+                                  f'{system_cuts.CROWDED}; check its bars against the page')
             n += 1
     return n
 
@@ -1114,7 +1121,7 @@ def run(job_path, pages=None, lang='eng', without=(), counts=None):
     answers = {k: v for k, v in (questions.load_answers(job_path) or {}).items() if k not in without}      # systems the user said are one are put together before all else
     first = []; carry = {}
     for p in plist:
-        first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p), counts=bar_counts.of_page(counts, p))
+        first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p), cuts=system_cuts.of_page(answers, p), counts=bar_counts.of_page(counts, p))
     import voices as V
     settle_clefs(first)
     info, _ = V.analyse(job_path, dict(systems=first))
@@ -1182,7 +1189,7 @@ def run(job_path, pages=None, lang='eng', without=(), counts=None):
     asked = eights_asked(first, rows, shifts, {(places.slot(s), k) for s in first for k in range(len(s['staves'])) if str(k) in (said.get(places.slot(s)) or {})})
     systems = []; carry = {}; left = []
     for p in plist:
-        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by, misread, in_force, counts=bar_counts.of_page(counts, p)):
+        for s in fuse_page(work, p, staves[str(p)], None, shifts, carry, joins_of(answers, p), shift_by, misread, in_force, cuts=system_cuts.of_page(answers, p), counts=bar_counts.of_page(counts, p)):
             (left if (s['page'], s['system']) in out_of_piece else systems).append(s)
     # the role voices.py gave each staff (voice, keyboard, instrument, ...), for the rules that read it (system-key)
     for s, r in zip(systems, rows):

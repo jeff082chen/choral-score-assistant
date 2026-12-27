@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import answer_form, as_read, bar_counts, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, tempos, was_is
+import answer_form, as_read, bar_counts, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, system_cuts, tempos, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import NAME_HERE, as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of, stand_in, without_stand_ins  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -375,17 +375,14 @@ def joined_systems(said, fused, out, tops):
         if joins is None:
             bad.append(f'page {page} systems {a}+{b}: no staff of them is one the page image shows')
             return ' '
-        out['joins'] = sorted(set(out.get('joins') or []) | {joins})
-        # what was said before about a place on this page counted its systems as they were: it is taken back
-        gone = [(kind, k) for kind in ('systems', *places.BY_BAR) for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
-        for kind, k in gone:
-            del out[kind][k]
-        for kind, given in (out.get('order') or {}).items():       # the playing order: an entry that names a bar of this page
-            left = [x for x in given if not any(str(v).startswith(f'p{page}.s') for v in x.values())]
-            gone += [(kind, x) for x in given if x not in left]
-            out['order'][kind] = left
+        low = here[b - 1]['staves'][0]['top']; mine = f'p{page}.st{tops[page].index(low)}' if low in tops.get(page, []) else None
+        if mine in (out.get('cuts') or []):           # an answer cut them: that is taken back, and they are one as before
+            out['cuts'].remove(mine)
+        else:
+            out['joins'] = sorted(set(out.get('joins') or []) | {joins})
+        gone = places.of_page_gone(out, page)
         told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer)'
-                    + (f'; {len(gone)} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
+                    + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
         return ' '
     num = r'(?:s(?:ystems?)?\.?\s*)?'
     rest = re.sub(r'(?i)p(?:ages?)?\.?\s*(?P<page>\d+)\s*[,:]?\s*s(?:ystems?)?\.?\s*(?P<a>\d+)\s*(?:\+|&|and)\s*' + num
@@ -843,8 +840,8 @@ def done_now(job, work, fused, voices, answers, earlier):
     gone = leave_out.numbers(answers.get('order'), slots); gone = gone if gone - leave_out.numbers(earlier.get('order'), slots) else set()
     if not lengths and not notes and not gone:
         return []
-    if (answers.get('counts') or {}) != (earlier.get('counts') or {}):          # the bars are counted anew: the piece of now and the one to come do not have the same bars
-        return ['what this makes of the notes in the bars you named is not worked out here, for the bars of a system are counted anew with this answer: see report.md after the next run']
+    if any(answers.get(k) != earlier.get(k) and (answers.get(k) or earlier.get(k)) for k in ('counts', 'joins', 'cuts')):          # the piece of now and the one to come do not have the same bars
+        return ['what this makes of the notes in the bars you named is not worked out here, for the systems or their bars are counted anew with this answer: see report.md after the next run']
     if lengths:
         was = sys.argv
         with tempfile.TemporaryDirectory(dir=work) as d:
@@ -902,11 +899,12 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('order') or {}, out.get('rests') or {}, out.get('octaves') or {}, out.get('lengths') or {}, out.get('counts') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('cuts') or [], out.get('order') or {}, out.get('rests') or {}, out.get('octaves') or {}, out.get('lengths') or {}, out.get('counts') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of(); was = places.entries(out); earlier = copy.deepcopy(out)
     open_bad, said = without_stand_ins(a.said)
     aside_told, aside_bad, said = set_aside(said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
+    cut_told, cut_bad, said = system_cuts.take(said, fused['systems'], out, questions.image_tops(work)); join_told, join_bad = join_told + cut_told, join_bad + cut_bad
     counted, said = bar_counts.take(said)          # laid down last: all else is said by the bars as they are now
     octave_told, octave_bad, said = octaves(said, fused, out)
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)

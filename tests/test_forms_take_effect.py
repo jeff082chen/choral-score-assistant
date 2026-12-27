@@ -23,7 +23,8 @@ SHOWN = {
     'bar 12 is 3 beats long': ('', 'bar 12 is 3 beats long'), 'bars 12-13, 20 are 2.5 beats long': ('', 'bars 12-13, 15 are 2.5 beats long'), 'bar 12 is 6 eighth notes long': ('', 'bar 12 is 6 eighth notes long'),
     'bar 12 is as long as read': ('bar 12 is 3 beats long', 'bar 12 is as long as read'),
     'page 8 system 2 staff 3 sounds an octave lower': ('', 'page 2 system 2 staff 1 sounds an octave lower'), 'sounds as written': ('page 2 system 2 staff 1 sounds an octave lower', 'page 2 system 2 staff 1 sounds as written'),
-    'page 5 systems 1+2 are one system': ('', 'page 2 systems 1+2 are one system'),
+    'page 5 systems 1+2 are one system': ('', 'page 2 systems 1+2 are one system'), 'page 7 system 2 is two systems, the first has 4 staves': ('', 'page 2 system 2 is two systems, the first has 1 staff'),
+    'page 7 systems 2+3 are one system': ('page 2 system 2 is two systems, the first has 1 staff', 'page 2 systems 2+3 are one system'),
     'repeat 113-120 x3': ('', 'repeat 3-6 x3'), 'after bar 72 go back to bar 10, stop at bar 49': ('', 'after bar 12 go back to bar 2, stop at bar 9'),
     'after bar 40 go back to bar 1, after bar 20 go to bar 41': ('', 'after bar 12 go back to bar 1, after bar 6 go to bar 13'), 'with repeats': ('repeat 3-6 x3\nafter bar 12 go back to bar 1', 'after bar 12 go back to bar 1, with repeats'),
     'after bar 72 no jump': ('after bar 12 go back to bar 1', 'after bar 12 no jump'), 'bars 36-45 are the first ending': ('repeat 1-6 x2', 'bars 5-6 are the first ending'),
@@ -44,6 +45,7 @@ CHINESE = {
     '第 12 小節是 3 拍': ('', '第 12 小節是 3 拍'), '第 12 小節是 6 個八分音符長': ('', '第 12 小節是 6 個八分音符長'), '第 12 小節照讀到的長度': ('bar 12 is 3 beats long', '第 12 小節照讀到的長度'),
     '第 20 小節前休 16 小節': ('', '第 10 小節前休 16 小節'), '第 20 小節是 16 小節休止': ('', '第 10 小節是 16 小節休止'), 'S 第 7-9 小節只在第 2 次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在第 2 次唱'),
     '只在最後一次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在最後一次唱'), '第 12 小節 第 3 個音 A 加 E4': ('', '第 12 小節 第 3 個音 T 加 E4'), '第 14-16 小節從第 2 個音起是 T+B': ('', '第 2 頁第 2 系統第 2 行第 14-16 小節從第 2 個音起是 T+B'), '不是第一結尾': ('repeat 1-6 x2\nbars 5-6 are the first ending', '第 5-6 小節不是第一結尾'), '第 2 頁第 3 系統第 1 小節': ('', '略過第 2 頁第 2 系統第 1 小節'),
+    '第 7 頁第 2 系統是兩個系統，上面的有 4 行': ('', '第 2 頁第 2 系統是兩個系統，上面的有 1 行'),
     '第 3 頁第 2 系統的小節數照讀到的': ('page 2 system 2 has 5 bars', '第 2 頁第 2 系統的小節數照讀到的'),
     '第 8 頁第 2 系統第 1 行第 56-57 小節是 S Solo': ('', '第 1 頁第 2 系統第 1 行第 6-7 小節是 S Solo')}
 

@@ -31,7 +31,7 @@ An answered question is not asked again. An entry in another form is not used, a
 import argparse, glob, collections, json, os, re, sys, textwrap
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import lexicon, omr, rules
+import lexicon, omr, rules, system_cuts
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import answer_form, breves, free_repeats, leave_out, names_over, places, playing_order, staff_hints, tempos  # noqa: E402
@@ -381,6 +381,10 @@ def find(fused, voices, answers, tops=None):
         qs.append(dict(kind='systems', rule='system-cut-doubt', system=on[0], page=x['page'], whole=True, pairs=x['pairs'],
                        note=f'The systems of page {x["page"]} may be cut wrong. No line that joins the staves was found at the left end between '
                             + ', '.join(f'system {a} and system {b}' for a, b in x['pairs']) + f', and the systems of this page have {", ".join(str(len(systems[si]["staves"])) for si in on)} staves, top to bottom'))
+    usual = system_cuts.usual(systems)
+    for q in qs:
+        if q['kind'] in ('layout', 'names') and usual > 1 and system_cuts.many(systems[q['system']], usual):          # not where most systems are one staff: every piano would be two
+            q['two'] = [systems[q['system']]['page'], number[q['system']]]
     qs += eights(systems, voices)
     for x in fused.get('set_aside') or []:
         qs.append(dict(kind='set aside', page=x['page'], slot=slot_of(x), aside=x,
@@ -649,6 +653,8 @@ def asked_as(q, s, ids):
                  [f'page {s["page"]} system {q["number"]} staff K is an instrument'], [f'If the staff is an instrument, this is the line, with {q["staff"] + 1} for K.', f'If these are cross noteheads (spoken or percussive), say so in your own words, or put "unpitched": "{spec}" in answers.json.',
                   'If it is sung on pitch without words, no answer is needed.'])
     got = staves_asked(q, ids.get(q['layout'], '?'), len(layout_staves(q['layout'])))
+    if q.get('two'):
+        got = dict(got, filling=[*got['filling'], f'If the picture shows two systems, one under the other, say that first and nothing else about this page: {system_cuts.how(*q["two"])}. The staves are then asked about anew.'])
     return dict(got, here=[note, *got['here']])
 
 
@@ -808,8 +814,9 @@ A note is named by its bar, its place in the bar (rests are not counted) and the
 - `page 3 system 2 has 5 bars`: where another number was read. The bars after it are counted anew.
 - `page 3 system 2 has as many bars as read`: takes it back.
 
-### Two systems that are one
+### Two systems that are one, one that is two
 
+- `page 7 system 2 is two systems, the first has 4 staves`: the staves of two systems were put into one. Say this before anything else about that page too.
 - `page 5 systems 1+2 are one system`: a staff was cut off from the system it belongs to. Say this before anything else about that page: its systems and bars are counted anew afterwards.
 
 ### Bars not played in the order they are printed

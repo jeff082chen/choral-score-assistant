@@ -78,6 +78,7 @@ FORMS = {
     'timbres': (dict, lambda k, v: _text()(v), '"T2": "cello"'),
     'settings': (dict, _setting, 'the names and values questions.md lists'),
     'joins': (list, _text(JOINS), '"p5.st0-5", a page and its first and last staff counted from 0'),
+    'cuts': (list, _text(r'p\d+\.st[1-9]\d*'), '"p7.st4", a page and the staff the lower system begins with, counted from 0'),
     'reading_options': (list, lambda v: v in list(omr.SWITCHES), 'one of ' + ', '.join(omr.SWITCHES)),
     'said': (list, _any_text, 'text'), 'unclear': (list, _any_text, 'text'),
     'unpitched': (None, _text(rf'\s*[^\s:,][^:,]*(?::[\d\s-]+)?(?:,\s*[^\s:,][^:,]*(?::[\d\s-]+)?)*'), '"T2:9-40,B2:1-8"'),

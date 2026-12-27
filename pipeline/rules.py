@@ -124,6 +124,11 @@ register('count-answered',
          '11 development scores whose bars had been counted wrong: 74 bars of voices went from wrong to right and 4 from right to wrong; 4 of the 17 systems and 50 of the 74 are in one score. That a reading '
          'which has the number itself goes first was settled after a first measurement on the same bars had given 74 and 10, so this is the weaker evidence)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'image:barlines'], makes='layout', follows=['bar-count'])
+register('cut-answered',
+         'a system the user says is two is cut at the staff they name; nothing is cut without an answer. (Measured by hand on the 2 systems of 2 development scores that were two read as one, 59 bars of '
+         'voices: notes and lengths went from wrong to right in 15 bars and from right to wrong in none; with the name of the voice and one bar after the other 30 and 4, these 4 by a name written '
+         'wrongly in the answers it was held against. Two scores are few. The names on later pages can change with it: the run shows where)',
+         thresholds=[], reads=[], evidence=['answers', 'image:staves'], makes='layout', follows=['join-groups'])
 register('bar-order',
          "Audiveris's bars of a system, where they do not run one after the other (a bar ends before it starts, or the next starts inside it), are no reading of its bar lines",
          thresholds=[('overlap', 2, 'staff spacing two neighbouring bars may share (the bar line between them)', 'measured on 001-121: Audiveris bars share up to 1.5; the one system whose bars ran into each other, 17.6 to 21.3')],

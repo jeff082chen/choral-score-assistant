@@ -144,6 +144,9 @@ def of_the_rest(before, after):
     for j in sorted(set(after.get('joins') or []) ^ set(before.get('joins') or [])):
         page = re.match(r'p(\d+)', j).group(1); on = j in (after.get('joins') or [])
         out.append(f'page {page}, staves {j.split("st")[-1]} counted from 0: ' + ('two systems -> one system' if on else 'one system -> two systems'))
+    for j in sorted(set(after.get('cuts') or []) ^ set(before.get('cuts') or [])):
+        page, k = re.findall(r'\d+', j); on = j in (after.get('cuts') or [])
+        out.append(f'page {page}, at staff {k} counted from 0: ' + ('one system -> two systems' if on else 'two systems -> one system'))
     return out
 
 

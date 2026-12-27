@@ -105,6 +105,18 @@ def staves(n):
     return f'{n} staff' if n == 1 else f'{n} staves'
 
 
+def of_page_gone(out, page):
+    """what was said before about a place on this page counted its systems as they were: it is taken out. -> how many answers"""
+    gone = [(kind, k) for kind in ('systems', *BY_BAR) for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
+    for kind, k in gone:
+        del out[kind][k]
+    for kind, given in (out.get('order') or {}).items():       # the playing order: an entry that names a bar of this page
+        left = [x for x in given if not any(str(v).startswith(f'p{page}.s') for v in x.values())]
+        gone += [(kind, x) for x in given if x not in left]
+        out['order'][kind] = left
+    return len(gone)
+
+
 def misfit(value, places, now, at):
     """why an answer has no place in the systems as they are now, in words; None where it has.
     at: {slot: shape} of the systems it was given for; {} where that is not known: then only what is certain without it counts"""
