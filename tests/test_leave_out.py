@@ -214,7 +214,7 @@ def test_the_rule_can_be_left_out(monkeypatch):
 
 def test_one_notice_for_a_piece_that_gives_no_bars_to_copy():
     ds = ossia(370) + ossia(370, page=2); q, = L.asked(ds, S(), None)
-    assert rules.informs(q) and 'page 1: "Ossia*" over bar 2, page 2: "Ossia*" over bar 10' in q['note'] and 'leave out' not in q['note'] and '"leave out bars A-B"' in questions.IN_LETTERS['ossia-read'] and q['picture'] == dict(page=1, box=ds[0]['box'])
+    assert rules.informs(q) and 'page 1: "Ossia*" near bar 2, page 2: "Ossia*" near bar 10' in q['note'] and 'go by the picture and the page' in q['note'] and 'do not leave out bars:' in questions.IN_LETTERS['ossia-read'] and 'leave out' not in q['note'] and '"leave out bars A-B"' in questions.IN_LETTERS['ossia-read'] and q['picture'] == dict(page=1, box=ds[0]['box'])
     assert not L.take(questions.IN_LETTERS['ossia-read'], S(), {})[0]
 
 

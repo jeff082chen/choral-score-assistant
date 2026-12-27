@@ -628,7 +628,8 @@ def asked_as(q, s, ids):
 IN_LETTERS = {'system-cut-doubt': 'Please look which staves belong together on this page. If they are right, there is nothing to do. If two of the systems counted here are one, say so in the form '
                          '"page P systems A+B are one system", with the numbers you see for the letters. If staves are missing or the page is cut off at the left, scanning it again is the surest way.',
               'repeat-on-its-own': 'There is nothing to answer.',
-              'ossia-read': 'If you want one version only, look on the page which bars are the other one, and write "leave out bars A-B", with their numbers for the letters.'}
+              'ossia-read': 'Only where the two versions stand one behind the other, each in bars of its own, and you want one of them: look on the page which bars are the other one, and write "leave out bars A-B", with their numbers for the letters. '
+                            'Where the other version stands in the same bars as the notes it can replace (a small staff over or under them, or small notes), do not leave out bars: the notes themselves would go too.'}
 
 
 def told_apart(x):

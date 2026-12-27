@@ -145,7 +145,7 @@ def asked(directions, systems, order):
         return []
     no = PO.numbers(systems); at = {(s['page'], s['system']): i for i, s in enumerate(systems)}
     bar = lambda d: no[at[d['page'], d['system']]][d['col']]
-    where = ', '.join(f'page {d["page"]}: "{d["text"]}" over bar {bar(d)}' for d in ds)
+    where = ', '.join(f'page {d["page"]}: "{d["text"]}" near bar {bar(d)}' for d in ds)
     return [dict(kind='playing order', rule='ossia-read', system=at[ds[0]['page'], ds[0]['system']], page=ds[0]['page'], bar=bar(ds[0]), picture={k: ds[0][k] for k in ('page', 'box')},
-                 note=f'The word for another version of some bars was read ({where}). Where both versions are printed one behind the other, the files play both, one after the other. There may be '
-                      'more of them in the piece than the word was read for')]
+                 note=f'The word for another version of some bars was read ({where}). The bar is only roughly where the word stands: go by the picture and the page. Where both versions are printed one '
+                      'behind the other, each in bars of its own, the files play both, one after the other. There may be more of them in the piece than the word was read for')]
