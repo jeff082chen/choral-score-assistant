@@ -182,8 +182,11 @@ def put_rests_in(systems, bars, events, tempo_marks):
 
 
 def within(events, L):
-    """the events of a bar whose length the user gave: none sounds past its end (rules: given-length-ends). A note cut there keeps its tie"""
-    return [e if F(e['onset']) + F(e['dur']) <= L else dict(e, dur=str(L - F(e['onset']))) for e in events if F(e['onset']) < L]
+    """the events of a bar whose length the user gave: none sounds past its end (rules: given-length-ends). A note cut there keeps its tie. The
+    tie of one that ends before it, with no note of its pitch there to go on, leads nowhere now and is none: the note ends where it is written"""
+    out = [e if F(e['onset']) + F(e['dur']) <= L else dict(e, dur=str(L - F(e['onset']))) for e in events if F(e['onset']) < L]
+    goes_on = lambda e, p: (end := F(e['onset']) + F(e['dur'])) == L or any(F(x['onset']) == end and midi_pitch(p) in map(midi_pitch, x['pitches']) for x in out if not x['rest'])
+    return [dict(e, ties=[t and goes_on(e, p) for p, t in zip(e['pitches'], e['ties'])]) if any(e.get('ties') or []) else e for e in out]
 
 
 def build(fused, voices, default_tempo, said=None):

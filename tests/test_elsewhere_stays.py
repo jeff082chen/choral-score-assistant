@@ -76,7 +76,7 @@ def told_of(was, now, bars, more=None):
 
 def test_a_tie_out_of_a_bar_made_longer_breaks():
     cut, ties, _ = told_of([4, 4, 4], [4, 6, 4], [[note(0, 4, C)], [note(0, 4, D, True)], [note(0, 4, D)]])
-    assert cut == [] and ties == ['S: the tie into bar 3 breaks: D4 begins anew there']
+    assert cut == [] and ties == ['S: the tie into bar 3 breaks: D4 begins anew there; before that it sounds for the first 4 beats of bar 2']
 
 
 def test_a_tie_that_finds_its_partner_with_the_new_length():
@@ -85,7 +85,7 @@ def test_a_tie_that_finds_its_partner_with_the_new_length():
 
 def test_a_note_from_before_that_ends_in_another_bar():
     _, ties, _ = told_of([4, 4, 4], [4, 6, 4], [[note(0, 4, D, True)], [note(0, 4, D, True)], [note(0, 4, D)]])
-    assert 'S: D4 of bar 1 (beat 1) ends in bar 2 now: the tie breaks there (as read: held on to bar 3)' in ties and 'S: the tie into bar 3 breaks: D4 begins anew there' in ties
+    assert 'S: D4 of bar 1 (beat 1) ends in bar 2 now: the tie breaks there, and it sounds for the first 4 beats of bar 2 (as read: held on to bar 3)' in ties and any('the tie into bar 3 breaks: D4 begins anew there' in x for x in ties)
 
 
 def test_what_sounds_past_the_end_is_cut_and_named():
@@ -188,7 +188,7 @@ def test_only_what_the_named_bars_do_is_told():
 
 def test_bars_of_rest_put_in_keep_the_numbers():
     new = system([4, 6, 4], [[note(0, 4, C)], [note(0, 4, D, True)], [note(0, 4, D)]], [1]); new['rests'] = {0: dict(before=3)}; fused = dict(systems=[new])
-    as_read.keep(fused['systems'], [system([4, 4, 4], [[note(0, 4, C)], [note(0, 4, D, True)], [note(0, 4, D)]])]); assert as_read.ties(fused, VOICES, {5}) == ['S: the tie into bar 6 breaks: D4 begins anew there']
+    as_read.keep(fused['systems'], [system([4, 4, 4], [[note(0, 4, C)], [note(0, 4, D, True)], [note(0, 4, D)]])]); assert as_read.ties(fused, VOICES, {5}) == ['S: the tie into bar 6 breaks: D4 begins anew there; before that it sounds for the first 4 beats of bar 5']
 
 
 def test_the_reply_goes_by_the_answers_before_too_and_tells_what_is_new(drawn, capsys):  # noqa: F811
@@ -236,3 +236,19 @@ def test_the_report_has_it_under_the_lengths(tmp_path, monkeypatch):
     from test_run_report import _piece
     _piece(tmp_path); (tmp_path / 'answers.json').write_text(json.dumps(dict(lengths={'p1.s0.b1': 3}))); monkeypatch.setattr(run.breves, 'reported', lambda *a: ['- the length']); monkeypatch.setattr(run.as_read, 'told', lambda *a: ['bar 2 is cut'])
     run.report(str(tmp_path)); assert '## Bars whose length you gave\n\n- the length\n- Bar 2 is cut.\n' in (tmp_path / 'out' / 'report.md').read_text()
+
+
+def test_a_long_note_whose_tie_breaks_in_a_bar_made_longer_stays_in_the_lines(monkeypatch):
+    """044: the user is right about the bar, the notes read do not fill it. As a tied note without a partner all of the long note was in no line (tied-note-no-line)"""
+    bars = [[note(0, 4, D, True)], [note(0, 2, D, True), note(2, 2, D, True)], [note(0, 4, D)]]; fused = dict(systems=[system([4, 6, 4], bars, [1])]); f = lambda x: export.build(x, VOICES, None)
+    def lines(x):
+        bs, per, _, _ = f(x); order = [0, 1, 2]; return [[(int(n[0]), int(n[1])) for n in l] for l in export.voice_lines(export.sung(bs, order, per['S'])[0], bs, order, per['S'], count=1)]
+    assert lines(fused) == [[(0, 8), (10, 4)]]                                                     # the tie inside the bar holds, the one out of it does not
+    assert lines(dict(systems=[system([4, 4, 4], bars, [1])])) == [[(0, 12)]]                      # it reaches the end of the bar: nothing breaks
+    assert lines(dict(systems=[system([4, 6, 4], bars)])) == [[(10, 4)]]                           # no answer about the bar: as it was
+    monkeypatch.setattr(rules, 'SKIP', {'given-length-ends'}); assert lines(fused) == [[(10, 4)]]
+
+
+def test_a_note_of_a_chord_that_is_not_tied_stays_untied():
+    two = [dict(note(0, 4, C), pitches=[C, D], ties=[True, False])]; b = [two, [dict(note(0, 4, C), pitches=[C, D], ties=[False, False])]]
+    assert export.build(dict(systems=[system([4, 4], b, [0])]), VOICES, None)[1]['S'][0][0]['notes'] == [(62, False), (60, True)]

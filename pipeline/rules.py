@@ -317,7 +317,9 @@ register('breve-answered',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'length'], makes='length', follows=['breve'])
 register('given-length-ends',
          'in a bar whose length the user gave no note sounds past the end of the bar: that length is sure, so a note read longer is read too long. It is cut at the end of the bar and keeps its tie, one that begins behind '
-         'the end is left out, and both are told in the reply and in the report. Left as they were they sounded into the bar behind and stood there as notes together that are none: of ten bars given another length to try it, '
+         'the end is left out, and both are told in the reply and in the report. Where the notes do not fill that length, the tie of a note that ends before the end of the bar leads nowhere: the note ends where it is written '
+         'and stays in the lines (tied-note-no-line would leave all of a long note out of them), and the reply says how far it sounds. '
+         'Left as they were they sounded into the bar behind and stood there as notes together that are none: of ten bars given another length to try it, '
          'three made a voice divide that does not',
          thresholds=[], reads=['adopted'], evidence=['answers', 'length'], makes='length', follows=['breve-answered'])
 register('lines-as-read',
