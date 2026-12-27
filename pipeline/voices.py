@@ -41,9 +41,9 @@ DEFAULT_ORDER = {1: ['V'], 2: ['S', 'A'], 3: ['S', 'A', 'B'], 4: ['S', 'A', 'T',
 
 
 def ocr_words(image_path, lang='eng', max_side=3000, cache=None):
-    """[(text, conf, x0, y0, x1, y1)] in the coordinates of the image file"""
+    """[(text, conf, x0, y0, x1, y1)] in the coordinates of the image: a file, or its grey pixels"""
     import cv2
-    img = cv2.imread(image_path, 0)
+    img = cv2.imread(image_path, 0) if isinstance(image_path, str) else image_path
     k = min(1.0, max_side / max(img.shape))
     small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
     args = ['--psm', '11', 'tsv']
@@ -576,7 +576,21 @@ def analyse(job_path, fused, lang='eng'):
     directions = playing_order.printed(words_by_page, systems)
     if rules.on('sign-read') and any(d['kind'] == 'jump' and d['to'] == 'sign' for d in directions):
         directions += playing_order.signs({p: sign_boxes(work, p) for p in words_by_page}, systems)
+    if rules.on('fine-again') and playing_order.fine_wanted(directions):
+        over = {p: [w for s in systems if s['page'] == p for w in words_over(work, gray_by_page[p], s, lang)] for p in words_by_page}
+        directions += [dict(d, again=True) for d in playing_order.fines(over, systems)]
     return info, directions + names_over.printed(words_by_page, systems)
+
+
+def words_over(work, gray, s, lang):
+    """the words over the first staff of a system, that strip of the page read by itself: a word lost where the whole page is read can be found
+    so, and the other way round (rules: fine-again) -> as ocr_words, in the coordinates of the page"""
+    st = s['staves'][0]; sp = st['spacing']
+    y0, y1 = max(0, int(st['top'] - rules.value('fine-again', 'strip') * sp)), int(st['top'] - rules.value('fine-again', 'edge') * sp)
+    if gray is None or y1 - y0 < sp:
+        return []
+    got = ocr_words(gray[y0:y1], lang, cache=os.path.join(work, 'ocr', f'over-p-{s["page"]:03d}-{s["system"]}.{lang}.json'))
+    return [(t, c, a, b + y0, x, y + y0) for t, c, a, b, x, y in got]
 
 
 def sign_boxes(work, page):

@@ -869,18 +869,28 @@ def printed(words_by_page, systems):
                     out.append(dict(kind='only', page=page, text=m.group(0).strip(), system=here[0], staff=here[1], col=here[2], times=times, **(dict(rests=n) if kind == 'rests' else {}),
                                     **(dict(bracket=True) if any(b in ws[0][0] for b in '(（') else {}), **({} if _beside(ws, words, line_only) else dict(alone=True))))
     out += verses(words_by_page, systems) if rules.on('verses-numbered') else []
-    if any(d['kind'] == 'jump' for d in out):
-        for page, words in sorted(words_by_page.items()):
-            for w in words or []:
-                if not re.fullmatch(r'(?i)\W*fine\W*', w[0]):
-                    continue
-                h = max(1.0, w[5] - w[3])
-                beside = [v for v in words if v is not w and re.search(r'[^\W\d_]{2}', v[0]) and abs((v[3] + v[5]) / 2 - (w[3] + w[5]) / 2) < h
-                          and max(v[2] - w[4], w[2] - v[4]) < rules.value('direction-order', 'alone') * h]
-                here = _over(w, systems, page)
-                if here and not beside:
-                    out.append(dict(kind='fine', page=page, text='Fine', system=here[0], col=here[1], box=[round(v) for v in w[2:6]]))
+    return out + (fines(words_by_page, systems) if any(d['kind'] == 'jump' for d in out) else [])
+
+
+def fines(words_by_page, systems):
+    """each Fine that stands over a system with no other word beside it, as printed gives them"""
+    out = []
+    for page, words in sorted(words_by_page.items()):
+        for w in words or []:
+            if not re.fullmatch(r'(?i)\W*fine\W*', w[0]):
+                continue
+            h = max(1.0, w[5] - w[3])
+            beside = [v for v in words if v is not w and re.search(r'[^\W\d_]{2}', v[0]) and abs((v[3] + v[5]) / 2 - (w[3] + w[5]) / 2) < h
+                      and max(v[2] - w[4], w[2] - v[4]) < rules.value('direction-order', 'alone') * h]
+            here = _over(w, systems, page)
+            if here and not beside:
+                out.append(dict(kind='fine', page=page, text='Fine', system=here[0], col=here[1], box=[round(v) for v in w[2:6]]))
     return out
+
+
+def fine_wanted(directions):
+    """whether a jump is printed that ends at a Fine, or nothing read of where, and no Fine was read (rules: fine-again)"""
+    return any(d['kind'] == 'jump' and d['then'] != 'coda' for d in directions) and not any(d['kind'] == 'fine' for d in directions)
 
 
 def signs(boxes_by_page, systems):
@@ -1014,9 +1024,9 @@ def asked(directions, systems, repeats, order):
                    *([('M', 'the bar where Fine stands')] if d['then'] == 'fine' and end == 'M' else [('M', 'the bar where it ends then (where Fine stands, or the last bar)')] if d['then'] is None and end == 'M' else []),
                    *([('X', 'the last bar before the coda is taken'), ('Y', 'the first bar of the coda')] if d['then'] == 'coda' else [])]
         # where the program read what stands in the line, to be compared with the page
-        looks = [dict(name=f'{name}: page {f["page"]}, bar {where(f)}', page=f['page'], box=f['box']) for name, fs in (('The sign', sign), ('Fine', fine if d['then'] != 'coda' else [])) for f in fs if where(f) and f.get('box')] if known else []
+        looks = [dict(name=f'{name}: page {f["page"]}, bar {where(f)}', page=f['page'], box=f['box']) for name, fs in (('The sign', sign), ('Fine', fine if d['then'] != 'coda' else [])) for f in fs if where(f) and f.get('box')] if known or any(f.get('again') for f in fine) else []
         if looks:
-            here.append('The program read these places; the pictures show each of them. Please compare them with the page.')
+            here.append(f'The program read {"these places; the pictures show each of them" if len(looks) > 1 else "this place; the picture shows it"}. Please compare {"them" if len(looks) > 1 else "it"} with the page.')
         after = 'After the jump repeats are not taken again and first endings are left out; write "with repeats" behind it if they are taken.'; none = 'If the files should not jump, no answer is needed.'
         qs.append(dict(kind='playing order', system=si, page=d['page'], above=True, **(dict(looks=looks) if looks else {}),
                        note=f'{" ".join(here)} To follow it, answer "{answer}"' + ''.join((' and ' if k == 'Y' else ', with ' if k in 'AN' else ', ') + f'{k} {v}' for k, v in letters) + f'. {after} {none} {COUNTED}',
