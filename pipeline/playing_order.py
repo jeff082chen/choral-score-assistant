@@ -797,13 +797,15 @@ def verses_asked(open_, systems):
     at = slots(systems); first = lambda s: at.index(f'p{s["page"]}.s{s["system"]}.b0') + 1; d = open_[0]
     nth = lambda si: [i for i, s in enumerate(systems) if s['page'] == systems[si]['page']].index(si) + 1
     places = '; '.join(f'page {x["page"]} system {nth(x["system"])}, which begins with bar {first(systems[x["system"]])}: {x["text"]}' for x in open_)
+    turns = ('If the passages are sung in turns (verse 1 in the first, verse 2 in the second, then verse 3 in the first again), it is one repeat over both: A is the first bar of the first passage, B the last bar of the second, '
+             'N the number of verses of the first passage; and where the second passage has one verse fewer, a second line says so, "bars C-D are the first ending", with its first and last bar: they are left out the last time')
     there, now, none = f'Numbered verses stand under the notes ({places}) and no repeat sign was read there.', 'The files play these bars once.', 'Without an answer they are played once.'
-    answer, many = 'repeat A-B xN', 'one answer for each such passage' if len(open_) > 1 else ''
+    answer, many = 'repeat A-B xN', f'if all verses of one passage are sung before the next passage begins, one answer for each passage. {turns}' if len(open_) > 1 else ''
     return [dict(kind='playing order', system=d['system'], page=d['page'],
                  note=f'{there} {now} If they are sung once for each verse, answer "{answer}", with A the first and B the last bar that is sung again (please look on the page), and N the number of verses you sing'
                       f'{"; " + many if many else ""}. {none} {COUNTED}',
                  parts=parts('Are these bars sung once for each verse?', [there, now, none], [answer],
-                             ['A and B: the first and the last bar that is sung again (please look on the page).', 'N: the number of verses you sing.', *([f'{many.capitalize()}.'] if many else [])]))]
+                             ['A and B: the first and the last bar that is sung again (please look on the page).', 'N: the number of verses you sing.', *([f'I{many[1:]}.'] if many else [])]))]
 
 
 def _over(w, systems, page):
@@ -1002,14 +1004,15 @@ def asked(directions, systems, repeats, order):
         si = next((i for i, s in enumerate(systems) if s['page'] == times[0]['page']), 0) if si is None else si
         there = f'Words about how often something is played were read ({said(times)}).'
         now = f'The repeat of bars {", ".join(f"{a + 1}-{b + 1}" for a, b in near)} is played twice.' if near else 'No repeat was read there.'
-        case = f'If {n} times is meant for {"it" if len(near) == 1 else "one of them"}' if near else 'If a repeat is printed'
-        answer = f'repeat {near[0][0] + 1}-{near[0][1] + 1} x{n}' if near else f'repeat A-B x{n}'
-        also = f'"{more["text"]}" can also mean {more["times"]} times more after the first, {more["times"] + 1} in all: then answer x{more["times"] + 1}' if more else ''
+        case = f'If {"this" if more else f"{n} times"} is meant for {"it" if len(near) == 1 else "one of them"}' if near else 'If a repeat is printed'
+        times_ = 'N' if more else n         # two readings of the words: which one holds is not for the program to fill in
+        answer = f'repeat {near[0][0] + 1}-{near[0][1] + 1} x{times_}' if near else f'repeat A-B x{times_}'
+        also = f'N: how often it is played in all. "{more["text"]}" can mean {more["times"]} times in all, or {more["times"]} times more after the first, which is {more["times"] + 1}' if more else ''
         qs.append(dict(kind='playing order', system=si, page=systems[si]['page'],
                        note=f'{there} {now} {case}, answer "{answer}"' + ('' if near else ', with its first and last bar')
                             + (f'. {also}' if also else '') + f'; otherwise no answer is needed. {COUNTED}',
                        parts=parts('How often are these bars played?', [there, now], [answer],
-                                   [f'{case}, this is the line.', *([] if near else ['A and B: its first and its last bar.']), *([f'{also}.'] if also else []), 'Otherwise no answer is needed.'], whole=bool(near))))
+                                   [f'{case}, this is the line.', *([] if near else ['A and B: its first and its last bar.']), *([f'{also}.'] if also else []), 'Otherwise no answer is needed.'], whole=bool(near) and not more)))
     for d in [d for d in open_ if d['kind'] == 'jump'][:1]:
         si = d.get('system', next((i for i, s in enumerate(systems) if s['page'] == d['page']), 0)); bar = where(d)
         fine = [f for f in directions if f['kind'] == 'fine']

@@ -1,6 +1,7 @@
 """a voice and its numbered parts are one section (export.sections, export.build)"""
 import os, sys
 from fractions import Fraction as F
+import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'pipeline'))
 import export
 
@@ -263,7 +264,7 @@ def test_questions_step_writes_every_kind_of_question(tmp_path, monkeypatch):
     import questions
     s = dict(page=1, system=0)
     for q in (dict(kind='percussion'), dict(kind='no words', voice='S', bars=[[1, 2]], staff=0, number=1),
-              dict(kind='names', layout='v v'), dict(kind='layout', layout='v v'), dict(kind='one staff', page=1, count=(1, 2)), dict(kind='set aside', slot='p1.s1', aside=dict(page=1, system=1, ncol=1, staves=[dict(holds=['x'])]))):
+              dict(kind='names', layout='v v'), dict(kind='layout', layout='v v'), dict(kind='one staff', page=1, count=(1, 2), usual=None, fills=False), dict(kind='set aside', slot='p1.s1', aside=dict(page=1, system=1, ncol=1, staves=[dict(holds=['x'])]))):
         got = questions.asked_as(dict(q, note='what was read'), s, {'v v': 'L1'}); assert got['ask'].endswith('?') and got['here'] and got['filling']
 
 
@@ -320,14 +321,27 @@ def test_a_system_of_one_staff_under_another_is_asked_about():
     def asked(systems):
         voices = dict(voices=['S'], tempos=[[5, 0, 0, 96]], flags=[], systems=[dict(page=s['page'], system=s['system'], staves=[role('S') for _ in s['staves']]) for s in systems])
         return [q for q in questions.find(dict(systems=systems), voices, {}, TOPS) if q['kind'] == 'one staff']
-    qs = asked(_cut_systems())
+    more = [dict(s, page=6 + i, system=0, staves=[*_cut_systems()[0]['staves'], *_cut_systems()[1]['staves']]) for i, s in enumerate(_cut_systems()[:3])]          # other pages, with all six staves
+    qs = asked(_cut_systems() + more)
     assert [(q['system'], q['count']) for q in qs] == [(1, (1, 2)), (3, (3, 4))]
     # the question names what the answer to it keeps: the same staves
     assert [q['joins'] for q in qs] == ['p5.st0-5', 'p5.st6-11']
     assert 'page 5 systems 1+2 are one system' in questions.asked_as(qs[0], _cut_systems()[1], {})['copy']
+    # without them nothing says that six staves belong together: the line has to be filled in
+    got = questions.asked_as(asked(_cut_systems())[0], _cut_systems()[1], {}); assert got['copy'] == [] and got['lines'] == ['page 5 systems A+B are one system'] and 'have 5 staves' in got['here'][1] and any('1 for A and 2 for B' in x for x in got['filling'])
     assert [(q['system'], q['count']) for q in asked(_cut_systems(joined=True))] == [(2, (2, 3))]
     solo = [dict(s, staves=s['staves'][:1]) for s in _cut_systems()]         # a piece of one staff throughout: nothing to ask
     assert asked(solo) == []
+
+
+@pytest.mark.parametrize('sizes,usual,filled', [
+    ({1: [6, 6], 2: [5, 1, 5, 1]}, None, set()), ({1: [6, 6, 6], 2: [5, 1, 5, 1]}, 6, {4, 6}),
+    ({1: [6, 6, 6, 6], 2: [6, 1, 1, 1, 1, 1, 1]}, 6, {6, 7, 8, 9, 10}),                       # the first one alone belongs to no system above it: that one is full
+    ({1: [6, 6, 6, 6], 2: [3, 2, 1, 1, 1, 3]}, 6, {5, 6}), ({1: [6, 6, 6, 6], 2: [4, 1], 3: [1, 6]}, 6, set()),          # not enough of them, and none over the end of a page
+    ({1: [5, 5, 5, 5], 2: [2, 2, 1, 1, 4]}, 5, {5, 6, 8}), ({1: [5, 5, 5, 5], 2: [4, 3, 2]}, 5, {6}), ({1: [5, 5], 2: [2, 3]}, None, set()), ({1: [1, 1, 1]}, None, set())])
+def test_which_systems_make_up_a_whole_one(sizes, usual, filled):
+    import questions
+    assert questions.put_together([dict(page=p, staves=[0] * n) for p, ns in sizes.items() for n in ns]) == (usual, filled)
 
 
 def test_the_reading_of_a_straightened_page_counts_only_while_that_page_is_there(tmp_path, monkeypatch):

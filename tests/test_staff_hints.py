@@ -109,8 +109,8 @@ def test_the_question_carries_them_and_the_line_can_be_given_as_the_answer(tmp_p
     job(tmp_path, rows=(('S', 'A', 'T'), ('S', 'A', 'T', 'B')), flags=[flag(uncertain=True)])
     p = tmp_path / 'work' / 'voices.json'; v = json.loads(p.read_text()); before = json.dumps(v['systems'][0]['staves']); v['systems'][0]['evidence']['text_above'] = 'Solo'
     q, = [q for q in questions.find(json.loads((tmp_path / 'work' / 'fused.json').read_text()), v, {}) if q.get('rows')]
-    got = questions.asked_as(q, None, {q['layout']: 'L1'}); line, = got['copy']; assert got['lines'] == ['L1: 1=?, 2=?, 3=?']
-    assert line == 'L1: 1=Solo, 2=?, 3=?' and any('staff 1 is Solo' in x for x in got['here']) and json.dumps(v['systems'][0]['staves']) == before
+    got = questions.asked_as(q, None, {q['layout']: 'L1'}); line = 'L1: 1=Solo, 2=?, 3=?'; assert got['lines'] == ['L1: 1=?, 2=?, 3=?']
+    assert got['copy'] == [] and any('staff 1 is Solo' in x for x in got['here']) and json.dumps(v['systems'][0]['staves']) == before
     a = answered(tmp_path, monkeypatch, line); assert next(iter(a['systems'].values()))['staves'][0] == 'Solo'
 
 
@@ -157,3 +157,14 @@ def test_the_line_is_filled_in_only_where_the_hints_agree():
     assert H.names_of(q(('a', {0: 'Solo'}), ('b', {0: 'Descant'}))) is None                           # two names for one staff
     assert H.names_of(q(('a', {0: 'Solo'}), ('b', {1: 'piano'}, ' p1 s2'))) is None                   # not for the same systems
     assert H.names_of(q(('b', {1: 'piano'}, ' p1 s2'))) == (' p1 s2', {1: 'piano'})
+
+
+def test_a_solo_guessed_from_the_words_over_a_staff_is_in_no_line_to_copy():
+    """the words may stand for a few bars alone (scores 048: the tenors, "Solo opt."), also where the other staves are named by something surer"""
+    q = dict(kind='layout', layout='v:S v:A', systems=1, asked_for='count', note='x', rows=[dict(clef=None, label='', taken=n) for n in 'SA'], at=[[1, 1]])
+    s = [dict(page=1, staves=[dict(role='voice', voices=['S']), dict(role='voice', voices=['A'])], evidence=dict(text_above='Solo'))]
+    over, = H.hints(s, [1], [0]); sure = ['A brace. If so', {1: 'piano'}, '']
+    for hints in ([over, sure], [sure, over]):
+        got = questions.asked_as(dict(q, hints=hints), None, {'v:S v:A': 'L1'}); assert got['copy'] == [] and any('staff 1 is Solo' in x for x in got['here'])
+    assert questions.asked_as(dict(q, hints=[['x', {0: 'piano'}, ''], sure]), None, {'v:S v:A': 'L1'})['copy'] == ['L1: 1=piano, 2=piano']
+    one = [dict(s[0], staves=s[0]['staves'][:1])]; assert H.names_of(dict(hints=H.hints(one, [1], [0]))) is None

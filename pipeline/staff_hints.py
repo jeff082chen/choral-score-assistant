@@ -28,13 +28,14 @@ def voice_rows(system):
 
 def hints(systems, numbers, mine):
     """what to say about the layout the systems `mine` (their indices) have; numbers: the number of each system on its page
-    -> [[the sentence, {staff, from 0: the name to copy}, the one system the line is for or '' for all]]; no names: the sentence has it all"""
+    -> [[the sentence, {staff, from 0: its name}, the one system the line is for, '' for all, or None: the name is not sure enough for a line to copy]];
+    no names: the sentence has it all"""
     out = []; rows = systems[mine[0]]['staves']; vst = voice_rows(systems[mine[0]]); place = lambda i: f'page {systems[i]["page"]} system {numbers[i]}'
     over = {i: words_over(s) for i, s in enumerate(systems)}; read = lambda at: '; '.join(f'{place(i)} "{over[i][0]}"' for i in at)
     if rules.on('solo-printed-over') and vst and vst[0] == 0:
         at = [i for i in mine if over[i]]; name = over[at[0]][1] if at else ''
         if name and name.lower() not in '+'.join(rows[0]['voices']).lower():
-            out.append([f'Read above the top staff: {read(at)}. That can mean that staff 1 is a line of its own, or that one of the voices sings a few bars alone; then it says nothing about who staff 1 is. Please look on the page. If it is a line of its own', {0: name}])
+            out.append([f'Read above the top staff: {read(at)}. That can mean that staff 1 is a line of its own, or that one of the voices sings a few bars alone; then it says nothing about who staff 1 is. Please look on the page. If it is a line of its own', {0: name}, None])
     if rules.on('solo-before'):
         was = {}
         for i in mine:
@@ -90,10 +91,10 @@ def lines(q, layout):
 
 def names_of(q):
     """what the line of the question is filled in with -> (the one system it is for or '', {staff, from 0: name}); None where no hint gives
-    names, or where they are for other systems or name a staff in two ways: the user chooses then"""
+    names, or where one is not sure enough, or they are for other systems or name a staff in two ways: the user chooses then"""
     given = [((one or [''])[0], names) for _, names, *one in q.get('hints') or () if names]; got = {}
     for at, names in given:
-        if at != given[0][0] or any(got.get(k, v) != v for k, v in names.items()):
+        if at is None or at != given[0][0] or any(got.get(k, v) != v for k, v in names.items()):
             return None
         got.update(names)
     return (given[0][0], got) if given else None

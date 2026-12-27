@@ -71,9 +71,14 @@ def test_only_a_voice_with_no_repeat_read_and_nothing_said_is_asked_about():
 def test_one_question_names_every_place_and_leaves_the_bars_open():
     s = systems(); d = open_(words(*under(1, 3), *under(2, 4, 6, top=560)), s); q, = P.verses_asked(d, s)
     assert (q['kind'], q['system'], q['page']) == ('playing order', 0, 1) and 'page 1 system 1, which begins with bar 1: 1. 3.; page 1 system 2, which begins with bar 5: 2. 4. 6.' in q['note']
-    assert '"repeat A-B xN"' in q['note'] and 'one answer for each such passage' in q['note'] and 'Without an answer they are played once' in q['note'] and P.verses_asked([], s) == []
+    assert '"repeat A-B xN"' in q['note'] and 'one answer for each passage. If the passages are sung in turns' in q['note'] and '"bars C-D are the first ending"' in q['note'] and 'Without an answer they are played once' in q['note'] and P.verses_asked([], s) == []
     v = dict(voices(), directions=P.printed(words(*under(1, 2)), s)); q, = [x for x in questions.find(dict(systems=s), v, {}) if 'Numbered verses' in x['note']]
     assert 'one answer for each' not in q['note'] and not P.take('repeat A-B xN', s, {})[0]
+
+
+def test_passages_sung_in_turns_as_the_question_says_to_write_it():
+    from test_first_ending import answered, read
+    assert answered(read(8, [], []), 'repeat 1-8 x3', 'bars 5-8 are the first ending')[0] == '1-8, 1-8, 1-4'            # verses 1, 3, 5 in bars 1-4, verses 2, 4 in bars 5-8
 
 
 def test_the_staff_with_more_numbers_stands_for_its_system():

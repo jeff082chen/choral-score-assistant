@@ -364,12 +364,12 @@ def find(fused, voices, answers, tops=None):
     # A system of one staff right under another system of its page, in a piece whose systems have more staves: the
     # line down the left edge that joins the staves of a system may not have been seen there (pale print, the lower
     # staff of a keyboard under its brace). The picture shows it; an answer puts the two together.
-    several = any(len(s['staves']) > 1 for s in systems)
+    several = any(len(s['staves']) > 1 for s in systems); usual, filled = put_together(systems)
     for si, s in enumerate(systems):
         if (several and si and len(s['staves']) == 1 and systems[si - 1]['page'] == s['page']
                 and not s.get('joined_by_hand') and not answered(si)):
             k = sum(1 for x in systems[:si + 1] if x['page'] == s['page'])        # counted from 1 down the page
-            qs.append(dict(kind='one staff', system=si, page=s['page'], above=True, count=(k - 1, k),
+            qs.append(dict(kind='one staff', system=si, page=s['page'], above=True, count=(k - 1, k), usual=usual, fills=si in filled,
                            note=f'System {k} of page {s["page"]} is one staff alone, right under system {k - 1}'))
             if tops is not None:        # what answers.json "joins" keeps when the answer says they are one
                 qs[-1]['joins'] = staves_joined(systems[si - 1], s, tops)
@@ -557,6 +557,20 @@ def why_asked(flag):
     return 'told' if flag.get('told') else 'count' if flag.get('uncertain') else 'guess' if flag['note'].startswith(BY_POSITION) else 'text'
 
 
+def put_together(systems):
+    """which systems belong to one another going by their staves alone -> (the number of staves more than half of the systems of the piece have, those of one
+    staff not counted, or None; the systems that together with those before them on the page make up exactly that number). A join offered to be
+    copied is one of these: on the scores checked those that ran over the border of two systems were never among them"""
+    sizes = [len(s['staves']) for s in systems if len(s['staves']) > 1]; usual = next((n for n in set(sizes) if 2 * sizes.count(n) > len(sizes)), None); filled, on = set(), []
+    for i, s in enumerate(systems) if usual else ():
+        if on and (systems[on[-1]]['page'] != s['page'] or sum(len(systems[k]['staves']) for k in on + [i]) > usual):
+            on = []
+        on.append(i)
+        if sum(len(systems[k]['staves']) for k in on) == usual:
+            filled |= set(on[1:]); on = []
+    return usual, filled
+
+
 def shown_note(q):
     """the note of a question as the list shows it: where the names are asked for, what they are taken for is told below, as what happens"""
     return re.sub(r": assumed \[.*\](?=$| \(the same in)", '', q['note']) if q.get('asked_for') in TAKEN else q['note']
@@ -585,7 +599,7 @@ def staves_asked(q, i, n):
         here += staff_hints.lines(q, i)
         here += [f'Without an answer the staves are taken like this: {", ".join(f"{k} {r['taken']}" for k, r in enumerate(rows, 1))}. This says what will happen, it is no suggestion: '
                  f'in the scores checked so far this was {TAKEN[q["asked_for"]]}. A staff you leave open is taken like this too.']
-        if (got := staff_hints.names_of(q)):
+        if (got := staff_hints.names_of(q)) and len(got[1]) == n:         # a staff left "?" is taken as it was: a line that names some of them only would not be right
             copy = [blank(*got)]
         filling += [f'This line holds for every system of layout {i}' + (f'; for one system alone put its page and its number on the page behind "{i}".' if len(at) > 1 else '.')]
     elif 'layout' in q:
@@ -609,11 +623,13 @@ def asked_as(q, s, ids):
                  [f'If it is (a line sung alone, for example), say what each staff is, top to bottom, such as {names}: it is then part of the piece, and the bars after it are counted anew.',
                   f'If it is not (an ossia, a text in a box), put {", ".join(["skip"] * n)}, or answer nothing: it stays out.'])
     if q['kind'] == 'one staff':
-        a, b = q['count']
-        return p(f'Does this staff belong to the system above it?', [note], [f'page {q["page"]} systems {a}+{b} are one system'],
-                 ['If it belongs to the system above it (a staff of the same system that was cut off), this is the line.',
+        a, b = q['count']; sure = q['fills']
+        here = [] if sure else [f'Most systems of this piece have {q["usual"]} staves. The systems of this page do not add up to that at this place, so no line is offered to be copied: the staff may as well begin the next system.' if q['usual'] else
+                                'The systems of this piece have no usual number of staves to go by, so no line is offered to be copied.']
+        return p(f'Does this staff belong to the system above it?', [note, *here], [f'page {q["page"]} systems {a}+{b} are one system' if sure else f'page {q["page"]} systems A+B are one system'],
+                 ['If it belongs to the system above it (a staff of the same system that was cut off), this is the line' + ('.' if sure else f', with {a} for A and {b} for B.'),
                   'The staves of the system put together are named anew and shown again: if some of them are the piano, say so then (for example "S, A, T, B, piano, piano" for its layout).',
-                  'If it is a system of its own, no answer is needed.'], whole=True)
+                  'If it is a system of its own, or begins the next one, no answer is needed here.'], whole=sure)
     if q['kind'] == 'no words':
         spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
         return p('Is this staff sung, spoken or played?', [note], [f'page {s["page"]} system {q["number"]} staff {q["staff"] + 1} is an instrument'],

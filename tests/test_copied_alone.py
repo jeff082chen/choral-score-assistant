@@ -70,8 +70,8 @@ asked_as = lambda q: lambda ss, v, _: questions.asked_as(dict(q, note='n', page=
 CASES = {
     'double whole notes': (double_whole_notes, 1),
     'all the verses of a repeat': (all_verses, 1), 'only some of the times': (some_times, 1),
-    'names, every system': (names(('', {0: 'T'})), 1), 'names, one system': (names((' p1 s2', {0: 'T', 1: 'piano'})), 1), 'the answer given before': (given, 2),
-    'the end of a repeat': (end_of_repeat, 1), 'an 8 under the clef': (eights, 2), 'one staff': (asked_as(dict(kind='one staff', count=(1, 2))), 1),
+    'names, every system': (names(('', {0: 'T', 1: 'A'})), 1), 'names, one system': (names((' p1 s2', {0: 'T', 1: 'piano'})), 1), 'the answer given before': (given, 2),
+    'the end of a repeat': (end_of_repeat, 1), 'an 8 under the clef': (eights, 2), 'one staff': (asked_as(dict(kind='one staff', count=(1, 2), usual=4, fills=True)), 1),
     'no words': (asked_as(dict(kind='no words', voice='A', bars=[(1, 2)], number=1, staff=1)), 1), 'who sings': (over((2, 1, 10, 'Tenor'), (2, 1, 700, 'Alto')), 1),
     'how often': (words(dict(kind='times', times=3), repeats=[(0, 2)]), 1), 'a jump': (words(dict(kind='jump', to='start', then='fine', system=2, col=1), dict(kind='fine', system=1, col=0)), 1)}
 
