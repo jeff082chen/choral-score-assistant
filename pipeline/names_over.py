@@ -162,9 +162,9 @@ def asked(found, systems, voices):
         qs.append(dict(kind='who sings', system=si, page=s['page'], staff=k, who=[start[si] + col, start[last[0]] + last[1] if last else None],
                        note=f'{there} {now} If {who} should sing them, answer ' + (f'with two lines: {pair}' if also else f'"{answer}"') + (f'. {ends}' if last else ', with M the last bar that is meant')
                             + (f'. {both}: one of the lines without the other is not used' if also else '') + f'. {none} {playing_order.COUNTED}',
-                       parts=playing_order.parts(f'Does {who} sing these notes?', [there, now, none], ['?'] if also else [answer],
+                       parts=playing_order.parts(f'Does {who} sing these notes?', [there, now, *([f'The words may hold up to bar {where(*last)}: that is a guess, from where other words or another system begin.'] if last else []), none], ['?'] if also else [f'{head}{k + 1} bars {a}-M{f" from note {note + 1}" * bool(note)} are {who}'],
                                                  [f'If {who} should sing them, ' + (f'write two lines: {pair}.' if also else 'this is the line.'), *([f'{both}. One of the lines without the other is not used.'] if also else []),
-                                                  f'{ends}.' if last else 'M: the last bar that is meant.'], whole=bool(last) and not also)))
+                                                  f'{ends}.' if also and last else 'M: the last bar that is meant (please look on the page where it ends).'])))
     return qs
 
 

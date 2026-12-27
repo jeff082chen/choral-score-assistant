@@ -326,8 +326,8 @@ def test_a_system_of_one_staff_under_another_is_asked_about():
     assert [(q['system'], q['count']) for q in qs] == [(1, (1, 2)), (3, (3, 4))]
     # the question names what the answer to it keeps: the same staves
     assert [q['joins'] for q in qs] == ['p5.st0-5', 'p5.st6-11']
-    assert 'page 5 systems 1+2 are one system' in questions.asked_as(qs[0], _cut_systems()[1], {})['copy']
-    # without them nothing says that six staves belong together: the line has to be filled in
+    got = questions.asked_as(qs[0], _cut_systems()[1], {}); assert got['copy'] == [] and 'add up to systems of 6,' in got['here'][1] and got['lines'] == ['page 5 systems A+B are one system'] and 'say all of them in one answer' in got['filling'][1]
+    # without them nothing says that six staves belong together
     got = questions.asked_as(asked(_cut_systems())[0], _cut_systems()[1], {}); assert got['copy'] == [] and got['lines'] == ['page 5 systems A+B are one system'] and 'have 5 staves' in got['here'][1] and any('1 for A and 2 for B' in x for x in got['filling'])
     assert [(q['system'], q['count']) for q in asked(_cut_systems(joined=True))] == [(2, (2, 3))]
     solo = [dict(s, staves=s['staves'][:1]) for s in _cut_systems()]         # a piece of one staff throughout: nothing to ask

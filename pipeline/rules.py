@@ -204,7 +204,7 @@ register('octave-answered', 'a staff on a treble clef sounds an octave lower, or
 register('octave-clef-ask',
          'the user is asked whether an 8 is printed under a treble clef that sounds as written, for voices that are no tenor: where the image shows one on nearly all staves of these voices, or on a '
          'staff where Audiveris read one too. Nothing is changed. (On the development scores 2 questions, and for both the 8 is printed; measured on the pages before they were straightened there was a third, where the image took another mark for it. '
-         'That is why it is asked and not done. With both sources on one staff none of the staves looked at was wrong, but only one of them is of a voice that is no tenor. On scores kept apart for testing the questions that came up, and what came of copying their lines, were right; there were few)',
+         'That is why it is asked and not done. With both sources on one staff none of the staves looked at was wrong, but only one of them is of a voice that is no tenor. On scores kept apart for testing the questions that came up, and what came of copying their lines, were right; there were few. The lines given to be copied: 10 on 2 development scores, all right, so 2 scores are all that speaks for it)',
          thresholds=[('staves', 3, 'staves of the voices', UNMEASURED), ('seen', 0.8, 'share of these staves', UNMEASURED)], reads=['audiveris'], evidence=['image:octave-clef', 'clef'], makes='prompt',
          follows=['octave-clef-image'])
 register('clef-vote',
@@ -292,7 +292,7 @@ register('repeat-end-unseen',
          'It only asks: not to play such an end was tried, and took away true ones. On the development pieces with a page record 42 true ends all showed dots in one staff at least and '
          '3 false ones in none (1 of the 3 had enough votes to be played, and the rule was thought of after it was seen). On the pieces held back, of 18 ends with enough votes, '
          '5 showed dots in no staff and all 5 were true; in 2 pieces a true repeat was no longer played. So dots not found do not say that none are printed. How many staves '
-         'read the end does not tell the two apart either. Starts are left alone: at the beginning of a line the dots stand behind the clef, where they are not looked for',
+         'read the end does not tell the two apart either. The line that takes the end out is not given to be copied: the two bars are named and the user puts them in. Starts are left alone: at the beginning of a line the dots stand behind the clef, where they are not looked for',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['image:repeat-dots', 'extents'], makes='prompt')
 register('grace-both',
          'a grace note stands only where both engines read one before the same note',
@@ -307,11 +307,13 @@ register('breve',
          'a whole note homr reads alone in a bar twice as long is a breve (homr knows no longer note than the whole note)',
          thresholds=[('whole', 4, 'quarters', 'convention: homr has no note longer than a whole note'), ('bar', 8, 'quarters', 'convention: a breve is two whole notes')], reads=['audiveris', 'homr'], evidence=['other-staves', 'length'], makes='length')
 register('breve-answered',
-         'in a bar the user says is eight quarters long, a whole note homr reads alone from the start of the bar on a staff where Audiveris reads no note is a breve, '
+         'a bar is as long as the user says, any length from half a quarter to sixteen, on all staves of its system, and the reading of every staff is chosen by that length (breves.py). '
+         'Four quarters is a length like the others: it no longer only says that the bar is not to be asked about again. In a bar said to be eight quarters long, a whole note homr reads alone from the start of the bar on a staff where Audiveris reads no note is a breve, '
          'also where no other staff fills the bar (breve): the answer is the evidence. Without an answer nothing changes. '
          'homr reads a long (the same head with a stem) as a whole note too, and it is made eight quarters long like a breve: not sure to be right. A long was twice a breve, and at the end of a piece it '
          'mostly means a note held at will; the bar holds what the user says, and this program does not tell the two signs apart (3 such bars in 2 development scores). Where the local model puts an answer into the written form, a number of beats is '
-         'taken only if the words of the user hold it, but four and eight are always taken: they are the two answers to the question about double whole notes, which may be given without a number',
+         'taken only if the words of the user hold it, but four and eight are always taken: they are the two answers to the question about double whole notes, which may be given without a number. '
+         '(Tried on 58 bars of the development scores whose length was wrong, a page record made by one person: with the answer all 58 had the right length, 37 of them every note right too, and 21 still a wrong note)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'length'], makes='length', follows=['breve'])
 register('breve-asked',
          'a bar taken to be four quarters long in which a staff of two notes or more fills eight, while homr reads one whole note or rest alone on every other staff that holds anything and Audiveris '
@@ -479,7 +481,9 @@ register('direction-order',
          'On the pieces with a page record 5 print a jump: 3 were read at first, the other 2 are read by the two patterns written after they were seen '
          '(the first letter lost, and written out without an end); nothing else was taken for a jump there, which is no test of the two. An end that is '
          'printed but not in the text reading is left for the user to fill in). The bar a jump is taken after is put into the answer only where the words stand over the last bar of '
-         'their line of music (4 of the 5 scores, all 4 right; at the fifth the words end one bar early and the bar was wrong: set after it was seen, one score, not tested)',
+         'their line of music (4 of the 5 scores, all 4 right; at the fifth the words end one bar early and the bar was wrong: set after it was seen, one score, not tested). '
+         'Lines given to be copied: those for a jump, a number of times, the verses (verses-repeated), only the Nth time (only-end) and double whole notes (breve-asked) '
+         'were all right when copied, 14 in all, but there are fewer than ten of each kind. They stay by decision of the user of the project; one that is wrong when copied is a reason to look at its kind again',
          thresholds=[('line', 1, 'height of the tallest of the words: how far their middles may lie apart on one line', UNMEASURED),
                      ('over', 9, 'staff spacing above the first staff of a system: how far up a direction over it stands', UNMEASURED),
                      ('clear', 1, 'staff spacing above the first staff: nearer than this it does not stand over it', UNMEASURED),
@@ -586,8 +590,8 @@ register('verses-repeated',
          reads=['adopted'], evidence=['page-text', 'voices', 'answers'], makes='prompt')
 register('direction-who',
          'a name of a voice printed over a staff inside a line of music says that somebody else sings from there, or joins: where the staff is not given to '
-         'that voice, it is put to the user with an answer to copy, and without an answer nothing is changed. A text is such a name only where nothing stands beside the names but the words '
-         'listed here. How far it holds is not printed: the last bar in the question is a suggestion and is said to be one '
+         'that voice, it is put to the user, and without an answer nothing is changed. The line to answer with leaves the last bar open. A text is such a name only where nothing stands beside the names but the words '
+         'listed here. How far it holds is not printed: the last bar in the question is a guess and is said to be one. It used to stand in a line to be copied: of 11 such lines on 4 scores 5 had a wrong end '
          '(on all the scores looked at 13 questions in 4 scores, none needless: the staff was given to a wrong voice at each. 9 of the 11 places known from the pages are asked about, at the other 2 '
          'the names were not read. 1 more place is missed: a name was read over a staff given to a wrong voice, and nothing is asked. '
          'Names, words and the rule for the end were set after these scores had been seen, so none needless is no test)',
@@ -711,9 +715,10 @@ register('system-cut-doubt',
          'two systems taken for one, nor a staff that was not found: a page it does not name may be cut wrong too)',
          thresholds=[], reads=[], evidence=['image:left-line', 'other-systems'], makes='prompt', informs=True)
 register('join-line',
-         'the question whether two systems are one gives a line to copy only where the staves add up, down the page, to the number that more than half of the systems of the piece have (systems of '
-         'one staff not counted); elsewhere the line has to be filled in. It goes by numbers of staves alone, not by notes or names (of 33 such lines on 4 development scores 27 were given and all were '
-         'right; of the 6 not given 5 would have put two systems together, and 1 was right). One line given that is wrong on the page is a reason to turn this off: then no such line is given',
+         'the question whether two systems are one says that this program takes them to be one where the staves add up, down the page, to the number that more than half of the systems of the piece have (systems of '
+         'one staff not counted). No line is given to be copied: the numbers are named, the user puts them in. It goes by numbers of staves alone, not by notes or names (of 33 such places on 4 development scores 27 were taken to be one and all were '
+         'right; of the other 6, 5 were two systems and 1 was one). They used to be given to be copied: of 25 such lines on 3 scores every one put staves of one system together, but 22, handed in alone, left it with a staff still missing, '
+         'and 4 did so with all the lines of their page together. So the question asks for all of a page in one answer. One place that is taken to be one and is not is a reason to turn this off',
          thresholds=[('most', 0.5, 'share of the systems of more than one staff', 'convention: more than half')], reads=[], evidence=['other-systems'], makes='prompt')
 register('staff-more-elsewhere',
          'where several voices are put on one staff because other systems have a staff more, the question says which systems these are and that the file of that voice gets the notes of this staff too; no name is changed',

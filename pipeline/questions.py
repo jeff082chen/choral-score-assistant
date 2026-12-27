@@ -445,7 +445,7 @@ def ends_asked(systems, order):
                 case, answer, none = 'if no end of a repeat is printed there', f'repeat {start + 1}-{n} x1', 'If one is printed, no answer is needed.'
                 qs.append(dict(kind='playing order', system=si, page=s['page'],
                                note=f'{" ".join(here)} Please look on the page: {case}, answer "{answer}", and it is not played. {none} {playing_order.COUNTED}',
-                               parts=playing_order.parts(f'Is the end of a repeat printed behind bar {n}?', here, [answer], [f'I{case[1:]}, this is the line, and it is not played.', none], whole=True)))
+                               parts=playing_order.parts(f'Is the end of a repeat printed behind bar {n}?', here, ['repeat A-B x1'], [f'I{case[1:]}, this is the line, with {start + 1} for A and {n} for B, and it is not played.', none])))
     return qs
 
 
@@ -635,17 +635,19 @@ def asked_as(q, s, ids):
                   f'If it is not (an ossia, a text in a box), put {", ".join(["skip"] * n)}, or answer nothing: it stays out.'])
     if q['kind'] == 'one staff':
         a, b = q['count']; sure = q['fills']
-        here = [] if sure else [f'Most systems of this piece have {q["usual"]} staves. The systems of this page do not add up to that at this place, so no line is offered to be copied: the staff may as well begin the next system.' if q['usual'] else
-                                'The systems of this piece have no usual number of staves to go by, so no line is offered to be copied.']
-        return p(f'Does this staff belong to the system above it?', [note, *here], [f'page {q["page"]} systems {a}+{b} are one system' if sure else f'page {q["page"]} systems A+B are one system'],
-                 ['If it belongs to the system above it (a staff of the same system that was cut off), this is the line' + ('.' if sure else f', with {a} for A and {b} for B.'),
+        here = [f'If it does, the staves of this page add up to systems of {q["usual"]}, the number most systems of this piece have. So this program takes it to belong there, but changes nothing without an answer.' if sure else
+                f'Most systems of this piece have {q["usual"]} staves. The systems of this page do not add up to that at this place: the staff may as well begin the next system.' if q['usual'] else
+                'The systems of this piece have no usual number of staves to go by.']
+        return p(f'Does this staff belong to the system above it?', [note, *here], [f'page {q["page"]} systems A+B are one system'],
+                 [f'If it belongs to the system above it (a staff of the same system that was cut off), this is the line, with {a} for A and {b} for B.',
+                  'If more staves of this page were cut off, say all of them in one answer, one line for each: a system with a staff still missing is named wrong.',
                   'The staves of the system put together are named anew and shown again: if some of them are the piano, say so then (for example "S, A, T, B, piano, piano" for its layout).',
-                  'If it is a system of its own, or begins the next one, no answer is needed here.'], whole=sure)
+                  'If it is a system of its own, or begins the next one, no answer is needed here.'])
     if q['kind'] == 'no words':
         spec = ','.join(f'{q["voice"]}:{x}-{y}' for x, y in q['bars'])
-        return p('Is this staff sung, spoken or played?', [note], [f'page {s["page"]} system {q["number"]} staff {q["staff"] + 1} is an instrument'],
-                 ['If the staff is an instrument, this is the line.', f'If these are cross noteheads (spoken or percussive), say so in your own words, or put "unpitched": "{spec}" in answers.json.',
-                  'If it is sung on pitch without words, no answer is needed.'], whole=True)
+        return p('Is this staff sung, spoken or played?', [note, f'It is staff {q["staff"] + 1} of page {s["page"]} system {q["number"]}. The files take it to be sung. Voices that hum, and voices whose words are printed under another staff only, look the same to this program: please look at the page.'],
+                 [f'page {s["page"]} system {q["number"]} staff K is an instrument'], [f'If the staff is an instrument, this is the line, with {q["staff"] + 1} for K.', f'If these are cross noteheads (spoken or percussive), say so in your own words, or put "unpitched": "{spec}" in answers.json.',
+                  'If it is sung on pitch without words, no answer is needed.'])
     got = staves_asked(q, ids.get(q['layout'], '?'), len(layout_staves(q['layout'])))
     return dict(got, here=[note, *got['here']])
 

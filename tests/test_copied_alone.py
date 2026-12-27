@@ -71,8 +71,8 @@ CASES = {
     'double whole notes': (double_whole_notes, 1),
     'all the verses of a repeat': (all_verses, 1), 'only some of the times': (some_times, 1),
     'names, every system': (names(('', {0: 'T', 1: 'A'})), 1), 'names, one system': (names((' p1 s2', {0: 'T', 1: 'piano'})), 1), 'the answer given before': (given, 2),
-    'the end of a repeat': (end_of_repeat, 1), 'an 8 under the clef': (eights, 2), 'one staff': (asked_as(dict(kind='one staff', count=(1, 2), usual=4, fills=True)), 1),
-    'no words': (asked_as(dict(kind='no words', voice='A', bars=[(1, 2)], number=1, staff=1)), 1), 'who sings': (over((2, 1, 10, 'Tenor'), (2, 1, 700, 'Alto')), 1),
+    'the end of a repeat': (end_of_repeat, 0), 'an 8 under the clef': (eights, 2), 'one staff': (asked_as(dict(kind='one staff', count=(1, 2), usual=4, fills=True)), 0),
+    'no words': (asked_as(dict(kind='no words', voice='A', bars=[(1, 2)], number=1, staff=1)), 0), 'who sings': (over((2, 1, 10, 'Tenor'), (2, 1, 700, 'Alto')), 0),
     'how often': (words(dict(kind='times', times=3), repeats=[(0, 2)]), 1), 'a jump': (words(dict(kind='jump', to='start', then='fine', system=2, col=1), dict(kind='fine', system=1, col=0)), 1)}
 
 
@@ -87,12 +87,25 @@ def alone(tmp_path, monkeypatch, capsys, line, made=None):
     return json.loads(p.read_text()), capsys.readouterr().out
 
 
+SAID = {'the end of a repeat': ('for A and', 'and it is not played'), 'one staff': ('this program takes it to belong there', 'with 1 for A and 2 for B', 'say all of them in one answer, one line for each', 'with a staff still missing is named wrong'),
+        'no words': ('It is staff 2 of page 1 system 1. The files take it to be sung', 'with 2 for K'), 'who sings': ('The words may hold up to bar', 'M: the last bar that is meant')}
+
+
+@pytest.mark.parametrize('case', SAID)
+def test_one_that_gives_no_line_says_what_was_read_and_what_to_put_in(monkeypatch, case):
+    assert CASES[case][1] == 0; p = CASES[case][0](*score(), monkeypatch); told = ' '.join([*p['here'], *p['filling']])
+    for x in SAID[case]:
+        assert x in told, x
+
+
 KEPT = ('systems', 'order', 'joins', 'octaves', 'notes', 'rests', 'swaps', 'settings', 'lengths')
 
 
 @pytest.mark.parametrize('case', CASES)
 def test_it_is_applied(tmp_path, monkeypatch, capsys, case):
     make, n = CASES[case]; ss, v = score(); lines = make(ss, v, monkeypatch)['copy']; assert len(lines) == n
+    if not n:
+        p = make(*score(), monkeypatch); assert any(questions.stand_in(x) for x in p['lines']) or p['lines'] == ['?']
     for line in lines:
         kept, said = alone(tmp_path, monkeypatch, capsys, line, (ss, v))
         assert answer_form.split(kept)[1] == [], line            # every later step reads it through this
@@ -103,10 +116,10 @@ def test_a_line_that_is_refused_alone_is_explained_with_the_other_one(tmp_path, 
     ss, v = score(); p = over((2, 1, 10, 'Soprano'), (2, 1, 700, 'Alto'))(ss, v, monkeypatch); assert p['copy'] == [] and p['lines'] == ['?']
     one, two = re.findall(r'"(page .*?)"', ' '.join(p['filling'])); kept, said = alone(tmp_path, monkeypatch, capsys, one); assert 'NOT ' in said and not any(kept.get(k) for k in KEPT)
     assert 'NAME' in two; kept, said = alone(tmp_path, monkeypatch, capsys, one + '\n' + two.replace('NAME', 'A')); assert 'NOT ' not in said and len(kept['systems']['p2.s0']['changes']) == 2
-    ss, v = score(); assert over((2, 1, 10, 'Soprano'), (2, 1, 700, 'Alto'), silent=[(2, 0)])(ss, v, monkeypatch)['copy'] == [one]            # nothing on the other staff: one line is enough
+    ss, v = score(); assert over((2, 1, 10, 'Soprano'), (2, 1, 700, 'Alto'), silent=[(2, 0)])(ss, v, monkeypatch)['lines'] == [re.sub(r'bar (\d+) is', r'bars \1-M are', one)]            # nothing on the other staff: one line is enough
 
 
 def test_every_place_that_offers_lines_to_copy_has_a_case_here():
-    """a new kind of question with a line to copy belongs into CASES (questions.py has one more, whole=True of the notice about pages cut wrong, which offers no line)"""
+    """a new kind of question with a line to copy belongs into CASES (questions.py has one more, whole=True of the notice about pages cut wrong, which offers no line). A kind with 0 lines there was measured to be wrong too often when copied: it names what was read, and its line has letters"""
     src = {f: open(os.path.join(HERE, '..', 'pipeline', f)).read() for f in os.listdir(os.path.join(HERE, '..', 'pipeline')) if f.endswith('.py') and f != 'export.py'}
-    assert {f: n for f, s in src.items() if (n := len(re.findall(r'\], whole=|copy=copy\)', s)))} == {'questions.py': 7, 'names_over.py': 1, 'playing_order.py': 4, 'breves.py': 1}
+    assert {f: n for f, s in src.items() if (n := len(re.findall(r'\], whole=|copy=copy\)', s)))} == {'questions.py': 4, 'playing_order.py': 4, 'breves.py': 1}

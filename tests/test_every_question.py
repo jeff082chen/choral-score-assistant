@@ -202,7 +202,7 @@ CASES = {
     'brace-with-words': (names('S A1', s0=dict(braced=True)), 'a brace joins staves 1 and 2'),
     'percussion-elsewhere': (names('S1 A2 T', others=('S A T', dict(s2=dict(clef=['percussion'])))), 'has a percussion clef'),
     'staff-more-elsewhere': (names('S+A+Descant B', others=('Descant S+A B',)), 'Other systems have one voice staff more'),
-    'join-line': (one_staff_twice, 'systems 2+3 are one system'),
+    'join-line': (one_staff_twice, 'this program takes it to belong there'),
     'system-cut-doubt': (cut, 'may be cut wrong'),
 }
 # the kinds of question no rule of the list above brings: the same, by kind
@@ -272,7 +272,7 @@ def test_a_name_in_a_question_has_one_meaning(tmp_path, monkeypatch):
 
 
 # what stands for a number in a line that is to be filled in -> a number that fits the page of Piece
-FILL = ((r'\bA-B\b', '2-3'), (r'\bA\+B\b', '1+2'), (r'\bpage P\b', 'page 1'), (r'\bbars A-', 'bars 6-'), (r'(?<=\d-)M\b', '3'), (r'\bxN\b', 'x2'), (r'\brest N bars\b', 'rest 4 bars'), (r'= N\b', '= 60'), (r'\btempo NOTE\b', 'tempo half'),
+FILL = ((r'\bA-B\b', '2-3'), (r'\bA\+B\b', '1+2'), (r'\bpage P\b', 'page 1'), (r'\bstaff K\b', 'staff 1'), (r'\bbars A-', 'bars 6-'), (r'(?<=\d-)M\b', '3'), (r'\bxN\b', 'x2'), (r'\brest N bars\b', 'rest 4 bars'), (r'= N\b', '= 60'), (r'\btempo NOTE\b', 'tempo half'),
         (r'\bback to bar N\b', 'back to bar 2'), (r'\bstop at bar M\b', 'stop at bar 4'), (r'\bbar N\b', 'bar 2'), (r'\b(\d)=\?', lambda m: m.group(1) + '=' + 'SATB'[int(m.group(1)) - 1]), (r'^(p\d+\.s\d+): \?', r'\1: T'))
 A_FORM = re.compile(r'"((?:after |before )?(?:bars?|page|pages|repeat|leave out|tempo|L\d+:) [^"]*)"')
 
