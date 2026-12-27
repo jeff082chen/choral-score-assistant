@@ -21,7 +21,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
-import free_repeats, grace_places, leave_out, playing_order, rules  # noqa: E402
+import as_read, free_repeats, grace_places, leave_out, playing_order, rules  # noqa: E402
 from playing_order import first_endings  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -107,7 +107,8 @@ def sounded(e):
 def by_hand(events, edits):
     """the events of a staff's bar with the notes the user wrote by hand (answer.py): a note added to the note at a
     moment, put in its place, the note taken away, or a note put in at a beat with a length of its own (a line the
-    engines did not read at all). Without edits the list itself."""
+    engines did not read at all). Without edits the list itself.
+    e["hand"]: the notes that came besides one the engines read there (voice_lines)"""
     if not edits:
         return events
     out = [dict(e) for e in events]
@@ -115,11 +116,13 @@ def by_hand(events, edits):
         on = F(x['onset']); ps = [tuple(p) for p in x.get('pitches') or []]
         at = [e for e in out if not e['rest'] and e['pitches'] and F(e['onset']) == on]
         if x['op'] == 'insert':
-            out.append(dict(onset=str(on), dur=x.get('dur') or '1', rest=False, pitches=ps, ties=[False] * len(ps), fermata=False))
+            out.append(dict(onset=str(on), dur=x.get('dur') or '1', rest=False, pitches=ps, ties=[False] * len(ps), fermata=False, hand=ps))
         elif x['op'] == 'drop':
             out = [e for e in out if not any(e is a for a in at)]
         for e in at if x['op'] in ('add', 'set') else []:
             old = [] if x['op'] == 'set' else list(zip(e['pitches'], e['ties']))
+            was = [tuple(q) for q in e['pitches']]; new = [p for p in ps if p not in was]
+            e['hand'] = [*e.get('hand', []), *new] if x['op'] == 'add' or len(new) < len(ps) else []
             both = old + [(p, False) for p in ps if p not in [tuple(q) for q, _ in old]]
             e['pitches'], e['ties'] = [p for p, _ in both], [t for _, t in both]
     return sorted(out, key=lambda e: F(e['onset']))
@@ -178,6 +181,11 @@ def put_rests_in(systems, bars, events, tempo_marks):
             x += [[] for _ in range(before)] + [[] if sign else y[i]] + [[] for _ in range(behind)]
 
 
+def within(events, L):
+    """the events of a bar whose length the user gave: none sounds past its end (rules: given-length-ends). A note cut there keeps its tie"""
+    return [e if F(e['onset']) + F(e['dur']) <= L else dict(e, dur=str(L - F(e['onset']))) for e in events if F(e['onset']) < L]
+
+
 def build(fused, voices, default_tempo, said=None):
     """said: what the user wrote about the playing order (playing_order.said_order)"""
     systems = fused['systems']
@@ -215,8 +223,12 @@ def build(fused, voices, default_tempo, said=None):
             for v in names:
                 per_voice[v].append([])
             for sk, (st, role0) in enumerate(zip(s['staves'], vs['staves'])):
-                written = by_hand(BAR.adopted(st['bars'][c]), [x for x in role0.get('edits') or [] if x['col'] == c])
-                if written is not BAR.adopted(st['bars'][c]):      # notes the user wrote: said so in the report
+                read = BAR.adopted(st['bars'][c]); given = (s.get('length_by') or {c: None})[c] == 'answer' and rules.on('given-length-ends')
+                written = by_hand(read, [x for x in role0.get('edits') or [] if x['col'] == c])
+                hand = written is not read
+                written = within(written, bars[-1]['L']) if given else written
+                bars[-1]['given'] = given
+                if hand:      # notes the user wrote: said so in the report
                     bars[-1].setdefault('by_hand', []).extend(v for v in role0.get('voices') or [] if v not in bars[-1].get('by_hand', []))
                 played = [(e, x) for e in written if not e['rest'] and e['pitches'] for x in sounded(e)]
                 # every note of the staff in this bar, to see what sounds together: (start, duration, pitch, its event, tie)
@@ -249,13 +261,13 @@ def build(fused, voices, default_tempo, said=None):
                         # all of them, but for a voice that rests there (beside_rest). Where the user says the lines cross, the other way round. More notes than
                         # voices: the ones between go by the chord they stand in (between).
                         added, unsure = set(), set()       # pitches of this event the voice has besides its own; and of these, the ones not known to be its own: two voices have them, or one engine alone reads them
-                        alike = st['bars'][c].get('status') == 'agree' or written is not BAR.adopted(st['bars'][c])     # both engines, or an answer
+                        alike = st['bars'][c].get('status') == 'agree' or hand     # both engines, or an answer
                         which, tag = ((k, of), f'staff:{sk}') if of > 1 else (part, f'voice:{role["voices"][k]}')
                         if which:
                             stack = sorted((x for x in flat if x[0] <= on < x[0] + x[1]), key=lambda x: (-x[2], x[3]))
                             if questions.swapped(role0, c, e['onset'], tag):
                                 stack = stack[::-1]
-                            if of > 1 and len(stack) == 1 and written is BAR.adopted(st['bars'][c]):
+                            if of > 1 and len(stack) == 1 and not hand:
                                 line = whole_bar or (beside_rest(st['bars'][c], F(on), stack[0][2]) if rules.on('rest-beside') else None)
                                 if line and k == ((of - 1 if line == 'upper' else 0) if not questions.swapped(role0, c, e['onset'], tag) else (0 if line == 'upper' else of - 1)):
                                     if part is None and v == role['voices'][k]:
@@ -280,7 +292,7 @@ def build(fused, voices, default_tempo, said=None):
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(UNPITCHED, any(t for _, t in ps))]
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
-                                                     spell={midi_pitch(p): p for p in pitches}, staff=sk, row=(staves_of[v].index(sk), len(staves_of[v])), added=added, unsure=unsure, grace=pitches is not e['pitches'],
+                                                     spell={midi_pitch(p): p for p in pitches}, staff=sk, row=(staves_of[v].index(sk), len(staves_of[v])), added=added, unsure=unsure, grace=pitches is not e['pitches'], hand={midi_pitch(p) for p in e.get('hand') or []},
                                                      sure=alike))
     end_ties(bars, per_voice, silent)
     if any(s.get('rests') for s in systems):
@@ -478,10 +490,11 @@ def late_notes(bars, order, per_voice, off=None):
     return {v: sorted(count(v, True) - count(v, False)) for v in per_voice} if rules.on('tied-note-no-line') else {}
 
 
-def in_no_line(bars, order, parts, voice_of, leaves, late=None, numbered=None):
+def in_no_line(bars, order, parts, voice_of, leaves, late=None, numbered=None, said=None):
     """the notes of a voice that divides that none of its lines (so not all.mid either) sings when they begin, once for each place on the
     page: at that moment the voice has more notes than lines. Its own file has them. Those that mark_left_out names are not told again.
     late: also these notes, of every voice, divided or not (late_notes), marked `tied`; the lines of a section with numbered parts are those of its parts
+    said: {voice: the bars with an answer about them} (answered_bars): there also of a voice that does not divide
     -> [dict(bar, page, system, voice, onset, note)], in the order of the page"""
     lines = collections.defaultdict(list)
     for name, notes in leaves:
@@ -493,17 +506,23 @@ def in_no_line(bars, order, parts, voice_of, leaves, late=None, numbered=None):
     for v, kin in (numbered or {}).items():
         lines[v] = [n for x in kin for n in lines[x]]
     out = {}
-    for v in sorted({*voice_of.values(), *late}, key=list(parts).index):
+    for v in sorted({*voice_of.values(), *late, *(said or {})}, key=list(parts).index):
         for at, d, p in (n[:3] for n in parts[v]):
             tied = (at, p) in late.get(v, ())
-            if not tied and v not in voice_of.values():
+            k = max(j for j, start in enumerate(starts) if start <= at); i = order[k]; on = at - starts[k]
+            if not tied and v not in voice_of.values() and i not in (said or {}).get(v, ()):
                 continue
             if any(n[2] == p and n[0] <= at < n[0] + n[1] and (not tied or at + d <= n[0] + n[1]) for n in lines[v]):
                 continue
-            k = max(j for j, start in enumerate(starts) if start <= at); i = order[k]; on = at - starts[k]
             if tied or (i, on, -p, v) not in out and not any(x['note'] == p and x['onset'] == on and v in x.get('left_out', []) for x in bars[i].get('between') or []):
                 out[(i, on, -p, v)] = dict(**({'tied': True} if tied else {}), bar=i + 1, page=bars[i]['page'], system=bars[i]['system'] + 1, voice=v, onset=str(on), note=sounding(p, bars[i].get('key')))
     return [out[k] for k in sorted(out)]
+
+
+def answered_bars(bars, per_voice):
+    """{voice: the bars (from 0) whose length the user gave, or in which they wrote a note for it}"""
+    at = {v: {i for i, b in enumerate(bars) if b.get('given') or any(e.get('hand') for e in ev[i])} for v, ev in per_voice.items()}
+    return {v: x for v, x in at.items() if x}
 
 
 def sounding(p, fifths):
@@ -563,7 +582,31 @@ def between_listed(bars):
     return out
 
 
-def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True, off=()):
+def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True, off=(), count=None):
+    """lines_first of all a voice sings. A note the user wrote beside a read one goes to its lines as any other does; where one of the notes
+    it had would be left out or shorter for it, there is no line free at that moment, and the written note is in none (in_no_line tells it)"""
+    hand = [(i, j, p) for i in dict.fromkeys(order) for j, e in enumerate(events[i] if events else ()) for p in e.get('hand') or () if any(p == q for q, _ in e['notes'])]
+    if not hand:
+        return lines_first(notes, bars, order, events, crossed, sure, divide, off, count)
+
+    def got(out):
+        left = [[dict(e, notes=[n for n in e['notes'] if (i, j, n[0]) not in out]) for j, e in enumerate(b)] for i, b in enumerate(events)]
+        return lines_first(flatten(bars, order, left, off)[0], bars, order, left, crossed, sure, divide, off, count)
+    own, out, starts, t = got(set(hand)), set(), collections.defaultdict(list), F(0)
+    for i in order:
+        starts[i].append(t); t += bars[i]['L']
+    while True:
+        now = got(out)
+        lost = [n for l in own for n in l if not any(m[2] == n[2] and m[0] <= n[0] and n[0] + n[1] <= m[0] + m[1] for g in now for m in g)]
+        for_ = {(i, j, p) for i, j, p in hand for s in starts[i] for e in [events[i][j]] if any(n[0] < s + e['onset'] + e['dur'] and s + e['onset'] < n[0] + n[1] for n in lost)} - out
+        if not lost:
+            return now
+        if not for_:
+            return own
+        out |= for_
+
+
+def lines_first(notes, bars, order, events, crossed=(), sure=(), divide=True, off=(), count=None):
     """the lines of a voice, top to bottom, each a single line of melody: one where it does not divide, else those of split_divisi. Where
     more sounds than the lines hold, one of its notes is left out of them (the voice's own file keeps them all).
     A note between that is not known to be the voice's (two voices have it, the page not saying whose it is; or the engines do not read
@@ -571,10 +614,11 @@ def voice_lines(notes, bars, order, events, crossed=(), sure=(), divide=True, of
     a note of the voice's own is then left out or shorter: the lines are those of its own notes alone (rules: own-note-first).
     Of several that are all its own the lowest stays in one line. Which of those is right the pages of 001-121 do not tell: of 12
     places both notes are the voice's at 6, neither at 4, the highest at 1 and the lowest at 1.
+    count: how many lines, where that is not to be judged by these notes (lines_read).
     notes: all the voice sings, as played; events: the same bar by bar, as build gives them.
     The notes whose tie finds no partner are in none of them (rules: tied-note-no-line)"""
     def lines(ns):
-        got = (split_divisi(ns, crossed, sure) if divide else None) or [ns]
+        got = (lines_of(ns, count, crossed) if (count or 1) > 1 else split_divisi(ns, crossed, sure) if divide and not count else None) or [ns]
         return got if len(got) > 1 or not overlaps(ns) else lines_of(ns, 1)
     late = not rules.on('tied-note-no-line')
     if not rules.on('own-note-first') or not any(e.get('added') for i in order for e in (events[i] if events else ())):
@@ -838,6 +882,16 @@ def unpitched_bars(spec, n):
     return out
 
 
+def no_pitch(per_voice, spec, n):
+    """the notes of these voices, in these bars, without pitch, in place"""
+    for v, idx in unpitched_bars(spec, n).items():
+        if v not in per_voice:
+            sys.exit(f'--unpitched: no voice {v} (voices: {", ".join(per_voice)})')
+        for i in idx & set(range(n)):
+            for e in per_voice[v][i]:
+                e['notes'] = [(UNPITCHED, False)] if e['notes'] else []
+
+
 def one_at_a_time(notes):
     """notes of one track, (start, end, pitch) in ticks -> the same with no two of one pitch sounding together. An end
     silences every note of its pitch on the track, so where two lines of a voice meet on a pitch the longer note broke off
@@ -907,8 +961,8 @@ def single_lines(names, numbered, voice_of):
     return [x for v in names if v not in numbered for x in (lines.get(v) or [v])]
 
 
-def tracks_of(parts, per_voice, bars, order, numbered, divide=True, off=None):
-    """parts: {voice: all it sings, as played} -> ({name: notes} of the files: every voice, and the lines of one that divides on its
+def tracks_of(parts, per_voice, bars, order, numbered, divide=True, off=None, count=None):
+    """count: lines_read. parts: {voice: all it sings, as played} -> ({name: notes} of the files: every voice, and the lines of one that divides on its
     staff; {line: its voice}; [(name, notes)] of all.mid, each a single line)"""
     tracks = dict(parts)
     voice_of = {}           # a divided voice's line -> the voice
@@ -927,7 +981,7 @@ def tracks_of(parts, per_voice, bars, order, numbered, divide=True, off=None):
             t += bars[i]['L']
         if v in numbered:
             continue
-        lines = voice_lines(notes, bars, order, per_voice.get(v), crossed, sure, divide, (off or {}).get(v, ()))
+        lines = voice_lines(notes, bars, order, per_voice.get(v), crossed, sure, divide, (off or {}).get(v, ()), (count or {}).get(v))
         if len(lines) == 1:
             single[v] = lines[0]
         else:
@@ -983,6 +1037,30 @@ def render(mid, mp3, sf):
     return said('ffmpeg', r) if r.returncode else None
 
 
+def lines_read(fused, voices, said, unpitched=None, divide=True):
+    """into how many lines each voice divides in the piece as read, without the answers about single bars (rules: lines-as-read)
+    -> {voice: how many}; None where there is no such answer"""
+    read = as_read.of(fused, voices, said) if rules.on('lines-as-read') else None
+    if not read:
+        return None
+    bars, per_voice, _, _ = build(*read, None); order = playing_order.bar_order(bars, None); no_pitch(per_voice, unpitched, len(bars))
+    parts = {v: sung(bars, order, ev)[0] for v, ev in per_voice.items()}
+    many = collections.Counter(tracks_of(parts, per_voice, bars, order, sections(list(parts), together(voices))[0], divide)[1].values())
+    return {v: many[v] or 1 for v in parts}
+
+
+def written_in_no_line(fused, voices, order, unpitched=None):
+    """the notes the user wrote that are in no line of their voice -> [(entry of in_no_line, how many lines the voice has)]. order: answers.json"""
+    said = playing_order.said_order(order, fused['systems'])[0]; bars, per, _, _ = build(fused, voices, None, said); no_pitch(per, unpitched, len(bars))
+    played = playing_order.bar_order(bars, said); off = playing_order.resting(played, said, list(per))[0]
+    parts = {v: sung(bars, played, ev, off.get(v, ()))[0] for v, ev in per.items()}; numbered = sections(list(parts), together(voices))[0]
+    count = lines_read(fused, voices, said, unpitched) or {}
+    _, voice_of, leaves = tracks_of(parts, per, bars, played, numbered, True, off, count)
+    hand = {(v, i, e['onset'], sounding(p, bars[i].get('key'))) for v, ev in per.items() for i, b in enumerate(ev) for e in b for p in e['hand']}
+    return [(x, len(numbered.get(x['voice'], ())) or count.get(x['voice'], 1)) for x in in_no_line(bars, played, parts, voice_of, leaves, None, numbered, answered_bars(bars, per))
+            if (x['voice'], x['bar'] - 1, F(x['onset']), x['note']) in hand]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--out'); ap.add_argument('--tempo', type=float)
@@ -1014,12 +1092,7 @@ def main():
     for g, vs in (answers.get('groups') or {}).items():
         prog.update({v: said[g] for v in vs if g in said})
     prog.update(said)
-    for v, idx in unpitched_bars(a.unpitched, len(bars)).items():
-        if v not in per_voice:
-            sys.exit(f'--unpitched: no voice {v} (voices: {", ".join(per_voice)})')
-        for i in idx & set(range(len(bars))):
-            for e in per_voice[v][i]:
-                e['notes'] = [(UNPITCHED, False)] if e['notes'] else []
+    no_pitch(per_voice, a.unpitched, len(bars))
     profile, base, tempo_source = tempo_profile(bars, marks, a.tempo)
     parts, total, ferms = {}, F(0), []
     for v, bar_events in per_voice.items():
@@ -1056,7 +1129,7 @@ def main():
         tmap[s] = tempo_at(s) / FERMATA_FACTOR; tmap[e] = tempo_at(e)
     tempo_map = sorted(tmap.items())
     numbered, section_of = sections(list(parts), together(voices))
-    tracks, voice_of, leaves = tracks_of(parts, per_voice, bars, order, numbered, not a.no_divisi, off)
+    tracks, voice_of, leaves = tracks_of(parts, per_voice, bars, order, numbered, not a.no_divisi, off, lines_read(fused, voices, said_order, a.unpitched, not a.no_divisi))
     mark_left_out(bars, order, parts, voice_of, leaves)
     files = []
     names = list(parts)
@@ -1174,7 +1247,7 @@ def main():
                                     for x in written_at(overlaps(parts[v]), bars, order)]
     for x in rep['two_notes_in_one_line']:
         print(f'CHECK bar {x["bar"]} (page {x["page"]}{playing_order.nth_time(x)}): {x["voice"]} holds two notes at once', file=sys.stderr)
-    omitted = in_no_line(bars, order, parts, voice_of, leaves, late_notes(bars, order, per_voice, off), numbered)
+    omitted = in_no_line(bars, order, parts, voice_of, leaves, late_notes(bars, order, per_voice, off), numbered, answered_bars(bars, per_voice))
     if omitted:
         rep['notes_in_no_line'] = omitted
         for x in omitted:

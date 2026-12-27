@@ -46,7 +46,7 @@ The work is split over four modules: page_image.py (what the image shows), readi
 staves), this one (bar columns, bar lengths, which reading stands) and corrections.py (what is mended afterwards).
 The rules are named in rules.py.
 """
-import argparse, collections, glob, json, math, os, re, sys
+import argparse, collections, contextlib, glob, io, json, math, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -57,6 +57,7 @@ from readings import (mid_y, notes_of, fill_of, read_audiveris, read_homr, homr_
                       undot)
 import decisions  # noqa: E402
 import bar_text  # noqa: E402
+import as_read  # noqa: E402
 import breves  # noqa: E402
 import bars as BAR  # noqa: E402
 import places  # noqa: E402
@@ -1061,7 +1062,8 @@ def eights_asked(systems, rows, shifts, answered=()):
     return out
 
 
-def run(job_path, pages=None, lang='eng'):
+def run(job_path, pages=None, lang='eng', without=()):
+    """without: the answers it is made without (as_read.py)"""
     from common import load_job, wpath
     job = load_job(job_path)
     work = wpath(job)
@@ -1072,7 +1074,7 @@ def run(job_path, pages=None, lang='eng'):
         plist = [p for p in plist if int(lo) <= p <= int(hi or lo)]
     # pass 1: layout only, to find the voices
     import questions
-    answers = questions.load_answers(job_path)      # systems the user said are one are put together before all else
+    answers = {k: v for k, v in (questions.load_answers(job_path) or {}).items() if k not in without}      # systems the user said are one are put together before all else
     first = []; carry = {}
     for p in plist:
         first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p))
@@ -1187,19 +1189,16 @@ def aside_record(s):
                 staves=[dict({k: st[k] for k in ('top', 'bottom', 'spacing')}, holds=[bar_text.text(b['events']) for b in st['bars']]) for st in s['staves']])
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('job'); ap.add_argument('--pages'); ap.add_argument('--out')
-    ap.add_argument('--lang', default='eng', help='language of the lyrics, for the OCR of the lyric text (as lyrics.py)')
-    a = ap.parse_args()
-    from common import load_job, wpath
-    work = wpath(load_job(a.job))
+def mended(a, work, without=()):
+    """the fusion of the piece with everything mended in it -> (the fusion, the systems of the pages (places.py), its fusions and merges for decisions.json)"""
+    from common import load_job
+    left = dict(without=without) if without else {}
     have = [v for v in ('-rect', '', '-heads') if glob.glob(os.path.join(work, 'omr', 'audiveris' + v, 'p-*', '*.mxl'))] or ['']
     alone = [v for v in have if v == ''] or have[:1]       # the one reading there is without the rule
     if not rules.on('second-reading'):
         have = alone
     readings.AUD_VARIANT = have[0]
-    res, here = run(a.job, a.pages, a.lang)
+    res, here = run(a.job, a.pages, a.lang, **left)
     where = lambda: {p: readings.aud_dir(work, p) for p in res['pages']}
     first_from = where()
     # the decisions of each fusion and of each merge, written as they are made (pipeline/decisions.py)
@@ -1208,7 +1207,7 @@ def main():
     merges = []
     for v in have[1:]:
         readings.AUD_VARIANT = v
-        alt, there = run(a.job, a.pages, a.lang)
+        alt, there = run(a.job, a.pages, a.lang, **left)
         fusions.append(dict(reading='audiveris' + v, decisions=made_in(alt)))
         res = merge(res, alt, v == '-heads', (have[0], v), read_twice(first_from, where(), v))
         # the systems of the page as it was taken, and those left out of the piece as the first fusion has them
@@ -1251,6 +1250,24 @@ def main():
         if read:
             res['read_again'] = read
     print('tidied:', dict(tidied))
+    return res, here, fusions, merges
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('job'); ap.add_argument('--pages'); ap.add_argument('--out')
+    ap.add_argument('--lang', default='eng', help='language of the lyrics, for the OCR of the lyric text (as lyrics.py)')
+    a = ap.parse_args()
+    from common import load_job, wpath
+    work = wpath(load_job(a.job))
+    import questions
+    read = None
+    if (questions.load_answers(a.job) or {}).get('lengths'):          # the piece without the lengths the user gave, to be kept beside them
+        with contextlib.redirect_stdout(io.StringIO()):
+            read = mended(a, work, ('lengths',))[0]
+    res, here, fusions, merges = mended(a, work); sy = res['systems']
+    if read:
+        as_read.keep(sy, read['systems'])
     out = a.out or os.path.join(work, 'fused.json')
     made = decisions.collect(res['systems'], to_json)
     dump_atomic(dict(fusions=fusions, merges=merges, decisions=made), decisions.path_beside(out, a.out is None), ensure_ascii=False)

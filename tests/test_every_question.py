@@ -288,7 +288,7 @@ def lines_shown(md):
 
 def handed_in(root, monkeypatch, capsys, line):
     """the line as the whole answer, no model there -> (whether the model was asked, what the user is told)"""
-    asked = []; monkeypatch.setattr(answer.guide, 'ask', lambda *a, **k: asked.append(a) or dict(voices=[], renames=[], reading_options=[], settings={}, confirmed=False, unclear=[], forms=[]))
+    asked = []; monkeypatch.setattr(answer, 'done_now', lambda *a: []); monkeypatch.setattr(answer.guide, 'ask', lambda *a, **k: asked.append(a) or dict(voices=[], renames=[], reading_options=[], settings={}, confirmed=False, unclear=[], forms=[]))
     (root / 'answers.json').unlink(missing_ok=True); monkeypatch.setattr(sys, 'argv', ['answer.py', str(root / 'job.json'), line]); capsys.readouterr(); answer.main(); return bool(asked), capsys.readouterr().out
 
 

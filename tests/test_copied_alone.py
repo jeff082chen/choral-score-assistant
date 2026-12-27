@@ -83,7 +83,7 @@ def alone(tmp_path, monkeypatch, capsys, line, made=None):
     for name, d in (('job.json', dict(pdf='x.pdf', source=dict(kind='pdf'), work='work')), ('work/fused.json', dict(pages=[1, 2], systems=ss)), ('work/voices.json', v), ('work/questions.json', []), ('work/' + places.FILE, shapes),
                     ('work/staves.json', {str(k): [dict(lines=[st['top']]) for s in ss if s['page'] == k for st in s['staves']] for k in (1, 2)})):
         (tmp_path / name).write_text(json.dumps(d))
-    monkeypatch.setattr(answer.guide, 'ask', lambda *a, **k: pytest.fail(f'the model is asked about "{line}"')); monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), line]); capsys.readouterr(); answer.main()
+    monkeypatch.setattr(answer, 'done_now', lambda *a: []); monkeypatch.setattr(answer.guide, 'ask', lambda *a, **k: pytest.fail(f'the model is asked about "{line}"')); monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), line]); capsys.readouterr(); answer.main()
     return json.loads(p.read_text()), capsys.readouterr().out
 
 

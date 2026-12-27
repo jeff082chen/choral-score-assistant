@@ -253,7 +253,7 @@ def main():
     order = playing_order.bar_order(gbars, said)
     off = playing_order.resting(order, said, list(per_voice))[0]
     parts = {v: export.sung(gbars, order, by, off.get(v, ()))[0] for v, by in per_voice.items()}
-    export.mark_left_out(gbars, order, parts, *export.tracks_of(parts, per_voice, gbars, order, export.sections(list(parts), export.together(vj))[0], off=off)[1:])
+    export.mark_left_out(gbars, order, parts, *export.tracks_of(parts, per_voice, gbars, order, export.sections(list(parts), export.together(vj))[0], off=off, count=export.lines_read(fused, vj, said))[1:])
     if rules.on('past-end'):
         at = {no[si][c] - 1: (s, c) for si, s in enumerate(fused['systems']) for c in range(s['ncol'])}
         over = {(id(at[i][0]['staves'][k]), at[i][1]): (notes, gbars[i]['L'])

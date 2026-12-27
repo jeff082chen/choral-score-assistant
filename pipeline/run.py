@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, breves, leave_out, places, playing_order, questions, rules  # noqa: E402
+import answer_form, as_read, breves, leave_out, places, playing_order, questions, rules  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -731,7 +731,7 @@ def report(out, text=None):
         L += ['', '## Systems put together by your answer (the page was read as separate systems there)', '']
         L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' for x in exp['systems_joined_by_hand']]
     if answers.get('lengths'):
-        L += ['', '## Bars whose length you gave', '', *breves.reported(answers['lengths'], at, fused['systems'])]
+        L += ['', '## Bars whose length you gave', '', *breves.reported(answers['lengths'], at, fused['systems']), *(f'- {x[0].upper()}{x[1:]}.' for x in as_read.told(fused, voices))]
     if exp.get('notes_by_hand'):
         L += ['', '## Notes written by hand (from your answers, not read from the page)', '']
         L += [f'- bar {x["bar"]} (page {x["page"]}): {", ".join(x["voices"])}' for x in exp['notes_by_hand']]

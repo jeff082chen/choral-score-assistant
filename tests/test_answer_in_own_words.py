@@ -168,7 +168,7 @@ def test_the_answer_step_asks_again_only_about_what_was_unclear(tmp_path, monkey
         for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', dict(systems=[dict(s, staves=[]) for s in SYSTEMS])),
                         ('work/voices.json', dict(voices=[], systems=[])), ('work/staves.json', {}), ('work/questions.json', [dict(TIMES, page=1)])):
             json.dump(d, open(tmp_path / name, 'w'))
-        monkeypatch.setattr(answer.guide, 'ask', lambda *a: (calls.append(a[2]), left.pop(0))[1])
+        monkeypatch.setattr(answer.guide, 'ask', lambda *a: (calls.append(a[2]), left.pop(0))[1]); monkeypatch.setattr(answer, 'done_now', lambda *a: [])         # there are no pages here to put together
         monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), said]); calls.clear(); answer.main()
         return json.load(open(tmp_path / 'answers.json')), capsys.readouterr().out
     first = dict(voices=[], renames=[], reading_options=[], settings={}, confirmed=True, unclear=['the last part three times'])

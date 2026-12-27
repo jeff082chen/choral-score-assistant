@@ -1,0 +1,126 @@
+"""The piece as it was read, beside the piece as the answers about single bars make it.
+
+What a user says of one bar is not to change what the files hold elsewhere. Two things are taken from the piece as read, without the answers
+about its bars (how long a bar is, notes written by hand, lines that cross, bars of rest put in, bars left out, the order they are played in):
+
+- into how many lines a voice divides (export.split_divisi): that is judged by all of the piece (rules: lines-as-read);
+- what is told of a bar whose length the user gave: the notes cut off at its end (rules: given-length-ends) and what became of the notes
+  held over its bar lines (told).
+
+fuse.py keeps, in a system with a bar whose length the user gave, the same system without these lengths: s["as_read"]."""
+import collections
+from fractions import Fraction as F
+import playing_order
+
+BY_BAR = ('edits', 'swaps')         # what voices.json holds of the answers about single bars, by staff
+
+
+def keep(systems, read):
+    """the systems of the fusion made without the lengths the user gave (read) put beside those that have such a bar, in place"""
+    for s, r in zip(systems, read, strict=True):
+        if 'answer' in s['length_by']:
+            s['as_read'] = r
+
+
+def of(fused, voices, said=None):
+    """-> (fused, voices) without the answers about single bars; None where there is none. said: playing_order.said_order"""
+    here = any(s.get('as_read') or s.get('rests') for s in fused['systems']) or any((said or {}).values()) or any(r.get(k) for v in voices['systems'] for r in v['staves'] for k in BY_BAR)
+    if not here:
+        return None
+    return (dict(fused, systems=[{k: x for k, x in (s.get('as_read') or s).items() if k != 'rests'} for s in fused['systems']]),
+            dict(voices, systems=[dict(v, staves=[{k: x for k, x in r.items() if k not in BY_BAR} for r in v['staves']]) for v in voices['systems']]))
+
+
+def given(systems):
+    """the bars whose length the user gave: {number: (system, bar of the system)}"""
+    return {n: (si, c) for si, (s, row) in enumerate(zip(systems, playing_order.numbers(systems))) for c, n in enumerate(row) if (s.get('length_by') or [None] * s['ncol'])[c] == 'answer'}
+
+
+def _beats(x):
+    return f'{float(x):.3g} beat{"s" * (x != 1)}'
+
+
+def _names(ps):
+    import export
+    return ' '.join(sorted({export.name_of(tuple(p)) for p in ps}))
+
+
+def cut_off(systems, ns=None):
+    """the notes cut off at the end of a bar whose length the user gave (export.within) -> sentences. ns: these bars only"""
+    import bars as BAR
+    out = []
+    for n, (si, c) in given(systems).items():
+        L = F(systems[si]['lengths'][c])
+        for k, st in enumerate(systems[si]['staves']) if ns is None or n in ns else ():
+            over = [(F(e['onset']), F(e['dur']), e['pitches']) for e in BAR.adopted(st['bars'][c]) or [] if not e['rest'] and e['pitches'] and F(e['onset']) + F(e['dur']) > L]
+            said = [f'{_names(ps)} (beat {float(on) + 1:.4g}) ' + (f'is {_beats(on + d - L)} shorter than it was read' if on < L else 'begins behind the end and is left out') for on, d, ps in over]
+            out += [f'bar {n}, staff {k + 1} from the top, cut off at the end of the bar: {"; ".join(said)}'] if said else []
+    return out
+
+
+def _sung(fused, voices, ns=()):
+    """{voice: [(start, end, pitch)]} in the order the bars are printed, each once, the accompaniment by its name; and
+    of the bars ns the notes that begin behind the end of their own bar, by where they sound: {(voice, bar, beat, note): the bar they are of}"""
+    import export
+    bars, per, _, acc = export.build(fused, voices, None); starts, t = [], F(0)
+    for b in bars:
+        starts.append(t); t += b['L']
+    keys = [b.get('key') for b in bars]
+    every = list(range(len(bars)))
+    lay = {**{v: export.sung(bars, every, ev)[0] for v, ev in per.items()}, **{k: export.flatten(bars, every, ev)[0] for k, ev in acc.items()}}
+
+    def at(x):
+        i = max((i for i, s in enumerate(starts) if s <= x), default=0); return i + 1, x - starts[i]
+
+    def last(x):            # the bar a note ends in, and where: the end of a bar is of that bar, not of the next
+        i = max((i for i, s in enumerate(starts) if s < x), default=0); return i + 1, x - starts[i]
+    behind = {(v, *at(x), export.sounding(p, keys[at(x)[0] - 1])): n for v, ev in {**per, **acc}.items() for n in ns for e in ev[n - 1] if e['onset'] >= bars[n - 1]['L'] for x in [starts[n - 1] + e['onset']] for p, _ in e['notes']}
+    return {v: collections.Counter((*at(s), *last(s + d), export.sounding(p, keys[at(s)[0] - 1])) for s, d, p in notes) for v, notes in lay.items()}, behind
+
+
+def elsewhere(fused, voices):
+    """what differs, outside the bars whose length the user gave, between the piece as read and as those lengths make it
+    what: 'home' is a note of such a bar itself, that stood behind the end of the bar as read and so sounded in the next one; `before` is then the bar it is of
+    -> [(what: 'ends' | 'anew' | 'held' | 'home' | 'other', bar, beat, note, bar it ends in before, now, voice)]"""
+    ns = given(fused['systems'])
+    if not ns:
+        return []
+    # the bars of rest the user put in are in both, so that a bar has one number
+    read = dict(fused, systems=[dict(s['as_read'], **({'rests': s['rests']} if s.get('rests') else {})) if s.get('as_read') else s for s in fused['systems']]); a, behind = _sung(read, voices, set(ns)); b, _ = _sung(fused, voices); out = []
+    for v in b:
+        old, new = a[v] - b[v], b[v] - a[v]; begins = lambda z: {(n, on, p): (m, end) for n, on, m, end, p in z if n not in ns}
+        x, y = begins(old), begins(new)
+        for (n, on, p) in sorted({*x, *y}):
+            now, was = y.get((n, on, p)), x.get((n, on, p))
+            what = 'home' if was and not now and (v, n, on, p) in behind else 'ends' if now and was else 'anew' if now and on == 0 and n - 1 in ns else 'held' if was and on == 0 and n - 1 in ns else 'other'
+            out.append((what, n, on, p, behind[v, n, on, p] if what == 'home' else was and was[0], now and now[0], v))
+    return out
+
+
+def told(fused, voices, ns=None):
+    """for the reply and the report -> sentences. ns: these bars only"""
+    return cut_off(fused['systems'], ns) + ties(fused, voices, ns)
+
+
+def ties(fused, voices, ns=None):
+    """what became of the notes held over the bar lines of a bar whose length the user gave -> sentences"""
+    by = collections.defaultdict(list)
+    for what, n, on, note, was, now, v in elsewhere(fused, voices):
+        near = {n - 1} if what in ('anew', 'held') else {was} if what == 'home' else set(range(n, max(was, now) + 1))
+        if ns is None or near & set(ns):
+            by[what, n, on, was, now, note].append(v)
+    out = []
+    for (what, n, on, was, now, note), vs in by.items():
+        who = ', '.join(vs); beat = f'beat {float(on) + 1:.4g}'
+        if what == 'anew':
+            out.append(f'{who}: the tie into bar {n} breaks: {note} begins anew there')
+        elif what == 'held':
+            out.append(f'{who}: {note} at the beginning of bar {n} is held on from bar {n - 1} now, not begun anew')
+        elif what == 'home':
+            out.append(f'{who}: {note} on {beat} of bar {n} is a note of bar {was}: as read it stood behind the end of that bar and sounded in bar {n}. It is not in bar {n} now')
+        elif what == 'ends':
+            out.append(f'{who}: {note} of bar {n} ({beat}) ' + (f'is held on to bar {now} now (as read: to bar {was})' if now > was else f'ends in bar {now} now: the tie breaks there (as read: held on to bar {was})'
+                                                                if now < was else f'ends in bar {now} as before, at another beat'))
+        else:
+            out.append(f'{who}: {note} of bar {n} ({beat}) is not as it was read')
+    return out

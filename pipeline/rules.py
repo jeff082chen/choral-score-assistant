@@ -315,6 +315,18 @@ register('breve-answered',
          'taken only if the words of the user hold it, but four and eight are always taken: they are the two answers to the question about double whole notes, which may be given without a number. '
          '(Tried on 58 bars of the development scores whose length was wrong, a page record made by one person: with the answer all 58 had the right length, 37 of them every note right too, and 21 still a wrong note)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'length'], makes='length', follows=['breve'])
+register('given-length-ends',
+         'in a bar whose length the user gave no note sounds past the end of the bar: that length is sure, so a note read longer is read too long. It is cut at the end of the bar and keeps its tie, one that begins behind '
+         'the end is left out, and both are told in the reply and in the report. Left as they were they sounded into the bar behind and stood there as notes together that are none: of ten bars given another length to try it, '
+         'three made a voice divide that does not',
+         thresholds=[], reads=['adopted'], evidence=['answers', 'length'], makes='length', follows=['breve-answered'])
+register('lines-as-read',
+         'into how many lines a voice divides is judged by all of the piece, and is judged by the piece as read, so that no file comes or goes with an answer about single bars. '
+         'Answers about single bars (the count stays): how long a bar is, a note written by hand, lines that cross, bars of rest put in, bars left out, the order the bars are played in (repeats, jumps, endings, only the nth time). '
+         'Answers about what a voice is (the count is made anew, for the voice holds other music then): who sings a staff, for all of a system or from a bar on, systems that are one, the octave of a staff, what is without pitch, the names. '
+         'A note written by hand goes to a line that is free at that moment; where there is none the notes read there stay in the lines, the written one is in the file of the voice alone, and the reply and the report say so. '
+         'There is no way yet to say that a voice divides from a bar on',
+         thresholds=[], reads=['adopted'], evidence=['answers', 'voices'], makes='mark')
 register('breve-asked',
          'a bar taken to be four quarters long in which a staff of two notes or more fills eight, while homr reads one whole note or rest alone on every other staff that holds anything and Audiveris '
          'no note there: double whole notes may be printed (breve). The user is asked once for the piece; without an answer the bar stays as it is, and one the user says is four quarters long stays so and is not asked about again '

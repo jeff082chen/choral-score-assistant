@@ -17,7 +17,7 @@ import argparse, collections, copy, json, os, re, sys
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import answer_form, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, tempos, was_is
+import answer_form, as_read, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, tempos, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import NAME_HERE, as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of, stand_in, without_stand_ins  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -833,6 +833,38 @@ def named_now(voices, rows, answers):
     return {n: n in told for n in dict.fromkeys([*voices['voices'], *(n for row in rows for x in row for n in x['voices']), *sorted(on)]) if n in on}
 
 
+def done_now(job, work, fused, voices, answers, earlier):
+    """for the reply, before the run goes on: what this answer makes of the bars it gives a length to or writes a note in, read off the piece put together
+    with the answers as they are now stored (fused again where a length is new); in the bar numbers the answer was given in -> sentences"""
+    import contextlib, io, tempfile
+    import export, fuse
+    fused = playing_order.with_rests(dict(fused, systems=[dict(s) for s in fused['systems']]), earlier); slots = playing_order.slots(fused['systems']); new = lambda kind: {k for k, v in (answers.get(kind) or {}).items() if v != (earlier.get(kind) or {}).get(k)}
+    lengths, notes = new('lengths'), {k.partition('@')[0] for k in new('notes')}
+    if not lengths and not notes:
+        return []
+    if lengths:
+        was = sys.argv
+        with tempfile.TemporaryDirectory(dir=work) as d:
+            try:
+                sys.argv = [fuse.__file__, job, '--out', os.path.join(d, 'with.json')]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    fuse.main()
+            finally:
+                sys.argv = was
+            fused = playing_order.with_rests(json.load(open(os.path.join(d, 'with.json'))), earlier)
+    voices = dict(voices, systems=[dict(v, staves=[{k: x for k, x in r.items() if k not in as_read.BY_BAR} for r in v['staves']]) for v in voices['systems']])
+    questions.apply_answers([v['staves'] for v in voices['systems']], fused['systems'], {k: answers.get(k) for k in ('notes', 'swaps')})
+    ns = {n for n, k in enumerate(slots, 1) if k in lengths}
+    told = as_read.told(fused, voices, ns) if ns else []
+    if (answers.get('systems') or {}) != (earlier.get('systems') or {}):          # who sings what is another now: voices.py has not been through it
+        return told
+    for x, k in export.written_in_no_line(fused, voices, answers.get('order'), answers.get('unpitched')) if notes else ():
+        if slots[x['bar'] - 1] in notes:
+            told.append(f'bar {x["bar"]}, beat {F(x["onset"]) + 1}: {x["note"]} is in the file of {x["voice"]}, but not in the files of its lines nor in all.mid: {x["voice"]} has {k} line{"s" * (k > 1)}, and '
+                        + ('all of them have' if k > 1 else 'it has') + ' a note at that moment')
+    return told
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('said'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M')
@@ -1006,6 +1038,7 @@ def main():
     out['unclear'] = ans['unclear']
     places.with_these(out, held, lost)
     dump_atomic(answer_form.put_back(out, unread), os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
+    placed += done_now(a.job, work, fused, voices, out, earlier)
     print('Understood from your answer:')
     for name, by_user in named_now(voices, [v['staves'] for v in then['systems']], out).items():
         v = kinds.get(name)
