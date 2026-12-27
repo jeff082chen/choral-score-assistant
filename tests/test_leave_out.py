@@ -227,3 +227,49 @@ def test_the_word_comes_from_the_page_to_the_list_and_to_the_report(tmp_path, mo
     from test_rest_signs import SP, TOP, run_all
     md, _, report = run_all(tmp_path, monkeypatch, words=[('Ossia', 90, 520, TOP - 2 * SP, 580, TOP - SP)], answers=dict(systems={'p1.s0': dict(staves=['S'])}))
     assert all('The word for another version of some bars was read' in ' '.join(x.split()) for x in (md, report))
+
+
+def _made(path, monkeypatch, gone):
+    """six bars, two to a system: 4/4 at 60 without flats; bars 3 and 4 bring 3/4, three flats, the mark 120 and a rit. at bar 4; nothing new is printed at 5 and 6. Every voice, and a piano"""
+    work = path / 'work'; work.mkdir(parents=True); L = [4, 4, 3, 3, 3, 3]
+    bar = lambda c: dict(events=[dict(onset=str(q), dur='1', rest=False, pitches=[['CDEFGA'[c], 0, 4]], ties=[False]) for q in range(L[c])])
+    systems = [dict(page=1, system=s, ncol=2, lengths=[str(L[2 * s])] * 2, repeats=[[0, 0]] * 2, metre_a=[[L[2 * s], 4]] * 2, conflicts=[],
+                    staves=[dict(staff=k, key=-3 if s else 0, bars=[bar(2 * s), bar(2 * s + 1)]) for k in (0, 1)]) for s in range(3)]
+    tempo = {0: [dict(col=0, kind='mark', bpm=60, text='60')], 1: [dict(col=0, kind='mark', bpm=120, text='120'), dict(col=1, kind='slower', text='rit.')]}
+    who = [dict(page=1, system=s, evidence=dict(tempo=tempo.get(s, [])), staves=[dict(role='voice', voices=['S'], name='S'), dict(role='keyboard', voices=[], name='piano')]) for s in range(3)]
+    json.dump(dict(pages=[1], systems=systems), open(work / 'fused.json', 'w')); json.dump(dict(voices=['S'], systems=who), open(work / 'voices.json', 'w'))
+    json.dump(dict(order=dict(left_out=[{'from': f'p1.s{a // 2}.b{a % 2}', 'to': f'p1.s{b // 2}.b{b % 2}'} for a, b in gone])), open(path / 'answers.json', 'w'))
+    json.dump(dict(pdf='x.pdf', work='work', source=dict(kind='pdf')), open(path / 'job.json', 'w'))
+    monkeypatch.setattr('sys.argv', ['export.py', str(path / 'job.json'), '--no-audio']); export.main()
+    files = {}
+    for f in sorted((path / 'out' / 'midi').iterdir()):
+        head, *tracks = mido.MidiFile(f).tracks; state, change, now = {}, {}, 0
+        for m in head:
+            now += m.time
+            if m.type in ('set_tempo', 'time_signature', 'key_signature'):
+                state[m.type] = {k: v for k, v in m.dict().items() if k != 'time'}; change[now] = dict(state)
+        at = lambda t: change[max(k for k in change if k <= t)]; notes = []
+        for i, tr in enumerate(tracks):
+            now = 0
+            for m in tr:
+                now += m.time
+                if m.type == 'note_on' and m.velocity:
+                    notes.append((now, i, m.note, m.velocity, at(now)))
+        files[f.name] = sorted(notes, key=lambda x: x[:3])
+    return files
+
+
+@pytest.mark.parametrize('gone', [[(2, 3)], [(2, 2)], [(3, 3)], [(3, 4)], [(0, 1)], [(1, 1), (4, 4)]])
+def test_what_is_still_played_keeps_its_loudness_tempo_metre_and_key(tmp_path, monkeypatch, gone):
+    whole, cut = _made(tmp_path / 'a', monkeypatch, []), _made(tmp_path / 'b', monkeypatch, gone); starts = [480 * x for x in (0, 4, 8, 11, 14, 17, 20)]
+    out = [(starts[a], starts[b + 1]) for a, b in gone]; assert whole.keys() == cut.keys() and len(cut) >= 4
+    for f, notes in whole.items():
+        assert cut[f] == [(t - sum(b - a for a, b in out if t >= b), *x) for t, *x in notes if not any(a <= t < b for a, b in out)], f
+
+
+def test_a_change_printed_in_the_bars_left_out_holds_after_them(tmp_path, monkeypatch):
+    for f, notes in _made(tmp_path, monkeypatch, [(2, 3)]).items():
+        before, after = [next(x[4] for x in notes if x[0] == t) for t in (0, 480 * 8)]
+        assert (mido.tempo2bpm(before['set_tempo']['tempo']), before['time_signature']['numerator'], before['key_signature']['key']) == (60, 4, 'C')
+        assert 60 < round(mido.tempo2bpm(after['set_tempo']['tempo'])) < 120 and (after['time_signature']['numerator'], after['key_signature']['key']) == (3, 'Eb'), f      # the rit. of bar 4 goes on
+        slowing = [next(x[4]['set_tempo']['tempo'] for x in notes if x[0] == 480 * t) for t in (8, 9, 10)]; assert slowing == sorted(set(slowing)), f
