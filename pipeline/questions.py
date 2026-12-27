@@ -449,11 +449,9 @@ def ends_asked(systems, order):
     return qs
 
 
-def endings_asked(systems, order):
-    """the questions about first endings that may begin earlier than taken (rules: ending-start-asked). The bars are those export.build
-    makes, with what the playing order needs of them"""
-    if not all(s.get('repeats') for s in systems):
-        return []
+def order_bars(systems, said):
+    """the bars export.build makes, with what the playing order needs of them. said: playing_order.said_order"""
+    import leave_out
     bars = []; blank = lambda: dict(page=s['page'], system=s['system'], repeat_start=False, repeat_end=False, ending=None, ending_starts=[], put_in=True)
     for s in systems:
         for c in range(s['ncol']):
@@ -461,9 +459,16 @@ def endings_asked(systems, order):
             bars += [blank() for _ in range(before)] + [dict(page=s['page'], system=s['system'], repeat_start=start, repeat_end=end, ending=None, ending_starts=(s.get('endings') or [[]] * s['ncol'])[c] or [])] + [blank() for _ in range(behind)]
             if sign > 1 and end:                # the sign of a rest: the repeat ends with its last bar
                 bars[len(bars) - behind - 1]['repeat_end'] = False; bars[len(bars) - behind + sign - 2]['repeat_end'] = True
+    playing_order.repeats_set(bars, said); playing_order.first_endings(bars, said); leave_out.mark(bars, (), said)
+    return bars
+
+
+def endings_asked(systems, order):
+    """the questions about first endings that may begin earlier than taken (rules: ending-start-asked)"""
+    if not all(s.get('repeats') for s in systems):
+        return []
     said = playing_order.said_order(order, systems)[0]
-    playing_order.repeats_set(bars, said); playing_order.first_endings(bars, said)
-    return playing_order.endings_asked(bars, said, systems)
+    return playing_order.endings_asked(order_bars(systems, said), said, systems)
 
 
 def repeats_read(systems):

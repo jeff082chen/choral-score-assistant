@@ -97,6 +97,9 @@ def of_order(before, after, systems):
     by('jumps', 'after', lambda x: f'after bar {n(x["after"])}', lambda x: f'back to bar {n(x["to"])}' + (f', from bar {n(x["coda_from"])} on to bar {n(x["coda_to"])}' if x.get('coda_to') else '')
        + (f', ends with bar {n(x["stop"])}' if x.get('stop') else '') + (', with repeats' if x.get('repeats') else ', without repeats'), 'no jump')
     by('endings', 'to', lambda x: f'the repeat that ends with bar {n(x["to"])}', lambda x: f'first ending {bars(x["from"], x["to"])}' if x['from'] else 'no first ending', 'as read')
+    if out and all(s.get('repeats') for s in systems):
+        old, new = (playing_order.bar_order(questions.order_bars(systems, said), said) for said in (playing_order.said_order(o, systems)[0] for o in (a, b)))
+        out += ['the bars are played in the same order as before'] if old == new else []
 
     def times(o):
         return {(v, i): 'only ' + playing_order.said_times(x['times']) for x in o.get('only') or [] if x['from'] in at and x['to'] in at for v in x['voices'] for i in range(n(x['from']), n(x['to']) + 1)}

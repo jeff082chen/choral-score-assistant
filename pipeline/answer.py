@@ -984,6 +984,16 @@ def main():
     out['reading_options'] = sorted(set(ans['reading_options']) & set(omr.SWITCHES))
     ans['unclear'] += [f'setting {b}' for b in questions.take_settings(out, ans.get('settings'))]
     ans['unclear'] += [f'NOT APPLIED: {k} = {v}, which the answer does not speak of' for k, v in unasked.items() if v != questions.setting(out, k)]
+    names = list(named_now(voices, [v['staves'] for v in then['systems']], out)); only = (out.get('order') or {}).get('only') or []
+    for x in [x for x in only if x not in ((earlier.get('order') or {}).get('only') or [])]:         # said of a voice there is not: not kept
+        gone = [v for v in x['voices'] if not playing_order.singers(v, names)]
+        if gone:
+            ans['unclear'].append(f'NOT APPLIED: who sings only {playing_order.said_times(x["times"])}: there is no voice {", ".join(gone)} (voices: {", ".join(names)})')
+            placed = [p for p in placed if not p.startswith(', '.join(gone) + ': bar')]
+            x['voices'] = [v for v in x['voices'] if v not in gone]; only.remove(x) if not x['voices'] else None
+    # what was in force before and no longer comes about with this answer, or only one part of it without another
+    was_undone = playing_order.undone(fused['systems'], earlier.get('order'), names)
+    ans['unclear'] += [f'NOT APPLIED with this answer: {x}' for x in playing_order.undone(fused['systems'], out.get('order'), names) if x not in was_undone]
     changes = was_is.lines(earlier, out, fused['systems'], voices)      # in the bar numbers the answer was given in
     anew = playing_order.rests_done(fused, out)          # the last thing done: every number above is one of the old count
     placed += [anew] if anew else []

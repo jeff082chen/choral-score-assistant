@@ -76,7 +76,7 @@ python pipeline/run.py SCORE.pdf OUT_DIR --pages 3-12    # 指定頁碼，當成
    - `after bar 72 go back to bar 10, stop at bar 49`（D.S. 或 D.C. al Fine）。中文：「第 72 小節後回到第 10 小節，停在第 49 小節」。
    - `after bar 40 go back to bar 1, after bar 20 go to bar 41`（al Coda）。中文：「第 40 小節後回到第 1 小節，第 20 小節後跳到第 41 小節」。
    - 跳回去之後，反覆不再做、直接走最後一次的結尾，這是慣例。要照反覆就在後面加 `with repeats`（「照反覆」）。取消跳躍寫 `after bar 72 no jump`（「第 72 小節後不跳」）。
-   - `bars 36-45 are the first ending`（第 36 到 45 小節是第一結尾，最後一次不奏）。中文：「第 36-45 小節是第一結尾」。那個反覆沒有第一結尾時寫 `bars 36-45 are no first ending`（「不是第一結尾」）。那裡必須有反覆結尾；沒讀到的話，同一次回答再寫 `repeat 1-45 x2`。
+   - `bars 36-45 are the first ending`（第 36 到 45 小節是第一結尾，最後一次不奏）。中文：「第 36-45 小節是第一結尾」。那個反覆沒有第一結尾時寫 `bars 36-45 are no first ending`（「不是第一結尾」）。那裡必須有反覆結尾；沒讀到的話，同一次回答再寫 `repeat 1-45 x2`。做不到的（那裡沒有反覆結尾、那幾小節只奏一次、沒有那個聲部、跳躍的起點奏不到），回覆當下就寫 `NOT APPLIED` 和原因，那一句不存；同一次回答裡的幾句一起看，先後不拘。
    - `leave out bars 6-7`（第 6 到 7 小節完全不奏，每次經過都略過，樂譜檔也不寫；其他小節的編號不變）。中文：「略過第 6-7 小節」。可以一次寫幾處：`leave out bars 6-7 and 27-28`。取消寫 `do not leave out bars 6-7`（「不要略過第 6-7 小節」）。反覆或跳躍的起點、終點不能略過，程式會說明原因，什麼都不改。
    - `bar 12 is 3 beats long`（第 12 小節是 3 拍）。一拍固定是四分音符，不管拍號：6/8 一小節是 3 拍，2/2 是 4 拍。中文：「第 12 小節是 3 拍」。可以寫小數或分數（`2.5`、`5/2`），一次可以寫幾個小節（`bars 12-13, 20 are 8 beats long`）。不想換算時寫 `bar 12 is 6 eighth notes long`（「第 12 小節是 6 個八分音符長」）。同一系統的每一行一起改。最短 0.5 拍，最長 16 拍。取消寫 `bar 12 is as long as read`（「第 12 小節照讀到的長度」）。某一行讀到的音填不滿或超出時，回覆和報告會指名那一行。
    - `before bar 20 rest 16 bars`（在第 20 小節前補 16 小節休止）。曲尾用 `after bar 20 rest 16 bars`；那個記號本身已經被算成第 20 小節時，寫 `bar 20 is 16 bars of rest`。中文：「第 20 小節前休 16 小節」「第 20 小節是 16 小節休止」。寫 0 就取消。

@@ -85,7 +85,7 @@ def fine(p, n):
 
 
 def only(p, n):
-    p.words(n, line('2nd time only', 320, 370, 10))
+    repeat(p, n, a=0, b=3); p.words(n, line('2nd time only', 320, 370, 10))
 
 
 def only_end(p, n):

@@ -63,7 +63,7 @@ def double_whole_notes(ss, v, _):
 
 
 def some_times(ss, v, _):
-    d = dict(kind='only', page=1, text='2nd time only', system=0, staff=0, col=1, times=2, alone=True); q, = playing_order.only_asked(playing_order.only_open([d], ss, v, [(0, 1)], None), ss); return q['parts']
+    d = dict(kind='only', page=1, text='2nd time only', system=0, staff=0, col=1, times=2, alone=True); ss[0]['repeats'] = [(0, 0), (0, 4)]; q, = playing_order.only_asked(playing_order.only_open([d], ss, v, [(0, 1)], None), ss); return q['parts']
 
 
 asked_as = lambda q: lambda ss, v, _: questions.asked_as(dict(q, note='n', page=1), ss[0], {})
@@ -76,9 +76,9 @@ CASES = {
     'how often': (words(dict(kind='times', times=3), repeats=[(0, 2)]), 1), 'a jump': (words(dict(kind='jump', to='start', then='fine', system=2, col=1), dict(kind='fine', system=1, col=0)), 1)}
 
 
-def alone(tmp_path, monkeypatch, capsys, line):
+def alone(tmp_path, monkeypatch, capsys, line, made=None):
     """the line handed in as the whole answer, the model not there -> (what is kept, what is said)"""
-    ss, v = score(); (tmp_path / 'work').mkdir(exist_ok=True); p = tmp_path / 'answers.json'; p.unlink(missing_ok=True)
+    ss, v = made or score(); (tmp_path / 'work').mkdir(exist_ok=True); p = tmp_path / 'answers.json'; p.unlink(missing_ok=True)
     shapes = places.numbered({places.slot(s): places.shape(s, x['layout_read']) for s, x in zip(ss, v['systems'])}, ss)
     for name, d in (('job.json', dict(pdf='x.pdf', source=dict(kind='pdf'), work='work')), ('work/fused.json', dict(pages=[1, 2], systems=ss)), ('work/voices.json', v), ('work/questions.json', []), ('work/' + places.FILE, shapes),
                     ('work/staves.json', {str(k): [dict(lines=[st['top']]) for s in ss if s['page'] == k for st in s['staves']] for k in (1, 2)})):
@@ -94,7 +94,7 @@ KEPT = ('systems', 'order', 'joins', 'octaves', 'notes', 'rests', 'swaps', 'sett
 def test_it_is_applied(tmp_path, monkeypatch, capsys, case):
     make, n = CASES[case]; ss, v = score(); lines = make(ss, v, monkeypatch)['copy']; assert len(lines) == n
     for line in lines:
-        kept, said = alone(tmp_path, monkeypatch, capsys, line)
+        kept, said = alone(tmp_path, monkeypatch, capsys, line, (ss, v))
         assert answer_form.split(kept)[1] == [], line            # every later step reads it through this
         assert any(kept.get(k) for k in KEPT) and not kept['unclear'] and 'NOT ' not in said and 'nothing' not in said.split('What this answer changes')[1].split('\n')[1], (line, said)
 

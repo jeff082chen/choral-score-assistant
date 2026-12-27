@@ -146,8 +146,9 @@ def take(said, systems, out):
         S sings bars 7-10 only the 2nd time                          (S 第 7-10 小節只在第 2 次唱)      also 'the last time' (最後一次);
     'S sings bars 7-10 every time' (每次都唱) takes it back.
     'bars 36-45 are no first ending' (不是第一結尾): the repeat that ends there has none. A bar is a number as counted here, or 'page 2 system 3 bar 1' (第 2 頁第 3 系統第 1 小節).
+    What does not come about in the bars as they are played with all of this is not kept, and the reason is said (not_applied).
     -> ([understood], [what could not be placed], the answer without them)"""
-    told, bad, at = [], [], slots(systems)
+    told, bad, at, tries = [], [], slots(systems), []
     number = lambda key: at.index(key) + 1
 
     def bars_of(what, *texts):
@@ -186,12 +187,10 @@ def take(said, systems, out):
                'the coda does not come after the bar it is reached from' if coda_to and n(coda_to) <= n(coda_from) else None)
         if why:
             bad.append(f'{what}: {why}'); return ' '
-        repeats = bool(m.group(6)); order = out.setdefault('order', {})
-        order['jumps'] = [x for x in order.get('jumps') or [] if x['after'] != after] + [
-            dict(after=after, to=to, stop=stop, coda_from=coda_from, coda_to=coda_to, repeats=repeats)]
-        told.append(f'after bar {n(after)} back to bar {n(to)}' + (f', from bar {n(coda_from)} on to bar {n(coda_to)}' if coda_to else '')
+        repeats = bool(m.group(6)); x = dict(after=after, to=to, stop=stop, coda_from=coda_from, coda_to=coda_to, repeats=repeats)
+        tries.append(('jumps', x, what, f'after bar {n(after)} back to bar {n(to)}' + (f', from bar {n(coda_from)} on to bar {n(coda_to)}' if coda_to else '')
                     + (f', and the piece ends with bar {n(stop)}' if stop else ', and on to the end') + '; after the jump '
-                    + ('the repeats are taken again' if repeats else 'the repeats are not taken again (the convention; "with repeats" if they are)'))
+                    + ('the repeats are taken again' if repeats else 'the repeats are not taken again (the convention; "with repeats" if they are)')))
         return ' '
 
     def no_jump(m):
@@ -212,11 +211,10 @@ def take(said, systems, out):
         a, b = got
         if number(a) > number(b):
             bad.append(f'{what}: bar {number(b)} comes before bar {number(a)}'); return ' '
-        order = out.setdefault('order', {})
-        order['endings'] = [x for x in order.get('endings') or [] if x['to'] != b] + [{'from': None if g['no'] else a, 'to': b}]
-        told.append(f'the repeat that ends with bar {number(b)} has no first ending' if g['no'] else
-                    (f'bars {number(a)}-{number(b)} are' if a != b else f'bar {number(b)} is') + ' the first ending, left out the last time')
+        tries.append(('endings', {'from': None if g['no'] else a, 'to': b}, what, f'the repeat that ends with bar {number(b)} has no first ending' if g['no'] else
+                      (f'bars {number(a)}-{number(b)} are' if a != b else f'bar {number(b)} is') + ' the first ending, left out the last time'))
         return ' '
+
     def only(m):
         what = ' '.join(m.group(0).split()); g = m.groupdict(); a = g['lo'] or g['first']; b = g['hi'] or g.get('last') or a
         got = bars_of(what, a, b)
@@ -229,17 +227,60 @@ def take(said, systems, out):
             sorted({_NTHS.get(x.lower()) or _ZH.get(x) or int(x) for x in re.findall(r'(?i)\d+|first|second|third|fourth|[一二兩三四五六七八九十]', g['n'])})
         if n not in (None, 'last') and not 1 <= n[0] <= n[-1] <= MOST_TIMES:
             bad.append(f'{what}: the times are counted from 1 to {MOST_TIMES}'); return ' '
-        order = out.setdefault('order', {}); bars = f'bars {number(a)}-{number(b)}' if a != b else f'bar {number(a)}'; left = []
-        for x in order.get('only') or []:           # what was said before of these voices in any of these bars no longer holds
-            rest = [v for v in x['voices'] if v not in vs] if x['from'] in at and x['to'] in at and number(x['from']) <= number(b) and number(a) <= number(x['to']) else x['voices']
-            left += [dict(x, voices=rest)] if rest else []
-        order['only'] = left + ([{'from': a, 'to': b, 'voices': vs, 'times': n}] if n else [])
-        told.append(f'{", ".join(vs)}: {bars} ' + (f'only {said_times(n)} they are played; the other times there is silence in this voice' if n else 'every time they are played'))
+        bars = f'bars {number(a)}-{number(b)}' if a != b else f'bar {number(a)}'
+        tries.append(('only', {'from': a, 'to': b, 'voices': vs, 'times': n}, what,
+                      f'{", ".join(vs)}: {bars} ' + (f'only {said_times(n)} they are played; the other times there is silence in this voice' if n else 'every time they are played')))
         return ' '
+
+    def put(kind, x):
+        """x laid over what was said before; for a time to sing: what was said of these voices in any of these bars no longer holds"""
+        order = out.setdefault('order', {}); key = {'jumps': 'after', 'endings': 'to'}.get(kind); old = order.get(kind) or []; left = [y for y in old if y[key] != x[key]] if key else []
+        for y in old if kind == 'only' else ():
+            rest = [v for v in y['voices'] if v not in x['voices']] if y['from'] in at and y['to'] in at and number(y['from']) <= number(x['to']) and number(x['from']) <= number(y['to']) else y['voices']
+            left += [dict(y, voices=rest)] if rest else []
+        order[kind] = left + ([x] if kind != 'only' or x['times'] else [])
     for pats, do in ((_ONLY, only), (_NO_JUMP, no_jump), (_JUMP, jump), (_TIMES, times), (_ENDING, ending)):
         for pat in pats:
             said = pat.sub(do, said)
+    # the repeats are laid down; now the endings, which need them, then the jumps, and last who sings only some of the times
+    for kind in ('endings', 'jumps', 'only'):
+        these = [t for t in tries if t[0] == kind]; was = {k: list(v) for k, v in (out.get('order') or {}).items()}
+        for _, x, *_ in these:
+            put(kind, x)
+        why = [not_applied(systems, out['order'], kind, x) for _, x, *_ in these]
+        if any(why):                    # as if these had not been said
+            out['order'] = was
+            for (_, x, *_), no in zip(these, why):
+                if not no:
+                    put(kind, x)
+        for (_, _, what, text), no in zip(these, why):
+            (bad if no else told).append(f'{what}: {no}' if no else text)
     return told, bad, said
+
+
+def not_applied(systems, order, kind, x):
+    """why one thing said about the playing order does not come about as the bars are played with all of the order; None where it does.
+    The same words as in the report (export.py), and what to say with it"""
+    import questions
+    if not all(s.get('repeats') for s in systems):          # no signs were read into these systems: nothing can be said (export.py needs them)
+        return None
+    said, one = said_order(order, systems)[0], said_order({kind: [x]}, systems)[0]; bars = questions.order_bars(systems, said)
+    if kind == 'endings':
+        no = endings_not_done(bars, one)
+    else:
+        played = bar_order(bars, said)
+        no = not_done(played, one) if kind == 'jumps' else resting(played, one, x['voices'])[1] if x['times'] else []
+    more = '. If they are repeated, say that with it in one answer: "repeat A-B xN", with A and B the first and the last bar of the repeat, N how often it is played' if no and kind == 'only' else ''
+    return no[0] + more if no else None
+
+
+def undone(systems, order, voices):
+    """what of the user's playing order does not come about, as the report says it (export.py). voices: the names of the voices there are"""
+    if not order or not all(s.get('repeats') for s in systems):
+        return []
+    import leave_out, questions
+    said, gone = said_order(order, systems); bars = questions.order_bars(systems, said); played = bar_order(bars, said)
+    return gone + endings_not_done(bars, said) + not_done(played, said) + leave_out.not_done(bars, said) + resting(played, said, voices)[1]
 
 
 _REST = [re.compile(r'(?i)(?<![A-Za-z])(?P<side>before|after)\s+(?P<bar>' + _BAR + r')\s*,?\s*(?:rest\s+(?:for\s+)?(?P<n>\d+)\s*bars?|(?P<n2>\d+)\s*bars?\s+(?:of\s+)?rest)(?![A-Za-z])'),
