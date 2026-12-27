@@ -425,7 +425,7 @@ register('tie-own-staff',
          '(On the development scores 34 places in 4 scores, 21 of them in one: 32 came out right, 1 was wrong before and after, the bar being misread, and at 1 the note '
          'was lost, its tie finding no partner in a misread bar while the other staff held the pitch. That is why such a note of a voice on several staves is left out only where its pitch sounds from its '
          'beginning to its end, and not, as elsewhere, wherever it sounds at its beginning; this was thought of after the place had been seen. At least 17 of the 34 had been seen before, so they are no independent check. Two '
-         'staves whose lines cross were not among them: there is only a made-up example of that)',
+         'staves whose lines cross were not among them: there is only a made-up example of that. The scores kept apart have too few such places: they are no independent evidence)',
          thresholds=[], reads=['adopted'], evidence=['voices'], makes='tie')
 register('tied-note-no-line',
          'a note tied on whose next note of that pitch does not follow on ends as long as it is written, and the file of the voice has it, but where that pitch sounds already when it begins (for a voice on several staves: from its beginning to its end). The single lines '
