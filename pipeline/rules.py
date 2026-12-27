@@ -485,14 +485,14 @@ register('sign-read',
          'the bar a D.S. goes back to is put into the answer to copy where Audiveris read one sign (segno) in the piece, over a bar that is not behind the jump, and the '
          'question shows the place it was read at. With none, with two or more, or with one over no bar, the user fills it in. Without an answer nothing is changed. '
          '(On the development scores 2 signs in 2 scores, both read, both at the right bar, and in all the pieces none read where there is none; one person looked at the '
-         'pages. So few say nothing about how many are read in general. Its reading of the coda sign is not used: all 85 of them were rehearsal marks in a frame or numbers of a tempo)',
+         'pages. So few say nothing about how many are read in general. Its reading of the coda sign is not used: all 85 of them were rehearsal marks in a frame or numbers of a tempo. The scores kept apart have too few such places: they are no independent evidence. If one place is found on a page to be filled in wrong, that kind is filled in no more)',
          thresholds=[], reads=['audiveris'], evidence=['extents', 'answers'], makes='prompt')
 register('fine-again',
          'where a jump is printed that does not go to a coda, and the text of the whole pages has no Fine for it, the strip over the first staff of every system is read '
          'once more by itself, and a Fine found there, over a system and with no other word beside it, is put into the answer to copy, with a picture of its place. It only '
          'adds to the reading of the whole page and never takes its place: the strips miss one the page has. Without an answer nothing is changed. '
          '(On the development scores 1 Fine of the 4 that belong to a jump was missed on the page; the strip has it, at the right bar. This way was thought of after that one had been '
-         'seen. Over all systems of the 5 scores that print a jump the strips give 3 of the 4 and none that is not there; one person looked at the pages)',
+         'seen. Over all systems of the 5 scores that print a jump the strips give 3 of the 4 and none that is not there; one person looked at the pages. The scores kept apart have too few such places: they are no independent evidence. If one place is found on a page to be filled in wrong, that kind is filled in no more)',
          thresholds=[('strip', 6, 'staff spacing above the first staff of a system: how far up the strip goes', UNMEASURED),
                      ('edge', .2, 'staff spacing above the first staff: where the strip ends', UNMEASURED)],
          reads=[], evidence=['page-text', 'extents', 'answers'], makes='prompt')
