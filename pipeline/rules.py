@@ -313,7 +313,10 @@ register('breve-answered',
          'homr reads a long (the same head with a stem) as a whole note too, and it is made eight quarters long like a breve: not sure to be right. A long was twice a breve, and at the end of a piece it '
          'mostly means a note held at will; the bar holds what the user says, and this program does not tell the two signs apart (3 such bars in 2 development scores). Where the local model puts an answer into the written form, a number of beats is '
          'taken only if the words of the user hold it, but four and eight are always taken: they are the two answers to the question about double whole notes, which may be given without a number. '
-         '(Tried on 58 bars of the development scores whose length was wrong, a page record made by one person: with the answer all 58 had the right length, 37 of them every note right too, and 21 still a wrong note)',
+         '(Tried on 58 bars of the development scores whose length was wrong, a page record made by one person: with the answer all 58 had the right length, 37 of them every note right too, and 21 still a wrong note). '
+         'The reading chosen by the length may lack a tie the other one had: a note held into the next bar then begins anew there, and the reply says so (looked up on the page by one person '
+         'who had seen the output before: 2 of 21 notes elsewhere that such an answer changed, both in one score; 15 of the 21 became right, and 4, in one other score, went further from the page: the bar they are in is misread, '
+         'and a note of the bar before, that no longer sounds into it, had hidden that by chance)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'length'], makes='length', follows=['breve'])
 register('given-length-ends',
          'in a bar whose length the user gave no note sounds past the end of the bar: that length is sure, so a note read longer is read too long. It is cut at the end of the bar and keeps its tie, one that begins behind '

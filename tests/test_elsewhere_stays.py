@@ -55,6 +55,21 @@ def test_the_same_bar_with_a_line_that_is_free(told):
     assert 76 in {p for t, p, _ in sounds(after['S-upper.mid']) if t == 46}
 
 
+@pytest.mark.parametrize('first, then', [('bar 12 swap S', 'bar 12 note 3 S add E6'), ('bar 12 note 3 S add E6', 'bar 12 swap S'), ('bar 12 swap S', 'bar 12 is 3 beats long')])
+def test_lines_that_cross_and_an_answer_about_the_same_bar_both_hold(drawn, capsys, first, then):  # noqa: F811
+    def files(*lines):
+        (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read()
+        for x in lines:
+            capsys.readouterr(); drawn.step(answer.main, x); out = capsys.readouterr().out; assert 'NOT ' not in out, out
+            now = drawn.files()
+        return now, out
+    here = lambda f, name, a=44, b=47: [x[:2] for x in sounds(f[name]) if a <= x[0] < b]
+    (both, said), (plain, _) = files(first, then), files(then if 'swap' in first else first)
+    assert here(both, 'S.mid') == here(plain, 'S.mid') and here(both, 'S-upper.mid') != here(plain, 'S-upper.mid')          # the notes as the one answer says, in the lines the other way round
+    assert ('all of them have a note' in said) == ('add' in then)
+    assert {k: here(both, k, 0, 44) for k in both} == {k: here(plain, k, 0, 44) for k in plain}
+
+
 # one staff, by hand: what notes held over the bar lines come to
 def note(on, dur, p, tie=False):
     return dict(onset=str(on), dur=str(dur), rest=False, pitches=[p], ties=[tie], fermata=False)

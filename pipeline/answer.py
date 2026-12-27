@@ -854,6 +854,8 @@ def done_now(job, work, fused, voices, answers, earlier):
                 sys.argv = was
             fused = playing_order.with_rests(json.load(open(os.path.join(d, 'with.json'))), earlier)
     voices = dict(voices, systems=[dict(v, staves=[{k: x for k, x in r.items() if k not in as_read.BY_BAR} for r in v['staves']]) for v in voices['systems']])
+    # the crossings (swaps) go with the notes as in voices.py. They say which line a note goes to; they would matter here only where they changed
+    # whether a written note finds a free line, and no such bar is known (none in 34519 made at random)
     questions.apply_answers([v['staves'] for v in voices['systems']], fused['systems'], {k: answers.get(k) for k in ('notes', 'swaps')})
     ns = {n for n, k in enumerate(slots, 1) if k in lengths}
     told = as_read.told(fused, voices, ns) if ns else []
