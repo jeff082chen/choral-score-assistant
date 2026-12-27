@@ -196,7 +196,12 @@ def test_the_report_says_how_many_and_what_was_done_with_them():
     text = '\n'.join(run.grace_said(dict(why='unreachable', places=[at(7, True), at(9, False), at(9, False)])))
     assert 'at 3 places' in text and '1 are played' in text and '2 are left out' in text
     assert '- bar 7 (page 2, system 1, staff 3): played' in text and '- bar 9 (page 2, system 1, staff 3): left out' in text
-    assert run.grace_said(None) == [] and 'made with --no-model' in '\n'.join(run.grace_said(dict(why='no-model', places=[at(1, False)])))
+    # whatever the reason: no model was used, how many are missing for it, and what to do (the model by its name)
+    for why in run.GRACE_WHY:
+        text = '\n'.join(run.grace_said(dict(why=why, places=[at(7, True), at(9, False), at(9, False)])))
+        assert 'No local model was used' in text and run.GRACE_WHY[why] in text and '2 are left out of the audio' in text
+        assert f'install Ollama and the model ({grace_check.GRACE_MODEL})' in text and ('without --no-model' in text) == (why == 'no-model')
+    assert run.grace_said(None) == []
 
 
 def test_the_whole_way_from_the_answers_to_the_report(tmp_path, monkeypatch):

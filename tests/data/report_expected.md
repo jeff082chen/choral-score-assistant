@@ -32,7 +32,8 @@
 
 ## Grace notes nobody confirmed
 
-- The local model could not be asked: at 2 places of the sung staves homr read a grace note that is not confirmed. 1 are played, as both engines read one; 1 are left out. Run again with the model to confirm them.
+- No local model was used for these (Ollama is not running, does not have the model, or stopped answering): at 2 places of the sung staves homr read a grace note that is not confirmed. 1 are left out of the audio for that reason; 1 are played, as both engines read one.
+- To have them confirmed: install Ollama and the model (openbmb/minicpm-v4.7:35b-a3b-q4_K_M), then run the same command again. The model looks at each place, and a grace note it sees is played.
 - bar 2 (page 1, system 1, staff 1): left out
 - bar 4 (page 2, system 1, staff 2): played
 

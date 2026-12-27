@@ -545,7 +545,8 @@ def main():
     finish(a.out, exported, text_said(a.lang))
 
 
-GRACE_WHY = {'no-model': 'this run was made with --no-model', 'unreachable': 'the local model could not be asked',
+GRACE_WHY = {'no-model': 'this run was made with --no-model',
+             'unreachable': 'Ollama is not running, does not have the model, or stopped answering',
              'stale': 'the answers there are of another reading of the score', 'not run': 'the grace check has not run'}
 
 
@@ -554,10 +555,12 @@ def grace_said(x):
     if not x:
         return []
     at = x['places']; stay = sum(p['stands'] for p in at)
-    why = GRACE_WHY[x['why']]
+    from grace_check import GRACE_MODEL
     L = ['', '## Grace notes nobody confirmed', '',
-         f'- {why[0].upper()}{why[1:]}: at {len(at)} places of the sung staves homr read a grace note that is not confirmed. '
-         f'{stay} are played, as both engines read one; {len(at) - stay} are left out. Run again with the model to confirm them.']
+         f'- No local model was used for these ({GRACE_WHY[x["why"]]}): at {len(at)} places of the sung staves homr read a grace note '
+         f'that is not confirmed. {len(at) - stay} are left out of the audio for that reason; {stay} are played, as both engines read one.',
+         f'- To have them confirmed: install Ollama and the model ({GRACE_MODEL}), then run the same command again'
+         f'{" without --no-model" if x["why"] == "no-model" else ""}. The model looks at each place, and a grace note it sees is played.']
     return L + [f'- bar {p["bar"]} (page {p["page"]}, system {p["system"]}, staff {p["staff"]}): {"played" if p["stands"] else "left out"}' for p in at]
 
 
