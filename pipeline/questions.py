@@ -396,7 +396,8 @@ def find(fused, voices, answers, tops=None):
         qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
                        note=there + (f'. {words}' if words else '') + f'. {case}, answer with the note it counts and the number, as "tempo half = 60"; otherwise no answer is needed.',
                        parts=playing_order.parts('Is a tempo printed at the beginning, or do you want another one?', [f'{there}.', *([f'{words}.'] if words else [])], [tempos.FORM],
-                                                 [f'{case}, N is its number. If the number counts another note than a quarter note, write that note in place of "quarter": {tempos.WHICH}.',
+                                                 [f'{case}, N is its number. If the number counts another note than a quarter note, write that note in place of "quarter": {tempos.WHICH}. {HEAD}',
+                                                  'Where a range is printed, as 60-66, one number of it is enough; the first is a good choice.',
                                                   'It holds up to the next tempo number read in the score.', 'Otherwise no answer is needed.'])))
     # a number was read there, but not the note it counts: the tempo may be half or twice what is printed
     opening = [e for e in ((voices.get('systems') or [{}])[0].get('evidence') or {}).get('tempo') or [] if e['kind'] == 'mark']
@@ -405,7 +406,8 @@ def find(fused, voices, answers, tops=None):
         qs.append(dict(kind='tempo', system=0, page=systems[0]['page'], above=True,
                        note=f'{there} If the score prints another note, answer with it: "tempo NOTE = {n}", with one of these for NOTE: {tempos.WHICH}; otherwise no answer is needed.',
                        parts=playing_order.parts('Which note does the printed tempo count?', [there], [f'tempo NOTE = {n}'],
-                                                 [f'If the score prints another note, write it in place of NOTE: {tempos.WHICH}.',
+                                                 [f'If the score prints another note, write it in place of NOTE: {tempos.WHICH}. {HEAD}',
+                                                  'If it does print a quarter note, you can say so too, with quarter in place of NOTE: the files stay the same, and the report no longer lists this tempo as one whose note was not made out.',
                                                   'Otherwise no answer is needed.'])))
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
     qs += breves.asked(systems, answers.get('lengths'))
@@ -555,6 +557,10 @@ def why_asked(flag):
     position; 'told' where a rule decided that no real page has tried yet; 'count' where the staves are not as many as those of the piece's list, 'text' where text beside them does not fit as names: these two
     ask for the names"""
     return 'told' if flag.get('told') else 'count' if flag.get('uncertain') else 'guess' if flag['note'].startswith(BY_POSITION) else 'text'
+
+
+# for the questions about a tempo: which note is printed
+HEAD = 'Whether its head is hollow or filled is best seen in the original: a copy or a scan can fill a hollow one.'
 
 
 def put_together(systems):

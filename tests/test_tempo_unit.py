@@ -99,6 +99,7 @@ def test_the_question_at_the_opening(tmp_path, monkeypatch):
         return _ask(job, d, monkeypatch)
     mark = lambda **k: dict(x=1, kind='mark', bpm=68.0, printed=68, unit='1', col=0, **k)
     code, md, qs = ask('unsure', [mark(unit_unsure=True)]); md = ' '.join(md.split())
+    assert 'you can say so too, with quarter in place of NOTE' in md and 'a copy or a scan can fill a hollow one' in md
     assert code == 3 and [q['kind'] for q in qs] == ['tempo']
     assert 'The tempo number 68 was read' in md and '"tempo NOTE = 68"' in qs[0]['note'] and 'tempo NOTE = 68' in md and 'in place of NOTE: eighth, quarter, dotted quarter, half or dotted half.' in md and 'No tempo number was read' not in md
     assert ask('sure', [mark()])[0] == 0
