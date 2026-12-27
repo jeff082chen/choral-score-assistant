@@ -186,6 +186,10 @@ def build(fused, voices, default_tempo, said=None):
     keys = keys_read(systems)
     for si, (s, vs) in enumerate(zip(systems, voices['systems'])):
         n = len(s['staves'])
+        # the voices each staff holds in this system, with their sections and parts; so which of the staves of a voice one is (flatten)
+        holds = [{x for r in (r0, *(r0.get('changes') or [])) if r['role'] == 'voice' for v in r['voices'] for x in (v, *parts.get(v, ()), whole.get(v, v))}
+                 for r0 in vs['staves']]
+        staves_of = {v: [sk for sk, on in enumerate(holds) if v in on] for v in names}
         for e in vs['evidence'].get('tempo') or []:
             tempo_marks.setdefault(len(bars) + min(e['col'], s['ncol'] - 1), []).append(e)
         for c in range(s['ncol']):
@@ -270,7 +274,7 @@ def build(fused, voices, default_tempo, said=None):
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(UNPITCHED, any(t for _, t in ps))]
                         per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
-                                                     spell={midi_pitch(p): p for p in pitches}, staff=sk, added=added, unsure=unsure, grace=pitches is not e['pitches'],
+                                                     spell={midi_pitch(p): p for p in pitches}, staff=sk, row=(staves_of[v].index(sk), len(staves_of[v])), added=added, unsure=unsure, grace=pitches is not e['pitches'],
                                                      sure=alike))
     end_ties(bars, per_voice, silent)
     if any(s.get('rests') for s in systems):
@@ -293,47 +297,53 @@ def end_ties(bars, per_voice, silent):
 def flatten(bars, order, bar_events, off=(), late=True):
     """off: the positions of the playing order at which these are silent (playing_order.resting); a tie into one ends there.
     late: with the notes whose tie finds no partner (False for the lines of a voice, which are without them: rules, tied-note-no-line)
+    row of an event: (which of the staves of the voice it is on, of how many), from the top. While a voice stands on as many staves as
+    before, a tie is joined on its own staff only (rules: tie-own-staff); from one number of staves to another by the pitch, as for a voice of one staff
     -> [(start, duration, pitch)] in quarter notes on the played timeline; ties joined; plus fermata spans"""
     t = F(0); played = []
     for k, i in enumerate(order):
         played.append((t, i if k not in off else None)); t += bars[i]['L']
-    notes, open_ties, ferm, loose = [], {}, [], []
+    own = rules.on('tie-own-staff')
+    notes, open_ties, ferm, loose = [], {}, [], []      # open_ties: {(pitch, staff): (start, duration, of how many staves)}
     for t_bar, i in played:
         if i is None:
-            notes += [(s0, d0, pitch) for pitch, (s0, d0) in open_ties.items()]; open_ties = {}
+            notes += [(s0, d0, pitch) for (pitch, _), (s0, d0, _) in open_ties.items()]; open_ties = {}
         for e in sorted(bar_events[i] if i is not None else (), key=lambda e: e['onset']):
             st = t_bar + e['onset']
             if e['fermata']:
                 ferm.append((st, st + e['dur']))
+            row, of = (e.get('row') if own else None) or (0, 1)
             for pitch, tie in e['notes']:
-                if pitch in open_ties and open_ties[pitch][0] + open_ties[pitch][1] == st:
-                    s0, d0 = open_ties.pop(pitch)
+                met = [k for k, (s0, d0, n) in open_ties.items() if k[0] == pitch and s0 + d0 == st and (k[1] == row or n != of)]
+                if met:
+                    s0, d0, _ = open_ties.pop(min(met, key=lambda k: k[1] != row))
                     rec = (s0, d0 + e['dur'], pitch)
                 else:
-                    if pitch in open_ties:          # tied on, and the next note of that pitch is not the one it is tied to
-                        loose.append((*open_ties.pop(pitch), pitch))
                     rec = (st, e['dur'], pitch)
+                if (pitch, row) in open_ties:       # tied on, and the next note of that pitch is not the one it is tied to
+                    loose.append((*open_ties.pop((pitch, row)), pitch))
                 if tie:
-                    open_ties[pitch] = (rec[0], rec[1])
+                    open_ties[pitch, row] = (rec[0], rec[1], of)
                 else:
                     notes.append(rec)
     # A tie that finds no partner ends where it was written: at the end, and also where the pitch comes again later and is not the note it was tied to
-    for pitch, (s0, d0) in open_ties.items():
+    for (pitch, _), (s0, d0, _) in open_ties.items():
         notes.append((s0, d0, pitch))
     # (loose). If the pitch begins again before that, it ends there: one voice does not sing it twice at once, and one_at_a_time would give the later note
-    # the length of the longer one. What sounds already on that pitch is not written a second time.
-    for s0, d0, pitch in sorted(loose, key=lambda n: -n[1]) if late else ():
-        if not any(n[2] == pitch and n[0] <= s0 < n[0] + n[1] for n in notes):
+    # the length of the longer one. One during which that pitch sounds already, from its beginning to its end, is not written a second time. One that
+    # begins under another of its pitch and lasts longer is not either, but for a voice on several staves (tie-own-staff): its end would be silent.
+    for s0, d0, of, pitch in sorted(loose, key=lambda n: -n[1]) if late else ():
+        if not any(n[2] == pitch and n[0] <= s0 < n[0] + n[1] and (of == 1 or s0 + d0 <= n[0] + n[1]) for n in notes):
             again = min((n[0] for n in notes if n[2] == pitch and n[0] > s0), default=s0 + d0)
             notes.append((s0, min(d0, again - s0), pitch))
     return sorted(notes), ferm, t
 
 
 def sung(bars, order, events, off=(), late=True):
-    """what flatten gives, for a voice. A tie is joined by its pitch alone, so a note the voice has besides its own (added), tied on, takes
+    """what flatten gives, for a voice. A tie is joined by its pitch, on one staff, so a note the voice has besides its own (added), tied on, takes
     the place of an own note of that pitch, or the other way round, and one of them breaks off or is gone. What the own notes give by
     themselves is put back whole, for the pieces of it, and so is an added note that nothing holds (rules: own-note-first).
-    This part is here only because flatten joins ties by pitch alone. Once it joins them on the same staff only, see whether it can go"""
+    flatten keeps the staves of a voice apart (tie-own-staff), but an added note stands on the staff of the own one, so this part is still needed"""
     notes, ferm, total = flatten(bars, order, events, off, late)
     if not rules.on('own-note-first') or not any(e.get('added') for b in events for e in b):
         return notes, ferm, total
@@ -477,11 +487,11 @@ def in_no_line(bars, order, parts, voice_of, leaves, late=None, numbered=None):
         lines[v] = [n for x in kin for n in lines[x]]
     out = {}
     for v in sorted({*voice_of.values(), *late}, key=list(parts).index):
-        for at, _, p in (n[:3] for n in parts[v]):
+        for at, d, p in (n[:3] for n in parts[v]):
             tied = (at, p) in late.get(v, ())
             if not tied and v not in voice_of.values():
                 continue
-            if any(n[2] == p and n[0] <= at < n[0] + n[1] for n in lines[v]):
+            if any(n[2] == p and n[0] <= at < n[0] + n[1] and (not tied or at + d <= n[0] + n[1]) for n in lines[v]):
                 continue
             k = max(j for j, start in enumerate(starts) if start <= at); i = order[k]; on = at - starts[k]
             if tied or (i, on, -p, v) not in out and not any(x['note'] == p and x['onset'] == on and v in x.get('left_out', []) for x in bars[i].get('between') or []):

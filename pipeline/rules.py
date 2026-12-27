@@ -418,8 +418,17 @@ register('own-note-first',
          'notes alone. In the file of the voice too an added note tied on neither breaks off nor takes away an own one of the same pitch. That file '
          'keeps both, and they are listed. Of notes that are all its own the lowest stays in one line, as before',
          thresholds=[], reads=['adopted'], evidence=['voices'], makes='mark')
+register('tie-own-staff',
+         'where a voice stands on two staves or more, a tie is joined to the next note of its own staff only: which of the staves it is, is counted from the top among '
+         'those of the voice. Joined by the pitch alone, the other staff singing that pitch took the tie or broke it, and a held note was struck again. Where the voice '
+         'stands on another number of staves from one system to the next, which staff goes on is not told, and the pitch decides as before. '
+         '(On the development scores 34 places in 4 scores, 21 of them in one: 32 came out right, 1 was wrong before and after, the bar being misread, and at 1 the note '
+         'was lost, its tie finding no partner in a misread bar while the other staff held the pitch. That is why such a note of a voice on several staves is left out only where its pitch sounds from its '
+         'beginning to its end, and not, as elsewhere, wherever it sounds at its beginning; this was thought of after the place had been seen. At least 17 of the 34 had been seen before, so they are no independent check. Two '
+         'staves whose lines cross were not among them: there is only a made-up example of that)',
+         thresholds=[], reads=['adopted'], evidence=['voices'], makes='tie')
 register('tied-note-no-line',
-         'a note tied on whose next note of that pitch does not follow on ends as long as it is written, and the file of the voice has it. The single lines '
+         'a note tied on whose next note of that pitch does not follow on ends as long as it is written, and the file of the voice has it, but where that pitch sounds already when it begins (for a voice on several staves: from its beginning to its end). The single lines '
          '(a track of all.mid, a file of a divided voice) are without it: whether the voice divides, and which line sings which note, is reckoned as if it '
          'were not there, and each of these notes is listed. '
          '(Two ways of putting them into the lines were sent back by the check on the scores kept apart: more lines became worse than a third of those that became better. '
