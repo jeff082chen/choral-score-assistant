@@ -255,7 +255,22 @@ def left_out():
     return places.in_force(questions.load_answers(os.path.join(OUT, 'job.json')), os.path.join(OUT, 'work'))[1]
 
 
-def step(name, cmd, env=None, ok_codes=(0,), key=None):
+AHEAD = 'work/ahead'         # what answer.py put together for its reply (fuse.py --ahead), taken by the very next step or not at all
+
+
+def taken_ahead(outs):
+    """the files answer.py made with the answers as they are now, put where the step would write them; what the step would have said is said.
+    -> whether they were there. Only main calls for it, in the step right after answer.py, with nothing in between that could change what fuse.py reads"""
+    top = os.path.join(OUT, AHEAD); names = {os.path.basename(o): os.path.join(OUT, o) for o in outs}
+    if not os.path.isdir(top) or not all(os.path.exists(os.path.join(top, n)) for n in (*names, 'said.txt')):
+        return False
+    print(open(os.path.join(top, 'said.txt')).read(), end='', flush=True)
+    for n, to in names.items():
+        os.replace(os.path.join(top, n), to)
+    return True
+
+
+def step(name, cmd, env=None, ok_codes=(0,), key=None, ahead=False):
     if key and OUT:
         ins, outs, names = (IO[key] + ((),))[:3]
         before = records().get(key)
@@ -294,7 +309,7 @@ def step(name, cmd, env=None, ok_codes=(0,), key=None):
         code = DRY(name, cmd, env, ok_codes)
     else:
         print(f'== {name}', flush=True)
-        code = subprocess.run(cmd, env=env).returncode
+        code = 0 if ahead and taken_ahead(IO[key][1]) else subprocess.run(cmd, env=env).returncode
     if code not in ok_codes:
         sys.exit(f'step failed ({code}): {name}')
     if key and OUT and KEEP:
@@ -470,15 +485,19 @@ def main():
     # exceptions, so the user confirms or corrects in answers.json before the long steps. --go, or "confirmed": true
     # in answers.json, lets the run pass: "confirmed" only while the reading is the one that was confirmed (kept.py).
     if a.answer:        # the user's answer in their own words: the local model turns it into answers.json and says what it understood
-        before = options()
-        step('6a answer', [py, os.path.join(HERE, 'answer.py'), job, a.answer, '--model', a.model, '--host', a.host])
+        before = options(); ahead = os.path.join(OUT, AHEAD)
+        if not DRY:
+            shutil.rmtree(ahead, ignore_errors=True)          # of a run that was broken off
+        step('6a answer', [py, os.path.join(HERE, 'answer.py'), job, a.answer, '--model', a.model, '--host', a.host, '--ahead', ahead, '--lang', a.lang] + pg)
         if options() != before:     # the answer names notation that was not looked for: the pages are read again
             read()
         else:                       # the lines of music follow the staves as the user names them (corrections.name_lines)
-            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse')
+            step('5 fuse (with the answer)', [py, os.path.join(HERE, 'fuse.py'), job, '--lang', a.lang] + pg, key='fuse', ahead=True)
             over_long()
             step('5b percussion staves', [py, os.path.join(HERE, 'percussion.py'), job, '--lang', a.lang], key='percussion')
             step('6 voices (with the answer)', [py, os.path.join(HERE, 'voices.py'), job, '--lang', a.lang], key='voices')
+        if not DRY:
+            shutil.rmtree(ahead, ignore_errors=True)          # not taken (the pages were read again): it is of no use any more
     ask = [py, os.path.join(HERE, 'questions.py'), job, '--out', os.path.join(a.out, 'out')]
     step('6b questions', ask, ok_codes=(0, 3), key='questions')
     import kept

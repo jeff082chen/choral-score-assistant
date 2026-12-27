@@ -830,9 +830,10 @@ def named_now(voices, rows, answers):
     return {n: n in told for n in dict.fromkeys([*voices['voices'], *(n for row in rows for x in row for n in x['voices']), *sorted(on)]) if n in on}
 
 
-def done_now(job, work, fused, voices, answers, earlier):
+def done_now(job, work, fused, voices, answers, earlier, ahead=None, how=()):
     """for the reply, before the run goes on: what this answer makes of the bars it gives a length to or writes a note in, read off the piece put together
-    with the answers as they are now stored (fused again where a length is new); in the bar numbers the answer was given in -> sentences"""
+    with the answers as they are now stored (fused again where a length is new); in the bar numbers the answer was given in -> sentences
+    ahead: a folder that fusion is left in, for the step of run.py that follows (run.taken_ahead); how: the options that step runs fuse.py with"""
     import contextlib, io, tempfile
     import export, fuse
     fused = playing_order.with_rests(dict(fused, systems=[dict(s) for s in fused['systems']]), earlier); slots = playing_order.slots(fused['systems']); new = lambda kind: {k for k, v in (answers.get(kind) or {}).items() if v != (earlier.get(kind) or {}).get(k)}
@@ -843,15 +844,22 @@ def done_now(job, work, fused, voices, answers, earlier):
     if any(answers.get(k) != earlier.get(k) and (answers.get(k) or earlier.get(k)) for k in ('counts', 'joins', 'cuts')):          # the piece of now and the one to come do not have the same bars
         return ['what this makes of the notes in the bars you named is not worked out here, for the systems or their bars are counted anew with this answer: see report.md after the next run']
     if lengths:
+        print('The piece is put together again with the length you gave; for a long score this can take some minutes ...', flush=True)
         was = sys.argv
         with tempfile.TemporaryDirectory(dir=work) as d:
             try:
-                sys.argv = [fuse.__file__, job, '--out', os.path.join(d, 'with.json')]
-                with contextlib.redirect_stdout(io.StringIO()):
+                sys.argv = [fuse.__file__, job, '--ahead', d, *how]
+                with contextlib.redirect_stdout(io.StringIO()) as said:
                     fuse.main()
             finally:
                 sys.argv = was
-            fused = playing_order.with_rests(json.load(open(os.path.join(d, 'with.json'))), earlier)
+            fused = playing_order.with_rests(BAR.rules(d), earlier)
+            if ahead:
+                with open(os.path.join(d, 'said.txt'), 'w') as f:
+                    f.write(said.getvalue())
+                os.makedirs(ahead)
+                for x in os.listdir(d):
+                    os.replace(os.path.join(d, x), os.path.join(ahead, x))
     voices = dict(voices, systems=[dict(v, staves=[{k: x for k, x in r.items() if k not in as_read.BY_BAR} for r in v['staves']]) for v in voices['systems']])
     # the crossings (swaps) go with the notes as in voices.py. They say which line a note goes to; they would matter here only where they changed
     # whether a written note finds a free line, and no such bar is known (none in 34519 made at random)
@@ -872,6 +880,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('said'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M')
     ap.add_argument('--host', default='http://localhost:11434'); ap.add_argument('--timeout', type=int, default=600)
+    ap.add_argument('--ahead', help='for run.py: a folder that is not there, to leave the fusion made for the reply in')
+    ap.add_argument('--lang'); ap.add_argument('--pages')          # for run.py: what it runs fuse.py with
     a = ap.parse_args()
     from common import load_job, wpath
     page = os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out', 'questions.md')
@@ -1045,7 +1055,7 @@ def main():
     out['unclear'] = ans['unclear']
     places.with_these(out, held, lost)
     dump_atomic(answer_form.put_back(out, unread), os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
-    placed += done_now(a.job, work, fused, voices, out, earlier)
+    placed += done_now(a.job, work, fused, voices, out, earlier, a.ahead, [x for k in ('lang', 'pages') if getattr(a, k) for x in ('--' + k, getattr(a, k))])
     print('Understood from your answer:')
     for name, by_user in named_now(voices, [v['staves'] for v in then['systems']], out).items():
         v = kinds.get(name)

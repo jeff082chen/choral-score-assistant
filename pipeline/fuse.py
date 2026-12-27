@@ -1313,6 +1313,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--pages'); ap.add_argument('--out')
     ap.add_argument('--lang', default='eng', help='language of the lyrics, for the OCR of the lyric text (as lyrics.py)')
+    ap.add_argument('--ahead', help='a folder: what is made goes there under the names it has in work/, nothing in work/ changes (answer.py, for its reply)')
     a = ap.parse_args()
     from common import load_job, wpath
     work = wpath(load_job(a.job))
@@ -1324,12 +1325,12 @@ def main():
     res, here, fusions, merges = mended(a, work); sy = res['systems']
     if read:
         as_read.keep(sy, read['systems'])
-    out = a.out or os.path.join(work, 'fused.json')
+    to = a.ahead or work; out = a.out or os.path.join(to, 'fused.json')
     made = decisions.collect(res['systems'], to_json)
     dump_atomic(dict(fusions=fusions, merges=merges, decisions=made), decisions.path_beside(out, a.out is None), ensure_ascii=False)
     dump_atomic(res, out, default=to_json, ensure_ascii=False)
     if a.out is None:
-        dump_atomic(places.numbered(here, res['systems']), os.path.join(work, places.FILE), ensure_ascii=False)
+        dump_atomic(places.numbered(here, res['systems']), os.path.join(to, places.FILE), ensure_ascii=False)
     st = collections.Counter(b['status'] for s in res['systems'] for x in s['staves'] for b in x['bars'])
     print(f'{len(res["systems"])} systems on {len(res["pages"])} pages; staves per system: '
           f'{dict(collections.Counter(len(s["staves"]) for s in res["systems"]))}; bars by status: {dict(st)}')
