@@ -21,7 +21,7 @@ import bars as BAR  # noqa: E402
 import decisions  # noqa: E402
 import rules  # noqa: E402
 import ocr  # noqa: E402
-import names_over  # noqa: E402
+import free_repeats, names_over  # noqa: E402
 import playing_order  # noqa: E402
 from common import binarize  # noqa: E402
 from page_image import EDGE, braces, left_line, rest_signs  # noqa: E402
@@ -579,7 +579,7 @@ def analyse(job_path, fused, lang='eng'):
     if rules.on('fine-again') and playing_order.fine_wanted(directions):
         over = {p: [w for s in systems if s['page'] == p for w in words_over(work, gray_by_page[p], s, lang)] for p in words_by_page}
         directions += [dict(d, again=True) for d in playing_order.fines(over, systems)]
-    return info, directions + names_over.printed(words_by_page, systems)
+    return info, directions + names_over.printed(words_by_page, systems) + free_repeats.printed(words_by_page, systems)
 
 
 def words_over(work, gray, s, lang):

@@ -21,7 +21,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
-import grace_places, playing_order, rules  # noqa: E402
+import free_repeats, grace_places, playing_order, rules  # noqa: E402
 from playing_order import first_endings  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -1177,6 +1177,7 @@ def main():
     left += [d for d, *_ in playing_order.only_open(voices.get('directions'), fused['systems'], voices, questions.repeats_read(fused['systems']), answers.get('order'))]
     left += playing_order.verses_repeated(voices.get('directions'), fused['systems'], voices, questions.repeats_read(fused['systems']), answers.get('order'))
     left += playing_order.verses_open(voices.get('directions'), fused['systems'], voices, questions.repeats_read(fused['systems']), answers.get('order'))
+    left += free_repeats.open_(voices.get('directions'), fused['systems'], questions.repeats_read(fused['systems']), answers.get('order'))[0]
     if left or any(said_order.values()) or order_notes or order_cut:
         rep['playing_order'] = dict(bars=playing_order.spans(order), not_applied=order_notes + playing_order.endings_not_done(bars, said_order) + playing_order.not_done(order, said_order) + off_notes,
                                     **({'only': [dict(voices=x['voices'], first=x['from'] + 1, last=x['to'] + 1, times=playing_order.said_times(x['times'])) for x in said_order['only']]} if said_order['only'] else {}),

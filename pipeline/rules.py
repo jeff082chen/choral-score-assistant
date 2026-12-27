@@ -481,6 +481,21 @@ register('direction-order',
                 ('jumps', (r'd\s?[.,]\s?s\b\.?', r'ds\.?', r'dal\s+segno', r'd\s?[.,]\s?c\b\.?', r'dc\.?', r'da\s+capo'), 'the usual terms of notation and their abbreviations; only together with al Fine or al Coda, since notes are read as "dS"'),
                 ('jumps, first letter lost', (r'[cs]\s?\.',), WORDS_SEEN + ': "D.C. al Fine" read as "C. al Fine" (1 score); only together with al Fine or al Coda'),
                 ('jumps, written out', (r'da\s+capo', r'dal\s+segno'), WORDS_SEEN + ': "Da Capo" with nothing read of where it ends (1 score)')])
+register('count-left-open',
+         'words that leave to the performers how often a passage is repeated ("as many times as desired", "unspecified number of repeats") are put to the user, with a picture of them and the bars of '
+         'the repeat read there. No number is right by the page, so no line to copy is given, only how to write one; without an answer nothing is changed. Words of one direction stand on one line '
+         '(the first list was put together after the 2 development scores that print such words had been seen, and both are found because of that: it is no test, and '
+         'how many others there are, or how often the words mean something else, is not known)',
+         thresholds=[], reads=['adopted'], evidence=['page-text', 'answers'], makes='prompt', follows=['direction-order'],
+         words=[('seen', (r'as\s+many\s+times\s+as\s+desired', r'unspecified\s+number\s+of\s+repeats'), WORDS_SEEN),
+                ('not seen', (r'any\s+number\s+of\s+times', r'repeat(?:ed)?\s+as\s+(?:often|long|many\s+times)\s+as\s+(?:needed|necessary|you\s+like)', r'repeat(?:ed)?\s+as\s+(?:often|long)\s+as\s+desired',
+                               r'repeat(?:ed)?\s+(?:as\s+desired|as\s+needed|ad\s+lib(?:itum)?\.?)'), USAGE)])
+register('repeat-on-its-own',
+         'words that tell each singer or group to repeat for itself ("repeat individually", "repeat until line ends") are pointed out: no order of the bars plays that, so nothing is asked and nothing is changed. '
+         'Words of one direction stand on one line (the first list was put together after the 3 development scores that print such words had been seen, and they are found because of that: it is no test)',
+         thresholds=[], reads=[], evidence=['page-text'], makes='prompt', follows=['direction-order'], informs=True,
+         words=[('seen', (r'repeat(?:ing)?\s+individually', r'repeat\s+until\s+line\s+ends', r'iterari\s+\W?ad\s+lib'), WORDS_SEEN),
+                ('not seen', (r'repeat(?:ing)?\s+independently', r'repeat\s+in\s+(?:your\s+)?own\s+time'), USAGE)])
 register('sign-read',
          'the bar a D.S. goes back to is put into the answer to copy where Audiveris read one sign (segno) in the piece, over a bar that is not behind the jump, and the '
          'question shows the place it was read at. With none, with two or more, or with one over no bar, the user fills it in. Without an answer nothing is changed. '

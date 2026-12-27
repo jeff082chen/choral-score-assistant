@@ -34,7 +34,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr, rules
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, breves, names_over, places, playing_order, staff_hints  # noqa: E402
+import answer_form, breves, free_repeats, names_over, places, playing_order, staff_hints  # noqa: E402
 from said import NAME_HERE, stand_in  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
@@ -418,6 +418,7 @@ def find(fused, voices, answers, tops=None):
         qs += playing_order.verses_repeated_asked(playing_order.verses_repeated(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
         qs += playing_order.verses_asked(playing_order.verses_open(voices['directions'], systems, voices, repeats_read(systems), answers.get('order')), systems)
         qs += playing_order.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
+        qs += free_repeats.asked(voices['directions'], systems, repeats_read(systems), answers.get('order'))
     return qs
 
 
@@ -623,8 +624,9 @@ def asked_as(q, s, ids):
 
 
 # what only informs is not known to be right, so nothing in it can be copied as an answer: how to say it, with letters for the numbers
-IN_LETTERS = {'systems': 'Please look which staves belong together on this page. If they are right, there is nothing to do. If two of the systems counted here are one, say so in the form '
-                         '"page P systems A+B are one system", with the numbers you see for the letters. If staves are missing or the page is cut off at the left, scanning it again is the surest way.'}
+IN_LETTERS = {'system-cut-doubt': 'Please look which staves belong together on this page. If they are right, there is nothing to do. If two of the systems counted here are one, say so in the form '
+                         '"page P systems A+B are one system", with the numbers you see for the letters. If staves are missing or the page is cut off at the left, scanning it again is the surest way.',
+              'repeat-on-its-own': 'There is nothing to answer.'}
 
 
 def told_apart(x):
@@ -655,14 +657,14 @@ def clef_ends(work, systems, at):
 
 
 def place_shown(work, systems, look):
-    """a place read on a page (look: page, box in the pixels the bars are measured on), framed, with the staff under it"""
+    """a place read on a page (look: page, box in the pixels the bars are measured on), framed, with the staff under it, if there is one"""
     import cv2
     page = os.path.join(work, 'rect', f'p-{look["page"]:03d}.png')
     img = cv2.imread(page if os.path.exists(page) else os.path.join(work, 'pages', f'p-{look["page"]:03d}.png'))
     x0, y0, x1, y1 = (int(v) for v in look['box'])
-    st = min((s['staves'][0] for s in systems if s['page'] == look['page'] and s['staves'][0]['bottom'] > y1), key=lambda st: st['top']); sp = st['spacing']
+    down = sorted((st for s in systems if s['page'] == look['page'] for st in s['staves']), key=lambda st: st['top']); st = next((st for st in down if st['bottom'] > y1), None); sp = (st or down[-1])['spacing']
     cv2.rectangle(img, (int(x0 - .6 * sp), int(y0 - .6 * sp)), (int(x1 + .6 * sp), int(y1 + .6 * sp)), (0, 0, 220), max(2, int(sp / 8)))
-    crop = img[max(0, int(y0 - 3 * sp)):int(st['bottom'] + 3 * sp), max(0, int(x0 - 16 * sp)):int(x1 + 24 * sp)]; k = min(1.0, 900 / crop.shape[1])
+    crop = img[max(0, int(y0 - 3 * sp)):int((st or dict(bottom=y1))['bottom'] + 3 * sp), max(0, int(x0 - 16 * sp)):int(x1 + 24 * sp)]; k = min(1.0, 900 / crop.shape[1])
     return cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
 
 
@@ -674,7 +676,7 @@ WIDE = 60
 
 def look_at(notices):
     """what only informs (rules.informs), for questions.md and for the report: each with its picture and how to change what is wrong"""
-    return ['## For your information (no answer is needed)', ''] + [x for q in notices for x in (f'- {q["note"]}. ' + IN_LETTERS[q['kind']], '', f'  ![]({q["image"]})', '')] if notices else []
+    return ['## For your information (no answer is needed)', ''] + [x for q in notices for x in (f'- {q["note"]}. ' + IN_LETTERS[q['rule']], '', f'  ![]({q["image"]})', '')] if notices else []
 
 
 def top(n):
@@ -801,7 +803,7 @@ def main():
         s = q['aside'] if 'aside' in q else fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
         img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
         crop = img[max(0, int(s['staves'][0]['top'] - (34 if q.get('above') else 4) * sp)):int(s['staves'][-1 if not q.get('above') else 0]['bottom'] + 5 * sp)]
-        crop = clef_ends(work, fused['systems'], q['clefs']) if 'clefs' in q else img if q.get('whole') else crop; k = min(1.0, 1600 / crop.shape[1])
+        crop = clef_ends(work, fused['systems'], q['clefs']) if 'clefs' in q else place_shown(work, fused['systems'], q['look']) if 'look' in q else img if q.get('whole') else crop; k = min(1.0, 1600 / crop.shape[1])
         q['image'] = f'questions/{"look" if q in notices else "q"}{n}.png'
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         if q in notices:

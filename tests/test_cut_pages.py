@@ -85,7 +85,7 @@ def test_the_question(tmp_path):
     s = page(tmp_path, 1, 4) + page(tmp_path, 2, 3, 1); q, = asked(s); assert q['system'] == 1 and q['page'] == 2 and q['whole']
     assert q['note'] == ('The systems of page 2 may be cut wrong. No line that joins the staves was found at the left end between system 1 and system 2, '
                          'and the systems of this page have 3, 1 staves, top to bottom')
-    text = questions.IN_LETTERS[q['kind']]; assert '"page P systems A+B are one system"' in text and 'scanning it again is the surest way' in text and 'nothing to do' in text
+    text = questions.IN_LETTERS[q['rule']]; assert '"page P systems A+B are one system"' in text and 'scanning it again is the surest way' in text and 'nothing to do' in text
 
 
 def test_the_question_is_not_put_where_the_user_has_dealt_with_the_page(tmp_path):
@@ -169,7 +169,7 @@ def test_nothing_in_what_only_informs_can_be_copied_as_an_answer(tmp_path, monke
             else:
                 assert one(text) in one(read[0]), text
     said('page 2 systems 1+2 are one system'); assert not any('systems 1+2' in x for x in read)         # and such a line would have been taken
-    assert set(questions.IN_LETTERS) == {q['kind'] for q in qs}
+    assert set(questions.IN_LETTERS) == {n for n, r in rules.REGISTRY.items() if r.informs}
 
 
 def test_a_rule_that_informs_gives_letters_whatever_its_question_holds():
@@ -182,5 +182,5 @@ def test_only_a_prompt_can_be_one_that_informs():
     for bad in (dict(makes='layout', informs=True), dict(makes='prompt', informs='yes')):
         with pytest.raises(ValueError, match='only a prompt'):
             rules.register('test-informs', **more, **bad)
-    assert [n for n, r in rules.REGISTRY.items() if r.informs] == ['system-cut-doubt']
+    assert [n for n, r in rules.REGISTRY.items() if r.informs] == ['repeat-on-its-own', 'system-cut-doubt']
     assert rules.informs(dict(rule='system-cut-doubt')) and not rules.informs(dict(rule='solo-before')) and not rules.informs(dict(kind='x'))
