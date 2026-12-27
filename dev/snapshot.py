@@ -7,8 +7,8 @@ all that the steps write in one comparable form.
   snapshot.py compare OLD NEW [--added decisions.json]   what differs, artefact by artefact; exit 1 when anything
                                            does. --added: artefacts only NEW may hold (newer code adds them)
 
-Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics; with --host also the
-grace check (grace_check.py), between the questions and the export, asking the model at that address (dev/model_tape.py replay
+Steps run: fuse, percussion, voices, questions, export (no audio), review list, lyrics, the report as run.py writes it;
+with --host also the grace check (grace_check.py), between the questions and the export, asking the model at that address (dev/model_tape.py replay
 answers there from a tape, without a model). Not run: the engines (their outputs are the input) and the other
 steps that call a model (guide, roman, answer).
 The job folder itself is never written to: its work folder is copied (page images and engine outputs by link).
@@ -22,6 +22,8 @@ import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 os.environ.setdefault('CSA_GUARD_READINGS', '1')
 HERE = os.path.dirname(os.path.abspath(__file__))
 PIPE = os.path.join(HERE, '..', 'pipeline')
+REPORT = 'import sys; sys.path.insert(0, sys.argv[1]); import run; run.report(sys.argv[2])'     # out/report.md, by the function run.py itself calls
+INPUTS = ('staves.json', 'page_info.json', 'pieces.json')       # of the work folder, copied
 LINKED = ('pages', 'rect', 'omr')           # large inputs no step after the engines writes to
 STEPS = [       # (name, script, arguments after the job, exit codes that are no failure)
     ('fuse', 'fuse.py', [], (0,)),
@@ -31,6 +33,7 @@ STEPS = [       # (name, script, arguments after the job, exit codes that are no
     ('export', 'export.py', ['--out', '{out}', '--no-audio'], (0,)),
     ('review', 'review.py', ['{root}'], (0,)),
     ('lyrics', 'lyrics.py', [], (0,)),
+    ('report', None, [], (0,)),
 ]
 
 
@@ -49,7 +52,7 @@ def copy_job(job, to):
         p, q = os.path.join(src, work, name), os.path.join(to, work, name)
         if name in LINKED:
             os.symlink(p, q)
-        elif name in ('staves.json', 'page_info.json', 'pieces.json') or name == 'ocr':
+        elif name in INPUTS or name == 'ocr':
             (shutil.copytree if os.path.isdir(p) else shutil.copy)(p, q)
         # everything else in the work folder is written by the steps run here
     return os.path.join(to, os.path.basename(job))
@@ -116,10 +119,9 @@ def collect(root, cfg, log):
     """every artefact of a finished run -> {name: data}"""
     work, out = os.path.join(root, cfg.get('work', 'work')), os.path.join(root, 'out')
     art = {'steps': log}
-    for name in ('fused.json', 'decisions.json', 'voices.json', 'percussion.json', 'lyrics.json', 'lyric_notes.json'):
-        p = os.path.join(work, name)
-        if os.path.exists(p):
-            art[name] = json.load(open(p))
+    for name in sorted(os.listdir(work)):       # every file the steps left there; adopted.json is laid over the fusion (below)
+        if name.endswith('.json') and name not in INPUTS + ('adopted.json',):
+            art[name] = json.load(open(os.path.join(work, name)))
     if 'fused.json' in art and os.path.exists(os.path.join(work, 'adopted.json')):
         art['fused.json'] = with_adopted(work, art['fused.json'])
         if 'decisions.json' in art:     # the arbitration's decisions, kept in adopted.json, beside those of the fusion
@@ -167,8 +169,8 @@ def make(a):
                 args = [x.format(out=os.path.join(root, 'out'), root=root) for x in args]
                 if step == 'export' and said(root).get('tempo'):        # as run.py does: the tempo the user set
                     args += ['--tempo', str(said(root)['tempo'])]
-                r = subprocess.run([sys.executable, os.path.join(PIPE, script)] + ([] if script == 'review.py' else [j]) + args,
-                                   capture_output=True, text=True)
+                cmd = ['-c', REPORT, PIPE, root] if step == 'report' else [os.path.join(PIPE, script)] + ([] if script == 'review.py' else [j]) + args
+                r = subprocess.run([sys.executable] + cmd, capture_output=True, text=True)
                 log.append(dict(step=step, code=r.returncode,
                                 stderr=[] if r.returncode in ok else r.stderr.replace(tmp, '<tmp>').splitlines()[-5:]))
                 if r.returncode not in ok and step in ('fuse', 'voices'):
@@ -179,7 +181,7 @@ def make(a):
         os.makedirs(dst)
         for k, v in art.items():
             p = os.path.join(dst, k.replace('/', '__') + ('' if k.endswith('.json') else '.json'))
-            json.dump(v, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
+            json.dump(v, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)      # in the order the step wrote it: a report lists by it
         bad = [x['step'] for x in log if x['stderr']]
         failed += bool(bad)
         print(f'{name}: {len(art)} artefacts' + (f', FAILED steps: {bad}' if bad else ''), flush=True)
