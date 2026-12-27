@@ -354,7 +354,7 @@ register('breve-alone',
          '(17 bars in 4 scores, 16 of them right and 1 wrong: there whole notes are printed; the condition was chosen after the bars had been seen, so that is no test)',
          thresholds=[], reads=['adopted'], evidence=['time-signature', 'length', 'answers'], makes='prompt', follows=['breve-asked'])
 register('grace-seen',
-         'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
+         'on a sung staff, a grace note homr read stands where the local model sees one in the picture; of those it saw in the development scores one in forty (four places in four scores) is not printed on the page',
          thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark')
 register('system-key',
          "the staves of a system have one key, the one most of the keys the two engines read at the start of each staff show; where none has most, homr's, as a preference measured where the two engines read a key differently, and marked for the user; a staff that is no sung staff and that both engines read in another key in many of its systems is a transposing instrument and keeps its own; a key that changes inside a system is decided bar column by bar column the same way, from the first column that decides the key the last one decides, where the next system opens in it; a staff read with fewer signs than the key in force takes them where the other engine read the note with the sign",
