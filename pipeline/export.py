@@ -778,7 +778,7 @@ def doubtful_lengths(fused):
         usual = max(set(ls), key=ls.count) if ls else F(0)
         doubted, loose = set(), []
         for c, L in enumerate(ls):
-            if playing_order.put_in(s, c)[2]:       # the user has said what this bar is
+            if playing_order.put_in(s, c)[2] or (s.get('length_by') or {c: None})[c] == 'answer':       # the user has said what this bar is
                 continue
             # (homr's is the usual length of its own bars, not a signature read on the page: metre_h in fuse.py; what leaving it out here would change was not measured)
             force = {F(4 * t[0], t[1]) for t in ((s.get('metre_a') or [None] * len(ls))[c], (s.get('metre_h') or [None] * len(ls))[c]) if t}

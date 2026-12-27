@@ -197,6 +197,6 @@ def test_words_about_the_playing_order_are_asked_about_and_said_in_the_report(tm
     md, exp, report = run_all(tmp_path / 'd', monkeypatch, [(f'{n}.', 90, 560, 290 + 20 * n, 575, 300 + 20 * n) for n in (1, 2, 3)], dict(systems={'p1.s0': dict(staves=['S'])}))
     assert '\nrepeat 2-2 x3\n' in md and '"1. 2. 3." is printed and not followed' in report
     # a length the user gave
-    assert '- bar 2: 8 beats. "bar 2 is 4 beats long" takes it back' in run_all(tmp_path / 'e', monkeypatch, answers=dict(lengths={'p1.s0.b1': 8}))[2]
+    assert '- bar 2: 8 beats. "bar 2 is as long as read" takes it back' in run_all(tmp_path / 'e', monkeypatch, answers=dict(lengths={'p1.s0.b1': 8}))[2]
     # no words, no answer: nothing is said
     assert 'playing_order' not in run_all(tmp_path / 'c', monkeypatch)[1]

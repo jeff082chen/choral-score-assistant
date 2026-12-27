@@ -199,7 +199,13 @@ def test_the_bars_of_double_whole_notes_may_come_from_the_question_and_from_nowh
     assert forms('yes, those are breves', 'bars 3, 5-7 are 8 beats long', qs=[LONG])[0] == {} == forms('yes, those are breves', 'bars 3, 5-6 are 8 beats long')[0]
     look = [dict(LONG, look=[6])]; assert forms('yes, those are breves', 'bars 3, 5-6 are 8 beats long', qs=look)[0] == {} and list(forms('yes, those are breves', 'bar 3 is 8 beats long', qs=look)[0]['lengths']) == ['p1.s0.b2']
     assert list(forms('bar 6 has breves too', 'bar 6 is 8 beats long', qs=look)[0]['lengths']) == ['p1.s0.b5'] and forms('repeat those three times', 'repeat 3-6 x3', qs=look)[0]      # a bar to look at: from the user's words alone
-    assert forms('bar 6 is 6 beats long', 'bar 6 is 6 beats long', qs=[LONG])[2][0].startswith('bar 6 is 6 beats long (read as')
+
+
+@pytest.mark.parametrize('said, form, took', [
+    ('bar 6 has 6 beats', 'bar 6 is 6 beats long', 6), ('bar 6 should have three beats', 'bar 6 is 3 beats long', 3), ('第 6 小節應該有三拍', 'bar 6 is 3 beats long', 3), ('第 6 小節有 2.5 拍', 'bar 6 is 2.5 beats long', '5/2'),
+    ('bar 6 should have six beats', 'bar 6 is 5 beats long', None), ('bar 6 is too short', 'bar 6 is 6 beats long', None), ('yes', 'bar 6 is 5 beats long', None), ('bar 6 is wrong', 'bar 6 is as long as read', None), ('bar 6 has 6 of them', 'bar 6 is 6 eighth notes long', None)])
+def test_a_length_of_a_bar_is_only_taken_from_the_model_where_the_user_said_it(said, form, took):
+    assert forms(said, form, qs=[LONG])[0] == ({} if took is None else dict(lengths={'p1.s0.b5': took}))
 
 
 def test_no_to_that_question_is_an_answer_for_every_bar_it_names(monkeypatch):

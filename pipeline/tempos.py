@@ -27,6 +27,11 @@ def note_of(m):
     g = m.groupdict(); return ('dotted ' if g.get('dot') or g.get('point') else '') + next(k for k in _CALLED if g.get(k))
 
 
+def note_named(text):
+    """'eighth notes', '八分音符' -> 'eighth'; None where it names none of NOTES"""
+    m = re.fullmatch(f'(?i){_NOTE}{_OF_NOTES}?', text.strip()); return note_of(m) if m else None
+
+
 def another_note(said):
     """whether words of the user's own name a note other than a plain quarter: the local model gives back a number alone"""
     return any(note_of(m) != 'quarter' for m in _SPOKEN.finditer(said))

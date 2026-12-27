@@ -273,3 +273,15 @@ def test_a_change_printed_in_the_bars_left_out_holds_after_them(tmp_path, monkey
         assert (mido.tempo2bpm(before['set_tempo']['tempo']), before['time_signature']['numerator'], before['key_signature']['key']) == (60, 4, 'C')
         assert 60 < round(mido.tempo2bpm(after['set_tempo']['tempo'])) < 120 and (after['time_signature']['numerator'], after['key_signature']['key']) == (3, 'Eb'), f      # the rit. of bar 4 goes on
         slowing = [next(x[4]['set_tempo']['tempo'] for x in notes if x[0] == 480 * t) for t in (8, 9, 10)]; assert slowing == sorted(set(slowing)), f
+
+
+def test_lengths_repeats_and_a_bar_left_out_in_one_answer_hold_together(tmp_path):
+    """a bar of three inside a repeat, one left out beside it, one of eight after it: each is taken, and the notes begin where they should"""
+    import breves
+    s = [dict(page=1, system=0, ncol=5, lengths=['4'] * 5, staves=[])]; out = {}; said = 'bar 2 is 3 beats long\nbar 5 is 8 beats long\nleave out bar 3\nrepeat 1-4 x2'
+    a, bad, said = breves.take(said, s, out); c, bad2, said = P.take(said, s, out); d, bad3, said = L.take(said, s, out); assert len(a) == 2 and len(c) == 1 == len(d) and not bad + bad2 + bad3 and not said.strip()
+    b = bars(5, [(0, 3)])
+    for i, n in breves.said_of(out, 1, 0).items():
+        b[i]['L'] = n
+    so = P.said_order(out['order'], s)[0]; P.repeats_set(b, so); ev = events(*[(60 + i, False) for i in range(5)]); ev[1][0]['dur'] = F(3); ev[4][0]['dur'] = F(8); L.mark(b, [ev], so)
+    assert [x[0] for x in export.sung(b, P.bar_order(b, so), ev)[0]] == [0, 4, 7, 11, 15, 18, 22] and [x[2] for x in export.sung(b, P.bar_order(b, so), ev)[0]] == [60, 61, 63, 60, 61, 63, 64]

@@ -52,3 +52,23 @@ def test_a_bar_read_as_eight_beats_long_gets_no_breve_without_the_answer(tmp_pat
 
 def test_the_record_names_the_answer_as_the_evidence(tmp_path, monkeypatch):
     assert why(fused(tmp_path, monkeypatch, SAID)) == [('breve-answered', ('homr', 'audiveris', 'answers'))] * 3
+
+
+@pytest.mark.parametrize('answers, want', [({'p1.s0.b0': 3}, [3, 4]), ({'p1.s0.b1': '5/2'}, [4, F(5, 2)]), ({'p1.s0.b0': 8, 'p1.s0.b1': 5}, [8, 5]), ({'p1.s0.b0': 4}, [4, 4]), ({'p2.s0.b0': 3, 'p1.s1.b0': 3}, [4, 4])])
+def test_a_length_given_holds_for_every_staff_of_the_bar_and_for_no_other_bar(tmp_path, monkeypatch, answers, want):
+    s = fused(tmp_path, monkeypatch, dict(lengths=answers)); assert [F(L) for L in s['lengths']] == want and [[F(b['L']) for b in st['bars']] for st in s['staves']] == [want] * 3
+    assert [by == 'answer' for by in s['length_by']] == [f'p1.s0.b{c}' in answers for c in range(2)] and held(s, 0) == [8 if want[0] == 8 else 4] * 3           # breves only in a bar of eight
+
+
+@pytest.mark.parametrize('two', [2, 3])
+def test_the_length_given_chooses_the_reading_that_fills_it(tmp_path, monkeypatch, two):
+    s = fused(tmp_path, monkeypatch, dict(lengths={'p1.s0.b0': two}), a_note=1, other=two, long=(0, 2)); fuse.decide(s)
+    assert [F(st['bars'][0]['events'][0]['dur']) for st in s['staves']] == [two, 4, two]
+
+
+def test_a_bar_the_user_gave_the_length_of_is_not_listed_as_doubtful(tmp_path, monkeypatch):
+    import export
+    for by, listed in (('answer', []), (None, [2])):
+        n = lambda d: [dict(onset='0', dur=d, rest=False, pitches=[['C', 0, 4]])]
+        s = dict(page=1, system=0, ncol=3, lengths=['4', '3', '4'], length_by=[None, by, None], staves=[dict(bars=[dict(a=None, h=n(d), events=n(d), L=d) for d in '434'])])
+        assert [x['bar'] for x in export.doubtful_lengths(dict(systems=[s]))] == listed

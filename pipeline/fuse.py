@@ -639,10 +639,11 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                      rests=collections.Counter(F(e['dur']) for r in rows for bs in (r['a_bars'], r['h_bars']) if bs and bs[c]
                                                for e in bs[c] if e.get('whole_rest') and F(e['dur']) > 0))
                 for c in range(ncol)]
+        given = breves.said_of(answers, page, si)               # the lengths the user gave
         for c, x in enumerate(bar_lengths(cols, usual, before)):
             if x['counted'] != x['count']:
                 made.append(('usual-length', 'length', x['counted'], x['count'], ('audiveris', 'homr', 'other-staves'), c))
-            L, by = (F(breves.LONG), 'answer') if c in breves.said_of(answers, page, si) else (x['length'], x['by'])
+            L, by = (given[c], 'answer') if c in given else (x['length'], x['by'])
             if by == 'rest-length':
                 sysrec.setdefault('rest_lengths', []).append(c)
             sysrec['length_by'].append(by)
@@ -685,7 +686,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                     if ea:
                         octave['audiveris'] = da
                 others = [b[c] for q in rows if q is not r for b in (q['a_bars'], q['h_bars']) if b and b[c]]; filled = is_breve(eh, ea, L, others)
-                if filled or is_breve(eh, ea, L, others, c in breves.said_of(answers, page, si)):
+                if filled or is_breve(eh, ea, L, others, c in given):
                     why.append(('breve' if filled else 'breve-answered', 'homr', eh, [dict(eh[0], dur=type(eh[0]['dur'])(L))], ('homr', 'audiveris', 'other-staves' if filled else 'answers')))
                     eh = why[-1][3]
                 if eh is not None and not eh and ea and rules.on('homr-silent'):

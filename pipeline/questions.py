@@ -778,9 +778,12 @@ A note is named by its bar, its place in the bar (rests are not counted) and the
 - `bar 12 note 3 A drop`: it is taken away.
 - `bar 12 beat 2.5 A insert E4 len 0.5`: a note where none was read, with its beat and its length in quarter notes (the first beat is 1).
 
-### Bars that are twice as long
+### How long a bar is
 
-- `bars 12-13, 20 are 8 beats long`: bars read as 4 quarter notes long that hold 8 (double whole notes, for example). No other length can be given yet.
+- `bar 12 is 3 beats long`: a beat is a quarter note here, whatever the time signature. A bar of 6/8 is 3 beats long, one of 2/2 is 4.
+- `bars 12-13, 20 are 2.5 beats long`: several bars; it holds for all staves of a bar.
+- `bar 12 is 6 eighth notes long`: the same as 3 beats.
+- `bar 12 is as long as read`: takes it back.
 
 ### An 8 under a treble clef
 

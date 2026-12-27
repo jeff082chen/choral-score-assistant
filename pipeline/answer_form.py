@@ -5,6 +5,7 @@ also with --go, and the report lists it. The file is left as the user wrote it.
 FORMS says what every key holds; the keys themselves are described in questions.py, playing_order.py and answer.py. What is
 empty says nothing and is passed over, whatever its key."""
 import json, re
+from fractions import Fraction
 import omr, places, playing_order
 from said import NAME_HERE
 
@@ -46,6 +47,11 @@ _change = _made({'staff': _whole(), 'from': _text(r'b\d+' + _ONSET), 'voices': _
 _edit = lambda v: _made(dict(staff=_whole(), op=lambda x: x in ('add', 'set', 'drop', 'insert')), dict(pitches=_list(_pitch), dur=_text(r'\d+(?:/[1-9]\d*)?')))(v)
 
 
+def _length(v):
+    """a length of a bar in quarters: 8, or "5/2" where it is no whole number"""
+    return type(v) is int and 1 <= v <= 16 or isinstance(v, str) and bool(re.fullmatch(r'\d{1,3}/[248]', v)) and Fraction(1, 2) <= Fraction(v) <= 16
+
+
 def _setting(name, v):
     import questions
     d = questions.SETTINGS.get(name)
@@ -64,7 +70,7 @@ FORMS = {
     'rests': (dict, lambda k, v: _text(_BAR)(k) and _made({}, {x: _whole() for x in ('before', 'after', 'is')})(v), '"p3.s1.b2": {"before": 16}'),
     'octaves': (dict, lambda k, v: _text(_SYSTEM)(k) and isinstance(v, dict) and all(_text(r'\d+')(n) and d in (-1, 0) and not isinstance(d, bool) for n, d in v.items()),
                 '"p3.s1": {"0": -1}, the staves of a system counted from 0: -1 an octave lower, 0 as written'),
-    'lengths': (dict, lambda k, v: _text(_BAR)(k) and type(v) is int and v in (4, 8), '"p3.s1.b2": 8, or 4 where the user says the bar is as long as read'),
+    'lengths': (dict, lambda k, v: _text(_BAR)(k) and _length(v), '"p3.s1.b2": 8 or "5/2", quarter notes, from 1/2 to 16'),
     'voices': (dict, lambda k, v: _made(dict(kind=lambda x: x in KINDS), dict(group=_any_text, bars=_text(f'(?:{_RANGES})?'), timbre=_any_text))(v),
                f'"S": {{"kind": one of {", ".join(KINDS)}, "group": "", "bars": "", "timbre": ""}}'),
     'groups': (dict, lambda k, v: _list(_text())(v), '"choir 1": ["S1", "A1"]'),

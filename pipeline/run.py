@@ -778,6 +778,8 @@ def report(out, text=None):
         L += [f'- bars {x["first"]}-{x["last"]} (page {x["page"]}): {x["bars"]} bars of {x["length"]} quarter notes' + (f'; the bar after them is in {x["then"]}: if that began before the rest, its length is wrong' if x['then'] else '')
               for x in exp['rests_put_in']]
     L += ['', '## Bar lengths to check (one wrong length shifts every bar after it)', '']
+    if exp.get('bar_lengths_to_check'):
+        L += [f'Where the page shows another length, say it: "bar N is 3 beats long". {breves.BEAT} It holds for all staves of the bar.', '']
     L += [f'- bar {x["bar"]} (page {x["page"]}): {x["why"]}' for x in exp.get('bar_lengths_to_check') or []] or ['- none']
     qpath = os.path.join(out, 'work', 'questions.json')
     qs = json.load(open(qpath)) if os.path.exists(qpath) else []; look = [q for q in qs if rules.informs(q)]; qs = [q for q in qs if q not in look]

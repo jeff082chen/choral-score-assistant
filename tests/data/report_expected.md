@@ -61,6 +61,8 @@ The bar is the one in which the two sound together. Look at the bar before it to
 
 ## Bar lengths to check (one wrong length shifts every bar after it)
 
+Where the page shows another length, say it: "bar N is 3 beats long". A beat is a quarter note here, whatever the time signature: a bar of 6/8 is 3 beats long, one of 2/2 is 4. It holds for all staves of the bar.
+
 - bar 4 (page 2): 3 against 4
 
 ## Questions (out/questions.md shows each with its system)
