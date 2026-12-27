@@ -4,7 +4,7 @@ them in one piece. A rule that is registered as one that asks and has no such ca
 import ast, glob, json, os, re, sys
 import cv2, numpy as np, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(HERE, '..', 'pipeline'); sys.path[:0] = [PIPE, HERE]
-import free_repeats, leave_out, names_over, playing_order as P, questions, rules  # noqa: E402
+import answer, free_repeats, leave_out, names_over, playing_order as P, questions, rules  # noqa: E402
 from test_playing_order import line  # noqa: E402
 
 TOPS = (400, 1000)
@@ -263,3 +263,50 @@ def test_a_name_in_a_question_has_one_meaning(tmp_path, monkeypatch):
             if v not in ([], None):
                 sorts.setdefault(k, set()).add(type(v).__name__ + (f' of {type(v[0]).__name__}' if isinstance(v, list) else ''))
     assert {k: v for k, v in sorts.items() if len(v) > 1} == {}
+
+
+# what stands for a number in a line that is to be filled in -> a number that fits the page of Piece
+FILL = ((r'\bA-B\b', '2-3'), (r'\bA\+B\b', '1+2'), (r'\bpage P\b', 'page 1'), (r'\bbars A-', 'bars 6-'), (r'(?<=\d-)M\b', '3'), (r'\bxN\b', 'x2'), (r'\brest N bars\b', 'rest 4 bars'), (r'= N\b', '= 60'), (r'\btempo NOTE\b', 'tempo half'),
+        (r'\bback to bar N\b', 'back to bar 2'), (r'\bstop at bar M\b', 'stop at bar 4'), (r'\bbar N\b', 'bar 2'), (r'\b(\d)=\?', lambda m: m.group(1) + '=' + 'SATB'[int(m.group(1)) - 1]), (r'^(p\d+\.s\d+): \?', r'\1: T'))
+A_FORM = re.compile(r'"((?:after |before )?(?:bars?|page|pages|repeat|leave out|tempo|L\d+:) [^"]*)"')
+
+
+def lines_shown(md):
+    """every line of a question or a notice that says how an answer is written, those to copy, those to fill in and those named in a sentence, filled in"""
+    md = md.split('## How to answer')[0].split('## What was read')[0]
+    out = [x for block in re.findall(r'(?s)```text\n(.*?)```', md) for x in block.strip().split('\n')] + A_FORM.findall(' '.join(re.sub(r'(?s)```.*?```', ' ', md).split()))
+    for a, b in FILL:
+        out = [re.sub(a, b, x) for x in out]
+    return [x for x in dict.fromkeys(out) if x != '?' and re.search(r'\d', x)]
+
+
+def handed_in(root, monkeypatch, capsys, line):
+    """the line as the whole answer, no model there -> (whether the model was asked, what the user is told)"""
+    asked = []; monkeypatch.setattr(answer.guide, 'ask', lambda *a, **k: asked.append(a) or dict(voices=[], renames=[], reading_options=[], settings={}, confirmed=False, unclear=[], forms=[]))
+    (root / 'answers.json').unlink(missing_ok=True); monkeypatch.setattr(sys, 'argv', ['answer.py', str(root / 'job.json'), line]); capsys.readouterr(); answer.main(); return bool(asked), capsys.readouterr().out
+
+
+def unsure_tempo(p, n):
+    p.tempos[:] = [[1, 0, 0, 68]]; p.voices[p.at(n)].setdefault('evidence', {})['tempo'] = [dict(x=1, kind='mark', bpm=68.0, printed=68, unit='1', col=0, unit_unsure=True)]
+
+
+NO_LINE = {'repeat-on-its-own', 'percussion'}         # nothing to answer; right or wrong, and that is told in other words
+
+
+@pytest.mark.parametrize('name', [*ALL, 'tempo of an unknown note'])
+def test_every_line_a_question_shows_is_taken_without_the_model(tmp_path, monkeypatch, capsys, name):
+    p = Piece(1); (unsure_tempo if name not in ALL else ALL[name][0])(p, 1); p.ask(tmp_path, monkeypatch)
+    (tmp_path / 'work' / 'staves.json').write_text(json.dumps({'1': [dict(lines=[st['top']]) for s in p.systems for st in s['staves']] + [dict(lines=[1250])]}))
+    lines = lines_shown((tmp_path / 'out' / 'questions.md').read_text()); assert bool(lines) == (name not in NO_LINE)
+    for x in lines:
+        asked, said = handed_in(tmp_path, monkeypatch, capsys, x); assert not asked and 'NOT ' not in said, (x, said)
+
+
+def test_no_example_at_the_end_of_the_page_needs_the_model(tmp_path, monkeypatch, capsys):
+    """a bar that is not in this piece is told, but the line is read as it stands"""
+    p = Piece(1); no_tempo(p, 1); p.row(1, 1, 'S A T B'); p.ask(tmp_path, monkeypatch); (tmp_path / 'work' / 'staves.json').write_text(json.dumps({'1': [dict(lines=[st['top']]) for s in p.systems for st in s['staves']]}))
+    lines = [x for l in questions.GENERAL for x in re.findall(r'`([^`]+)`', l) if x not in NOT_WHOLE]; assert len(lines) > 20
+    assert [x for x in lines if handed_in(tmp_path, monkeypatch, capsys, x)[0]] == []
+
+
+NOT_WHOLE = {'with repeats', 'sounds as written', 'page 2 system 3 bar 1'}         # part of another form
