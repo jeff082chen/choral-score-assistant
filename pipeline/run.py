@@ -516,6 +516,8 @@ def main():
         ex += ['--unpitched', a.unpitched]
     if a.programs:
         ex += ['--programs', a.programs]
+    if not DRY:         # until the report is written anew: the files are not those the last one tells of, however this run ends
+        report_not_yet(a.out)
     exported = step('8 export', ex, ok_codes=(0, NO_AUDIO), key='export')
     step('8b list the bars that need review', [py, os.path.join(HERE, 'review.py'), a.out], key='review')
     # the words: read under every voice staff (OCR draft), then the guide (text, romanisation, translation, notes)
@@ -571,10 +573,23 @@ def order_stopped(x):
             'or take back what you said about it ("after bar N no jump", "repeat A-B x2")')
 
 
+def report_not_yet(out, why=None):
+    """in the place of the report while there is none of these files. why: what stopped it"""
+    os.makedirs(os.path.join(out, 'out'), exist_ok=True)
+    with open(os.path.join(out, 'out', 'report.md'), 'w') as f:
+        f.write('# Run report\n\n## THIS REPORT IS NOT WRITTEN\n\n' + (f'The report could not be written ({why}).' if why else 'The run did not come to its end, or is still going on.')
+                + ' The files in this folder may be newer than the last report, and what is to be checked in them is not listed here. Run the same command again (without --answer: the answers are kept).\n')
+
+
 def finish(out, exported, text=None):
     """the report, the lines of the audio and the text in run.log, and the exit code where export made no audio it was
     asked for (NO_AUDIO), tesseract read no text (text: what it lacks; NO_TEXT), or both"""
-    audio = report(out, text)
+    try:
+        audio = report(out, text)
+    except Exception as e:
+        report_not_yet(out, f'{type(e).__name__}: {e}')
+        print('THE REPORT WAS NOT WRITTEN: the files are made, but out/report.md does not tell of them', file=sys.stderr)
+        raise
     with open(os.path.join(out, 'run.log'), 'a') as log:
         log.write(f'audio: {audio}\n' + f'text: {text or "read"}\n')
     if exported == NO_AUDIO:

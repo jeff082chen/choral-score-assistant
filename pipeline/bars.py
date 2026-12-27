@@ -21,6 +21,7 @@ and by every run: top.grace_checks says whether the model was asked. One that wa
 voices.json there now is not merged (export's report says so). "decisions": the decisions of the rules grace_check.py applied
 (grace-seen), in the form of work/decisions.json (pipeline/decisions.py); merge() does not read them."""
 import hashlib, json, os, sys
+from fractions import Fraction as F
 
 ENGINES = {'audiveris': 'a', 'homr': 'h'}
 FUSED, ADOPTED = 'fused.json', 'adopted.json'
@@ -83,6 +84,18 @@ def fusion(work):
     return fused
 
 
+def _seen_too(was, events):
+    """the events of a bar as it was read without the length the user gave (as_read.py), with the grace notes the model saw in `events`, the
+    same bar as adopted: each at the note that begins at the same moment. The answer has nothing to do with them, so they are in both or in neither"""
+    top = lambda e: max(e['pitches'], key=lambda p: (p[2], 'CDEFGAB'.index(p[0]))); out = [dict(e) for e in was]
+    for x in events or []:
+        at = next((e for e in out if not e['rest'] and e['pitches'] and F(e['onset']) == F(x['onset'])), None) if x.get('grace_mark') == 'seen' else None
+        if at is not None:
+            up = top(at)[2] - top(x)[2] if top(at)[0] == top(x)[0] else 0        # the two readings may name the same note an octave apart (grace_check.py)
+            at.update(grace=[[p[0], p[1], p[2] + up] for p in x['grace']], grace_mark='seen')
+    return out
+
+
 def merge(fused, rec):
     """fused with the record's changes, in place: a key keeps its place, a new one comes last (as grace_check.py's own
     changes did)"""
@@ -99,6 +112,9 @@ def merge(fused, rec):
             for c, b in enumerate(st['bars']):
                 if key_of(s, k, c) in bars:
                     put(b, bars[key_of(s, k, c)])
+                    r = s['as_read']['staves'][k]['bars'][c] if s.get('as_read') else None
+                    if r and adopted(r):
+                        r['events'] = _seen_too(adopted(r), adopted(b))
     return fused
 
 

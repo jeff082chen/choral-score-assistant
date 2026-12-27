@@ -111,7 +111,7 @@ python pipeline/run.py SCORE.pdf OUT_DIR --pages 3-12    # 指定頁碼，當成
 | 檔案 | 內容 |
 | --- | --- |
 | `midi/`、`audio/` | `all`（全體）、`<聲部>`（單獨）、`<聲部>_guide`（該聲部大聲、其他小聲）；同一行有 divisi 的聲部另有 `-upper`、`-lower`；有伴奏時有 `piano`、`instrument`、`all_with_accompaniment` |
-| `report.md` | 讀譜摘要：每種決定方式的小節數、用了什麼速度、需要確認的地方 |
+| `report.md` | 讀譜摘要：每種決定方式的小節數、用了什麼速度、需要確認的地方。裡面寫 `THIS REPORT IS NOT WRITTEN` 時，那次執行沒有跑完：同資料夾的檔案可能比上一份報告新，請再跑一次同一個指令（不加 `--answer`，回答已經存著） |
 | `review/` | 證據不足的小節，每筆附原因、兩個引擎各自的讀法與該小節的截圖（`review.html` 給人看，`review.json` 給程式） |
 | `lyrics_guide.md` | 歌詞導讀草稿：歌詞原文、拼讀、翻譯與解析 |
 | `<聲部>` 的音名 PDF | 在原譜上印該聲部的音名，導讀附在最後；有辭典或要求時，漢字歌詞下方印拼音 |
