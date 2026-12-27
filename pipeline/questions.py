@@ -561,8 +561,8 @@ def put_together(systems):
     """which systems belong to one another going by their staves alone -> (the number of staves more than half of the systems of the piece have, those of one
     staff not counted, or None; the systems that together with those before them on the page make up exactly that number). A join offered to be
     copied is one of these: on the scores checked those that ran over the border of two systems were never among them"""
-    sizes = [len(s['staves']) for s in systems if len(s['staves']) > 1]; usual = next((n for n in set(sizes) if 2 * sizes.count(n) > len(sizes)), None); filled, on = set(), []
-    for i, s in enumerate(systems) if usual else ():
+    sizes = [len(s['staves']) for s in systems if len(s['staves']) > 1]; usual = next((n for n in set(sizes) if sizes.count(n) > rules.value('join-line', 'most') * len(sizes)), None); filled, on = set(), []
+    for i, s in enumerate(systems) if usual and rules.on('join-line') else ():
         if on and (systems[on[-1]]['page'] != s['page'] or sum(len(systems[k]['staves']) for k in on + [i]) > usual):
             on = []
         on.append(i)

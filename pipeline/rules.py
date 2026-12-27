@@ -310,7 +310,8 @@ register('breve-answered',
          'in a bar the user says is eight quarters long, a whole note homr reads alone from the start of the bar on a staff where Audiveris reads no note is a breve, '
          'also where no other staff fills the bar (breve): the answer is the evidence. Without an answer nothing changes. '
          'homr reads a long (the same head with a stem) as a whole note too, and it is made eight quarters long like a breve: not sure to be right. A long was twice a breve, and at the end of a piece it '
-         'mostly means a note held at will; the bar holds what the user says, and this program does not tell the two signs apart (3 such bars in 2 development scores)',
+         'mostly means a note held at will; the bar holds what the user says, and this program does not tell the two signs apart (3 such bars in 2 development scores). Where the local model puts an answer into the written form, a number of beats is '
+         'taken only if the words of the user hold it, but four and eight are always taken: they are the two answers to the question about double whole notes, which may be given without a number',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'length'], makes='length', follows=['breve'])
 register('breve-asked',
          'a bar taken to be four quarters long in which a staff of two notes or more fills eight, while homr reads one whole note or rest alone on every other staff that holds anything and Audiveris '
@@ -709,6 +710,11 @@ register('system-cut-doubt',
          'and 1 of 8 pages cut off at the left by the scan was missed. Four tests written down before did not tell the pages apart. To be tried on scores not looked at. It looks only at two staves under each other that are in two systems, so it cannot see '
          'two systems taken for one, nor a staff that was not found: a page it does not name may be cut wrong too)',
          thresholds=[], reads=[], evidence=['image:left-line', 'other-systems'], makes='prompt', informs=True)
+register('join-line',
+         'the question whether two systems are one gives a line to copy only where the staves add up, down the page, to the number that more than half of the systems of the piece have (systems of '
+         'one staff not counted); elsewhere the line has to be filled in. It goes by numbers of staves alone, not by notes or names (of 33 such lines on 4 development scores 27 were given and all were '
+         'right; of the 6 not given 5 would have put two systems together, and 1 was right). One line given that is wrong on the page is a reason to turn this off: then no such line is given',
+         thresholds=[('most', 0.5, 'share of the systems of more than one staff', 'convention: more than half')], reads=[], evidence=['other-systems'], makes='prompt')
 register('staff-more-elsewhere',
          'where several voices are put on one staff because other systems have a staff more, the question says which systems these are and that the file of that voice gets the notes of this staff too; no name is changed',
          thresholds=[], reads=[], evidence=['page-text', 'other-staves', 'other-systems'], makes='prompt')

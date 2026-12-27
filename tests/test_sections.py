@@ -344,6 +344,11 @@ def test_which_systems_make_up_a_whole_one(sizes, usual, filled):
     assert questions.put_together([dict(page=p, staves=[0] * n) for p, ns in sizes.items() for n in ns]) == (usual, filled)
 
 
+def test_no_join_is_offered_to_be_copied_where_the_rule_is_turned_off(monkeypatch):
+    import questions, rules
+    monkeypatch.setattr(rules, 'SKIP', {'join-line'}); assert questions.put_together([dict(page=1, staves=[0] * n) for n in (6, 6, 6, 5, 1)]) == (6, set())
+
+
 def test_the_reading_of_a_straightened_page_counts_only_while_that_page_is_there(tmp_path, monkeypatch):
     import readings
     work = tmp_path

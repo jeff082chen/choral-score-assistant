@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(HERE, '..
 import answer, free_repeats, leave_out, names_over, playing_order as P, questions, rules  # noqa: E402
 from test_playing_order import line  # noqa: E402
 
-TOPS = (400, 1000)
+TOPS = (400, 1000, 1160)
 
 
 def note(onset, dur, x, pitch=67):
@@ -32,7 +32,7 @@ class Piece:
                 self.voices.append(dict(page=p, system=k)); self.row(p, k, 'S A')
 
     def at(self, page, k=0):
-        return 2 * (page - 1) + k
+        return next(i for i, s in enumerate(self.systems) if s['page'] == page) + k
 
     def row(self, page, k, names, beside=(), above='', **ev):
         """the staves of a system: their names, what is printed beside them and over the system; ev: more of what was seen at staves (staff: dict)"""
@@ -132,6 +132,11 @@ def one_staff(p, n):
     p.row(n, 1, 'S')
 
 
+def one_staff_twice(p, n):
+    """two systems of one staff under a system of two"""
+    i = p.at(n, 1); p.systems.insert(i + 1, dict(p.systems[i], system=2)); p.voices.insert(i + 1, dict(p.voices[i], system=2)); p.row(n, 1, 'S'); p.row(n, 2, 'A')
+
+
 def no_words(p, n):
     p.row(n, 0, 'S Mez', s1=dict(lyrics=0))
 
@@ -197,6 +202,7 @@ CASES = {
     'brace-with-words': (names('S A1', s0=dict(braced=True)), 'a brace joins staves 1 and 2'),
     'percussion-elsewhere': (names('S1 A2 T', others=('S A T', dict(s2=dict(clef=['percussion'])))), 'has a percussion clef'),
     'staff-more-elsewhere': (names('S+A+Descant B', others=('Descant S+A B',)), 'Other systems have one voice staff more'),
+    'join-line': (one_staff_twice, 'systems 2+3 are one system'),
     'system-cut-doubt': (cut, 'may be cut wrong'),
 }
 # the kinds of question no rule of the list above brings: the same, by kind
