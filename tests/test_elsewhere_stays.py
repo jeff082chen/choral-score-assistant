@@ -45,7 +45,7 @@ def test_no_file_comes_or_goes_and_every_other_bar_stays(told, line, first, last
 
 def test_a_written_note_goes_into_a_line_that_is_free_and_else_the_reply_says_where_it_is(told):
     _, after, said = told('bar 12 note 3 T add E5'); there = lambda name: {p for t, p, _ in sounds(after[name]) if t == 46}
-    assert re.search(r'bar 12, beat 3: E5 is in the file of T, but not in the files of its lines nor in all.mid: T has 1 line, and it has a note at that moment', said), said
+    assert re.search(r'bar 12, beat 3: E5 is in the file of T, but not in all.mid: T has 1 line, and it has a note at that moment', said), said
     assert 76 in there('T.mid') and 76 not in there('all.mid') and there('T.mid') - {76} <= there('all.mid')       # the note read there stays in all.mid
     _, after, said = told('bar 12 note 3 S add E6'); assert 'S has 2 lines, and all of them have a note' in said and there('S.mid') - {88} <= there('S-upper.mid') | there('S-lower.mid')
 
@@ -252,3 +252,49 @@ def test_a_long_note_whose_tie_breaks_in_a_bar_made_longer_stays_in_the_lines(mo
 def test_a_note_of_a_chord_that_is_not_tied_stays_untied():
     two = [dict(note(0, 4, C), pitches=[C, D], ties=[True, False])]; b = [two, [dict(note(0, 4, C), pitches=[C, D], ties=[False, False])]]
     assert export.build(dict(systems=[system([4, 4], b, [0])]), VOICES, None)[1]['S'][0][0]['notes'] == [(62, False), (60, True)]
+
+
+def test_the_reply_says_what_a_bar_left_out_does_to_the_notes_held_into_it_and_out_of_it():
+    bars = [[note(0, 4, C, True)], [note(0, 4, C, True)], [note(0, 4, C)], [note(0, 4, D)]]; s = system([4] * 4, bars); f = lambda gone: as_read.left_out(dict(systems=[s]), VOICES, gone)
+    assert f({1}) == ['S: the tie into bar 2 breaks: C4 begins anew there, for the bar it was held from is left out']
+    assert f({3}) == ['S: C4 of bar 1 (beat 1) sounds to beat 5 of bar 2 now: it was held into a bar that is left out'] and f({4}) == []
+    s['staves'][0]['bars'][1]['events'] = [note(0, 4, D)]; s['staves'][0]['bars'][2]['events'] = [note(0, 4, E)]; assert f({3}) == []
+
+
+def test_the_reply_to_leaving_a_bar_out_tells_it_once(drawn, capsys):  # noqa: F811
+    (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); f = drawn.root / 'work' / 'fused.json'; d = json.loads(f.read_text()); n = 0
+    for s in d['systems']:
+        for c in range(s['ncol']):
+            n += 1
+            if n in (11, 12):
+                for x in ('events', 'a', 'h'):
+                    if s['staves'][-1]['bars'][c].get(x) is not None:
+                        s['staves'][-1]['bars'][c][x] = [note(0, 4, C, n == 11)]
+    f.write_text(json.dumps(d)); capsys.readouterr(); drawn.step(answer.main, 'leave out bar 11'); assert ': the tie into bar 12 breaks: C4 begins anew there, for the bar it was held from is left out' in capsys.readouterr().out
+    drawn.step(answer.main, 'tempo 90'); assert 'breaks' not in capsys.readouterr().out
+
+
+def test_the_notes_that_have_their_line_again_are_told_in_one_sentence_a_bar():
+    """182: the F4 of a bar said to be longer stood in the next one and took the room of its C4 and E4"""
+    chord = lambda on, dur, *ps: dict(note(on, dur, C), pitches=list(ps), ties=[False] * len(ps))
+    was = [[chord(0, 4, C, E)], [note(0, 4, D), chord(4, 4, ('F', 0, 4), ('B', 0, 3))], [chord(0, 4, C, E)]]; new = system([4, 8, 4], was, [1]); fused = dict(systems=[new]); as_read.keep(fused['systems'], [system([4, 4, 4], was)])
+    said = as_read.lines_again(fused, VOICES); assert said == ['bar 3, notes that are back in all.mid and in the files of the lines: 1 of S; in another line, or longer or shorter there: 1 of S (as read, a note that does not belong there took their room, or their tie led nowhere)']
+    assert as_read.lines_again(fused, VOICES, {3}) == [] and as_read.lines_again(fused, VOICES, {2}) == said and said[0] in as_read.told(fused, VOICES)
+    assert as_read.lines_again(dict(systems=[system([4, 4, 4], was)]), VOICES) == []
+
+
+def test_a_tie_that_is_told_by_itself_is_not_told_again_by_the_lines():
+    was = [[note(0, 4, C, True)], [note(0, 4, C, True)], [note(0, 4, C)]]; new = system([4, 6, 4], was, [1]); fused = dict(systems=[new]); as_read.keep(fused['systems'], [system([4, 4, 4], was)])
+    assert as_read.ties(fused, VOICES) and as_read.lines_again(fused, VOICES) == []
+
+
+def test_the_bar_the_user_named_is_not_counted_among_the_others():
+    chord = lambda on, dur, *ps: dict(note(on, dur, C), pitches=list(ps), ties=[False] * len(ps)); F4, B3 = ('F', 0, 4), ('B', 0, 3)
+    was = [[note(0, 4, D), chord(4, 4, F4, B3)], [chord(0, 4, C, E), chord(4, 4, F4, B3)], [chord(0, 4, C, E)]]; new = system([8, 8, 4], was, [0, 1]); fused = dict(systems=[new]); as_read.keep(fused['systems'], [system([4, 4, 4], was)])
+    said = as_read.lines_again(fused, VOICES); assert said and all(x.startswith('bar 3,') for x in said)
+
+
+def test_bars_of_which_the_same_is_said_are_told_together():
+    chord = lambda on, dur, *ps: dict(note(on, dur, C), pitches=list(ps), ties=[False] * len(ps)); late = [note(0, 4, D), chord(4, 4, ('F', 0, 4), ('B', 0, 3))]
+    was = [late, [chord(0, 4, C, E)], late, [chord(0, 4, C, E)]]; new = system([8, 4, 8, 4], was, [0, 2]); fused = dict(systems=[new]); as_read.keep(fused['systems'], [system([4] * 4, was)])
+    said = as_read.lines_again(fused, VOICES); assert len(said) == 1 and said[0].startswith('bars 2, 4, notes that are back')

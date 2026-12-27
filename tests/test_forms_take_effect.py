@@ -153,3 +153,17 @@ def test_every_form_that_is_shown_has_a_case_here():
     shown = {x for l in questions.GENERAL for x in re.findall(r'`([^`]+)`', l)} | {x for x in quoted if whole(x)}; assert len(shown) > 50
     assert shown - set(SHOWN) == set()
     assert set(re.findall(r'「([^」\n]*第 \d[^」\n]*)」', text)) - set(CHINESE) == set()
+
+
+@pytest.mark.parametrize('line', ['S sings bars 7-9 only the 1st and last time', 'S sings bars 7-9 only the last time and the first time', 'S sings bars 7-9 only the 1st, 2nd, and the last time',
+                                  'S 第 7-9 小節只在第 1 次和最後一次唱'])
+def test_the_last_time_together_with_others_is_refused_and_told(drawn, capsys, line):
+    """it was taken as the last time alone"""
+    (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); capsys.readouterr(); drawn.step(answer.main, line); told = capsys.readouterr().out
+    assert 'NOT APPLIED' in told and 'only by itself' in told and '"S sings bars 7-9 only the 1st and 3rd time"' in told and not json.loads((drawn.root / 'answers.json').read_text()).get('order'), told
+
+
+@pytest.mark.parametrize('line, times', [('S 第 7-9 小節只在第 1 次、第 2 次唱', [1, 2]), ('S 第 7-9 小節只在第 1、2 次唱', [1, 2]), ('S 第 7-9 小節只在最後一次唱', 'last'), ('S sings bars 7-9 only the 1st time and the 2nd time', [1, 2]),
+                                         ('S sings bars 7-9 only the last time', 'last')])
+def test_the_times_that_are_taken(drawn, line, times):
+    (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); drawn.step(answer.main, line); assert json.loads((drawn.root / 'answers.json').read_text())['order']['only'][0]['times'] == times

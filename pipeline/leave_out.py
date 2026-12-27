@@ -31,6 +31,11 @@ def runs(bars):
     return [tuple(x) for x in out]
 
 
+def numbers(order, slots):
+    """the bars that answers.json "order" leaves out, from 1. slots: playing_order.slots"""
+    return {i + 1 for x in (order or {}).get('left_out') or [] if x['from'] in slots and x['to'] in slots for i in range(slots.index(x['from']), slots.index(x['to']) + 1)}
+
+
 def named(a, b):
     return f'bars {a + 1}-{b + 1}' if b > a else f'bar {a + 1}'
 

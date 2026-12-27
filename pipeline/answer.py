@@ -840,7 +840,8 @@ def done_now(job, work, fused, voices, answers, earlier):
     import export, fuse
     fused = playing_order.with_rests(dict(fused, systems=[dict(s) for s in fused['systems']]), earlier); slots = playing_order.slots(fused['systems']); new = lambda kind: {k for k, v in (answers.get(kind) or {}).items() if v != (earlier.get(kind) or {}).get(k)}
     lengths, notes = new('lengths'), {k.partition('@')[0] for k in new('notes')}
-    if not lengths and not notes:
+    gone = leave_out.numbers(answers.get('order'), slots); gone = gone if gone - leave_out.numbers(earlier.get('order'), slots) else set()
+    if not lengths and not notes and not gone:
         return []
     if lengths:
         was = sys.argv
@@ -856,11 +857,12 @@ def done_now(job, work, fused, voices, answers, earlier):
     questions.apply_answers([v['staves'] for v in voices['systems']], fused['systems'], {k: answers.get(k) for k in ('notes', 'swaps')})
     ns = {n for n, k in enumerate(slots, 1) if k in lengths}
     told = as_read.told(fused, voices, ns) if ns else []
+    told += as_read.left_out(fused, voices, gone) if gone and all(s.get('repeats') for s in fused['systems']) else []
     if (answers.get('systems') or {}) != (earlier.get('systems') or {}):          # who sings what is another now: voices.py has not been through it
         return told
     for x, k in export.written_in_no_line(fused, voices, answers.get('order'), answers.get('unpitched')) if notes else ():
         if slots[x['bar'] - 1] in notes:
-            told.append(f'bar {x["bar"]}, beat {F(x["onset"]) + 1}: {x["note"]} is in the file of {x["voice"]}, but not in the files of its lines nor in all.mid: {x["voice"]} has {k} line{"s" * (k > 1)}, and '
+            told.append(f'bar {x["bar"]}, beat {F(x["onset"]) + 1}: {x["note"]} is in the file of {x["voice"]}, but not in {"the files of its lines nor in " * (k > 1)}all.mid: {x["voice"]} has {k} line{"s" * (k > 1)}, and '
                         + ('all of them have' if k > 1 else 'it has') + ' a note at that moment')
     return told
 

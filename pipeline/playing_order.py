@@ -48,9 +48,9 @@ _VOICE = r"[A-Z][A-Za-z0-9.'-]*(?:\s+(?:Solo|[12]))*"
 _VOICES = _VOICE + r'(?:\s*(?:\+|,|，|、|&|and|和|與|跟)\s*' + _VOICE + r')*'
 _NTH = r'(?:\d+\s*(?:st|nd|rd|th)?|first|second|third|fourth|last)'
 _ONLY = [re.compile(r'(?<![A-Za-z])(?P<v>' + _VOICES + r')\s+(?i:sings?)\s+(?i:(?P<lo>' + _BAR + r'))(?:\s*(?:-|–|to)\s*(?i:(?P<hi>' + _BAR + r')))?\s*,?\s*(?i:(?:(?P<all>every\s+time)|only\s+(?:on\s+)?(?:the\s+)?(?P<n>'
-                    + _NTH + r'(?:\s*(?:,|and|&)\s*(?:the\s+)?' + _NTH + r')*)\s+times?))(?![A-Za-z0-9])'),
+                    + _NTH + r'(?:(?:\s+times?)?\s*(?:,\s*and|,|and|&)\s*(?:the\s+)?' + _NTH + r')*)\s+times?))(?![A-Za-z0-9])'),
          re.compile(r'(?P<v>' + _VOICES + r')\s*[唱的]?\s*(?:第\s*(?P<first>\d+)\s*[-–到至]\s*(?P<last>\d+)\s*小節|(?P<lo>' + _BAR + r')(?:\s*[-–到至]\s*(?P<hi>' + _BAR + r'))?)\s*[,，]?\s*'
-                    r'(?:(?P<all>每次都)|只在?\s*(?P<n>(?:第?\s*[\d一二兩三四五六七八九十]+\s*(?:[、,，和]\s*)?)+|最後一)\s*[次遍])\s*唱?')]
+                    r'(?:(?P<all>每次都)|只在?\s*(?P<n>(?:(?:第?\s*[\d一二兩三四五六七八九十]+|最後一)\s*(?:[次遍]?\s*[、,，和]\s*)?)+)\s*[次遍])\s*唱?')]
 _NTHS = dict(first=1, second=2, third=3, fourth=4)
 
 
@@ -252,6 +252,9 @@ def take(said, systems, out):
         a, b = got; vs = [' '.join(v.split()) for v in re.split(r'\s*(?:\+|,|，|、|&|\band\b|和|與|跟)\s*', g['v']) if v]
         if number(a) > number(b):
             bad.append(f'{what}: bar {number(b)} comes before bar {number(a)}'); return ' '
+        if g['n'] and re.search('(?i)last|最後', g['n']) and re.search(r'(?i)\d|first|second|third|fourth|[、,，和&]|\band\b', g['n']):
+            bad.append(f'{what}: "the last time" is taken only by itself, not together with other times. Say every one by its number, the last one too: '
+                       f'for bars that are played 3 times "{" + ".join(vs)} sings bar{f"s {number(a)}-{number(b)}" if a != b else f" {number(a)}"} only the 1st and 3rd time"'); return ' '
         n = None if g['all'] else 'last' if re.search('(?i)last|最後', g['n']) else \
             sorted({_NTHS.get(x.lower()) or _ZH.get(x) or int(x) for x in re.findall(r'(?i)\d+|first|second|third|fourth|[一二兩三四五六七八九十]', g['n'])})
         if n not in (None, 'last') and not 1 <= n[0] <= n[-1] <= MOST_TIMES:
