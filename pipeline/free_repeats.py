@@ -73,6 +73,6 @@ def asked(directions, systems, repeats, order):
                        note=f'{" ".join(here)} {way} {" ".join(letters)} {none} {PO.COUNTED}', parts=PO.parts('How often should the files play these bars?', here, ['?'], [way, *letters, none])))
     own = [d for d in directions or [] if d['kind'] == 'on its own']
     if own:
-        qs.append(dict(kind='playing order', rule='repeat-on-its-own', system=on(own[0]['page']), page=own[0]['page'], look={k: own[0][k] for k in ('page', 'box')},
+        qs.append(dict(kind='playing order', rule='repeat-on-its-own', system=on(own[0]['page']), page=own[0]['page'], picture={k: own[0][k] for k in ('page', 'box')},
                        note=f'Words that tell each singer or group to repeat for itself were read ({_said(own)}). The files play the printed bars in time with all the others and do not repeat them like that: there they differ from a performance'))
     return qs

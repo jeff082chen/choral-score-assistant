@@ -657,7 +657,7 @@ def clef_ends(work, systems, at):
 
 
 def place_shown(work, systems, look):
-    """a place read on a page (look: page, box in the pixels the bars are measured on), framed, with the staff under it, if there is one"""
+    """a place read on a page (look: page, box in the pixels the bars are measured on; the "picture" of a question, or one of its "looks"), framed, with the staff under it, if there is one"""
     import cv2
     page = os.path.join(work, 'rect', f'p-{look["page"]:03d}.png')
     img = cv2.imread(page if os.path.exists(page) else os.path.join(work, 'pages', f'p-{look["page"]:03d}.png'))
@@ -803,7 +803,7 @@ def main():
         s = q['aside'] if 'aside' in q else fused['systems'][q['system']]; sp = s['staves'][0]['spacing']
         img = cv2.imread(os.path.join(work, 'pages', f'p-{s["page"]:03d}.png'))
         crop = img[max(0, int(s['staves'][0]['top'] - (34 if q.get('above') else 4) * sp)):int(s['staves'][-1 if not q.get('above') else 0]['bottom'] + 5 * sp)]
-        crop = clef_ends(work, fused['systems'], q['clefs']) if 'clefs' in q else place_shown(work, fused['systems'], q['look']) if 'look' in q else img if q.get('whole') else crop; k = min(1.0, 1600 / crop.shape[1])
+        crop = clef_ends(work, fused['systems'], q['clefs']) if 'clefs' in q else place_shown(work, fused['systems'], q['picture']) if 'picture' in q else img if q.get('whole') else crop; k = min(1.0, 1600 / crop.shape[1])
         q['image'] = f'questions/{"look" if q in notices else "q"}{n}.png'
         cv2.imwrite(os.path.join(out, q['image']), cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         if q in notices:
