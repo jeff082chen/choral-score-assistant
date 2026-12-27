@@ -13,7 +13,7 @@ romanisation, note names, tempo), the group it belongs to if the user named grou
 place ("unclear"). Only what the schema can express is taken over; the rest is listed back to the user, as is the
 whole interpretation, so that a wrong reading of the answer is seen before the run goes on.
 """
-import argparse, collections, copy, json, os, re, sys
+import argparse, collections, copy, http.client, json, os, re, sys, urllib.error
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -876,6 +876,55 @@ def done_now(job, work, fused, voices, answers, earlier, ahead=None, how=()):
     return told
 
 
+class NotRead(Exception):
+    """the model did not read the words it was given; the text says why, to stand after "the model that reads other words" (not_read)"""
+
+
+MAY_LACK = {*questions.SETTINGS, 'settings', 'group', 'staves_now', 'pages', 'systems'}          # asked for, and read as nothing said where it is left out
+
+
+def of_form(value, schema):
+    """whether what a model wrote can be used: it has the form it was asked for (the part of JSON schema used here), but for MAY_LACK"""
+    kind = schema['type']
+    if kind == 'object':
+        return isinstance(value, dict) and set(schema.get('required', ())) - MAY_LACK <= set(value) and all(of_form(v, schema['properties'][k]) for k, v in value.items() if k in schema['properties'])
+    if kind == 'array':
+        return isinstance(value, list) and all(of_form(v, schema['items']) for v in value)
+    return isinstance(value, {'string': str, 'boolean': bool, 'integer': int}[kind]) and ('enum' not in schema or value in schema['enum'])
+
+
+def ask_model(host, model, prompt, timeout, schema, longest):
+    """guide.ask, with whatever may go wrong on the way told as NotRead: there is no server, it answers with an error, or with something else than was asked for"""
+    late = f'gave no answer within {timeout} seconds'
+    try:
+        got = guide.ask(host, model, prompt, timeout, schema, None, longest)
+    except urllib.error.HTTPError as e:
+        try:
+            why = str(json.loads(e.read())['error'])[:200]
+        except Exception:
+            why = str(e.reason)
+        raise NotRead(f'answered with an error ({e.code}: {why})')
+    except TimeoutError:
+        raise NotRead(late)
+    except (OSError, http.client.HTTPException) as e:
+        raise NotRead(late if isinstance(getattr(e, 'reason', None), TimeoutError) else f'cannot be reached now (no Ollama server answers at {host})')
+    except (ValueError, KeyError, TypeError):
+        raise NotRead('gave an answer that cannot be read')
+    if not of_form(got, schema):
+        raise NotRead('gave an answer that cannot be read')
+    return got
+
+
+# forms that are taken as they stand, one of each kind, for the user whose other words were not read (NotRead)
+AS_IT_STANDS = ('L2: S+A, T+B, piano, piano', 'bar 12 note 3 A set G4', 'bar 12 is 3 beats long', 'repeat 113-120 x3', 'tempo 72')
+
+
+def not_read(words, why, taken):
+    return (f'NOT APPLIED: "{words}" is in no form that is taken as it stands, and the model that reads other words {why}. Nothing was done with these words'
+            + ('; what else you said was taken as it stands and is listed above' if taken else '') + '. They can be written in a form that needs no model, such as '
+            + ', '.join(f'"{x}"' for x in AS_IT_STANDS) + ' (the questions and the end of questions.md show more); if they only say that the reading is right, run with --go. Or give them again when Ollama runs')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('job'); ap.add_argument('said'); ap.add_argument('--model', default='qwen3.8:27b-q4_K_M')
@@ -938,12 +987,18 @@ def main():
         # all of the answer is corrections written out: nothing is left for the model to read
         ans = dict(voices=[], renames=[], reading_options=out['reading_options'], settings={}, confirmed=False, unclear=[])
     else:
-        ans = guide.ask(a.host, a.model, PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', rest.strip())
-                        .replace('{options}', ', '.join(out['reading_options']) or 'none')
-                        .replace('{settings}', '\n'.join(f'  "{k}" (now: {questions.setting(out, k) or d.get("shown", "")}): {d["about"]}'
-                                                          + (f'. One of: {", ".join(d["values"])}' if d['values'] else '') for k, d in questions.SETTINGS.items()))
-                        .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())),
-                        a.timeout, SCHEMA, None, 3000)
+        model = lambda prompt, schema, longest: ask_model(a.host, a.model, prompt, a.timeout, schema, longest)
+        words = re.sub(r'\s+', ' ', re.sub(r'(?:\s*[;；]\s*)+', '; ', rest)).strip(' ;'); taken = bool(written or bar_told or counted)
+        ask = (PROMPT.replace('{reading}', text).replace('{state}', state).replace('{said}', rest.strip())
+               .replace('{options}', ', '.join(out['reading_options']) or 'none')
+               .replace('{settings}', '\n'.join(f'  "{k}" (now: {questions.setting(out, k) or d.get("shown", "")}): {d["about"]}'
+                                                 + (f'. One of: {", ".join(d["values"])}' if d['values'] else '') for k, d in questions.SETTINGS.items()))
+               .replace('{known}', '\n'.join(f'  "{k}": {d}' for k, d in omr.SWITCHES.items())))
+        try:
+            ans, silent = model(ask, SCHEMA, 3000), None
+        except NotRead as e:          # what was taken as it stands holds all the same
+            silent = not_read(words, e, taken)
+            ans = dict(voices=[], renames=[], reading_options=out['reading_options'], settings={}, confirmed=False, unclear=[])
         ans['settings'], unasked = settings_said(ans.get('settings'), rest)
         if 'tempo' in ans['settings'] and tempos.another_note(rest):          # a number without the note it counts would be played as quarter notes
             number = ans['settings'].pop('tempo'); ans['unclear'].append(f'the tempo {number}: which note it counts is not taken from other words. Please write it as "tempo half = 60"')
@@ -960,14 +1015,17 @@ def main():
         if ans['renames'] and one_row(rest) and not OF_BARS.search(rest):
             # it speaks of one staff, and a whole system was made of it: read as what it says of that staff
             ans['renames'], ans['unclear'] = [], [rest.strip()]
-        if nothing_of(ans, out['reading_options'], bool(OF_BARS.search(rest))):          # and it does not say so itself
+        if silent is None and nothing_of(ans, out['reading_options'], bool(OF_BARS.search(rest))):          # and it does not say so itself
             ans['unclear'] = [rest.strip()]
         if ans['unclear']:
-            told, ans['unclear'] = in_forms(ans['unclear'], rest.strip(), qs, fused['systems'], voices, out,
-                                            lambda prompt, schema: guide.ask(a.host, a.model, prompt, a.timeout, schema, None, 1000))
-            bar_told += told
+            try:
+                told, ans['unclear'] = in_forms(ans['unclear'], rest.strip(), qs, fused['systems'], voices, out, lambda prompt, schema: model(prompt, schema, 1000))
+                bar_told += told
+            except NotRead as e:          # it read the words once, and could not say these in the forms
+                ans['unclear'] = [not_read(x, e, True) for x in ans['unclear']]
             if astray and rest.strip() in ans['unclear']:        # no: then the user is told why it could not be placed
                 ans['unclear'].remove(rest.strip()); ans['renames'] += astray
+        ans['unclear'] += [silent] if silent else []
         for r in ans['renames']:        # the model repeats the name a staff has where the user says nothing of it: that is told as it is
             key = next((k for k, i in questions.layout_ids(voices)[0].items() if r['layout'].strip() in (k, i)), None)
             row = next((v['staves'] for v in voices['systems'] if questions.layout_key(v['staves']) == key), [])
