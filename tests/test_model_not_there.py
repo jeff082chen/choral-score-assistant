@@ -76,6 +76,7 @@ def test_what_is_taken_as_it_stands_holds_beside_it(say, line):
 def test_a_model_that_goes_away_after_its_first_answer(say, server):
     server.replies = [content(dict(EMPTY, unclear=['the middle part twice'], voices=[dict(voice='S', kind='instrument', group='')])), (500, dict(error='out of memory'))]
     told, kept = say('S is a violin, the middle part twice', server.at)
+    assert 'Read by the model from your own words, not taken as they stand: S: instrument\n' in told
     assert server.asked == 2 and '"the middle part twice" is in no form' in told and '(500: out of memory)' in told and kept['voices']['S']['kind'] == 'instrument' and len(kept['unclear']) == 1
 
 

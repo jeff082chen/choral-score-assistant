@@ -921,7 +921,7 @@ AS_IT_STANDS = ('L2: S+A, T+B, piano, piano', 'bar 12 note 3 A set G4', 'bar 12 
 
 def not_read(words, why, taken):
     return (f'NOT APPLIED: "{words}" is in no form that is taken as it stands, and the model that reads other words {why}. Nothing was done with these words'
-            + ('; what else you said was taken as it stands and is listed above' if taken else '') + '. They can be written in a form that needs no model, such as '
+            + ('; what else you said was taken and is listed above' if taken else '') + '. They can be written in a form that needs no model, such as '
             + ', '.join(f'"{x}"' for x in AS_IT_STANDS) + ' (the questions and the end of questions.md show more); if they only say that the reading is right, run with --go. Or give them again when Ollama runs')
 
 
@@ -1021,8 +1021,11 @@ def main():
             try:
                 told, ans['unclear'] = in_forms(ans['unclear'], rest.strip(), qs, fused['systems'], voices, out, lambda prompt, schema: model(prompt, schema, 1000))
                 bar_told += told
-            except NotRead as e:          # it read the words once, and could not say these in the forms
-                ans['unclear'] = [not_read(x, e, True) for x in ans['unclear']]
+            except NotRead as e:          # it read the words once, and could not say these in the forms: what it did make of them is told apart from what was taken as it stands
+                by_model = [f'{v["voice"]}: {v["kind"]}' for v in ans['voices'] if v['kind'] != 'not mentioned' and v['voice'] in known]
+                by_model += [f'{r["layout"]}: {", ".join(r["names"])}' for r in ans['renames']] + [f'{k}: {v}' for k, v in ans['settings'].items() if v] + [f'{x["staff"]}: {x["sound"]}' for x in ans.get('percussion') or [] if x['sound']]
+                ans['unclear'] = [not_read(x, e, bool(taken or by_model)) for x in ans['unclear']]
+                bar_told.append('Read by the model from your own words, not taken as they stand: ' + ('; '.join(by_model) or 'nothing'))
             if astray and rest.strip() in ans['unclear']:        # no: then the user is told why it could not be placed
                 ans['unclear'].remove(rest.strip()); ans['renames'] += astray
         ans['unclear'] += [silent] if silent else []
