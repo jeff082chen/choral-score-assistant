@@ -111,11 +111,11 @@ def test_the_form_in_the_file():
 def test_a_number_no_reading_has_is_told_and_not_in_force(tmp_path):
     now = {places.slot(s): places.shape(s) for s in PIECE}; places.numbered(now, PIECE)
     given = dict(counts={'p1.s1': 5, 'p2.s0': 5}); held, lost = places.in_force(given, str(tmp_path), now)
-    assert held['counts'] == {'p2.s0': 5} and 'no reading of the page has 5 bars there; that system has 3 now' in lost['counts p1.s1']
+    assert held['counts'] == {'p2.s0': 5} and lost['counts p1.s1'].endswith(' - no reading that can be taken has 5 bars there. It has 3 bars')
     assert B.wanted(given, str(tmp_path), now) == given['counts']                      # what fuse.py goes by: the number itself is no reason
     (tmp_path / kept.FILE).write_text(json.dumps(dict(shown={'p1.s1': dict(now['p1.s1'], staves=[[900, 940]])})))
     assert B.wanted(given, str(tmp_path), now) == {'p2.s0': 5}                         # given for other staves
-    assert B.reported(given['counts'], PIECE) == ['- page 1 system 2: you said 5 bars, and no reading of the page has that many there. It stays at 3.',
+    assert B.reported(given['counts'], PIECE) == ['- page 1 system 2: you said 5 bars, and no reading that can be taken has 5 bars there. It has 3 bars.',
                                                   '- page 2 system 1: 5 bars. "page 2 system 1 has as many bars as read" takes it back.']
 
 

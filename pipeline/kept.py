@@ -17,7 +17,7 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
 No record means it is not known what was confirmed, which is taken as not confirmed."""
 import hashlib, json, os, re
 import bars as BAR
-import answer_form, places, playing_order, questions, rules, system_cuts
+import answer_form, bar_counts, places, playing_order, questions, rules, system_cuts
 from jsonio import dump_atomic
 
 FILE = 'kept.json'
@@ -148,6 +148,10 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     if stop:
         said += ['Your answers name these bars by number, and the numbers may not be right any more:'] + [f'- {x}' for x in stop.values()] + [
             'Correct them in answers.json, or leave them if they are right as they stand; then run with --go.', '']
+    none = {k: x for k, x in lost.items() if bar_counts.NONE_HAS in x}; lost = {k: x for k, x in lost.items() if k not in none}
+    if none:
+        said += ['The number of bars you gave is NOT used for these systems:'] + [f'- {x}' for x in none.values()] + [
+            'Give another number, take it back ("page 3 system 2 has as many bars as read"), or run with --go to go on without it.', '']
     if lost:
         said += ['These answers of yours are NOT used, because the systems they were given for are not the same now:'] + [f'- {x}' for x in lost.values()] + [
             'Give them again for the systems as they are now, or run with --go to go on without them.', '']

@@ -134,7 +134,8 @@ def misfit(value, places, now, at):
                 if to != (s, k):
                     return (f'staff {k + 1} of what was {said(s, at)} is ' + (f'staff {to[1] + 1} of {said(to[0], now)}' if to else 'no staff') + f' now. {here}')
         if type(value) is int and p == s and g['bars'] != value:           # "counts"
-            return f'no reading of the page has {value} bar{"s" * (value != 1)} there; that system has {g["bars"]} now'
+            import bar_counts
+            return f'{bar_counts.none_has(value, g.get("count_read"))}. It has {bar_counts.bars(g["bars"])}'
         b = re.search(r'\.b(\d+)', p)
         if b and int(b.group(1)) >= g['bars']:
             return f'there is no {said(p, now)}: that system has {g["bars"]} bars now'
