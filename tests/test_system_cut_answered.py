@@ -88,9 +88,40 @@ def test_what_the_change_is_called():
     assert was_is.of_the_rest({}, dict(cuts=['p7.st4'])) == ['page 7, at staff 4 counted from 0: one system -> two systems'] and was_is.of_the_rest(dict(cuts=['p7.st4']), {}) == ['page 7, at staff 4 counted from 0: two systems -> one system']
 
 
-def test_the_systems_on_other_pages_whose_names_changed():
-    was, now = (dict(systems={k: [n, v] for k, n, v in rows}) for rows in ([('page 1 system 1', 4, 'S'), ('page 2 system 1', 4, 'S'), ('page 3 system 1', 4, 'B')], [('page 1 system 1', 4, 'T'), ('page 2 system 1', 4, 'S'), ('page 3 system 1', 4, 'Bar'), ('page 4 system 1', 4, 'B')]))
-    assert Y.names_changed(was, now, {1}) == ['page 3 system 1']
+def shown(rows, voices=()):
+    v = lambda *names: ['voice', *names]; return dict(voices=list(voices), systems={f'page {p} system {n}': [4, [v(*x) if isinstance(x, tuple) else x for x in names]] for p, n, names in rows})
+
+
+SATB = [('S',), ('A',), ('Bar', 'B'), ['keyboard'], ['keyboard']]
+
+
+def test_the_systems_on_other_pages_whose_names_changed_and_from_what_to_what():
+    now = [*SATB[:2], ('B',), *SATB[3:]]; one = [('S',)]
+    was, then = [(1, 1, SATB), (2, 1, SATB), (2, 2, SATB), (2, 3, SATB), (2, 5, SATB), (3, 1, SATB), (3, 2, one), (4, 1, one)], [(1, 1, now), (2, 1, now), (2, 2, now), (2, 3, now), (2, 5, now), (3, 1, now), (3, 2, one), (4, 1, [('S', 'A')]), (5, 1, now)]
+    assert Y.names_changed(shown(was), shown(then), {1}) == ['page 2 systems 1-3, 5; page 3 system 1: staff 3: Bar+B -> B', 'page 4 system 1: staff 1: S -> S+A']
+
+
+def test_what_a_staff_was_called_and_is_called_now():
+    v = ['voice', 'S']; at = lambda col, *names: ['voice', 'S', [[col, '0', 'voice', *names]]]
+    assert Y.from_to([v, ['keyboard'], ['voice', 'Bar'], ['instrument']], [v, ['voice', 'A'], ['voice', 'B'], ['skip']]) == 'staff 2: piano -> A; staff 3: Bar -> B; staff 4: instrument -> skip'
+    assert Y.from_to([v, ['voice', 'A']], [v]) == 'from the top: S, A -> S'          # a staff more or less: the numbers do not go together
+    assert Y.from_to([v], [at(2, 'S', 'A')]) == 'staff 1: S -> S (in some bars S+A)'
+    assert Y.from_to([at(2, 'T')], [at(3, 'T')]) == 'staff 1: S (in some bars T), but the names change at another place in the system'
+    assert Y.from_to([at(2, 'S')], [v]) == 'staff 1: S, but the names change at another place in the system'
+
+
+def test_the_voices_that_are_gone_and_new():
+    was, now = shown([(2, 1, SATB)], ['S', 'A', 'Bar', 'B']), shown([(2, 1, SATB)], ['S', 'A', 'B', 'T'])
+    assert Y.told_of_names(was, now, {1}) == ['No longer a voice of the piece, so it has no files any more: Bar', 'New as a voice of the piece: T', ''] and Y.told_of_names(was, now, set()) == [] and Y.told_of_names(was, was, {1}) == []
+
+
+def test_the_pages_that_were_counted_anew():
+    assert Y.counted_anew(dict(cuts=['p2.st4'], joins=['p5.st0-5', 'p12.st0-3']), dict(cuts=[], joins=['p5.st0-5'])) == {2, 12} and Y.counted_anew({}, dict(cuts=['p2.st4'])) == {2} and Y.counted_anew({}, {}) == set()
+
+
+@pytest.mark.parametrize('line', ['page 2 system 2 is two systems, the first has 1 staff', 'page 1 systems 1+2 are one system'])
+def test_the_reply_says_that_names_on_other_pages_may_change(drawn, capsys, line):
+    (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); capsys.readouterr(); drawn.step(answer.main, line); assert Y.NAMES_LATER in capsys.readouterr().out
 
 
 def test_the_usual_number_of_staves_and_a_system_with_twice_as_many():
@@ -129,8 +160,29 @@ def test_with_a_yes_beside_it_the_reading_is_shown_again_first(drawn, monkeypatc
 def test_the_run_names_the_systems_on_other_pages_that_got_other_names(tmp_path):
     from test_what_was_confirmed import look, score
     one, two = ((1, 4), (2, 4), (3, 4)), ((1, 4), (1, 4), (2, 4), (3, 4)); score(tmp_path, one); look(tmp_path, pages='1-3'); score(tmp_path, two, ('S', 'B')); cut = dict(cuts=['p1.st1'])
-    said = ' '.join(look(tmp_path, cut, pages='1-3')[1]); assert 'about the systems of page 1 the staves of these systems on other pages got other names too' in said and 'page 2 system 1' in said and '- page 1' not in said
+    said = look(tmp_path, cut, pages='1-3')[1]; assert 'about the systems of page 1 the staves of these systems on other pages got other names too' in said[0] and said[1] == '- page 2 system 1; page 3 system 1: staff 2: A -> B'
+    assert said[2:4] == ['No longer a voice of the piece, so it has no files any more: A', 'New as a voice of the piece: B']
     assert 'got other names too' not in ' '.join(look(tmp_path, cut, pages='1-3')[1])          # said once: it is what was shown now
+
+
+@pytest.mark.parametrize('kind, at', [('cuts', 'p1.st1'), ('joins', 'p1.st0-1')])
+def test_it_is_told_for_both_kinds_also_when_taken_back_and_with_go(tmp_path, kind, at):
+    from test_what_was_confirmed import look, score
+    one = ((1, 4), (2, 4)); told = lambda answers, **k: ' '.join(look(tmp_path, answers, **k)[1]); score(tmp_path, one); told({})
+    score(tmp_path, one, ('S', 'B')); assert 'staff 2: A -> B' in told({kind: [at]}, go=True)          # nothing to wait for, and told all the same
+    score(tmp_path, one, ('S', 'T')); assert 'staff 2' not in told({kind: [at], 'voices': {}})          # the systems are as they were shown last
+    score(tmp_path, one); assert 'staff 2: T -> A' in told({})
+
+
+def test_a_record_that_did_not_note_the_systems_put_together_is_no_new_answer(tmp_path):
+    from test_what_was_confirmed import look, score
+    said = dict(joins=['p1.st0-1']); score(tmp_path, ((1, 4), (2, 4))); look(tmp_path, said); f = tmp_path / 'work' / kept.FILE; d = json.loads(f.read_text()); del d['joins']; f.write_text(json.dumps(d))
+    score(tmp_path, ((1, 4), (2, 4)), ('S', 'B')); assert 'staff 2' not in ' '.join(look(tmp_path, said)[1])          # the answers are those of last time: the names changed by something else
+
+
+def test_a_run_that_goes_on_says_it_too(tmp_path, monkeypatch, capsys):
+    from test_run_steps import _piece, run_once
+    out = _piece(tmp_path); monkeypatch.setattr(kept, 'check', lambda *a, **k: (True, ['told of the names'])); run_once(out, monkeypatch); assert 'told of the names' in capsys.readouterr().out
 
 
 def test_the_report_says_how_and_what_was_done(tmp_path):

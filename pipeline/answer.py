@@ -401,7 +401,7 @@ def joined_systems(said, fused, out, tops):
         else:
             out['joins'] = sorted(set(out.get('joins') or []) | {joins})
         gone = places.of_page_gone(out, page)
-        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer)'
+        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer). {system_cuts.NAMES_LATER}'
                     + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
         return ' '
     num = r'(?:s(?:ystems?)?\.?\s*)?'

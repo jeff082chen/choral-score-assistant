@@ -139,14 +139,11 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     out += let; clash = [x for x in clash if x not in let]
     yes = right and not (stop or lost or unknown or odd or clash)
     if keep:
-        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd, *clash]), shown=now_there, places=at_place, cuts=sorted(answers.get('cuts') or []),
+        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd, *clash]), shown=now_there, places=at_place, cuts=sorted(answers.get('cuts') or []), **(dict(joins=sorted(answers['joins'])) if answers.get('joins') else {}),
                          passed_over=sorted(out)), path, ensure_ascii=False, indent=1)
     said = []
-    # systems cut in two, or no longer, since the reading was last shown: the staves are named from the start, on other pages too
-    cuts = sorted(answers.get('cuts') or []); pages_cut = {int(x[1:].split('.')[0]) for x in set(cuts) ^ set((was or {}).get('cuts') or [])}
-    other_names = system_cuts.names_changed(was['reading'], now, pages_cut) if was and pages_cut else []
-    if other_names:
-        said += [f'With your answer about the systems of page {", ".join(map(str, sorted(pages_cut)))} the staves of these systems on other pages got other names too; please look at them above:', *(f'- {x}' for x in other_names), '']
+    # systems cut in two or put together, or no longer, since the reading was last shown: the staves are named from the start, on other pages too
+    said += system_cuts.told_of_names(was['reading'], now, system_cuts.counted_anew(answers, was)) if was and not same else []
     if odd:
         said += ['These entries of answers.json are NOT used, because the program does not read them as they are written:'] + [f'- {x}' for x in odd.values()] + [
             *(['"confirmed" does not cover this: the reading above was made without them.'] if confirmed else []),

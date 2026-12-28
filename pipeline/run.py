@@ -515,6 +515,8 @@ def main():
         print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '
               f'Answer in your own words with --answer "..." (or edit {apath}), then run the same command with --go.')
         sys.exit(WAITING)
+    if told:          # nothing to wait for, but it is not said again
+        print('\n'.join(told))
     used_model = False
     if not a.no_model:
         try:

@@ -7,7 +7,7 @@ stays the same when the systems are found otherwise:
   "cuts": ["p7.st4"]
 
 fuse.py cuts there after everything else that puts staves together (cut). The bars and systems behind it are counted anew, and voices.py names the
-staves from the start, so names on other pages can change too: the run shows which did (kept.py). To take it back the two are said to be
+staves from the start, so names on other pages can change too: the run shows which did, and what they were (kept.py). To take it back the two are said to be
 one ("page 7 systems 2+3 are one system", answer.joined_systems)."""
 import collections, re
 import places
@@ -31,7 +31,7 @@ def take(said, fused, out, tops):
         if sts[n]['top'] not in tops.get(page, []):
             bad.append(f'{what}: staff {n + 1} was not found in the picture by itself, so the place cannot be kept'); return ' '
         places.fits_no_more(out, page, fused); out['cuts'] = sorted({*(out.get('cuts') or []), f'p{page}.st{tops[page].index(sts[n]["top"])}'}); gone = places.of_page_gone(out, page)
-        told.append(f'page {page}: system {nth} is two systems, the first with {places.staves(n)} and the second with {len(sts) - n}. The systems of the page and the bars after it are counted anew'
+        told.append(f'page {page}: system {nth} is two systems, the first with {places.staves(n)} and the second with {len(sts) - n}. The systems of the page and the bars after it are counted anew. {NAMES_LATER}'
                     + ('. NOTE: this is between the two staves of a piano as it was read, please check it on the page' if all((x.get('kind') or x.get('role')) == 'keyboard' for x in sts[n - 1:n + 1]) else '')
                     + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
         return ' '
@@ -83,10 +83,61 @@ def how(page, nth):
     return f'"page {page} system {nth} is two systems, the first has N staves", with N the number of staves of the upper one'
 
 
+NAMES_LATER = 'The names of the staves are worked out anew and may change, on other pages too: the run lists after this which did'
+
+
+def counted_anew(answers, was):
+    """the pages whose systems the user put together or apart since the reading was last shown (was: what kept.py noted then)"""
+    return {int(re.match(r'p(\d+)', x).group(1)) for kind in ('cuts', 'joins') for x in set(answers.get(kind) or []) ^ set(was.get(kind) or [])}
+
+
 def names_changed(was, now, pages):
-    """the systems on other pages whose staves got other names than they had when the reading was last shown (kept.reading): ['page 9 system 4']"""
-    a, b = was['systems'], now['systems']; page = lambda k: int(k.split()[1])
-    return [k for k in b if page(k) not in pages and k in a and a[k][1] != b[k][1]]
+    """the systems on other pages whose staves got other names than they had when the reading was last shown (kept.reading), those with the same
+    change in one line: ['page 2 systems 1-3; page 4 system 1: staff 3: Bar+B -> B']"""
+    a, b = was['systems'], now['systems']; alike = {}
+    for k in b:
+        page, nth = map(int, re.findall(r'\d+', k))
+        if page not in pages and k in a and a[k][1] != b[k][1]:
+            alike.setdefault(from_to(a[k][1], b[k][1]), {}).setdefault(page, []).append(nth)
+    return [f'{"; ".join(on_page(p, ns) for p, ns in at.items())}: {what}' for what, at in alike.items()]
+
+
+def on_page(page, ns):
+    """'page 2 systems 1-3, 5'. ns: numbers, going up"""
+    runs = []
+    for n in ns:
+        if runs and runs[-1][-1] == n - 1:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    return f'page {page} system{"s" if len(ns) > 1 else ""} ' + ', '.join(f'{r[0]}-{r[-1]}' if len(r) > 1 else str(r[0]) for r in runs)
+
+
+def from_to(old, new):
+    """the staves of one system that are called otherwise, from the top. old, new: as kept.reading notes who is on them"""
+    a, b = [called(x) for x in old], [called(x) for x in new]
+    if len(a) != len(b):
+        return f'from the top: {", ".join(a)} -> {", ".join(b)}'
+    return '; '.join(f'staff {k}: ' + (f'{x} -> {y}' if x != y else f'{x}, but the names change at another place in the system') for k, (x, y, o, n) in enumerate(zip(a, b, old, new), 1) if o != n)
+
+
+def called(who):
+    """a staff as kept.reading notes it ([role, the voices, the changes inside the system]), as an answer would name it"""
+    import questions
+    name = lambda role, *voices: questions.now_named(dict(role=role, voices=voices)); more = who[-1] if isinstance(who[-1], list) else []
+    here = name(*(x for x in who if not isinstance(x, list))); other = [x for x in dict.fromkeys(name(*c[2:]) for c in more) if x != here]
+    return here + (f' (in some bars {", ".join(other)})' if other else '')
+
+
+def told_of_names(was, now, pages):
+    """what the user is told of the names after these pages were counted anew"""
+    if not pages:
+        return []
+    others, gone, come = names_changed(was, now, pages), [x for x in was['voices'] if x not in now['voices']], [x for x in now['voices'] if x not in was['voices']]
+    out = [f'After your answer about the systems of page {", ".join(map(str, sorted(pages)))} the staves of these systems on other pages got other names too (before -> now); please look at them above:', *(f'- {x}' for x in others)] if others else []
+    out += [f'No longer a voice of the piece, so it has no files any more: {", ".join(gone)}'] if gone else []
+    out += [f'New as a voice of the piece: {", ".join(come)}'] if come else []
+    return out + [''] if out else []
 
 
 def reported(systems):
