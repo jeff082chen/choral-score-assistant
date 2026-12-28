@@ -114,10 +114,17 @@ def test_a_note_that_stood_behind_the_end_of_its_own_bar_is_back_in_it():
     assert ties == ['S: D4 on beat 1 of bar 2 is a note of bar 1: as read it stood behind the end of that bar and sounded in bar 2. It is not in bar 2 now'] and there[0][0] == 'home'
 
 
-@pytest.mark.parametrize('bar, still', [([note(0, 4, D)], True), ([note(0, 1, D), note(1, 3, E)], True), ([note(1, 3, D)], False), ([note(0, 4, E)], False)])
-def test_where_that_bar_has_the_same_note_itself_the_reply_says_that_it_stays(bar, still):
-    _, ties, _ = told_of([2, 4], [4, 4], [[note(0, 2, C), note(2, 2, D)], bar]); line, = [x for x in ties if 'is a note of bar 1' in x]
-    assert line.endswith('It is not in bar 2 now' + '. The D4 bar 2 has of its own at that moment is still there' * still)
+@pytest.mark.parametrize('own, bar, still', [([note(0, 2, C)], [note(0, 4, D)], ' at that moment'), ([note(0, 2, C)], [note(0, 1, D), note(1, 3, E)], ' at that moment'), ([note(0, 2, C)], [note(1, 3, D)], ''), ([note(0, 2, C)], [note(0, 4, E)], ''),
+                                             ([note(0, 3, C)], [note(0, 4, D)], ', from beat 1 on,'), ([note(0, 3, C)], [note(0, F(1, 2), E), note(F(1, 2), 3, D)], ', from beat 1.5 on,'), ([note(0, 3, C)], [note(0, 1, D), note(1, 3, D)], ' at that moment'),
+                                             ([note(0, 3, C)], [note(0, 1, D), note(1, 3, E)], ''), ([note(0, 3, C)], [note(0, 4, D), note(1, 3, D)], ' at that moment')])
+def test_where_that_bar_has_the_same_note_itself_the_reply_says_that_it_stays_and_from_when_it_sounds(own, bar, still):
+    at = own[-1]['dur']; _, ties, _ = told_of([2, 4], [4, 4], [[*own, note(at, 4 - int(at), D)], bar]); line, = [x for x in ties if 'is a note of bar 1' in x]
+    assert line.endswith('It is not in bar 2 now' + f'. The D4 bar 2 has of its own{still} is still there' * bool(still))
+
+
+def test_the_note_that_sounds_there_may_be_held_on_from_the_bar_before():
+    _, ties, _ = told_of([2, 4], [4, 4], [[note(0, 2, C), note(2, 2, D, True)], [note(0, 4, D)]]); line, = ties
+    assert line.endswith('It is not in bar 2 now. A D4 held on from bar 1 still sounds there')
 
 
 def test_a_note_cut_at_the_end_keeps_its_tie():
