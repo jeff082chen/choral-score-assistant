@@ -71,10 +71,11 @@ def lay_down(found, systems, out):
             bad.append(f'{what}: answers of yours name bars of that system by number, and with another number of bars they would mean others: {"; ".join(first)}. '
                        'Take these back first, then say how many bars it has, then give them again by the new numbers'); continue
         if n is None:
-            del old[slot]; told.append(f'{name}: as many bars as read. The bars after it are counted anew'); continue
-        out.setdefault('counts', {})[slot] = n; more = n - s['ncol']; last = s is systems[-1]
-        told.append(f'{name}: {bars(n)}, ' + ('as it has now' if not more else f'not {s["ncol"]}' + ('' if last else f'. Every bar after it is counted {abs(more)} {"higher" if more > 0 else "lower"} from now on')
-                                              + '. All of this answer was read by the numbers as they were; the next one goes by the new list in questions.md'))
+            told.append(f'{name}: as many bars as read' + ('. Where that is another number, the bars after it are counted anew' if old.pop(slot) == s['ncol'] else ', as it has now: the number you gave was not used')); continue
+        if n != s['ncol'] and old.get(slot) == n:
+            told.append(f'{name}: {UNUSED}you gave {bars(n)} before, and no reading that can be taken has that many there. It stays at {bars(s["ncol"])}'); continue
+        out.setdefault('counts', {})[slot] = n
+        told.append(f'{name}: {bars(n)}, as it has now' if n == s['ncol'] else f'{name}: you say it has {bars(n)}')          # whether a reading has that many only the fusion shows (came_to)
     if 'counts' in out and not out['counts']:
         del out['counts']
     return told, bad
@@ -99,14 +100,36 @@ def anew(s):
     return f' {FROM[s["count_from"]]}, and the notes of every bar of this system were taken anew: please listen to it once with the page before you.' if s.get('count_anew') else ''
 
 
-def whose(systems, counts):
-    """the same for the reply, of the systems at these places"""
-    seen, out = {}, []
+UNUSED = 'NOT USED, '
+
+
+def came_to(before, systems, given, new):
+    """for the reply, what came of the numbers of bars this answer gives (new: the places of the systems; given: every number given, by place). before, systems:
+    those of the piece before the answer and with it"""
+    seen, out, had, renumbered = {}, [], {places.slot(s): s['ncol'] for s in before}, False
     for s in systems:
-        seen[s['page']] = nth = seen.get(s['page'], 0) + 1
-        if places.slot(s) in counts and anew(s):
-            out.append(f'page {s["page"]} system {nth}:{anew(s)}'.rstrip('.'))
-    return out
+        seen[s['page']] = nth = seen.get(s['page'], 0) + 1; k = places.slot(s)
+        if k not in new:
+            continue
+        n, now, was = given[k], s['ncol'], had[k]; name = f'page {s["page"]} system {nth}'; more = now - was; renumbered |= bool(more)
+        after = '' if s is systems[-1] else f'. Every bar after it is counted {abs(more)} {"higher" if more > 0 else "lower"} from now on' if more else ', and the bars after it keep their numbers'
+        if n != now:
+            out.append(f'{name}: {UNUSED}no reading that can be taken has {bars(n)} there{counted(s.get("count_read") or {})}. ' + (f'It has {bars(now)} again, as read; before this answer it had {was}' if more else f'It stays at {bars(now)}') + after)
+        elif more or anew(s):
+            out.append((f'{name}:' + (f' it has {bars(now)} now and had {was}{after}.' if more else '') + anew(s)).rstrip('.'))
+    return out + (['all of this answer was read by the numbers of the bars as they were; the next one goes by the new list in questions.md'] if renumbered else [])
+
+
+def counted(read):
+    """how many bars each reading has, in words. read: fuse.bars_counted"""
+    word = lambda k: ' or '.join(map(str, read.get(k) or [])) or 'none'
+    return f' (Audiveris has {word("audiveris")}, homr {word("homr")}, the bar lines counted in the picture {word("image:barlines")})' if read else ''
+
+
+def not_used(changes, told):
+    """the lines of what an answer changes (changed), with a word on those numbers that came to nothing. told: came_to"""
+    void = {x.partition(':')[0] for x in told if f': {UNUSED}' in x}
+    return [c + ' (not used, see above)' if c.partition(', number of bars: ')[0] in void else c for c in changes]
 
 
 def doubted(ns, check):
@@ -157,7 +180,8 @@ def put_in(systems, counts, steps):
     reading, in the order they were merged, ({page: whether merge took it whole, 'main' or 'alt', or None: bar by bar}, the systems as fused with
     the user's numbers, how two of one system become one: a function of both, bar by bar as in that merge). A system whose number of
     bars is Audiveris's own goes before one with homr's, and that before one cut at the lines of the image (count_from); among those alike it is
-    taken as merge took the page. One that is not as it was read without the answer is marked (count_anew), for the reply and the report. -> the places done"""
+    taken as merge took the page. One that is not as it was read without the answer is marked (count_anew), for the reply and the report, and one no reading has that many
+    bars of says how many they have (count_read). -> the places done"""
     done = []; read = lambda s: [[BAR.adopted(b) for b in st['bars']] for st in s['staves']]; tops = lambda s: [st['top'] for st in s['staves']]
     for i, s in enumerate(systems):
         slot = places.slot(s); have = None
@@ -172,4 +196,8 @@ def put_in(systems, counts, steps):
             if read(have) != read(s):
                 have['count_anew'] = True
             systems[i] = have; done.append(slot)
+        elif slot in counts:
+            here = [x['count_read'] for _, fused, _ in steps for x in fused if places.slot(x) == slot and tops(x) == tops(s) and x.get('count_read')]
+            if here:
+                s['count_read'] = {k: sorted({n for x in here for n in x[k]}) for k in WHOSE}
     return done

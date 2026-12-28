@@ -477,6 +477,13 @@ def columns_of(n, idx, staves, A, H, binimg, span, sp):
     return (lines, False, 'image:barlines') if lines and len(lines) == n else None
 
 
+def bars_counted(idx, staves, A, H, binimg):
+    """how many bars each reading has in this system, every number once: {'audiveris': [3, 4], 'homr': [4], 'image:barlines': [5]}. For a number the user gave that
+    none of them can be taken for (columns_of)"""
+    lines = image_barlines(binimg, [staves[j] for j in idx], [])
+    return {'audiveris': sorted({len(A[j]['extents']) for j in idx if j in A and A[j]['extents']}), 'homr': sorted({len({e['bar'] for e in H[j]['events']}) for j in idx if j in H}), 'image:barlines': [len(lines)] if lines else []}
+
+
 def system_columns(idx, staves, A, H, binimg, made, count=None):
     """the bar columns of one system (staves idx) from the engines' readings A, H and the bar lines in the image:
     bar-count, image-bar-lines; their decisions appended to made -> (extents or None where the system is left out
@@ -646,6 +653,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
         sysrec['group'] = first_group[si]
         for whose in [y for rule, field, _, y, *_ in made if (rule, field) == ('count-answered', 'from')]:
             sysrec['count_from'] = whose                 # whose reading has as many bars as the user says
+        if counts.get(si) and 'count_from' not in sysrec:
+            sysrec['count_read'] = bars_counted(idx, staves, A, H, binimg)          # none has: what they have instead, for the reply
         if idx[0] in lower:
             sysrec['cut_by_hand'] = True                 # the user said it is a system of its own (answers.json "cuts")
             made.append(('cut-answered', 'system', None, 'cut', ('answers', 'image:staves')))

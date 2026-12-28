@@ -1088,8 +1088,8 @@ def done_now(job, work, fused, voices, answers, earlier, ahead=None, how=()):
         return []
     changed = [k for k in ('counts', 'joins', 'cuts') if answers.get(k) != earlier.get(k) and (answers.get(k) or earlier.get(k))]
     if changed:          # the piece of now and the one to come do not have the same bars
-        told = [] if not counts else bar_counts.whose(put_together(job, work, ahead, how, 'the number of bars')['systems'], counts) if changed == ['counts'] else [
-            'whose reading the systems are taken from that you gave the number of bars of is not worked out here, for this answer also puts systems together or apart: see report.md after the next run']
+        told = [] if not counts else bar_counts.came_to(fused['systems'], put_together(job, work, ahead, how, 'the number of bars')['systems'], answers['counts'], counts) if changed == ['counts'] else [
+            'whether a reading has the number of bars you gave, and what becomes of the numbers of the bars after it, is not worked out here, for this answer also puts systems together or apart: see report.md after the next run']
         return told if not lengths and not notes and not gone else told + ['what this makes of the notes in the bars you named is not worked out here, for the systems or their bars are counted anew with this answer: see report.md after the next run']
     if lengths:
         fused = playing_order.with_rests(put_together(job, work, ahead, how, 'the length'), earlier)
@@ -1350,7 +1350,8 @@ def main():
     out['unclear'] = ans['unclear']
     places.with_these(out, held, lost)
     dump_atomic(answer_form.put_back(out, unread), os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
-    placed += done_now(a.job, work, fused, voices, out, earlier, a.ahead, [x for k in ('lang', 'pages') if getattr(a, k) for x in ('--' + k, getattr(a, k))])
+    came = done_now(a.job, work, fused, voices, out, earlier, a.ahead, [x for k in ('lang', 'pages') if getattr(a, k) for x in ('--' + k, getattr(a, k))])
+    placed += came; changes = bar_counts.not_used(changes, came)
     print('Understood from your answer:')
     for name, by_user in named_now(voices, [v['staves'] for v in then['systems']], out).items():
         v = kinds.get(name)
