@@ -49,6 +49,12 @@
 
 - bar 3 (page 1): S
 
+These answers are from before an answer about a note was kept with the voice it names. Each still changes the notes of every voice of its staff, as it did when you gave it. Where you meant one voice only, give the answer again: it takes the place of the earlier one, and changes only the voice you name.
+
+Before, a tie was taken away wherever its note was changed. Now it stays where the changed note still leads to a note of its pitch, for example where both of two tied notes were changed to the same one. Where no tie is printed there, say untie for the first of them.
+
+- bar 3 (page 1), beat 2: S and A
+
 Opening tempo: 84 is assumed (the first tempo mark). If the score prints a tempo at the beginning, give it with --tempo.
 
 More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and a note both hold is cut when either ends).

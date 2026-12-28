@@ -72,7 +72,7 @@ def test_the_lengths_of_a_bar(line):
     told, bad, out = say(S1, 'bar 2 S lengths 1 1 2', out=out); assert not bad and '1.5 (E5), 0.5 (rest), 2 (E5) -> 1 (E5), 1 (rest), 2 (E5)' in told[0] and len(out['notes']['p1.s0.b1@0']) == 1
     told, bad, out = say(S1, 'bar 2 note 2 S set G5', out=out); assert not bad; assert [x for x in heard(S1, out)[1]['S'] if 4 <= x[0] < 8] == [(4, 1, 76), (6, 2, 79)]           # still the second note, wherever it stands now
     told, bad, _ = say(S1, 'bar 2 note 2 S len 1', out=out); assert not told and 'lengths of all notes' in bad[0]
-    told, bad, out = say(S1, 'bar 2 beat 3 S insert A5 len eighth', out=out); assert 'in this bar ("bar 2 S lengths 1 1 2") no longer fit and are taken back: say them again' in told[0] and [x['op'] for e in out['notes'].values() for x in e] == ['set', 'insert']
+    told, bad, out = say(S1, 'bar 2 beat 3 S insert A5 len eighth', out=out); assert 'in this bar (1 1 2) no longer fit and are taken back: say them again with all its notes and rests. They are 4 now, in quarter notes: ' in told[0] and [x['op'] for e in out['notes'].values() for x in e] == ['set', 'insert']
 
 
 def test_lengths_reach_into_ties():
