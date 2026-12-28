@@ -247,16 +247,17 @@ def build(fused, voices, default_tempo, said=None):
                 for x, role in rest:      # kept from before the voice was kept with it: it changes them all
                     if role['role'] == 'voice' and len(role['voices']) > 1:
                         bars[-1].setdefault('by_hand_all', []).append(dict(voices=list(role['voices']), onset=F(x['onset']), op=x['op']))
-                played = [(e, x) for e in written if not e['rest'] and e['pitches'] for x in sounded(e)]
-                # every note of the staff in this bar, to see what sounds together: (start, duration, pitch, its event, tie)
-                flat = [(on, dur, midi_pitch(p), j, t) for j, (e, (on, dur, pitches, ties)) in enumerate(played)
-                        for p, t in zip(pitches, ties)]
+                played = [e for e in written if not e['rest'] and e['pitches']]
+                # every note of the staff in this bar, to see what sounds together: (start, duration, pitch, its event, tie), where it is written: the
+                # time a grace note takes from the note it stands before does not make that note another voice's
+                flat = [(F(e['onset']), F(e['dur']), midi_pitch(p), j, t) for j, e in enumerate(played) for p, t in zip(e['pitches'], e['ties'])]
                 whole_bar = bar_rest(st['bars'][c]) if rules.on('bar-rest-beside') else None
-                for j, (e, (on, dur, pitches, ties)) in enumerate(played):
+                for j, e in enumerate(played):
+                    on, pitches, ties = F(e['onset']), e['pitches'], e['ties']
                     role = questions.role_at(role0, c, e['onset'])
                     if role['role'] in ('keyboard', 'instrument'):
-                        accomp['piano' if role['role'] == 'keyboard' else 'instrument'][-1].append(
-                            dict(onset=on, dur=dur, fermata=e.get('fermata', False), notes=[(midi_pitch(p), t) for p, t in zip(pitches, ties)]))
+                        accomp['piano' if role['role'] == 'keyboard' else 'instrument'][-1].extend(
+                            dict(onset=at, dur=dur, fermata=e.get('fermata', False), notes=[(midi_pitch(p), t) for p, t in zip(ps, ts)]) for at, dur, ps, ts in sounded(e))
                         continue
                     if role['role'] != 'voice':
                         continue
@@ -308,9 +309,11 @@ def build(fused, voices, default_tempo, said=None):
                             continue
                         if st['bars'][c].get('unpitched'):     # cross noteheads (fuse.py): a sound without pitch
                             ps = [(UNPITCHED, any(t for _, t in ps))]
-                        per_voice[v][-1].append(dict(onset=on, dur=dur, notes=ps, fermata=e.get('fermata', False),
-                                                     spell={midi_pitch(p): p for p in pitches}, staff=sk, written=F(e['onset']), row=(staves_of[v].index(sk), len(staves_of[v])), added=added, unsure=unsure, grace=pitches is not e['pitches'], hand={midi_pitch(p) for p in e.get('hand') or []},
-                                                     sure=alike))
+                        *grace, (at, dur, _, _) = sounded(e)          # a grace note is sung by who sings the note it stands before
+                        for start, length, heads, sung_, small in [(o, d, x, [(UNPITCHED if st['bars'][c].get('unpitched') else midi_pitch(q), False) for q in x], True) for o, d, x, _ in grace] + [(at, dur, pitches, ps, False)]:
+                            per_voice[v][-1].append(dict(onset=start, dur=length, notes=sung_, fermata=e.get('fermata', False), spell={midi_pitch(p): p for p in heads}, staff=sk, written=on,
+                                                         row=(staves_of[v].index(sk), len(staves_of[v])), added=set() if small else added, unsure=set() if small else unsure, grace=small,
+                                                         hand={midi_pitch(p) for p in e.get('hand') or []}, sure=alike))
                 for v, x in own:            # the numbered parts of the voice and its section sing it as it does
                     ps = [tuple(p) for p in x.get('pitches') or []] if x['op'] == 'insert' else []
                     put = [dict(onset=x['onset'], dur=x.get('dur') or '1', rest=False, pitches=ps, ties=[False] * len(ps))] if ps else []
@@ -325,6 +328,8 @@ def build(fused, voices, default_tempo, said=None):
                                 e['notes'] = [(UNPITCHED, any(t for _, t in e['notes']))]
                         per_voice[u][-1] = sorted([e for e in per_voice[u][-1] if e['staff'] != sk] + now, key=lambda e: (e['staff'], e['onset']))
     end_ties(bars, per_voice, silent)
+    if rules.on('tie-over-grace'):
+        ties_over_grace(bars, per_voice)
     if any(s.get('rests') for s in systems):
         put_rests_in(systems, bars, [*per_voice.values(), *accomp.values()], tempo_marks)
     playing_order.repeats_set(bars, said)
@@ -341,6 +346,18 @@ def end_ties(bars, per_voice, silent):
         for e in before:
             if e['onset'] + e['dur'] == (on or bars[i - 1]['L']):
                 e['notes'] = [(p, t and p != pitch) for p, t in e['notes']]
+
+
+def ties_over_grace(bars, per_voice):
+    """between the two notes a tie joins there is no other note of the voice: where a grace note stands before the second one the line is no tie, and
+    the first note ends where it is written"""
+    for v, ev in per_voice.items():
+        for i, here in enumerate(ev):
+            for on, staff in {(e['written'], e['staff']) for e in here if e['grace']}:
+                second = {p for e in here if e['written'] == on and e['staff'] == staff and e['onset'] > on for p, _ in e['notes']}
+                for e in here if on else ev[i - 1] if i else ():
+                    if e['staff'] == staff and e['onset'] + e['dur'] == (on or bars[i - 1]['L']):
+                        e['notes'] = [(p, t and p not in second) for p, t in e['notes']]
 
 
 def flatten(bars, order, bar_events, off=(), late=True):

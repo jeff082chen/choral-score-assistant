@@ -356,6 +356,9 @@ register('breve-alone',
 register('grace-seen',
          'on a sung staff, a grace note homr read stands where the local model sees one in the picture; of those it saw in the development scores one in forty (four places in four scores) is not printed on the page',
          thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark')
+register('tie-over-grace',
+         'a line from a note to the next of its pitch is no tie where a grace note stands before that next one: another note of the voice lies between the two (thought of after one such place, the only one among the grace notes the model saw in the development scores: no measure of how often it is right)',
+         thresholds=[], reads=['adopted'], evidence=['neighbour-bars', 'line'], makes='tie')
 register('system-key',
          "the staves of a system have one key, the one most of the keys the two engines read at the start of each staff show; where none has most, homr's, as a preference measured where the two engines read a key differently, and marked for the user; a staff that is no sung staff and that both engines read in another key in many of its systems is a transposing instrument and keeps its own; a key that changes inside a system is decided bar column by bar column the same way, from the first column that decides the key the last one decides, where the next system opens in it; a staff read with fewer signs than the key in force takes them where the other engine read the note with the sign",
          thresholds=[('votes', 3, 'key readings of the system (two a staff)', 'set on 001-121 against the keys printed there (one tuning on one set of scores; to be checked on others)'),
