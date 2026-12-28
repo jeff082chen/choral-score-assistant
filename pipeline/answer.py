@@ -651,12 +651,21 @@ def bar_changes(said, fused, voices, out):
         if op not in ('tie', 'untie'):
             mid = lambda qs: [note_edits.midi(q) for q in qs if q]
             extra += note_edits.ties_told(was, has(True).ties(u, i, k), i, on, mid([old] if old else [p for p, _ in mine]) if op in ('set', 'drop') else (), mid(ps))
+        one = old or (mine[0][0] if len(mine) == 1 else None)
+
+        def too(x, ns):         # the voice x has the same note: the line that does the same to it
+            if op not in ('set', 'drop') or not one or [sure for p, sure in ns if p and list(p) == list(one)] != [True]:
+                return ''
+            do = f'set {" ".join(map(name, ps))}' if op == 'set' else 'drop'
+            if len(ns) > 1:
+                do = f'drop {name(one)}' if op == 'drop' else f'change {name(one)} to {name(ps[0])}' if len(ps) == 1 else ''
+            return do and f' (to change it for {x} too, say "bar {n} beat {note_edits.quarters(on + 1)} {x} {do}")'
         names = ' '.join(map(name, ps)); was_ = name(old) if old else ' '.join(called(p) for p, _ in mine)
         told.append(f'bar {n}, staff {k + 1} ({"+".join(now[k])}), beat {on + 1}: ' + dict(
             add=f'{names} is added to {was_} of {u}', set=f'{was_} of {u} becomes {names}', drop=f'{was_} of {u} is taken away',
             insert=f'{names} is put in for {u}, {e.get("dur")} quarter notes long', tie=f'{was_} of {u} is tied', untie=f'the tie from {was_} of {u} is taken away: the note ends where it is written',
             len=f'{was_} of {u} is {note_edits.quarters(F(e.get("dur") or 0))} quarter notes long (it was {note_edits.quarters(d) if op == "len" else ""})')[op]
-            + ''.join(f'; {x} keeps {" ".join(called(p) for p, _ in ns)}' for x, ns in others.items() if ns) + ''.join(f'; {x}' for x in extra)
+            + ''.join(f'; {x} keeps {" ".join(called(p) for p, _ in ns)}{too(x, ns)}' for x, ns in others.items() if ns) + ''.join(f'; {x}' for x in extra)
                     + ('. What an earlier answer changed there for ' + ' and '.join(now[k]) + ' together no longer holds' if old_ones else ''))
         return ' '
     def lengths_of(si, s, col, k, u):

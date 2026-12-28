@@ -141,6 +141,27 @@ def test_a_note_of_two_voices_is_changed_for_the_one_named(say):
     told, files, _ = say('bar 12 note 3 T change D3 to E3'); assert 'D3 of T becomes E3; B keeps D3' in told and 'T.mid' in files and 'B.mid' not in files
 
 
+@pytest.mark.parametrize('line, then, gone', [('bar 12 note 3 T change D3 to E3', 'bar 12 beat 3 B set E3', None), ('bar 12 note 3 T set E3', 'bar 12 beat 3 B set E3', None), ('bar 12 note 3 T set E3 G3', 'bar 12 beat 3 B set E3 G3', None), ('bar 12 note 3 T drop', 'bar 12 beat 3 B drop', 50)])
+def test_where_two_voices_have_the_same_note_the_reply_says_how_to_change_the_other_too(say, line, then, gone):
+    told, files, _ = say(line); assert f'; B keeps D3 (to change it for B too, say "{then}")' in told and 'B.mid' not in files
+    both, files, kept = say(line, then); assert 'NOT ' not in both and {'T.mid', 'B.mid'} <= files and [e['voice'] for e in list(kept.values())[0]] == ['T', 'B'] and 'too, say' not in both.split('of B', 1)[1]
+
+
+def test_the_line_for_the_other_voice_names_the_note_where_it_has_more_and_there_is_none_where_it_has_another(say):
+    told = say('bar 12 note 3 B set D3 A3', 'bar 12 note 3 T set E3')[0]; assert '(to change it for B too, say "bar 12 beat 3 B change D3 to E3")' in told
+    told = say('bar 12 note 3 B set D3 A3', 'bar 12 note 3 T drop')[0]; assert '(to change it for B too, say "bar 12 beat 3 B drop D3")' in told
+    for x in ('bar 12 note 3 S set G5', 'bar 12 note 3 S drop', 'bar 12 note 3 T add E3', 'bar 12 note 3 T len 1/2'):
+        told = say(x)[0]; assert 'keeps' in told and 'too, say' not in told
+    assert 'too, say' not in say('bar 12 note 3 B set D3 A3', 'bar 12 note 3 T set E3 G3')[0].split('of T')[-1]
+    assert 'too, say' not in say('bar 12 note 3 B set A3 D3', 'bar 12 note 3 T set A3', 'bar 12 note 3 B set E3')[0].split('of B becomes E3')[1]          # two notes become one: that is not one change of a note both have
+
+
+def test_no_line_for_the_other_voice_where_it_is_not_certain_that_the_note_is_its_own_or_it_is_read_twice(say, monkeypatch):
+    of = note_edits.Heard.of
+    for other in (lambda got: [(w, p, False) for w, p, _ in got], lambda got: got + got):
+        monkeypatch.setattr(note_edits.Heard, 'of', lambda self, voice, *a: (other if voice == 'B' else list)(of(self, voice, *a))); told = say('bar 12 note 3 T set E3')[0]; assert 'B keeps D3' in told and 'too, say' not in told
+
+
 @pytest.mark.parametrize('line, why', [('bar 12 note 3 S change to G4', 'NOT '), ('bar 12 note 3 S change', 'NOT '), ('bar 12 note 3 S drop C5 A4', 'one note at a time'), ('bar 12 note 3 T change D3 to D3', 'has D3 there already'), ('bar 12 note 3 T change D3 to G#', 'with its octave')])
 def test_what_cannot_be_done_is_said(say, line, why, monkeypatch):
     monkeypatch.setattr(answer.guide, 'ask', lambda *a, **k: (_ for _ in ()).throw(ConnectionRefusedError())); told, files, kept = say(line); assert why in told and not files and not kept, told
