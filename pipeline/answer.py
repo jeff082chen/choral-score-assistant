@@ -621,9 +621,11 @@ def bar_changes(said, fused, voices, out):
                 return refused(f'{at}: a note of {note_edits.quarters(new)} quarter notes covers {called(q)} of {u} at beat {note_edits.quarters(x[1] + 1)}. Where the notes behind it move too, give the lengths of the whole bar: '
                                f'"bar {n} {u} lengths ..."' + (f' (as read: {" ".join(note_edits.quarters(y[1]) for y in row)})' if (row := row_of(si, s, col, k, u, L)[0]) else ''))
             e['dur'] = str(new); extra = [f'{u} is silent from beat {note_edits.quarters(on + new + 1)} to beat {note_edits.quarters(min([x[1] for x in line if x[1] >= on + d] + [L]) + 1)}'] if new < d and len(mine) == 1 and not hand else []
+            over = [f'{called(next((q for w, q, _ in has(True).of(u, si, k, col) if w == x[0] and q and note_edits.midi(q) == x[3]), None))} (beat {note_edits.quarters(x[1] + 1)})' for x in line if on + d <= x[1] < on + new]
+            extra += [f'it sounds on over {", ".join(over)} of the same hand'] if over else []           # only a hand can: of a voice, and at the same pitch, it is refused above
         if whole and (op == 'insert' or op == 'drop' and len(mine) == (1 if old else len(mine))):
             key = f'p{s["page"]}.s{s["system"]}.b{col}@0'; out['notes'][key] = [x for x in out['notes'][key] if x is not whole]; stored = [x for x in stored if x is not whole]
-            extra.append(f'the lengths an earlier answer gave the notes of {u} in this bar no longer fit and are taken back: say them again with all its notes')
+            extra.append(f'the lengths an earlier answer gave the notes of {u} in this bar ("bar {n} {u} lengths {" ".join(note_edits.quarters(F(x)) for x in whole["durs"])}") no longer fit and are taken back: say them again with all its notes')
         apart = has(True).apart(u, i, k, on)
         out.setdefault('notes', {}).setdefault(slot, []).append(e)
         if op in ('set', 'add', 'drop'):
