@@ -5,7 +5,7 @@ import io, json, os, re, sys
 from fractions import Fraction as F
 import cv2, mido, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(HERE, '..', 'pipeline'); sys.path[:0] = [PIPE, HERE]
-import answer, answer_form, export, fuse, lyric_text, places, playing_order, questions, voices as V  # noqa: E402
+import answer, answer_form, bar_counts, export, fuse, kept, lyric_text, places, playing_order, questions, voices as V  # noqa: E402
 from test_keyboard_braced import word  # noqa: E402
 from test_layout_rules import X0, X1, page, staff  # noqa: E402
 from test_set_aside import note  # noqa: E402
@@ -153,6 +153,15 @@ def test_what_the_reply_says_of_a_number_of_bars_is_what_comes_of_it(drawn, caps
         if ('page 1' in line or '第 1 頁' in line) and slot == 'p1.s0':
             assert now[slot] == was[slot] == 4 and said == [at(slot) + 'NOT USED, no reading that can be taken has 7 bars there (Audiveris has none, homr 4, the bar lines counted in the picture 4). It stays at 4 bars, and the bars after it keep their numbers']
             assert 'page 1 system 1, number of bars: as read -> 7 (not used, see above)' in told
+            why = re.search('no reading that can be taken has .*?\\)', said[0]).group(0); given = questions.load_answers(drawn.job)          # where the run stops for it, and the report: the same words
+            for answered in (True, False):
+                ok, text = kept.check(str(drawn.root), '1-2', given, answered=answered); text = '\n'.join(text) if isinstance(text, list) else text
+                assert not ok and 'The number of bars you gave is NOT used for these systems:' in text and f'page 1 system 1 - {why}. It has 4 bars' in text and 'the systems they were given for are not the same' not in text
+            assert kept.check(str(drawn.root), '1-2', given, go=True)[0]
+            f = drawn.root / 'work' / kept.FILE; was_ = json.loads(f.read_text()); was_['places']['counts p1.s0']['at'] = {'p1.s0': dict(was_['shown']['p1.s0'], staves=[[900, 940], [960, 1000]])}; was_['passed_over'] = was_['stopped'] = []; f.write_text(json.dumps(was_))          # given for other staves: that is another reason
+            _, text = kept.check(str(drawn.root), '1-2', given, keep=False); text = text if isinstance(text, str) else '\n'.join(text); assert 'the systems they were given for are not the same' in text and 'The number of bars you gave' not in text
+            (drawn.root / 'work' / kept.FILE).unlink()
+            now_ = json.loads((drawn.root / 'work' / 'fused.json').read_text())['systems']; assert f'you said 7 bars, and {why}. It has 4 bars.' in bar_counts.reported(given['counts'], now_)[0]
         elif now[slot] != was[slot]:
             assert slot == 'p2.s1' and said[0].startswith(at(slot) + f'it has {now[slot]} bars now and had {was[slot]}') and '-> 5 (not used' not in told
         else:

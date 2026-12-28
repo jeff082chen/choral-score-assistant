@@ -1298,6 +1298,9 @@ def mended(a, work, without=()):
     if given:
         done = bar_counts.put_in(res['systems'], bar_counts.wanted(dict(counts=given), work, here), [(taken, f['systems'], one) for taken, f, _, one in steps])
         here.update({places.slot(s): places.shape(s, next(h[places.slot(s)] for _, _, h, _ in steps if places.slot(s) in h)['read']) for s in res['systems'] if places.slot(s) in done})
+        for s in res['systems']:
+            if s.get('count_read'):
+                here[places.slot(s)]['count_read'] = s['count_read']
         print('systems with the number of bars the user gave:', ', '.join(done) or 'none')
     sy = res['systems']
     with decisions.watch('fermata-image', sy):

@@ -114,10 +114,18 @@ def came_to(before, systems, given, new):
         n, now, was = given[k], s['ncol'], had[k]; name = f'page {s["page"]} system {nth}'; more = now - was; renumbered |= bool(more)
         after = '' if s is systems[-1] else f'. Every bar after it is counted {abs(more)} {"higher" if more > 0 else "lower"} from now on' if more else ', and the bars after it keep their numbers'
         if n != now:
-            out.append(f'{name}: {UNUSED}no reading that can be taken has {bars(n)} there{counted(s.get("count_read") or {})}. ' + (f'It has {bars(now)} again, as read; before this answer it had {was}' if more else f'It stays at {bars(now)}') + after)
+            out.append(f'{name}: {UNUSED}{none_has(n, s.get("count_read"))}. ' + (f'It has {bars(now)} again, as read; before this answer it had {was}' if more else f'It stays at {bars(now)}') + after)
         elif more or anew(s):
             out.append((f'{name}:' + (f' it has {bars(now)} now and had {was}{after}.' if more else '') + anew(s)).rstrip('.'))
     return out + (['all of this answer was read by the numbers of the bars as they were; the next one goes by the new list in questions.md'] if renumbered else [])
+
+
+NONE_HAS = 'no reading that can be taken has '
+
+
+def none_has(n, read):
+    """why a number of bars is not used, in the same words in the reply, where the run stops for it, and in the report. read: count_read of the system, or None"""
+    return f'{NONE_HAS}{bars(n)} there{counted(read or {})}'
 
 
 def counted(read):
@@ -145,7 +153,7 @@ def reported(counts, systems, check=()):
         seen[s['page']] = nth = seen.get(s['page'], 0) + 1; n = counts.get(places.slot(s))
         if n is not None:
             out.append(f'- page {s["page"]} system {nth}: ' + (f'{bars(n)}.{anew(s)}{doubted(no[s_], check)} "page {s["page"]} system {nth} has as many bars as read" takes it back.' if n == s['ncol'] else
-                       f'you said {bars(n)}, and no reading of the page has that many there. It stays at {s["ncol"]}.'))
+                       f'you said {bars(n)}, and {none_has(n, s.get("count_read"))}. It has {bars(s["ncol"])}.'))
     return out
 
 
