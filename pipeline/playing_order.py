@@ -253,8 +253,8 @@ def take(said, systems, out):
         if number(a) > number(b):
             bad.append(f'{what}: bar {number(b)} comes before bar {number(a)}'); return ' '
         if g['n'] and re.search('(?i)last|最後', g['n']) and re.search(r'(?i)\d|first|second|third|fourth|[、,，和&]|\band\b', g['n']):
-            bad.append(f'{what}: "the last time" is taken only by itself, not together with other times. Say every one by its number, the last one too: '
-                       f'for bars that are played 3 times "{" + ".join(vs)} sings bar{f"s {number(a)}-{number(b)}" if a != b else f" {number(a)}"} only the 1st and 3rd time"'); return ' '
+            bad.append(f'{what}: "the last time" is taken only by itself, not together with other times. Say every one by its number, the last one too '
+                       '(where they are played 3 times: the 1st and 3rd time)'); return ' '
         n = None if g['all'] else 'last' if re.search('(?i)last|最後', g['n']) else \
             sorted({_NTHS.get(x.lower()) or _ZH.get(x) or int(x) for x in re.findall(r'(?i)\d+|first|second|third|fourth|[一二兩三四五六七八九十]', g['n'])})
         if n not in (None, 'last') and not 1 <= n[0] <= n[-1] <= MOST_TIMES:
@@ -302,7 +302,7 @@ def not_applied(systems, order, kind, x):
     else:
         played = bar_order(bars, said)
         no = not_done(played, one) if kind == 'jumps' else resting(played, one, x['voices'])[1] if x['times'] else []
-    more = '. If they are repeated, say that with it in one answer: "repeat A-B xN", with A and B the first and the last bar of the repeat, N how often it is played' if no and kind == 'only' else ''
+    more = '. If they are repeated, say that with it in one answer: repeat A-B xN, with A and B the first and the last bar of the repeat, N how often it is played' if no and kind == 'only' else ''
     return no[0] + more if no else None
 
 
@@ -476,7 +476,7 @@ def goes_back_to(bars, i):
 def no_ending(bars, a, b):
     """why bars a to b cannot be the first ending the user says they are; None where they can"""
     if not bars[b]['repeat_end']:
-        return f'no repeat ends with bar {b + 1} ("repeat A-{b + 1} x2" says so, with A its first bar)'
+        return f'no repeat ends with bar {b + 1} (repeat A-{b + 1} x2 says so, with A its first bar)'
     if any(x['repeat_end'] for x in bars[a:b]):
         return 'another repeat ends inside them'
     if a <= goes_back_to(bars, b):

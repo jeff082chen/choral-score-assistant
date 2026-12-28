@@ -16,9 +16,9 @@ def said(drawn, capsys, *lines):  # noqa: F811
 
 
 REFUSED = {
-    'bars 3-4 are the first ending': 'no repeat ends with bar 4 ("repeat A-4 x2" says so, with A its first bar)',
+    'bars 3-4 are the first ending': 'no repeat ends with bar 4 (repeat A-4 x2 says so, with A its first bar)',
     'bars 3-4 are no first ending': 'no repeat ends with bar 4, so it has no first ending',
-    'S sings bars 3-4 only the 2nd time': 'these bars are played 1 time; the voices sing them each time. If they are repeated, say that with it in one answer: "repeat A-B xN"',
+    'S sings bars 3-4 only the 2nd time': 'these bars are played 1 time; the voices sing them each time. If they are repeated, say that with it in one answer: repeat A-B xN',
     'X sings bars 3-4 only the last time': 'there is no voice X (voices: S, T)',
 }
 

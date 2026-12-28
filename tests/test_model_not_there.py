@@ -92,4 +92,4 @@ def test_what_was_left_out_and_counts_as_nothing_said_is_no_error(say, server):
 
 def test_the_forms_it_names_are_shown_and_need_no_model():
     assert set(answer.AS_IT_STANDS) <= set(SHOWN)           # tried one by one, without the model, in test_forms_take_effect.py
-    assert all(f'"{x}"' in answer.not_read('x', 'y', False) for x in answer.AS_IT_STANDS)
+    assert all(x in answer.not_read('x', 'y', False) for x in answer.AS_IT_STANDS)

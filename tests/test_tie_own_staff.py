@@ -132,3 +132,9 @@ def test_the_staves_are_counted_among_those_of_the_voice():
 def test_a_staff_a_voice_moves_to_inside_a_system_counts():
     got = rows([V('S'), V('A', changes=[dict(col=0, onset='2', role='voice', voices=['S', 'A'])])], names=['S', 'A'])
     assert sorted(got['S'][0]) == [(0, 2), (0, 2), (1, 2)] and got['A'][0] == [(0, 1)] * 2
+
+
+def test_a_tie_an_answer_gave_and_that_finds_no_partner_keeps_its_note_in_a_single_line():
+    """what the page gives is left out there (late=False, tied-note-no-line); what the user said is not"""
+    of = lambda said: export.flatten([dict(L=F(4))], [0], [[dict(onset=F(on), dur=F(1), fermata=False, notes=[(60, True)], staff=0, tied={60} if said else set()) for on in (0, 2)]], late=False)[0]
+    assert of(False) == [(2, 1, 60)] and of(True) == [(0, 1, 60), (2, 1, 60)]
