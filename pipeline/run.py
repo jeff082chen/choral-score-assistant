@@ -699,6 +699,12 @@ def read_again_said(tried):
     return L + [f'- page {x["page"]} system {x["system"] + 1} could not be read again ({x["why"]}): its bars stay as they were.' for x in tried if x['why']]
 
 
+def guide_missing(out):
+    """the lyric guide's pages or lines that could not be drawn (guide.py), as a section of the report"""
+    p = os.path.join(out, 'work', 'guide.json'); x = json.load(open(p)).get('not_drawn') if os.path.exists(p) else None
+    return ['', '## Pages of the lyric guide that could not be drawn', '', 'The words themselves are all in out/lyrics_guide.md.', ''] + [f'- {t}' for t in x] if x else []
+
+
 def report(out, text=None):
     answers, unread = questions.read_answers(os.path.join(out, 'job.json')); answers, left_out = places.in_force(answers, os.path.join(out, 'work'))
     fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), answers)
@@ -742,7 +748,7 @@ def report(out, text=None):
         L += [f'- page {m["page"]}: {said_missing(m)}' for m in miss]
         for m in miss:
             print(f'page {m["page"]}: {said_missing(m)}')
-    L += read_again_said(fused.get('read_again') or [])
+    L += read_again_said(fused.get('read_again') or []) + guide_missing(out)
     part = {p: n for p, n in (exp.get('bars_read') or {}).items() if n['both'] < n['bars']}
     if part:
         L += ['', '## Bars both engines read, by page (pages where that is not every bar; the others have nothing to be checked against)', '',
