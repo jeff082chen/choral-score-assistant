@@ -60,22 +60,22 @@ def cut_off(systems, ns=None):
 
 def _sung(fused, voices, ns=(), without=()):
     """{voice: [(start, end, pitch)]} in the order the bars are printed, each once (but for the bars `without`), the accompaniment by its name; and
-    of the bars ns the notes that begin behind the end of their own bar, by where they sound: {(voice, bar, beat, note): the bar they are of}"""
+    of the bars ns the notes that begin behind the end of their own bar, by where they sound: {(voice, bar, beat, note): the bar they are of}. The beats a note begins at are those it is written at (export.beat_of)"""
     import export
     bars, per, _, acc = export.build(fused, voices, None); starts, t = [], F(0)
     every = [i for i in range(len(bars)) if i + 1 not in without]
     for i in every:
         starts.append(t); t += bars[i]['L']
     keys = [b.get('key') for b in bars]
-    lay = {**{v: export.sung(bars, every, ev)[0] for v, ev in per.items()}, **{k: export.flatten(bars, every, ev)[0] for k, ev in acc.items()}}
+    beats = export.as_written(bars, every, {**per, **acc}); lay = {**{v: export.sung(bars, every, ev)[0] for v, ev in per.items()}, **{k: export.flatten(bars, every, ev)[0] for k, ev in acc.items()}}
 
     def at(x):
         i = max((i for i, s in enumerate(starts) if s <= x), default=0); return every[i] + 1, x - starts[i]
 
     def last(x):            # the bar a note ends in, and where: the end of a bar is of that bar, not of the next
         i = max((i for i, s in enumerate(starts) if s < x), default=0); return every[i] + 1, x - starts[i]
-    behind = {(v, *at(x), export.sounding(p, keys[at(x)[0] - 1])): n for v, ev in {**per, **acc}.items() for n in ns for e in ev[n - 1] if e['onset'] >= bars[n - 1]['L'] for x in [starts[n - 1] + e['onset']] for p, _ in e['notes']}
-    return {v: collections.Counter((*at(s), *last(s + d), export.sounding(p, keys[at(s)[0] - 1])) for s, d, p in notes) for v, notes in lay.items()}, behind
+    behind = {(v, *at(x), export.sounding(p, keys[at(x)[0] - 1])): n for v, ev in {**per, **acc}.items() for n in ns for e in ev[n - 1] if export.beat_of(e) >= bars[n - 1]['L'] for x in [starts[n - 1] + export.beat_of(e)] for p, _ in e['notes']}
+    return {v: collections.Counter((*at(w), *last(s + d), export.sounding(p, keys[at(w)[0] - 1])) for s, d, p in notes for w in [beats.get((v, s, p), s)]) for v, notes in lay.items()}, behind
 
 
 def _lengths_read(fused):
