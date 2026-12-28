@@ -556,6 +556,10 @@ def bar_changes(said, fused, voices, out):
         old = None
         if of:
             hit = [p for p, _ in mine if p and list(p[:2]) == of[0][:2] and of[0][2] in (None, p[2])]
+            if len(hit) > 1 and all(p == hit[0] for p in hit):       # one pitch, read twice: neither of the two can be named; the line that says the moment anew can
+                new = [note_edits.nearest(p, hit[0]) if p[2] is None else p for p in ps]; rest = list({json.dumps(p): p for p, _ in mine if p and p != hit[0]}.values()); whole = [*(new if op == 'set' else [] if op == 'drop' else [hit[0]]), *rest]
+                return refused(f'{at}: the program has {name(hit[0])} of {u} {len(hit)} times there, so it is not certain which one is meant. Say what {u} has there, each note once, as "bar {n} beat {note_edits.quarters(on + 1)} {u} '
+                               + (f'set {" ".join(map(name, whole))}"' if whole else 'drop"') + ('' if op in ('set', 'drop') else ', and give this line again behind it'))
             if len(hit) != 1:
                 return refused(f'{at}: {u} has {"no" if not hit else "more than one"} {name(of[0])}. {read}. Name a note as it is read, with its octave as it sounds')
             old = list(hit[0])

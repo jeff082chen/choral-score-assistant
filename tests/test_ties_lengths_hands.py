@@ -402,3 +402,18 @@ def test_the_other_hand_with_the_same_note_is_no_second_one():
 
 def test_notes_read_apart_are_still_told_after_the_lengths_were_given():
     p = piece(([[N(0, 1, 'C5'), N(0, 1, 'E5'), N(1, 3, 'D5'), N(1, 3, 'F5')]], ['A'])); told, bad, out = say(p, 'bar 1 A lengths 2 2', 'bar 1 note 2 A set F5'); assert not bad and 'the program had 2 separate notes there, F5 (2 quarter notes) and D5 (2 quarter notes): F5 (2 quarter notes) stays as read' in told[1]
+
+
+@pytest.mark.parametrize('line, way, then', [('bar 1 note 1 A change D5 to F5', 'set F5 A4', [69, 77]), ('bar 1 note 1 A change D5 to E', 'set E5 A4', [69, 76]), ('bar 1 note 1 A drop D5', 'set A4', [69]), ('bar 1 note 1 A D5 len 1', 'set D5 A4', [69, 74]),
+                                             ('bar 1 note 1 A tie D5', 'set D5 A4', [69, 74])])
+def test_one_of_two_notes_of_the_same_pitch_cannot_be_named(line, way, then):
+    """the line in the reply says the moment anew; copied, it is taken, and what needed one note goes on behind it"""
+    p = piece(([[N(0, 2, 'D5'), N(0, 2, 'D5', 'A4'), N(2, 2, 'D5')]], ['A'])); told, bad, out = say(p, line)
+    assert not told and not out.get('notes') and 'has D5 of A 2 times there' in bad[0]; copy_ = bad[0].split('"')[1]; assert copy_ == f'bar 1 beat 1 A {way}'
+    more = ('len' in line or 'tie' in line); assert ('give this line again behind it' in bad[0]) == more; told, bad, out = say(p, *([copy_, line] if more else [copy_])); assert not bad and len(told) == 1 + more
+    assert sorted(q for a, _, q in heard(p, out)[0]['A'] if a == 0) == then
+
+
+def test_a_note_read_twice_alone_is_dropped_by_its_moment():
+    p = piece(([[N(0, 2, 'D5'), N(0, 2, 'D5'), N(2, 2, 'E5')]], ['A'])); bad = say(p, 'bar 1 note 1 A drop D5')[1]; copy_ = bad[0].split('"')[1]; assert copy_ == 'bar 1 beat 1 A drop'
+    told, bad, out = say(p, copy_); assert not bad and [q for a, _, q in heard(p, out)[0]['A']] == [76]

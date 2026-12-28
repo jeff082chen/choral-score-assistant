@@ -88,7 +88,7 @@ def several_told(before, after):
         return []
     say = lambda ps, d: f'{" ".join(name(p) if p else "a note without pitch" for p in ps)} ({quarters(d)} quarter note{"s" * (d != 1)})'
     was = [(tuple(p) if p else p, d) for ps, d in before for p in ps]; now = [(tuple(p) if p else p, d) for ps, d in after for p in ps]
-    stay = [x for x in dict.fromkeys(now) if x in was]; new = [x for x in dict.fromkeys(now) if x not in was]
+    stay = [x for x in now if x in was]; new = [x for x in now if x not in was]
     return [f'the program had {len(before)} separate notes there, {" and ".join(say(*x) for x in before)}: ' + '; '.join(
         [' and '.join(say([p], d) for p, d in stay) + (' stay' if len(stay) > 1 else ' stays') + ' as read' if stay else 'none of them stays'] + ([' and '.join(say([p], d) for p, d in new) + ' written there'] if new else []))]
 

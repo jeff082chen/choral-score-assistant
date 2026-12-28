@@ -84,3 +84,9 @@ def test_ties_and_marks_in_what_one_voice_has():
     assert c(edit('set', D, C), of_voice(E, 1, True), of_voice(C, 2)) == [([m(D)], [True], {m(D)}, 1), ([m(C)], [False], set(), 2)]
     assert c(edit('set', C, D), of_voice(E, 1), of_voice(C, 2, True)) == [([m(D)], [False], {m(D)}, 1), ([m(C)], [True], set(), 2)]
     assert c(edit('add', C, G), of_voice(E, 1), of_voice(C, 2)) == [([m(E)], [False], set(), 1), ([m(G), m(C)], [False, False], {m(G)}, 2)]
+
+
+def test_the_same_note_read_twice_is_told_as_two():
+    one = ([['C', 0, 5]], F(1)); more = ([['E', 0, 5]], F(1)); f = note_edits.several_told
+    assert f([one, one], [one, one, more]) == ['the program had 2 separate notes there, C5 (1 quarter note) and C5 (1 quarter note): C5 (1 quarter note) and C5 (1 quarter note) stay as read; E5 (1 quarter note) written there']
+    assert f([one, one], [one])[0].endswith(': C5 (1 quarter note) stays as read') and f([one], [more]) == []
