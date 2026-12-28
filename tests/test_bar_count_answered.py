@@ -108,9 +108,22 @@ def test_as_many_bars_as_read_leaves_it_as_it_is(monkeypatch):
 
 
 def test_the_report_names_what_is_not_sure():
-    check = [dict(bar=n) for n in (1, 6, 6, 7, 9)]; one, two = B.reported({'p1.s1': 3, 'p2.s0': 5}, [*PIECE[:1], dict(PIECE[1], count_from='audiveris'), dict(PIECE[2], count_from='image:barlines')], check)
-    assert 'The length of bars 6-7 is not sure (see "Bar lengths to check"): if it is wrong on the page, say how long it is, as "bar 6 is 3 beats long".' in one and B.IMAGE not in one
-    assert B.IMAGE in two and 'The length of bar 9 is' in two and 'not sure' not in B.reported({'p1.s1': 3}, PIECE, [dict(bar=1)])[0]
+    check = [dict(bar=n) for n in (1, 6, 6, 7, 9)]; one, two = B.reported({'p1.s1': 3, 'p2.s0': 5}, [*PIECE[:1], dict(PIECE[1], count_from='audiveris'), dict(PIECE[2], count_from='image:barlines', count_anew=True)], check)
+    assert 'The length of bars 6-7 is not sure (see "Bar lengths to check"): if it is wrong on the page, say how long it is, as "bar 6 is 3 beats long".' in one and 'Audiveris' not in one and 'listen' not in one          # as it was read: nothing was taken anew
+    assert B.FROM['image:barlines'] in two and 'The length of bar 9 is' in two and 'not sure' not in B.reported({'p1.s1': 3}, PIECE, [dict(bar=1)])[0]
+
+
+@pytest.mark.parametrize('whose,words', [('audiveris', 'as Audiveris read it now'), ('homr', 'as homr read it now'), ('image:barlines', 'at the bar lines counted in the picture now')])
+def test_a_system_read_anew_says_from_whom(whose, words):
+    ss = [*PIECE[:1], dict(PIECE[1], count_from=whose, count_anew=True), PIECE[2]]; line, = B.reported({'p1.s1': 3}, ss); told = B.whose(ss, {'p1.s1', 'p2.s0'})
+    assert line.startswith('- page 1 system 2: 3 bars. ') and words in line and 'every bar of this system were taken anew: please listen to it once with the page before you. "page 1 system 2 has as many' in line
+    assert len(told) == 1 and told[0].startswith('page 1 system 2: ') and words in told[0] and 'please listen' in told[0] and B.whose(ss, {'p2.s0'}) == []
+
+
+def test_only_what_was_read_otherwise_is_marked():
+    e = lambda p: [dict(status='one', events=[dict(pitches=[p])])]; s = lambda p, n=1: dict(system(1, 1, n, 300), count_from='homr', staves=[dict(top=300, bottom=340, bars=e(p) * n)])
+    for new, n, marked in ((s('C'), 1, False), (s('D'), 1, True), (s('C', 2), 2, True)):
+        ss = [s('C')]; B.put_in(ss, {'p1.s1': n}, [({}, [copy.deepcopy(new)], None)]); assert ss[0].get('count_anew', False) is marked
 
 
 def test_how_a_page_is_taken():
@@ -194,8 +207,20 @@ def test_through_answer_py(tmp_path, monkeypatch, capsys):
         for name, d in (('job.json', dict(pdf='x.pdf', work='work')), ('work/fused.json', dict(systems=ss)), ('work/voices.json', voices), *([('answers.json', first)] if first is not None else [])):
             (tmp_path / name).write_text(json.dumps(d))
         monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), said]); answer.main(); return json.loads((tmp_path / 'answers.json').read_text()), capsys.readouterr().out
+    asked = []; fused_so = dict(systems=[ss[0], dict(ss[1], ncol=5, count_from='homr', count_anew=True), ss[2]])          # there are no engine readings here to fuse again
+    monkeypatch.setattr(answer, 'put_together', lambda job, work, ahead, how, given: asked.append(given) or fused_so)
     a, out = run('page 1 system 2 has 5 bars\\nbar 9 is 3 beats long'.replace('\\n', '\n'), {})
     assert a['counts'] == {'p1.s1': 5} and a['lengths'] == {'p2.s0.b1': 3} and not a['confirmed'] and not a['unclear'] and 'page 1 system 2, number of bars: as read -> 5' in out and 'Every bar after it is counted 2 higher' in out and 'is not worked out here' in out
+    assert 'as homr read it now' not in out.replace(B.FROM['homr'], '', 1) and out.count('page 1 system 2: ' + B.FROM['homr']) == 1          # once, and with a length in the same answer too
+    a, out = run('page 1 system 2 has 5 bars', {}); assert B.FROM['homr'] in out and 'is not worked out here' not in out and asked[-1] == 'the number of bars'
+    n = len(asked); a, out = run('page 1 system 2 has as many bars as read', dict(counts={'p1.s1': 5})); assert len(asked) == n and 'taken anew' not in out
+    a, out = run('page 1 system 2 has 5 bars', dict(counts={'p1.s1': 5})); assert len(asked) == n and 'taken anew' not in out          # said before: nothing new
+    a, out = run('page 1 system 2 has as many bars as read\nbar 10 is 3 beats long', dict(counts={'p1.s1': 5})); assert a['lengths'] and len(asked) == n and 'is not worked out here' in out          # taken back: nothing to say of it
+    now = lambda new, old: answer.done_now('job.json', str(tmp_path / 'work'), dict(systems=ss), voices, new, old); n = len(asked)
+    told, = now(dict(counts={'p1.s1': 5}, joins=[['p1.st0', 'p1.st1']]), {}); assert told.startswith('whose reading the systems are taken from') and len(asked) == n
+    assert now(dict(joins=[['p1.st0', 'p1.st1']]), {}) == [] and now(dict(counts={'p1.s1': 5}, joins=[['p1.st0', 'p1.st1']]), dict(joins=[['p1.st0', 'p1.st1']])) == B.whose(fused_so['systems'], {'p1.s1'})
+    for also in (dict(notes={'p2.s0.b0@1': [dict(staff=0, op='drop')]}), dict(order=dict(left_out=[{'from': 'p2.s0.b0', 'to': 'p2.s0.b1'}]))):          # what else the answer says of bars is not lost sight of
+        told = now(dict(also, counts={'p1.s1': 5}), {}); assert len(told) == 2 and told[0].startswith('page 1 system 2: ') and 'is not worked out here' in told[1]
     monkeypatch.setattr(answer, 'done_now', lambda *a: [])          # there are no engine readings here to fuse again
     a, out = run('page 1 system 2 has 5 bars\nbar 6 is 3 beats long', {}); assert not a.get('counts') and a['lengths'] and 'NOT APPLIED: page 1 system 2 has 5 bars: answers of yours name bars' in out
     a, out = run('page 1 system 2 has 5 bars\nbar 6 is as long as read'); assert a['counts'] == {'p1.s1': 5} and not a.get('lengths')

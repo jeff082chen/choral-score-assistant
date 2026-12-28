@@ -13,6 +13,7 @@ Another count in one system must change no other. A page that was read twice by 
 well its bars agree, and a system cut otherwise would change that choice for the whole page. So the choice is made without the answer, and the
 systems the user spoke of are then put in (put_in): where both readings of Audiveris have that many bars, from the one its page was taken from."""
 import re
+import bars as BAR
 import breves, decisions, places, playing_order
 
 MOST = 40
@@ -89,7 +90,23 @@ def changed(before, after, systems):
     return out
 
 
-IMAGE = '; neither reading program had that many, so the notes were put between the bar lines counted in the picture: please look at them'
+FROM = {'audiveris': 'It is divided into bars as Audiveris read it now', 'homr': 'It is divided into bars as homr read it now',
+        'image:barlines': 'Neither reading program had that many, so it is divided at the bar lines counted in the picture now'}
+
+
+def anew(s):
+    """whose bars a system has that was read otherwise before the user gave the number of its bars, and what to do about it, in words; '' for another"""
+    return f' {FROM[s["count_from"]]}, and the notes of every bar of this system were taken anew: please listen to it once with the page before you.' if s.get('count_anew') else ''
+
+
+def whose(systems, counts):
+    """the same for the reply, of the systems at these places"""
+    seen, out = {}, []
+    for s in systems:
+        seen[s['page']] = nth = seen.get(s['page'], 0) + 1
+        if places.slot(s) in counts and anew(s):
+            out.append(f'page {s["page"]} system {nth}:{anew(s)}'.rstrip('.'))
+    return out
 
 
 def doubted(ns, check):
@@ -104,7 +121,7 @@ def reported(counts, systems, check=()):
     for s_, s in enumerate(systems):
         seen[s['page']] = nth = seen.get(s['page'], 0) + 1; n = counts.get(places.slot(s))
         if n is not None:
-            out.append(f'- page {s["page"]} system {nth}: ' + (f'{bars(n)}{IMAGE if s.get("count_from") == WHOSE[2] else ""}.{doubted(no[s_], check)} "page {s["page"]} system {nth} has as many bars as read" takes it back.' if n == s['ncol'] else
+            out.append(f'- page {s["page"]} system {nth}: ' + (f'{bars(n)}.{anew(s)}{doubted(no[s_], check)} "page {s["page"]} system {nth} has as many bars as read" takes it back.' if n == s['ncol'] else
                        f'you said {bars(n)}, and no reading of the page has that many there. It stays at {s["ncol"]}.'))
     return out
 
@@ -140,8 +157,8 @@ def put_in(systems, counts, steps):
     reading, in the order they were merged, ({page: whether merge took it whole, 'main' or 'alt', or None: bar by bar}, the systems as fused with
     the user's numbers, how two of one system become one: a function of both, bar by bar as in that merge). A system whose number of
     bars is Audiveris's own goes before one with homr's, and that before one cut at the lines of the image (count_from); among those alike it is
-    taken as merge took the page. -> the places done"""
-    done = []; tops = lambda s: [st['top'] for st in s['staves']]
+    taken as merge took the page. One that is not as it was read without the answer is marked (count_anew), for the reply and the report. -> the places done"""
+    done = []; read = lambda s: [[BAR.adopted(b) for b in st['bars']] for st in s['staves']]; tops = lambda s: [st['top'] for st in s['staves']]
     for i, s in enumerate(systems):
         slot = places.slot(s); have = None
         of = [(taken.get(s['page']), next((x for x in fused if places.slot(x) == slot and x['ncol'] == counts[slot] and tops(x) == tops(s)), None), merged) for taken, fused, merged in steps] if slot in counts else []
@@ -152,5 +169,7 @@ def put_in(systems, counts, steps):
         if have:
             if have['ncol'] != s['ncol']:
                 decisions.note(have, 'count-answered', 'ncol', s['ncol'], have['ncol'], ('answers',))
+            if read(have) != read(s):
+                have['count_anew'] = True
             systems[i] = have; done.append(slot)
     return done

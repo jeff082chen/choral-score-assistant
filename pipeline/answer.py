@@ -830,36 +830,48 @@ def named_now(voices, rows, answers):
     return {n: n in told for n in dict.fromkeys([*voices['voices'], *(n for row in rows for x in row for n in x['voices']), *sorted(on)]) if n in on}
 
 
+def put_together(job, work, ahead, how, given):
+    """the piece fused again with the answers as they are now stored -> its fused.json as BAR.rules gives it. given: what of the answer asks for it, in
+    words; ahead, how: see done_now"""
+    import contextlib, io, tempfile
+    import fuse
+    print(f'The piece is put together again with {given} you gave; for a long score this can take some minutes ...', flush=True)
+    was = sys.argv
+    with tempfile.TemporaryDirectory(dir=work) as d:
+        try:
+            sys.argv = [fuse.__file__, job, '--ahead', d, *how]
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                fuse.main()
+        finally:
+            sys.argv = was
+        fused = BAR.rules(d)
+        if ahead:
+            with open(os.path.join(d, 'said.txt'), 'w') as f:
+                f.write(said.getvalue())
+            os.makedirs(ahead)
+            for x in os.listdir(d):
+                os.replace(os.path.join(d, x), os.path.join(ahead, x))
+    return fused
+
+
 def done_now(job, work, fused, voices, answers, earlier, ahead=None, how=()):
     """for the reply, before the run goes on: what this answer makes of the bars it gives a length to or writes a note in, read off the piece put together
-    with the answers as they are now stored (fused again where a length is new); in the bar numbers the answer was given in -> sentences
+    with the answers as they are now stored (fused again where a length is new); in the bar numbers the answer was given in. And whose reading a system
+    has its bars from that the user gave another number of bars -> sentences
     ahead: a folder that fusion is left in, for the step of run.py that follows (run.taken_ahead); how: the options that step runs fuse.py with"""
-    import contextlib, io, tempfile
-    import export, fuse
+    import export
     fused = playing_order.with_rests(dict(fused, systems=[dict(s) for s in fused['systems']]), earlier); slots = playing_order.slots(fused['systems']); new = lambda kind: {k for k, v in (answers.get(kind) or {}).items() if v != (earlier.get(kind) or {}).get(k)}
-    lengths, notes = new('lengths'), {k.partition('@')[0] for k in new('notes')}
+    lengths, counts, notes = new('lengths'), new('counts'), {k.partition('@')[0] for k in new('notes')}
     gone = leave_out.numbers(answers.get('order'), slots); gone = gone if gone - leave_out.numbers(earlier.get('order'), slots) else set()
-    if not lengths and not notes and not gone:
+    if not lengths and not notes and not gone and not counts:
         return []
-    if any(answers.get(k) != earlier.get(k) and (answers.get(k) or earlier.get(k)) for k in ('counts', 'joins', 'cuts')):          # the piece of now and the one to come do not have the same bars
-        return ['what this makes of the notes in the bars you named is not worked out here, for the systems or their bars are counted anew with this answer: see report.md after the next run']
+    changed = [k for k in ('counts', 'joins', 'cuts') if answers.get(k) != earlier.get(k) and (answers.get(k) or earlier.get(k))]
+    if changed:          # the piece of now and the one to come do not have the same bars
+        told = [] if not counts else bar_counts.whose(put_together(job, work, ahead, how, 'the number of bars')['systems'], counts) if changed == ['counts'] else [
+            'whose reading the systems are taken from that you gave the number of bars of is not worked out here, for this answer also puts systems together or apart: see report.md after the next run']
+        return told if not lengths and not notes and not gone else told + ['what this makes of the notes in the bars you named is not worked out here, for the systems or their bars are counted anew with this answer: see report.md after the next run']
     if lengths:
-        print('The piece is put together again with the length you gave; for a long score this can take some minutes ...', flush=True)
-        was = sys.argv
-        with tempfile.TemporaryDirectory(dir=work) as d:
-            try:
-                sys.argv = [fuse.__file__, job, '--ahead', d, *how]
-                with contextlib.redirect_stdout(io.StringIO()) as said:
-                    fuse.main()
-            finally:
-                sys.argv = was
-            fused = playing_order.with_rests(BAR.rules(d), earlier)
-            if ahead:
-                with open(os.path.join(d, 'said.txt'), 'w') as f:
-                    f.write(said.getvalue())
-                os.makedirs(ahead)
-                for x in os.listdir(d):
-                    os.replace(os.path.join(d, x), os.path.join(ahead, x))
+        fused = playing_order.with_rests(put_together(job, work, ahead, how, 'the length'), earlier)
     voices = dict(voices, systems=[dict(v, staves=[{k: x for k, x in r.items() if k not in as_read.BY_BAR} for r in v['staves']]) for v in voices['systems']])
     # the crossings (swaps) go with the notes as in voices.py. They say which line a note goes to; they would matter here only where they changed
     # whether a written note finds a free line, and no such bar is known (none in 34519 made at random)
