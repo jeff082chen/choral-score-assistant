@@ -110,6 +110,25 @@ def test_what_is_taken_is_done(drawn, capsys, shown):
     after = drawn.files(); assert after and after != before, told
 
 
+@pytest.mark.parametrize('line', ['page 1 system 1 has 7 bars', '第 1 頁第 1 系統有 7 小節', 'page 1 system 1 has 7 bars\npage 2 system 2 has 5 bars', 'page 2 system 2 has 5 bars', 'page 1 system 1 has 7 bars\npage 1 systems 1+2 are one system'])
+def test_what_the_reply_says_of_a_number_of_bars_is_what_comes_of_it(drawn, capsys, line):
+    (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); fused = lambda: {places.slot(s): s['ncol'] for s in json.loads((drawn.root / 'work' / 'fused.json').read_text())['systems']}
+    was = fused(); capsys.readouterr(); drawn.step(answer.main, line); told = capsys.readouterr().out; drawn.read(); now = fused(); at = lambda slot: 'page {} system {}: '.format(slot[1], int(slot[-1]) + 1)
+    assert not re.search(r'\d bars?, not \d', told)
+    if 'are one system' in line:
+        assert 'is not worked out here' in told and 'is counted' not in told and 'NOT USED' not in told; return
+    for slot in was:
+        said = [x.strip() for x in told.split('\n') if x.strip().startswith(at(slot)) and 'you say' not in x]
+        if ('page 1' in line or '第 1 頁' in line) and slot == 'p1.s0':
+            assert now[slot] == was[slot] == 4 and said == [at(slot) + 'NOT USED, no reading that can be taken has 7 bars there (Audiveris has none, homr 4, the bar lines counted in the picture 4). It stays at 4 bars, and the bars after it keep their numbers']
+            assert 'page 1 system 1, number of bars: as read -> 7 (not used, see above)' in told
+        elif now[slot] != was[slot]:
+            assert slot == 'p2.s1' and said[0].startswith(at(slot) + f'it has {now[slot]} bars now and had {was[slot]}') and '-> 5 (not used' not in told
+        else:
+            assert said == []
+    assert ('is counted' in told) is False and ('the next one goes by the new list' in told) is (now != was)
+
+
 def by_place(line):
     """the bars of a line named by page, system and bar of the system (four bars in a system, two systems on a page)"""
     en = lambda n: f'page {(n - 1) // 8 + 1} system {(n - 1) % 8 // 4 + 1} bar {(n - 1) % 4 + 1}'; zh = lambda n: f'第 {(n - 1) // 8 + 1} 頁第 {(n - 1) % 8 // 4 + 1} 系統第 {(n - 1) % 4 + 1} 小節'
