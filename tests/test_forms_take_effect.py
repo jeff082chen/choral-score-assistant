@@ -1,9 +1,9 @@
 """Every form of an answer that the page of questions and the instructions show does what it says: handed in on a drawn piece, without the model, the reply says something
 changes, the steps after it can read all of what is kept, and the files that sound are other files than without it. (`S sings bars 7-9 only the last time` was
 taken, the reply said so, and the files stayed as they were: what was kept for it was in no form the later steps read.)"""
-import json, os, re, sys
+import io, json, os, re, sys
 from fractions import Fraction as F
-import cv2, pytest
+import cv2, mido, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(HERE, '..', 'pipeline'); sys.path[:0] = [PIPE, HERE]
 import answer, answer_form, export, fuse, lyric_text, places, playing_order, questions, voices as V  # noqa: E402
 from test_keyboard_braced import word  # noqa: E402
@@ -72,7 +72,9 @@ class Drawn:
                 x = dict(note(ENDS[c] + 30 + 45 * q, (0, c + (p == 2 and k == 3 and c == 3 and q > 1))),        # the last staff: five bars where the one over it has four
                          onset=F(q), clef=['G', 2, 0], key=0, time=(4, 4), repeat=(0, 0), endings=[], staff=1, mlen=F(4))
                 low = ('CDEF'[(c + q) % 4], 0, 4); return dict(x, pitches=[low] if k % 2 else [low, ('GABG'[(c + 2 * q) % 4], 0, 4)], ties=[False] * (2 - k % 2))
-            return {k: dict(events=[ev(k, c, q) for c in range(4) for q in range(4)], clef=['G', 2, 0], kind=None) for k in range(4)}
+            def apart(k, c, q):         # the second beat of bar 9: the two notes of S are read as two of their own
+                e = ev(k, c, q); return [dict(e, pitches=[x], ties=[False]) for x in e['pitches']] if (p, k, c, q) == (2, 0, 0, 1) else [e]
+            return {k: dict(events=[e for c in range(4) for q in range(4) for e in apart(k, c, q)], clef=['G', 2, 0], kind=None) for k in range(4)}
         for name, f in (('read_homr', read), ('read_audiveris', lambda *a: {}), ('audiveris_staves', lambda *a: []), ('group_systems', lambda img, st: ([[0, 1], [2, 3]], img))):
             mp.setattr(fuse, name, f)
         mp.setattr(lyric_text, 'read', lambda *a, **k: {}); mp.setattr(V, 'ocr_words', lambda *a, **k: [word('la', t + 58, x) for t in TOPS for x in (200, 300, 400, 600)])
@@ -116,6 +118,26 @@ def test_what_is_taken_is_done(drawn, capsys, shown):
     assert 'NOT ' not in told and 'nothing' not in told.split('What this answer changes')[1].split('\n')[1], told
     assert questions.read_answers(drawn.job)[1] == []                                  # every later step reads it through this
     after = drawn.files(); assert after and after != before, told
+
+
+TWO_THERE = 'the program had 2 separate notes there, B4 (1 quarter note) and D4 (1 quarter note): '
+APART = {'set D4': ('D4 (1 quarter note) stays as read', [62]), 'set F4': ('none of them stays; F4 (1 quarter note) written there', [65]), 'add F4': ('B4 (1 quarter note) and D4 (1 quarter note) stay as read; F4 (1 quarter note) written there', [62, 65, 71]),
+         'change B4 to F4': ('D4 (1 quarter note) stays as read; F4 (1 quarter note) written there', [62, 65]), 'drop B4': ('D4 (1 quarter note) stays as read', [62]), 'drop': ('none of them stays', []),
+         '改成 D4': 'set D4', '改成 F4': 'set F4', '加 F4': 'add F4', '把 B4 改成 F4': 'change B4 to F4', '刪掉 B4': 'drop B4', '刪掉': 'drop'}
+
+
+@pytest.mark.parametrize('what', APART)
+def test_two_notes_read_apart_at_one_moment(drawn, capsys, what):
+    """a note written there is there once, and the reply says how many the program had and which of them stays"""
+    zh = isinstance(APART[what], str); told_, want = APART[APART[what]] if zh else APART[what]; (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); before = drawn.files(); capsys.readouterr()
+    drawn.step(answer.main, f'第 9 小節第 2 個音 S {what}' if zh else f'bar 9 note 2 S {what}'); told = capsys.readouterr().out; assert 'NOT ' not in told and TWO_THERE + told_ in told, told
+    after = drawn.files(); assert {k for k in after if after[k] != before[k]} >= {'S.mid', *(['all.mid'] if len(want) < 3 else [])} and after['T.mid'] == before['T.mid']
+    m = mido.MidiFile(file=io.BytesIO(after['S.mid'])); t = 0; at = []
+    for e in mido.merge_tracks(m.tracks):
+        t += e.time
+        if e.type == 'note_on' and e.velocity and t == (8 * 4 + 1) * m.ticks_per_beat:
+            at.append(e.note)
+    assert sorted(at) == want
 
 
 def by_place(line):

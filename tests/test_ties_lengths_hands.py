@@ -350,7 +350,8 @@ def test_a_change_of_a_voice_leaves_the_ties_of_the_keyboard():
     p = dict(systems=[a[0], b[0]]), dict(voices=['S', 'A'], systems=[a[1], b[1]])
     ties = lambda out: (lambda f, v: (questions.apply_answers([x['staves'] for x in v['systems']], f['systems'], out), {(q, t) for e in export.build(f, v, None)[3]['piano'][0] for q, t in e['notes']})[1])(*copy.deepcopy(p))
     was = ties({}); assert was == {(65, True), (71, True), (48, False), (45, True)}
-    assert ties(say(p, 'bar 2 note 1 S set D5')[2]) == was and ties(say(p, 'bar 2 note 1 left hand set D3')[2]) == {(65, True), (71, True), (48, False), (45, False)} and ties(say(p, 'bar 2 note 1 right hand add D5')[2]) == {(65, True), (71, False), (48, False), (45, True)}
+    assert ties(say(p, 'bar 2 note 1 S set D5')[2]) == was and ties(say(p, 'bar 2 note 1 left hand set D3')[2]) == {(65, True), (71, True), (48, False), (45, False)} and ties(say(p, 'bar 2 note 1 right hand add D5')[2]) == was \
+        and ties(say(p, 'bar 2 note 1 right hand set F4 D5')[2]) == {(65, True), (71, False), (48, False), (45, True)}
 
 
 def test_a_note_tied_to_one_whose_own_tie_leads_nowhere_is_in_the_lines():
@@ -361,3 +362,43 @@ def test_a_note_tied_to_one_whose_own_tie_leads_nowhere_is_in_the_lines():
 def test_the_other_notes_of_a_hand_go_on_as_they_were_read():
     p = piece((ONE, ['S']), ([[N(0, 3, 'E5'), N(3, 1, 'C5', tie=['C5'])], [N(0, 1, 'C5'), N(1, 3, 'E5')], [N(0, 4, 'C5')]], []), ([[N(0, 4, 'C5', tie=['C5'])], [N(0, 4, 'C5', 'A4')], [N(0, 4, 'C3')]], [])); was = heard(p, {})[0]['piano']
     now = heard(p, say(p, 'bar 2 note 1 left hand A4 len 1')[2])[0]['piano']; assert set(was) - set(now) == {(4, 4, 69)} and set(now) - set(was) == {(4, 1, 69)}
+
+
+def test_a_name_with_a_mark():
+    """S' beside S: the name was not read, and every line about one bar with it was passed over"""
+    p = piece((ONE, ["S'"]), (ONE, ['S']))
+    for x in ("bar 1 note 1 S' set A5", "bar 1 note 1 S' change C5 to A5", "第 1 小節第 1 個音 S' 改成 A5"):
+        told, bad, out = say(p, x); now = heard(p, out)[0]; assert told and not bad and (0.0, 1.0, 81) in now["S'"] and (0.0, 1.0, 72) in now['S'], x
+    for x in ("bar 1 note 1 S' len 0.5", "bar 1 S' lengths 2 1 1", "bar 2 note 1 S' drop"):
+        told, bad, out = say(p, x); now = heard(p, out)[0]; assert told and not bad and now["S'"] != now['S'] == heard(p, {})[0]['S'], x
+
+
+def test_a_tie_changes_no_other_note_of_that_moment():
+    """a note read with a tie that leads nowhere, and longer than the bar, stays as it was read"""
+    p = piece(([[N(0, 2, 'C5'), N(0, 6, 'E4', tie=['E4']), N(2, 2, 'C5')], [N(0, 1, 'E4'), N(1, 3, 'F4')]], ['A'])); was = heard(p, {})[0]['A']
+    told, bad, out = say(p, 'bar 1 note 1 A tie C5'); now = heard(p, out)[0]['A']; assert not bad and [n for n in now if n[2] != 72] == [n for n in was if n[2] != 72] and (0.0, 4.0, 72) in now
+    told, bad, out = say(p, 'bar 1 note 1 A C5 len 1'); now = heard(p, out)[0]['A']; assert not bad and [n for n in now if n[2] != 72] == [n for n in was if n[2] != 72]
+
+
+def test_a_tie_to_a_note_that_is_there_twice():
+    p = piece(([[N(0, 4, 'C5')], [N(0, 1, 'C5'), N(0, 2, 'C5'), N(2, 2, 'D5')]], ['A'])); told, bad, out = say(p, 'bar 1 note 1 A tie')
+    assert not told and not out.get('notes') and 'has C5 more than once where the tie ends (bar 2, beat 1)' in bad[0]
+    line = bad[0].split('"')[1]; assert line == 'bar 2 beat 1 A set C5'; told, bad, out = say(p, line, 'bar 1 note 1 A tie'); assert len(told) == 2 and not bad and (0.0, 6.0, 72) in heard(p, out)[0]['A']
+
+
+def test_two_notes_of_one_moment_tied_one_after_the_other():
+    p = piece(([[N(0, 4, 'C5', 'E5')], [N(0, 4, 'C5', 'E5')]], ['A'])); told, bad, out = say(p, 'bar 1 note 1 A tie C5', 'bar 1 note 1 A tie E5'); assert len(told) == 2 and not bad
+    f, v = copy.deepcopy(p); questions.apply_answers([x['staves'] for x in v['systems']], f['systems'], out); e, = export.build(f, v, None)[1]['A'][0]; assert e['tied'] == {72, 76} and {q for q, t in e['notes'] if t} == {72, 76}
+
+
+def test_the_new_note_of_a_chord_does_not_keep_a_tie_that_leads_nowhere():
+    p = piece(([[N(0, 4, 'C5', 'E5', tie=['E5'])], [N(0, 4, 'C5', 'E5')]], ['A'])); told, bad, out = say(p, 'bar 1 note 1 A change E5 to D5'); f, v = copy.deepcopy(p)
+    questions.apply_answers([x['staves'] for x in v['systems']], f['systems'], out); assert {n for e in export.build(f, v, None)[1]['A'][0] for n in e['notes']} == {(72, False), (74, False)} and 'the tie from E5' in told[0]
+
+
+def test_the_other_hand_with_the_same_note_is_no_second_one():
+    p = piece((ONE, ['S']), ([[N(0, 4, 'C4')], [N(0, 4, 'C4')], [N(0, 4, 'C5')]], []), ([[N(0, 4, 'C3')], [N(0, 4, 'C4')], [N(0, 4, 'C3')]], [])); told, bad, out = say(p, 'bar 1 note 1 right hand tie'); assert told and not bad
+
+
+def test_notes_read_apart_are_still_told_after_the_lengths_were_given():
+    p = piece(([[N(0, 1, 'C5'), N(0, 1, 'E5'), N(1, 3, 'D5'), N(1, 3, 'F5')]], ['A'])); told, bad, out = say(p, 'bar 1 A lengths 2 2', 'bar 1 note 2 A set F5'); assert not bad and 'the program had 2 separate notes there, F5 (2 quarter notes) and D5 (2 quarter notes): F5 (2 quarter notes) stays as read' in told[1]

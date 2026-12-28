@@ -81,6 +81,18 @@ def shared_out(new, at):
     return out
 
 
+def several_told(before, after):
+    """for the reply: what became of the notes read apart from each other where one moment of a voice was changed, and [] where there was one only.
+    before, after: [([the notes, as pitches], how long they are written)] of that moment"""
+    if len(before) < 2:
+        return []
+    say = lambda ps, d: f'{" ".join(name(p) if p else "a note without pitch" for p in ps)} ({quarters(d)} quarter note{"s" * (d != 1)})'
+    was = [(tuple(p) if p else p, d) for ps, d in before for p in ps]; now = [(tuple(p) if p else p, d) for ps, d in after for p in ps]
+    stay = [x for x in dict.fromkeys(now) if x in was]; new = [x for x in dict.fromkeys(now) if x not in was]
+    return [f'the program had {len(before)} separate notes there, {" and ".join(say(*x) for x in before)}: ' + '; '.join(
+        [' and '.join(say([p], d) for p, d in stay) + (' stay' if len(stay) > 1 else ' stays') + ' as read' if stay else 'none of them stays'] + ([' and '.join(say([p], d) for p, d in new) + ' written there'] if new else []))]
+
+
 def timed(group, at, dur):
     """a note (and what sounds with it) moved to a moment and given a length, with the grace notes that take their time from its beginning (export.sounded)"""
     small = sorted((e for e in group if e['grace']), key=lambda e: e['onset']); step = min(F(1, 8), dur / (2 * len(small))) if small else F(0)
@@ -126,7 +138,7 @@ def change(events, x, inserted=()):
         return events
     if x['op'] == 'add':
         new = [p for p in new if not any(midi(p) == q for e in main for q, _ in e['notes'])]
-    out = shared_out([midi(p) for p in new], [([q for q, _ in e['notes']], e['dur']) for e in main]) if main else []
+    out = shared_out([midi(p) for p in new], [([q for q, _ in e['notes']], e['dur'] if {q for q, _ in e['notes']} - e['unsure'] else F(0)) for e in main]) if main else []          # last one it is not certain to have
     gone = [t for e in main for p, t in e['notes'] if (of is None or p == of) and p not in [midi(q) for q in new]] if x['op'] == 'set' else []
     was = {q for e in main for q, _ in e['notes']}; fresh = [p for p in new if midi(p) not in was]
     for e, mine in zip(main, out):
@@ -162,15 +174,17 @@ def settle(bars, tracks, edited, order):
     at_ = {id(b): k for k, b in enumerate(bars)}; place = lambda b: (bars[b]['page'], bars[b]['system'])
     for i, staff, hand_, x, who in [(at_[id(b)], *rest) for b, *rest in edited if id(b) in at_]:
         on = None if x['op'] == 'lengths' else F(x['onset'])
+        of = {midi(p) for p in [x['of'], *(x.get('pitches') or [])]} if x.get('of') else {midi(p) for p in x['pitches']} if x['op'] in ('add', 'insert') else None          # the notes it is about; None: all there
         for ev in [tracks[name] for name in tracks if name in who]:
             here = [e for e in ev[i] if e['staff'] == staff]; at = {e['written'] for e in here if on is None or e.get('place', e['written']) == on} or {on or F(0)}
             here = [(i, e) for e in here if e['written'] in at or e['onset'] + e['dur'] in at]
             for b in {a for a, b in zip(order, order[1:]) if b == i} if F(0) in at else ():
                 here += [(b, e) for e in ev[b] if e['onset'] + e['dur'] == bars[b]['L'] and (e['staff'] == staff if place(b) == place(i) else e.get('hand_', hand_) == hand_)]
             for b, e in here:
-                stay = {p for p, t in e['notes'] if t and any(goes_on(e, p, xs) for _, xs in behind(bars, order, ev, b, e))}; e['notes'] = [(p, p in stay) for p, _ in e['notes']]
+                own = {p for p, _ in e['notes'] if of is None or p in of}          # the others are as they were read
+                stay = {p for p, t in e['notes'] if t and p in own and any(goes_on(e, p, xs) for _, xs in behind(bars, order, ev, b, e))}; e['notes'] = [(p, p in stay if p in own else t) for p, t in e['notes']]
                 if 'row' in e or x['op'] == 'tie':
-                    e['tied'] = stay
+                    e['tied'] = stay | set(e.get('tied', ())) - own
 
 
 class Heard:
@@ -203,6 +217,11 @@ class Heard:
         """the same with its length as it is written: [(where it was read, where it begins, how long it is, the note as a number)], in order"""
         return sorted((e.get('place', e['written']), e['written'], e['onset'] + e['dur'] - e['written'], p) for e in self.track(voice)[self.bar(si, col)] if e['staff'] == k and not e['grace'] for p, _ in e['notes'])
 
+    def apart(self, voice, i, k, on):
+        """the notes a voice has from staff k at one moment of bar i, those read together in one: [([the notes], how long they are written)], the highest first"""
+        here = [e for e in self.track(voice)[i] if e['staff'] == k and not e['grace'] and e.get('place', e['written']) == on and e['notes']]
+        return sorted((([e['spell'].get(p) for p, _ in e['notes']], e['onset'] + e['dur'] - e['written']) for e in here), key=lambda x: -max((midi(p) for p in x[0] if p), default=0))
+
     def next(self, voice, i, e, p):
         """[(whether a note tied on goes on there, in words what stands there)], one for every time the bar is played"""
         def word(to, xs):
@@ -212,6 +231,13 @@ class Heard:
                 xs = [x for x in xs if x['staff'] == e['staff'] or (self.bars[to]['page'], self.bars[to]['system']) != (self.bars[i]['page'], self.bars[i]['system'])]
             return (f'bar {to + 1} begins with ' if to != i else 'there comes ') + (' '.join(name(x['spell'][q]) if q in x['spell'] else 'a note without pitch' for x in xs for q, _ in x['notes']) or 'no note')
         return [(goes_on(e, p, xs), word(to, xs)) for to, xs in behind(self.bars, self.order, self.track(voice), i, e)]
+
+    def twice(self, voice, i, e, p):
+        """where a note would be tied to one that is there more than once: (the bar, where in it, the notes there, each once), else None"""
+        for to, xs in behind(self.bars, self.order, self.track(voice), i, e):
+            if to is not None and sum(p in dict(x['notes']) and x['staff'] == e['staff'] for x in xs) > 1:
+                return to, xs[0].get('place', xs[0]['written']), list({q: x['spell'][q] for x in xs for q, _ in x['notes'] if q in x['spell']}.values())
+        return None
 
     def ties(self, voice, i, k):
         """the notes with a tie that end in bar i or where it begins: {(bar, staff, where it was read, note): (its name, where it ends in its bar, next)}"""

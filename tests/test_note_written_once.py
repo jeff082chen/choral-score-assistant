@@ -60,3 +60,27 @@ def test_a_note_held_on_is_struck_once():
     """two lines of one voice tied over the bar line; the user leaves the lower one: it is held through, and nothing is struck again"""
     bars = [dict(L=F(4), page=1, system=0)] * 2; n = lambda p, tie: dict(of_voice(p, 4, tie), fermata=False)
     out = note_edits.change([n(E, False), n(C, False)], edit('set', C)); assert export.flatten(bars, [0, 1], [[n(E, False), n(C, True)], out])[0] == [(F(0), F(4), 76), (F(0), F(8), 72)]
+
+
+@pytest.mark.parametrize('x,want', [
+    (edit('set', D), [([D], '2', [False])]),
+    (edit('set', D, C), [([D], '1', [True]), ([C], '2', [False])]),           # in place of the one that goes, though the other is longer
+    (edit('add', C, G), [([E], '1', [True]), ([C, G], '2', [False, False])])])
+def test_which_of_them_where_the_first_is_the_shorter(x, want):
+    assert got([ev([E], '1', [True]), ev([C], '2')], x) == want
+
+
+def test_a_pitch_read_twice_is_left_once():
+    assert got([ev([C], '1'), ev([C], '2')], edit('set', C)) == [([C], '2', [False])]
+
+
+def test_a_note_keeps_its_own_grace_note():
+    a, = export.by_hand([ev([E], grace=[['F', 0, 5]]), ev([C], '2', grace=[['D', 0, 5]])], [edit('set', C)]); assert a['grace'] == [['D', 0, 5]]
+
+
+def test_ties_and_marks_in_what_one_voice_has():
+    c = lambda x, *es: [([p for p, _ in e['notes']], [t for _, t in e['notes']], e['hand'], e['dur']) for e in note_edits.change(list(es), x)]; m = note_edits.midi
+    assert c(edit('set', D), of_voice(E, 1, True)) == [([m(D)], [True], set(), 1)]                                          # one for one: its tie
+    assert c(edit('set', D, C), of_voice(E, 1, True), of_voice(C, 2)) == [([m(D)], [True], {m(D)}, 1), ([m(C)], [False], set(), 2)]
+    assert c(edit('set', C, D), of_voice(E, 1), of_voice(C, 2, True)) == [([m(D)], [False], {m(D)}, 1), ([m(C)], [True], set(), 2)]
+    assert c(edit('add', C, G), of_voice(E, 1), of_voice(C, 2)) == [([m(E)], [False], set(), 1), ([m(G), m(C)], [False, False], {m(G)}, 2)]

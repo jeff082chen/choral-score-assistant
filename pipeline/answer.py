@@ -592,6 +592,11 @@ def bar_changes(said, fused, voices, out):
                 return refused(f'{at}: {name(old)} of {u} is tied to the next note already')
             if not any(met):
                 return refused(f'{at}: {name(old)} of {u} cannot be tied: a tie leads to the next note of the voice, of the same pitch, and where it ends ' + ('; '.join(dict.fromkeys(y for _, y in nxt)) or 'the bar is not played'))
+            twice = has(True).twice(u, i, ev, p)
+            if twice:
+                b, w, qs = twice
+                return refused(f'{at}: {name(old)} of {u} cannot be tied yet: the program has {name(old)} more than once where the tie ends (bar {b + 1}, beat {note_edits.quarters(w + 1)}), so it is not certain which one goes on. '
+                               f'Say first what {u} has there, each note once, as "bar {b + 1} beat {note_edits.quarters(w + 1)} {u} set {" ".join(map(name, qs))}", and give the tie again behind it')
             extra = [f'it goes on in the next note{note_edits.but_not(nxt)}']
         elif op == 'untie' and not tied:
             return refused(f'{at}: {name(old)} of {u} has no tie to the note behind it. Name the note a tie begins at')
@@ -615,7 +620,10 @@ def bar_changes(said, fused, voices, out):
         if whole and (op == 'insert' or op == 'drop' and len(mine) == (1 if old else len(mine))):
             key = f'p{s["page"]}.s{s["system"]}.b{col}@0'; out['notes'][key] = [x for x in out['notes'][key] if x is not whole]; stored = [x for x in stored if x is not whole]
             extra.append(f'the lengths an earlier answer gave the notes of {u} in this bar no longer fit and are taken back: say them again with all its notes')
+        apart = has(True).apart(u, i, k, on)
         out.setdefault('notes', {}).setdefault(slot, []).append(e)
+        if op in ('set', 'add', 'drop'):
+            extra += note_edits.several_told(apart, has(True).apart(u, i, k, on))
         if op not in ('tie', 'untie'):
             mid = lambda qs: [note_edits.midi(q) for q in qs if q]
             extra += note_edits.ties_told(was, has(True).ties(u, i, k), i, on, mid([old] if old else [p for p, _ in mine]) if op in ('set', 'drop') else (), mid(ps))
@@ -678,8 +686,8 @@ def bar_changes(said, fused, voices, out):
         i = has(True).bar(si, col); now = {(b, st, at, p): x for (b, st, at, p), x in has(True).ties(u, i, k).items()}
         told.append(f'bar {n}, staff {k + 1}: the lengths of {u}, in quarter notes: {listed(before or row)} -> {listed([(x, d, w) for (x, _, w), d in zip(row, new)])}' + ''.join(f'; {x}' for x in note_edits.ties_told(was, now, i, None)))
         return ' '
-    # a name of several words (Tenor Solo) is read whole where this piece has it
-    many = sorted({x for v in voices['systems'] for r in v['staves'] for y in [r, *(r.get('changes') or [])] for x in y.get('voices') or [] if ' ' in x}, key=len, reverse=True)
+    # a name of several words (Tenor Solo), or with a mark (S'), is read whole where this piece has it
+    many = sorted({x for v in voices['systems'] for r in v['staves'] for y in [r, *(r.get('changes') or [])] for x in y.get('voices') or [] if not re.fullmatch(r'[\w\-]+', x)}, key=len, reverse=True)
     voice_ = '|'.join([re.escape(x) + r'(?!\w)' for x in many] + [r'[A-Za-z][\w\-]*'])
     at_ = r'(?:\s*(?:,?\s*notes?\s*(?P<nth>\d+)|第\s*(?P<nth2>\d+)\s*個?音符?|,?\s*beat\s*(?P<beat>\d+(?:\.\d+)?)))?'
     one = note_edits.PITCH
