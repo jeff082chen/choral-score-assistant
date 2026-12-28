@@ -12,14 +12,19 @@ from test_set_aside import note  # noqa: E402
 
 TOPS = (100, 180, 500, 580)         # two pages, two systems on each, a staff of S and one of T in each, four bars in a system: bars 1-16
 ENDS = [X0, 325, 550, 775, X1]
+SAME, KEYS = 'bar 12 note 3 T set E3', 'L1 p2 s1: piano, piano'
 BOTH = 'S sings bars 3-4 only '
 
 # a form as it is shown -> (what is handed in first, the same form with bars, pages and names of this piece)
 SHOWN = {
     'L2: S+A, T+B, piano, piano': ('', 'L1: S+A, T+B'), 'L2 p8 s3: T, B, piano, piano': ('', 'L1 p2 s1: A, B'), 'pages 6-11 L2: T, B, piano, piano': ('', 'pages 1-2 L1: A, B'), 'L2: 1=S+A, 2=T+B': ('', 'L1: 1=S+A, 2=T+B'),
-    'bar 29: T, B, piano, piano': ('', 'bar 3: A, B'), 'bar 29 note 3: T, B, piano, piano': ('', 'bar 3 note 3: A, B'), 'bar 51 swap B': ('', 'bar 3 swap S'), 'bar 51 note 2 swap B': ('', 'bar 3 note 2 swap S'),
+    'bar 29: T, B, piano, piano': ('', 'bar 3: A, B'), 'bar 29 from staff note 3: T, B, piano, piano': ('', 'bar 3 from staff note 3: A, B'), 'bar 51 swap B': ('', 'bar 3 swap S'), 'bar 51 from staff note 2 swap B': ('', 'bar 3 from staff note 2 swap S'),
     'page 8 system 2 staff 1 bars 56-57 are S Solo': ('', 'page 1 system 2 staff 1 bars 6-7 are S Solo'),
     'bar 12 note 3 A set G4': ('', 'bar 12 note 3 T set G4'), 'bar 12 note 3 A add E4': ('', 'bar 12 note 3 T add E4'), 'bar 12 note 3 A drop': ('', 'bar 12 note 3 T drop'), 'bar 12 note 3 A change E4 to G4': ('', 'bar 12 note 3 T change D3 to G3'), 'bar 12 note 3 A change E4 to G': ('', 'bar 12 note 3 T change D3 to G'), 'bar 12 note 3 A drop E4': ('', 'bar 12 note 3 T drop D3'), 'bar 12 beat 2.5 A insert E4 len 0.5': ('', 'bar 12 beat 2.5 T insert E4 len 0.5'),
+    'bar 12 note 3 A tie': (SAME, 'bar 12 note 3 T tie'), 'bar 12 note 3 A untie': (SAME + '\nbar 12 note 3 T tie', 'bar 12 note 3 T untie'), 'bar 12 note 3 A tie E4': (SAME, 'bar 12 note 3 T tie E3'),
+    'bar 12 note 3 A len 1.5': ('bar 12 note 4 T drop', 'bar 12 note 3 T len 1.5'), 'len dotted quarter': ('bar 12 note 4 T drop', 'bar 12 note 3 T len dotted quarter'),
+    'bar 12 note 3 A E4 len 1.5': ('bar 12 note 4 T drop', 'bar 12 note 3 T D3 len 1.5'), 'bar 12 A lengths 1.5 0.5 1 1': ('', 'bar 12 T lengths 1.5 0.5 1 1'),
+    'bar 12 note 3 right hand change E4 to G4': (KEYS, 'bar 12 note 3 right hand change D4 to A4'), 'left hand': (KEYS, 'bar 12 note 3 left hand set B3'),
     'bar 12 is 3 beats long': ('', 'bar 12 is 3 beats long'), 'bars 12-13, 20 are 2.5 beats long': ('', 'bars 12-13, 15 are 2.5 beats long'), 'bar 12 is 6 eighth notes long': ('', 'bar 12 is 6 eighth notes long'),
     'bar 12 is as long as read': ('bar 12 is 3 beats long', 'bar 12 is as long as read'),
     'page 8 system 2 staff 3 sounds an octave lower': ('', 'page 2 system 2 staff 1 sounds an octave lower'), 'sounds as written': ('page 2 system 2 staff 1 sounds an octave lower', 'page 2 system 2 staff 1 sounds as written'),
@@ -36,10 +41,13 @@ SHOWN = {
     'tempo half = 60': ('', 'tempo half = 60'), 'page 2 system 3 bar 1': ('', 'leave out page 2 system 2 bar 1'),
     # in the instructions only (docs/usage)
     'L3: Solo, S, A, T, B, piano, piano': ('', 'L1: Solo, B'), 'L2 p8 s3: T, B': ('', 'L1 p2 s1: A, B'), 'L2 p8 s3: 1=T, 2=B, 3=?, 4=piano': ('', 'L1 p2 s1: 1=A, 2=?'), 'L2: 1=S, 2=A, 3=?, 4=piano': ('', 'L1: 1=?, 2=piano'),
-    'pages 6-11 L2: 1=T, 2=B, 3=?, 4=piano': ('', 'pages 1-1 L1: 1=A, 2=?'), 'bar 29: S, A, T, B, piano, piano': ('', 'bar 7: A, T'), 'bar 29 note 3: …': ('', 'bar 7 note 3: A, T'), 'page 8 system 3 staff 2 is T': ('', 'page 1 system 2 staff 2 is B'),
+    'pages 6-11 L2: 1=T, 2=B, 3=?, 4=piano': ('', 'pages 1-1 L1: 1=A, 2=?'), 'bar 29: S, A, T, B, piano, piano': ('', 'bar 7: A, T'), 'bar 29 from staff note 3: …': ('', 'bar 7 note 3: A, T'), 'page 8 system 3 staff 2 is T': ('', 'page 1 system 2 staff 2 is B'),
     'bars 14-16 from note 2 are T+B': ('', 'page 2 system 2 staff 2 bars 14-16 from note 2 are T+B'), 'bar 12 note 3 A set G4 E4': ('', 'bar 12 note 3 T set G4 E4'), 'bar 12 swap A': ('', 'bar 3 swap S'), 'bars 12-13, 20 are 8 beats long': ('', 'bars 12-13, 15 are 8 beats long'),
     'repeat 1-45 x2': ('', 'repeat 1-6 x2'), 'leave out bars 6-7 and 27-28': ('', 'leave out bars 6-7 and 10-11'), 'tempo 72': ('', 'tempo 72')}
 CHINESE = {
+    '第 12 小節第 3 個音 A 接連結線': (SAME, '第 12 小節第 3 個音 T 接連結線'), '第 12 小節第 3 個音 A 拿掉連結線': (SAME + '\nbar 12 note 3 T tie', '第 12 小節第 3 個音 T 拿掉連結線'),
+    '第 12 小節第 3 個音 A 長度附點四分': ('bar 12 note 4 T drop', '第 12 小節第 3 個音 T 長度附點四分'), '第 12 小節 A 各音長度 1.5 0.5 1 1': ('', '第 12 小節 T 各音長度 1.5 0.5 1 1'),
+    '第 12 小節第 3 個音右手把 E4 改成 G4': (KEYS, '第 12 小節第 3 個音右手把 D4 改成 A4'),
     '第 113-120 小節奏 3 次': ('', '第 3-6 小節奏 3 次'), '第 72 小節後回到第 10 小節，停在第 49 小節': ('', '第 12 小節後回到第 2 小節，停在第 9 小節'), '第 40 小節後回到第 1 小節，第 20 小節後跳到第 41 小節': ('', '第 12 小節後回到第 1 小節，第 6 小節後跳到第 13 小節'),
     '第 72 小節後不跳': ('after bar 12 go back to bar 1', '第 12 小節後不跳'), '第 36-45 小節是第一結尾': ('repeat 1-6 x2', '第 5-6 小節是第一結尾'), '略過第 6-7 小節': ('', '略過第 6-7 小節'), '不要略過第 6-7 小節': ('leave out bars 6-7', '不要略過第 6-7 小節'),
     '第 12 小節是 3 拍': ('', '第 12 小節是 3 拍'), '第 12 小節是 6 個八分音符長': ('', '第 12 小節是 6 個八分音符長'), '第 12 小節照讀到的長度': ('bar 12 is 3 beats long', '第 12 小節照讀到的長度'),

@@ -408,6 +408,12 @@ def bar_changes(said, fused, voices, out):
             bad.append(f'bar {n} is a bar of rest an answer put in: nothing can be changed there'); return None, None
         return si, fused['systems'][si]
 
+    def keyboard(si, col):
+        """the staves of a system that are a keyboard's in bar col, from the top"""
+        s = fused['systems'][si]; row = [dict(role=r['role'], voices=r['voices']) for r in voices['systems'][si]['staves']]
+        questions.apply_answers([row], [s], out)
+        return [k for k, x in enumerate(row) if questions.role_at(x, col, 0)['role'] == 'keyboard']
+
     def standing(si, col):
         """the voices of every staff of a system in bar col, with what this answer and the ones before it changed"""
         s = fused['systems'][si]; row = [dict(role=r['role'], voices=r['voices']) for r in voices['systems'][si]['staves']]
@@ -446,9 +452,9 @@ def bar_changes(said, fused, voices, out):
         slot = out.setdefault('swaps', {}).setdefault(f'p{s["page"]}.s{s["system"]}.b{col}@{on}', [])
         if what not in slot:
             slot.append(what)
-        told.append(f'bar {n} from note {nth} of staff {k + 1} (beat {on + 1}, {sounding(s, k, col, on)}) to the end of the bar: {text} (the notes go to them the other way round)')
+        told.append(f'bar {n} from staff note {nth} of staff {k + 1} (beat {on + 1}, {sounding(s, k, col, on)}) to the end of the bar: {text} (the notes go to them the other way round)')
         return ' '
-    nth_ = r'(?:\s*(?:,?\s*notes?\s*(?P<nth>\d+)|第\s*(?P<nth2>\d+)\s*個?音符?(?:開始|起)?))?'
+    nth_ = r'(?:\s*(?:,?\s*(?:from\s+)?(?:staff\s+)?notes?\s*(?P<nth>\d+)|從?\s*(?:整行的?)?\s*第\s*(?P<nth2>\d+)\s*個?音符?(?:開始|起)?))?'
     bar_ = r'(?:(?<![A-Za-z0-9])(?:bars?|b|mm?\.?|measures?)\s*(?P<n>\d+)|第\s*(?P<n2>\d+)\s*小節(?:開始|起)?)'
 
     def take(m):
@@ -472,7 +478,7 @@ def bar_changes(said, fused, voices, out):
             on = moment(s, k, col, int(nth), n)
             if on is None:
                 return ' '
-            where = f' note {nth} of staff {k + 1} (beat {on + 1}, {sounding(s, k, col, on)})'
+            where = f', staff note {nth} of staff {k + 1} (beat {on + 1}, {sounding(s, k, col, on)})'
         at = f'b{col}' + (f'@{on}' if on else ''); here = out.setdefault('systems', {}).setdefault(places.slot(s), {})
         here['changes'] = [c for c in here.get('changes') or [] if c['from'] != at] + [{'staff': k, 'from': at, 'voices': t} for k, t in enumerate(names)]
         told.append(places.Told(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{(fb + [len(every) + 1])[si + 1] - 1}) -> {" | ".join(names)}',
@@ -484,7 +490,7 @@ def bar_changes(said, fused, voices, out):
         """what each voice has at the bars as they are now, with the notes written by hand so far or without them (a note is counted among those that were read)"""
         key = json.dumps([out.get(k) for k in ('systems', 'swaps')] + [out.get('notes') if notes else None], sort_keys=True)
         if key not in heard:
-            heard[key] = note_edits.Heard(fused, voices, {k: out.get(k) for k in ('systems', 'swaps', *(['notes'] if notes else []))})
+            heard[key] = note_edits.Heard(fused, voices, {k: out.get(k) for k in ('systems', 'swaps', 'order', *(['notes'] if notes else []))})
         return heard[key]
 
     def edit(m):
@@ -492,19 +498,29 @@ def bar_changes(said, fused, voices, out):
         n = int(m.group('n') or m.group('n2')); si, s = system_of(n); name = note_edits.name
         if s is None:
             return ' '
-        v = staff_name(m.group('voice')); col = no[si].index(n)
+        hand = note_edits.hand(m.group('voice')); v = hand or staff_name(m.group('voice')); col = no[si].index(n)
         now = standing(si, col)
-        k = next((k for k, vs in enumerate(now) if v in vs), None)
-        k = next((k for k, vs in enumerate(now) if any(v.startswith(x) or x.startswith(v) for x in vs)), None) if k is None else k
+        if hand:
+            keys = keyboard(si, col)
+            if len(keys) != 2:
+                bad.append(f'bar {n}: right hand and left hand are the two staves of a keyboard, and {"no staff" if not keys else "one staff" if len(keys) == 1 else f"{len(keys)} staves"} '
+                           f'of this system {"are" if len(keys) > 1 else "is"} read as a keyboard\'s (page {s["page"]}, system {s["system"] + 1})'); return ' '
+            k = keys[note_edits.HANDS.index(hand)]; now[k] = [hand]
+        else:
+            k = next((k for k, vs in enumerate(now) if v in vs), None)
+            k = next((k for k, vs in enumerate(now) if any(v.startswith(x) or x.startswith(v) for x in vs)), None) if k is None else k
         if k is None:
             bad.append(f'bar {n}: no staff holds {v} there'); return ' '
-        word = (m.group('op') or m.group('op2') or m.group('op3')).lower(); L = F(s['lengths'][col])
+        if m.group('durs'):
+            return all_lengths(m, n, si, s, col, k, v, now[k])
+        word = ('len' if m.group('dur') else m.group('tie') or m.group('op') or m.group('op2') or m.group('op3')).lower(); L = F(s['lengths'][col])
         op = 'add' if word in ('add', '加', '加上') else 'set' if word in ('set', 'change', '改', '改成') else \
-            'insert' if word in ('insert', '插入') else 'drop'
-        of, ps = note_edits.pitches(m.group('of') or m.group('of2')), note_edits.pitches(m.group('pitches'))
+            'insert' if word in ('insert', '插入') else 'len' if word == 'len' else ('untie' if word[0] in 'u拿去刪' else 'tie') if m.group('tie') else 'drop'
+        held = op in ('tie', 'untie', 'len')
+        of, ps = note_edits.pitches(next((m.group(x) for x in ('of', 'of2', 'of3', 'of4', 'of5') if m.group(x)), None)), note_edits.pitches(m.group('pitches'))
         if op == 'drop' and ps:
             of, ps = ps, []
-        if op != 'drop' and not ps:
+        if op != 'drop' and not held and not ps:
             bad.append(f'bar {n}: {word} needs the notes, as C4 (middle C), F#4, Bb3'); return ' '
         if len(of) > 1 or word == 'change' and not of:
             bad.append(f'bar {n}: please name one note at a time, as "bar {n} note 1 {v} {"drop E4" if op == "drop" else "change E4 to G4"}"'); return ' '
@@ -543,6 +559,15 @@ def bar_changes(said, fused, voices, out):
             if len(hit) != 1:
                 return refused(f'{at}: {u} has {"no" if not hit else "more than one"} {name(of[0])}. {read}. Name a note as it is read, with its octave as it sounds')
             old = list(hit[0])
+        elif (held or hand and op == 'drop') and len(mine) > 1:
+            return refused(f'{at}: {u} has {len(mine)} notes there. {read}. Say which one, as "bar {n} {m.group("beat") and "beat " + m.group("beat") or "note " + str(nth)} {u} '
+                           + {'len': f'{called(mine[0][0])} len {m.group("dur")}'}.get(op, f'{op} {called(mine[0][0])}') + '"')
+        elif held and not mine[0][0]:
+            return refused(f'{at}: the note of {u} there is without pitch, and its {"length" if op == "len" else "tie"} cannot be changed')
+        elif held and not mine[0][1]:
+            return refused(f'{at}: it is not certain that {called(mine[0][0])} is a note of {u}. {read}. Name the note, as "bar {n} note {nth} {u} set {called(mine[0][0])}", if it is')
+        elif held:
+            old = list(mine[0][0])
         elif op in ('set', 'drop') and shared and not all(sure for _, sure in mine):
             p = called(mine[0][0]); return refused(f'{at}: it is not certain which of the notes {u} sings. {read}. Say which one, as "bar {n} beat {float(on) + 1:g} {u} ' + (f'change {p} to {name(ps[0])}"' if op == 'set' else f'drop {p}"'))
         near = old or next((p for p, _ in mine if p), None)
@@ -555,24 +580,119 @@ def bar_changes(said, fused, voices, out):
             return refused(f'{at}: {u} has {name(old)} there already')
         e = dict(staff=k, op=op, pitches=ps, voice=u, **(dict(of=old) if old else {}))
         if op == 'insert':
-            e['dur'] = str(min(F(m.group('len') or 1).limit_denominator(48), L - on))
+            e['dur'] = str(min(note_edits.long(m.group('len') or '1'), L - on))
+            if F(e['dur']) <= 0:
+                return refused(f'{at}: {m.group("len")} is no length')
+        extra = []; i = has(True).bar(si, col); was = has(True).ties(u, i, k); whole = lengths_of(si, s, col, k, u)
+        if held:
+            i, ev = has(True).bar(si, col), [x for x in has(True).track(u)[has(True).bar(si, col)] if x['staff'] == k and not x['grace'] and x.get('place', x['written']) == on and note_edits.midi(old) in dict(x['notes'])][0]
+            p = note_edits.midi(old); tied = dict(ev['notes'])[p]; nxt = has(True).next(u, i, ev, p); met = [y for y, _ in nxt]
+        if op == 'tie':
+            if tied and any(met):
+                return refused(f'{at}: {name(old)} of {u} is tied to the next note already')
+            if not any(met):
+                return refused(f'{at}: {name(old)} of {u} cannot be tied: a tie leads to the next note of the voice, of the same pitch, and where it ends ' + ('; '.join(dict.fromkeys(y for _, y in nxt)) or 'the bar is not played'))
+            extra = [f'it goes on in the next note{note_edits.but_not(nxt)}']
+        elif op == 'untie' and not tied:
+            return refused(f'{at}: {name(old)} of {u} has no tie to the note behind it. Name the note a tie begins at')
+        elif op == 'len':
+            if whole:
+                return refused(f'{at}: the lengths of all notes {u} has in this bar were given by an answer. Say them again, as "bar {n} {u} lengths {" ".join(map(note_edits.quarters, map(F, whole["durs"])))}" with the length you mean')
+            if F((out.get('lengths') or {}).get(f'p{s["page"]}.s{s["system"]}.b{col}') or L) != L:
+                return refused(f'{at}: this answer gives the bar another length, and what is read in it can be another then. Say the length of the bar first, and that of the note in the next answer')
+            new = note_edits.long(m.group('dur')); line = has(True).held(u, si, k, col); d = next(x[2] for x in line if x[0] == on and x[3] == p)
+            behind = [x for x in line if x[0] > on and (not hand or x[3] == p)]
+            if new <= 0 or new == d:
+                return refused(f'{at}: {m.group("dur")} is no length' if new <= 0 else f'{at}: {name(old)} of {u} is {note_edits.quarters(d)} quarter notes long already')
+            if on + new > L:
+                return refused(f'{at}: a note of {note_edits.quarters(new)} quarter notes goes over the end of the bar, which is {note_edits.quarters(L)} long. A note that sounds into the next bar is written as two with a tie: '
+                               f'"bar {n} beat {float(on) + 1:g} {u} len {note_edits.quarters(L - on)}" and "bar {n} beat {float(on) + 1:g} {u} tie"')
+            if behind and on + new > behind[0][1]:
+                x = behind[0]; q = next(q for w, q, _ in has(True).of(u, si, k, col) if w == x[0] and (q is None or note_edits.midi(q) == x[3]))
+                return refused(f'{at}: a note of {note_edits.quarters(new)} quarter notes covers {called(q)} of {u} at beat {note_edits.quarters(x[1] + 1)}. Where the notes behind it move too, give the lengths of the whole bar: '
+                               f'"bar {n} {u} lengths ..."' + (f' (as read: {" ".join(note_edits.quarters(y[1]) for y in row)})' if (row := row_of(si, s, col, k, u, L)[0]) else ''))
+            e['dur'] = str(new); extra = [f'{u} is silent from beat {note_edits.quarters(on + new + 1)} to beat {note_edits.quarters(min([x[1] for x in line if x[1] >= on + d] + [L]) + 1)}'] if new < d and len(mine) == 1 and not hand else []
+        if whole and (op == 'insert' or op == 'drop' and len(mine) == (1 if old else len(mine))):
+            key = f'p{s["page"]}.s{s["system"]}.b{col}@0'; out['notes'][key] = [x for x in out['notes'][key] if x is not whole]; stored = [x for x in stored if x is not whole]
+            extra.append(f'the lengths an earlier answer gave the notes of {u} in this bar no longer fit and are taken back: say them again with all its notes')
         out.setdefault('notes', {}).setdefault(slot, []).append(e)
-        names = ' '.join(map(name, ps)); was = name(old) if old else ' '.join(called(p) for p, _ in mine)
+        if op not in ('tie', 'untie'):
+            mid = lambda qs: [note_edits.midi(q) for q in qs if q]
+            extra += note_edits.ties_told(was, has(True).ties(u, i, k), i, on, mid([old] if old else [p for p, _ in mine]) if op in ('set', 'drop') else (), mid(ps))
+        names = ' '.join(map(name, ps)); was_ = name(old) if old else ' '.join(called(p) for p, _ in mine)
         told.append(f'bar {n}, staff {k + 1} ({"+".join(now[k])}), beat {on + 1}: ' + dict(
-            add=f'{names} is added to {was} of {u}', set=f'{was} of {u} becomes {names}', drop=f'{was} of {u} is taken away',
-            insert=f'{names} is put in for {u}, {e.get("dur")} quarter notes long')[op]
-            + ''.join(f'; {x} keeps {" ".join(called(p) for p, _ in ns)}' for x, ns in others.items() if ns)
+            add=f'{names} is added to {was_} of {u}', set=f'{was_} of {u} becomes {names}', drop=f'{was_} of {u} is taken away',
+            insert=f'{names} is put in for {u}, {e.get("dur")} quarter notes long', tie=f'{was_} of {u} is tied', untie=f'the tie from {was_} of {u} is taken away: the note ends where it is written',
+            len=f'{was_} of {u} is {note_edits.quarters(F(e.get("dur") or 0))} quarter notes long (it was {note_edits.quarters(d) if op == "len" else ""})')[op]
+            + ''.join(f'; {x} keeps {" ".join(called(p) for p, _ in ns)}' for x, ns in others.items() if ns) + ''.join(f'; {x}' for x in extra)
                     + ('. What an earlier answer changed there for ' + ' and '.join(now[k]) + ' together no longer holds' if old_ones else ''))
         return ' '
+    def lengths_of(si, s, col, k, u):
+        """the answer that gives the lengths of all notes of a voice in a bar, or None"""
+        return next((x for x in (out.get('notes') or {}).get(f'p{s["page"]}.s{s["system"]}.b{col}@0') or [] if x['op'] == 'lengths' and x['staff'] == k and x.get('voice') == u), None)
+
+    def row_of(si, s, col, k, u, L):
+        """the notes and rests of a voice in a bar one after another: ([(where it was read, how long, in words)], None), or (None, why it is no such row)"""
+        line = has(True).held(u, si, k, col); begins = sorted({x[1] for x in line}); spell = [(w, q) for w, q, _ in has(True).of(u, si, k, col)]; row, t = [], F(0)
+        rests = sorted({F(e['onset']) for e in BAR.adopted(s['staves'][k]['bars'][col]) or [] if e['rest']})
+
+        def silent(a, b):
+            cuts = [a, *(r for r in rests if a < r < b), b]; row.extend((x, y - x, 'rest') for x, y in zip(cuts, cuts[1:]) if y > x)
+        for j, at in enumerate(begins):
+            here = [x for x in line if x[1] == at]; end = begins[j + 1] if j + 1 < len(begins) else L
+            if len({x[2] for x in here}) > 1 or at + here[0][2] > end:
+                return None, f'{u} has notes there that sound while another one begins or ends (beat {note_edits.quarters(at + 1)}), so its lengths are no single row: give the length of one note at a time, as "bar N note 2 {u} len 1.5"'
+            silent(t, at); row.append((here[0][0], here[0][2], ' '.join(dict.fromkeys(note_edits.name(q) if q else 'a note without pitch' for w, q in spell if w == here[0][0])))); t = at + here[0][2]
+        silent(t, L)
+        return row, None
+
+    def all_lengths(m, n, si, s, col, k, v, here):
+        """how long every note and rest is that a voice has in a bar"""
+        q = note_edits.quarters; L = F(s['lengths'][col]); who = [x for x in here if x == v] or [x for x in here if v.startswith(x) or x.startswith(v)]
+        if len(here) > 1 and len(who) > 1:
+            bad.append(f'bar {n}: staff {k + 1} holds {" and ".join(who)}: please say which of them'); return ' '
+        u = who[0] if len(here) > 1 else here[0]; new = [note_edits.long(x) for x in re.findall(note_edits.LONG, m.group('durs'))]
+        if m.group('nth') or m.group('nth2') or m.group('beat'):
+            bad.append(f'bar {n}: lengths gives those of all notes and rests {u} has in the bar, so no note is named: "bar {n} {u} lengths ...". For one note: "bar {n} note 3 {u} len 1.5"'); return ' '
+        if F((out.get('lengths') or {}).get(f'p{s["page"]}.s{s["system"]}.b{col}') or L) != L:
+            bad.append(f'bar {n}: this answer gives the bar another length, and what is read in it can be another then. Say the length of the bar first, and those of the notes in the next answer'); return ' '
+        slot = f'p{s["page"]}.s{s["system"]}.b{col}@0'; earlier = lengths_of(si, s, col, k, u); stored = (out.get('notes') or {}).get(slot) or []
+        before, was = row_of(si, s, col, k, u, L)[0], has(True).ties(u, has(True).bar(si, col), k)
+        if earlier:             # what is said now takes its place
+            out['notes'][slot] = [x for x in stored if x is not earlier]
+
+        def refused(why):
+            if earlier:
+                out['notes'][slot] = stored
+            bad.append(f'bar {n}: {why}'); return ' '
+        row, why = row_of(si, s, col, k, u, L); listed = lambda r: ', '.join(f'{q(d)} ({x})' for _, d, x in r)
+        if why:
+            return refused(why)
+        if not any(x != 'rest' for *_, x in row):
+            return refused(f'{u} has no note there')
+        if len(new) != len(row) or sum(new) != L or min(new) <= 0:
+            return refused(f'{len(new)} lengths are given, {q(sum(new))} quarter notes in all; {u} has {len(row)} notes and rests there, and the bar is {q(L)} long. The program reads, in quarter notes: {listed(row)}')
+        if new == [d for _, d, _ in before or row]:
+            return refused(f'{u} has these lengths there already: {listed(before or row)}')
+        out.setdefault('notes', {}).setdefault(slot, []).append(dict(staff=k, op='lengths', voice=u, durs=[str(x) for x in new], **{'from': [str(x) for x, _, _ in row]}))
+        i = has(True).bar(si, col); now = {(b, st, at, p): x for (b, st, at, p), x in has(True).ties(u, i, k).items()}
+        told.append(f'bar {n}, staff {k + 1}: the lengths of {u}, in quarter notes: {listed(before or row)} -> {listed([(x, d, w) for (x, _, w), d in zip(row, new)])}' + ''.join(f'; {x}' for x in note_edits.ties_told(was, now, i, None)))
+        return ' '
+    # a name of several words (Tenor Solo) is read whole where this piece has it
+    many = sorted({x for v in voices['systems'] for r in v['staves'] for y in [r, *(r.get('changes') or [])] for x in y.get('voices') or [] if ' ' in x}, key=len, reverse=True)
+    voice_ = '|'.join([re.escape(x) + r'(?!\w)' for x in many] + [r'[A-Za-z][\w\-]*'])
     at_ = r'(?:\s*(?:,?\s*notes?\s*(?P<nth>\d+)|第\s*(?P<nth2>\d+)\s*個?音符?|,?\s*beat\s*(?P<beat>\d+(?:\.\d+)?)))?'
     one = note_edits.PITCH
-    said = re.sub(bar_ + at_ + r'\s*(?P<voice>[A-Za-z][\w\-]*)\s*(?:(?P<op2>change)\s+(?P<of>' + one + r')\s*(?:to|->|→)|把\s*(?P<of2>' + one + r')\s*(?P<op>改成?|刪[掉除]?)'
+    said = re.sub(bar_ + at_ + r'\s*(?P<voice>' + note_edits.HAND + '|' + voice_ + r')\s*(?:(?P<op2>change)\s+(?P<of>' + one + r')\s*(?:to|->|→)|把\s*(?P<of2>' + one + r')\s*(?P<op>改成?|刪[掉除]?)'
+                  r'|(?:的?\s*(?P<of3>' + one + r'))?\s*(?P<tie>untie|tie|[接加]上?連結線|[拿去刪]掉連結線)(?:\s*(?P<of4>' + one + r'))?'
+                  r'|(?:的?\s*(?P<of5>' + one + r'))?\s*(?:len(?:gth)?(?![A-Za-z])|長度)\s*(?:is\b|=|是|改[成為])?\s*(?P<dur>' + note_edits.LONG + ')'
+                  r'|(?:lengths|各音長度)\s*[:：]?\s*(?P<durs>' + note_edits.LONG + r'(?:[\s,，、]*' + note_edits.LONG + ')*)'
                   r'|(?P<op3>add|insert|set|drop|remove|加上?|插入|改成?|刪[掉除]?))'
-                  r'[\s:：]*(?P<pitches>' + one + r'(?:[\s,+]*' + one + r')*)?(?:\s*(?:len|長度)\s*(?P<len>\d+(?:[./]\d+)?))?', edit, said)
+                  r'[\s:：]*(?P<pitches>' + one + r'(?:[\s,+]*' + one + r')*)?(?:\s*(?:len|長度)\s*(?P<len>' + note_edits.LONG + '))?', edit, said)
     rest = re.sub(bar_ + nth_ + r'\s*(?:[:：=]|->|→)\s*(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)', lambda m: take(_Both(m)), said)
     # the crossings after the changes: they speak of the staves as the changes leave them
-    rest = re.sub(bar_ + nth_ + r'\s*(?:swap|cross|交叉|對調|交換)\s*(?P<voice>[A-Za-z][\w\-]*)', swap, rest)
-    rest = re.sub(bar_ + nth_ + r'\s*(?P<voice>[A-Za-z][\w\-]*)\s*(?:交叉|對調|交換)', swap, rest)
+    rest = re.sub(bar_ + nth_ + r'\s*(?:swap|cross|交叉|對調|交換)\s*(?P<voice>' + voice_ + ')', swap, rest)
+    rest = re.sub(bar_ + nth_ + r'\s*(?P<voice>' + voice_ + r')\s*(?:交叉|對調|交換)', swap, rest)
     return told, bad, rest
 
 

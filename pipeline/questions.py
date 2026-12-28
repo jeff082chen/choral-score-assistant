@@ -783,9 +783,9 @@ What was read stays as it is, and is done as the question says. A staff left as 
 - `L2: 1=S+A, 2=T+B`: the same with the number of each staff. Between two staves a comma or a new line.
 - Names: a voice (S, A1, Tenor Solo), two voices on one staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table).
 - `bar 29: T, B, piano, piano`: where the voices change staff inside a system, what the staves are from bar 29 to the end of that system.
-- `bar 29 note 3: T, B, piano, piano`: the same from the third note of that bar (counted on the topmost staff whose voices change, the notes of all its voices together; rests are not counted).
+- `bar 29 from staff note 3: T, B, piano, piano`: the same from the third note of that bar (a staff note is counted on the whole staff, here on the topmost staff whose voices change, the notes of all its voices together; rests are not counted).
 - `bar 51 swap B`: where the lines of a divided voice cross, the whole bar.
-- `bar 51 note 2 swap B`: the same from the second note of the staff that holds B (here too the notes of all its voices are counted together).
+- `bar 51 from staff note 2 swap B`: the same from the second note of the staff that holds B (the notes of all its voices are counted together).
 
 - `page 8 system 2 staff 1 bars 56-57 are S Solo`: some bars of one staff alone.
 
@@ -798,6 +798,11 @@ A note is named by its bar, its voice and its place among the notes of that voic
 - `bar 12 note 3 A add E4`: an E4 sounds together with it.
 - `bar 12 note 3 A drop`: it is taken away; `bar 12 note 3 A drop E4`: only the E4.
 - `bar 12 beat 2.5 A insert E4 len 0.5`: a note where none was read, with its beat and its length in quarter notes (the first beat is 1).
+- `bar 12 note 3 A tie`: it is held into the next note of the altos, which must have the same pitch, also where that is the first of the next bar. `bar 12 note 3 A untie`: there is no tie, the next note is sung anew. Name the note the tie begins at.
+- `bar 12 note 3 A len 1.5`: it is 1.5 quarter notes long (`len dotted quarter` is the same); the notes behind it stay where they are.
+- `bar 12 A lengths 1.5 0.5 1 1`: how long every note and rest of the altos in the bar is, one after another; the notes move with it. As many lengths as the program has notes and rests there, and together as long as the bar.
+- Where several notes begin together, name one: `bar 12 note 3 A tie E4`, `bar 12 note 3 A E4 len 1.5`.
+- `bar 12 note 3 right hand change E4 to G4`: the upper staff of a keyboard written on two, `left hand` the lower one. All the lines above can be written with them; the notes that begin together on that staff count as one.
 
 ### How long a bar is
 

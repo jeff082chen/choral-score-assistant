@@ -96,9 +96,9 @@ def tempo_profile(bars, marks, fixed):
 
 def sounded(e):
     """the event as it is played -> [(onset, dur, pitches, ties)]: grace notes before a note are short and take
-    their time from its beginning"""
+    their time from its beginning. e["late"]: the time those take that stand before another note of its chord (by_hand)"""
     g = e.get('grace') or []
-    on, dur = F(e['onset']), F(e['dur'])
+    on, dur = F(e['onset']), F(e['dur']); late = min(e.get('late', F(0)), dur / 2); on, dur = on + late, dur - late
     step = min(F(1, 8), dur / (2 * len(g))) if g else F(0)
     return [(on + k * step, step, [p], [False]) for k, p in enumerate(g)] + \
            [(on + len(g) * step, dur - len(g) * step, e['pitches'], e['ties'])]
@@ -108,18 +108,35 @@ def by_hand(events, edits):
     """the events of a staff's bar with the notes the user wrote by hand (answer.py): a note added to the note at a
     moment, put in its place, the note taken away, or a note put in at a beat with a length of its own (a line the
     engines did not read at all). Without edits the list itself.
-    e["hand"]: the notes that came besides one the engines read there (voice_lines)"""
+    e["hand"]: the notes that came besides one the engines read there (voice_lines); e["place"]: where a note was read that the lengths given for the bar
+    move (note_edits.moments)"""
     if not edits:
         return events
     out = [dict(e) for e in events]
-    for x in edits:
+    for x in sorted(edits, key=lambda x: x['op'] == 'lengths'):          # the lengths of the whole bar last: the others name the notes where they were read
         on = F(x['onset']); ps = [tuple(p) for p in x.get('pitches') or []]
         at = [e for e in out if not e['rest'] and e['pitches'] and F(e['onset']) == on]
+        if x['op'] == 'lengths':
+            to = note_edits.moments(x)
+            out = [dict(e, place=e['onset'], onset=str(to[F(e['onset'])][0]), dur=str(to[F(e['onset'])][1])) if F(e['onset']) in to else e for e in out]
+            continue
+        if x['op'] in ('tie', 'untie', 'len'):
+            of = tuple(x['of']) if x.get('of') else None
+            for e in at:
+                named = [tuple(p) for p in e['pitches'] if of in (None, tuple(p))]; both = list(zip(e['pitches'], e['ties']))
+                if x['op'] != 'len' and named:
+                    e['ties'] = [x['op'] == 'tie' if tuple(p) in named else t for p, t in both]
+                elif named:
+                    if len(named) < len(both):          # the others of the chord keep theirs, and begin where they did behind a grace note
+                        out.append(dict(e, late=sounded(e)[-1][0] - on, pitches=[p for p, _ in both if tuple(p) not in named], ties=[t for p, t in both if tuple(p) not in named], grace=[]))
+                    e.update(dur=x['dur'], pitches=[p for p, _ in both if tuple(p) in named], ties=[t for p, t in both if tuple(p) in named])
+            continue
         if x.get('of') and x['op'] in ('set', 'drop'):          # one note of a chord, by its name: the others stay
             e = next((e for e in at if tuple(x['of']) in [tuple(q) for q in e['pitches']]), None)
             if e:
                 kept = [(p, t) for p, t in zip(e['pitches'], e['ties']) if tuple(p) != tuple(x['of'])]
-                both = kept + [(p, False) for p in ps if p not in [tuple(q) for q, _ in kept]]
+                came = [p for p in ps if p not in [tuple(q) for q, _ in kept]]; tied = note_edits.flagged(came, [t for p, t in zip(e['pitches'], e['ties']) if tuple(p) == tuple(x['of'])])
+                both = kept + [(p, tied) for p in came]
                 e['pitches'], e['ties'] = [p for p, _ in both], [t for _, t in both]
             continue
         if x['op'] == 'insert':
@@ -127,10 +144,12 @@ def by_hand(events, edits):
         elif x['op'] == 'drop':
             out = [e for e in out if not any(e is a for a in at)]
         for e in at if x['op'] in ('add', 'set') else []:
-            old = [] if x['op'] == 'set' else list(zip(e['pitches'], e['ties']))
+            had = {tuple(p): t for p, t in zip(e['pitches'], e['ties'])}; came = [p for p in ps if p not in had]
+            tied = x['op'] == 'set' and note_edits.flagged(came, [t for p, t in had.items() if p not in ps])
+            old = [(p, had[p]) for p in ps if p in had] if x['op'] == 'set' else list(zip(e['pitches'], e['ties']))
             was = [tuple(q) for q in e['pitches']]; new = [p for p in ps if p not in was]
             e['hand'] = [*e.get('hand', []), *new] if x['op'] == 'add' or len(new) < len(ps) else []
-            both = old + [(p, False) for p in ps if p not in [tuple(q) for q, _ in old]]
+            both = old + [(p, tied) for p in ps if p not in [tuple(q) for q, _ in old]]
             e['pitches'], e['ties'] = [p for p, _ in both], [t for _, t in both]
     return sorted(out, key=lambda e: F(e['onset']))
 
@@ -203,6 +222,7 @@ def build(fused, voices, default_tempo, said=None):
     names = list(voices['voices'])
     parts, whole = sections(names, together(voices))
     per_voice = {v: [] for v in names}      # per bar: list of events
+    edited = []         # the notes the user changed, for the ties at them (note_edits.settle)
     silent = []         # the notes a voice does not get because it rests: (voice, bar, onset, pitch)
     accomp = {'piano': [], 'instrument': []}  # keyboard staves together; other staves without words together
     tempo_marks = {}
@@ -241,8 +261,11 @@ def build(fused, voices, default_tempo, said=None):
                 hand = written is not read
                 written = within(written, bars[-1]['L']) if given else written
                 bars[-1]['given'] = given
+                hand_ = sum(r['role'] == role0['role'] for r in vs['staves'][:sk])          # which of the hands
+                edited += [(bars[-1], sk, hand_, x, {w for u in us for w in (u, *parts.get(u, ()), whole.get(u, u))})
+                           for us, x in [*(([u], x) for u, x in own), *((role['voices'] if role['role'] == 'voice' else ['piano'], x) for x, role in rest)]]
                 if hand or own:      # notes the user wrote: said so in the report
-                    of_them = [v for v in role0.get('voices') or [] if hand] + [v for v, _ in own]
+                    of_them = [v for v in role0.get('voices') or [] if hand] + [v for v, _ in own] + [f'piano ({x["voice"]})' for x, role in rest if role['role'] == 'keyboard' and x.get('voice')]
                     bars[-1].setdefault('by_hand', []).extend(v for v in dict.fromkeys(of_them) if v not in bars[-1].get('by_hand', []))
                 for x, role in rest:      # kept from before the voice was kept with it: it changes them all
                     if role['role'] == 'voice' and len(role['voices']) > 1:
@@ -257,7 +280,8 @@ def build(fused, voices, default_tempo, said=None):
                     role = questions.role_at(role0, c, e['onset'])
                     if role['role'] in ('keyboard', 'instrument'):
                         accomp['piano' if role['role'] == 'keyboard' else 'instrument'][-1].extend(
-                            dict(onset=at, dur=dur, fermata=e.get('fermata', False), notes=[(midi_pitch(p), t) for p, t in zip(ps, ts)]) for at, dur, ps, ts in sounded(e))
+                            dict(onset=at, dur=dur, fermata=e.get('fermata', False), notes=[(midi_pitch(p), t) for p, t in zip(ps, ts)], staff=sk, hand_=hand_, written=on, grace=ps is not e['pitches'], spell={midi_pitch(p): p for p in ps},
+                                 **({'place': F(e['place'])} if 'place' in e else {})) for at, dur, ps, ts in sounded(e))
                         continue
                     if role['role'] != 'voice':
                         continue
@@ -313,8 +337,8 @@ def build(fused, voices, default_tempo, said=None):
                         for start, length, heads, sung_, small in [(o, d, x, [(UNPITCHED if st['bars'][c].get('unpitched') else midi_pitch(q), False) for q in x], True) for o, d, x, _ in grace] + [(at, dur, pitches, ps, False)]:
                             per_voice[v][-1].append(dict(onset=start, dur=length, notes=sung_, fermata=e.get('fermata', False), spell={midi_pitch(p): p for p in heads}, staff=sk, written=on,
                                                          row=(staves_of[v].index(sk), len(staves_of[v])), added=set() if small else added, unsure=set() if small else unsure, grace=small,
-                                                         hand={midi_pitch(p) for p in e.get('hand') or []}, sure=alike))
-                for v, x in own:            # the numbered parts of the voice and its section sing it as it does
+                                                         hand={midi_pitch(p) for p in e.get('hand') or []}, sure=alike, **({'place': F(e['place'])} if 'place' in e else {})))
+                for v, x in sorted(own, key=lambda z: z[1]['op'] == 'lengths'):            # the numbered parts of the voice and its section sing it as it does
                     ps = [tuple(p) for p in x.get('pitches') or []] if x['op'] == 'insert' else []
                     put = [dict(onset=x['onset'], dur=x.get('dur') or '1', rest=False, pitches=ps, ties=[False] * len(ps))] if ps else []
                     put = within(put, bars[-1]['L']) if given else put
@@ -335,6 +359,8 @@ def build(fused, voices, default_tempo, said=None):
     playing_order.repeats_set(bars, said)
     first_endings(bars, said)
     leave_out.mark(bars, [*per_voice.values(), *accomp.values()], said)
+    if edited:
+        note_edits.settle(bars, {**per_voice, **accomp}, edited, playing_order.bar_order(bars, said, []))
     return bars, per_voice, tempo_marks, accomp
 
 
@@ -362,7 +388,8 @@ def ties_over_grace(bars, per_voice):
 
 def flatten(bars, order, bar_events, off=(), late=True):
     """off: the positions of the playing order at which these are silent (playing_order.resting); a tie into one ends there.
-    late: with the notes whose tie finds no partner (False for the lines of a voice, which are without them: rules, tied-note-no-line)
+    late: with the notes whose tie finds no partner (False for the lines of a voice, which are without them: rules, tied-note-no-line; but for a
+    note tied by an answer, or left tied at a note an answer changed: note_edits.settle)
     row of an event: (which of the staves of the voice it is on, of how many), from the top. While a voice stands on as many staves as
     before, a tie is joined on its own staff only (rules: tie-own-staff); from one number of staves to another by the pitch, as for a voice of one staff
     -> [(start, duration, pitch)] in quarter notes on the played timeline; ties joined; plus fermata spans"""
@@ -370,35 +397,38 @@ def flatten(bars, order, bar_events, off=(), late=True):
     for k, i in enumerate(order):
         played.append((t, i if k not in off else None)); t += bars[i]['L']
     own = rules.on('tie-own-staff')
-    notes, open_ties, ferm, loose = [], {}, [], []      # open_ties: {(pitch, staff): (start, duration, of how many staves)}
+    notes, open_ties, ferm, loose = [], {}, [], []      # open_ties: {(pitch, staff): (start, duration, of how many staves, whether the user says it is tied)}
     for t_bar, i in played:
         if i is None:
-            notes += [(s0, d0, pitch) for (pitch, _), (s0, d0, _) in open_ties.items()]; open_ties = {}
+            notes += [(s0, d0, pitch) for (pitch, _), (s0, d0, *_) in open_ties.items()]; open_ties = {}
         for e in sorted(bar_events[i] if i is not None else (), key=lambda e: e['onset']):
             st = t_bar + e['onset']
             if e['fermata']:
                 ferm.append((st, st + e['dur']))
             row, of = (e.get('row') if own else None) or (0, 1)
             for pitch, tie in e['notes']:
-                met = [k for k, (s0, d0, n) in open_ties.items() if k[0] == pitch and s0 + d0 == st and (k[1] == row or n != of)]
+                met = [k for k, (s0, d0, n, _) in open_ties.items() if k[0] == pitch and s0 + d0 == st and (k[1] == row or n != of)]
                 if met:
-                    s0, d0, _ = open_ties.pop(min(met, key=lambda k: k[1] != row))
+                    s0, d0, _, is_held = open_ties.pop(min(met, key=lambda k: k[1] != row))
                     rec = (s0, d0 + e['dur'], pitch)
                 else:
                     rec = (st, e['dur'], pitch)
-                if (pitch, row) in open_ties:       # tied on, and the next note of that pitch is not the one it is tied to
-                    loose.append((*open_ties.pop((pitch, row)), pitch))
+                held = pitch in e.get('tied', ()) or bool(met) and is_held
+                # the staves of a keyboard are one here: a tie an answer gives one hand is not broken off by the same note in the other one
+                key, n = ((pitch, ('hand', e['staff'])), 0) if held and e.get('row') is None else ((pitch, row), of)
+                if key in open_ties:       # tied on, and the next note of that pitch is not the one it is tied to
+                    loose.append((*open_ties.pop(key), pitch))
                 if tie:
-                    open_ties[pitch, row] = (rec[0], rec[1], of)
+                    open_ties[key] = (rec[0], rec[1], n, held)
                 else:
                     notes.append(rec)
     # A tie that finds no partner ends where it was written: at the end, and also where the pitch comes again later and is not the note it was tied to
-    for (pitch, _), (s0, d0, _) in open_ties.items():
+    for (pitch, _), (s0, d0, *_) in open_ties.items():
         notes.append((s0, d0, pitch))
     # (loose). If the pitch begins again before that, it ends there: one voice does not sing it twice at once, and one_at_a_time would give the later note
     # the length of the longer one. One during which that pitch sounds already, from its beginning to its end, is not written a second time. One that
     # begins under another of its pitch and lasts longer is not either, but for a voice on several staves (tie-own-staff): its end would be silent.
-    for s0, d0, of, pitch in sorted(loose, key=lambda n: -n[1]) if late else ():
+    for s0, d0, of, _, pitch in sorted((n for n in loose if late or n[3]), key=lambda n: -n[1]):
         if not any(n[2] == pitch and n[0] <= s0 < n[0] + n[1] and (of == 1 or s0 + d0 <= n[0] + n[1]) for n in notes):
             again = min((n[0] for n in notes if n[2] == pitch and n[0] > s0), default=s0 + d0)
             notes.append((s0, min(d0, again - s0), pitch))
