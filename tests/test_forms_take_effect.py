@@ -19,7 +19,7 @@ SHOWN = {
     'L2: S+A, T+B, piano, piano': ('', 'L1: S+A, T+B'), 'L2 p8 s3: T, B, piano, piano': ('', 'L1 p2 s1: A, B'), 'pages 6-11 L2: T, B, piano, piano': ('', 'pages 1-2 L1: A, B'), 'L2: 1=S+A, 2=T+B': ('', 'L1: 1=S+A, 2=T+B'),
     'bar 29: T, B, piano, piano': ('', 'bar 3: A, B'), 'bar 29 note 3: T, B, piano, piano': ('', 'bar 3 note 3: A, B'), 'bar 51 swap B': ('', 'bar 3 swap S'), 'bar 51 note 2 swap B': ('', 'bar 3 note 2 swap S'),
     'page 8 system 2 staff 1 bars 56-57 are S Solo': ('', 'page 1 system 2 staff 1 bars 6-7 are S Solo'),
-    'bar 12 note 3 A set G4': ('', 'bar 12 note 3 T set G4'), 'bar 12 note 3 A add E4': ('', 'bar 12 note 3 T add E4'), 'bar 12 note 3 A drop': ('', 'bar 12 note 3 T drop'), 'bar 12 beat 2.5 A insert E4 len 0.5': ('', 'bar 12 beat 2.5 T insert E4 len 0.5'),
+    'bar 12 note 3 A set G4': ('', 'bar 12 note 3 T set G4'), 'bar 12 note 3 A add E4': ('', 'bar 12 note 3 T add E4'), 'bar 12 note 3 A drop': ('', 'bar 12 note 3 T drop'), 'bar 12 note 3 A change E4 to G4': ('', 'bar 12 note 3 T change D3 to G3'), 'bar 12 note 3 A change E4 to G': ('', 'bar 12 note 3 T change D3 to G'), 'bar 12 note 3 A drop E4': ('', 'bar 12 note 3 T drop D3'), 'bar 12 beat 2.5 A insert E4 len 0.5': ('', 'bar 12 beat 2.5 T insert E4 len 0.5'),
     'bar 12 is 3 beats long': ('', 'bar 12 is 3 beats long'), 'bars 12-13, 20 are 2.5 beats long': ('', 'bars 12-13, 15 are 2.5 beats long'), 'bar 12 is 6 eighth notes long': ('', 'bar 12 is 6 eighth notes long'),
     'bar 12 is as long as read': ('bar 12 is 3 beats long', 'bar 12 is as long as read'),
     'page 8 system 2 staff 3 sounds an octave lower': ('', 'page 2 system 2 staff 1 sounds an octave lower'), 'sounds as written': ('page 2 system 2 staff 1 sounds an octave lower', 'page 2 system 2 staff 1 sounds as written'),
@@ -44,7 +44,7 @@ CHINESE = {
     '第 72 小節後不跳': ('after bar 12 go back to bar 1', '第 12 小節後不跳'), '第 36-45 小節是第一結尾': ('repeat 1-6 x2', '第 5-6 小節是第一結尾'), '略過第 6-7 小節': ('', '略過第 6-7 小節'), '不要略過第 6-7 小節': ('leave out bars 6-7', '不要略過第 6-7 小節'),
     '第 12 小節是 3 拍': ('', '第 12 小節是 3 拍'), '第 12 小節是 6 個八分音符長': ('', '第 12 小節是 6 個八分音符長'), '第 12 小節照讀到的長度': ('bar 12 is 3 beats long', '第 12 小節照讀到的長度'),
     '第 20 小節前休 16 小節': ('', '第 10 小節前休 16 小節'), '第 20 小節是 16 小節休止': ('', '第 10 小節是 16 小節休止'), 'S 第 7-9 小節只在第 2 次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在第 2 次唱'),
-    '只在最後一次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在最後一次唱'), '第 12 小節 第 3 個音 A 加 E4': ('', '第 12 小節 第 3 個音 T 加 E4'), '第 14-16 小節從第 2 個音起是 T+B': ('', '第 2 頁第 2 系統第 2 行第 14-16 小節從第 2 個音起是 T+B'), '不是第一結尾': ('repeat 1-6 x2\nbars 5-6 are the first ending', '第 5-6 小節不是第一結尾'), '第 2 頁第 3 系統第 1 小節': ('', '略過第 2 頁第 2 系統第 1 小節'),
+    '只在最後一次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在最後一次唱'), '第 12 小節 第 3 個音 A 加 E4': ('', '第 12 小節 第 3 個音 T 加 E4'), '第 12 小節第 3 個音 A 把 E4 改成 G4': ('', '第 12 小節第 3 個音 T 把 D3 改成 G3'), '第 12 小節第 3 個音 A 刪掉 E4': ('', '第 12 小節第 3 個音 T 刪掉 D3'), '第 14-16 小節從第 2 個音起是 T+B': ('', '第 2 頁第 2 系統第 2 行第 14-16 小節從第 2 個音起是 T+B'), '不是第一結尾': ('repeat 1-6 x2\nbars 5-6 are the first ending', '第 5-6 小節不是第一結尾'), '第 2 頁第 3 系統第 1 小節': ('', '略過第 2 頁第 2 系統第 1 小節'),
     '第 7 頁第 2 系統是兩個系統，上面的有 4 行': ('', '第 2 頁第 2 系統是兩個系統，上面的有 1 行'),
     '第 3 頁第 2 系統的小節數照讀到的': ('page 2 system 2 has 5 bars', '第 2 頁第 2 系統的小節數照讀到的'),
     '第 8 頁第 2 系統第 1 行第 56-57 小節是 S Solo': ('', '第 1 頁第 2 系統第 1 行第 6-7 小節是 S Solo')}

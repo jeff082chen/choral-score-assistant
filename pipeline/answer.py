@@ -17,7 +17,7 @@ import argparse, collections, copy, http.client, json, os, re, sys, urllib.error
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import answer_form, as_read, bar_counts, breves, gm, guide, leave_out, names_over, omr, places, playing_order, questions, rules, system_cuts, tempos, was_is
+import answer_form, as_read, bar_counts, breves, gm, guide, leave_out, names_over, note_edits, omr, places, playing_order, questions, rules, system_cuts, tempos, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import NAME_HERE, as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of, stand_in, without_stand_ins  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -421,6 +421,10 @@ def bar_changes(said, fused, voices, out):
             bad.append(f'bar {n}: staff {k + 1} has {len(ons)} notes there, not {nth}'); return None
         return ons[nth - 1]
 
+    def sounding(s, k, col, on):
+        """the notes staff k has at a moment, which a note counted on the whole staff is"""
+        return ' '.join(note_edits.name(p) for e in BAR.adopted(s['staves'][k]['bars'][col]) if not e['rest'] and F(e['onset']) == on for p in e['pitches'])
+
     def swap(m):
         n = int(m.group('n') or m.group('n2')); si, s = system_of(n)
         if s is None:
@@ -442,7 +446,7 @@ def bar_changes(said, fused, voices, out):
         slot = out.setdefault('swaps', {}).setdefault(f'p{s["page"]}.s{s["system"]}.b{col}@{on}', [])
         if what not in slot:
             slot.append(what)
-        told.append(f'bar {n} from note {nth} of staff {k + 1} (beat {on + 1}) to the end of the bar: {text} (the notes go to them the other way round)')
+        told.append(f'bar {n} from note {nth} of staff {k + 1} (beat {on + 1}, {sounding(s, k, col, on)}) to the end of the bar: {text} (the notes go to them the other way round)')
         return ' '
     nth_ = r'(?:\s*(?:,?\s*notes?\s*(?P<nth>\d+)|第\s*(?P<nth2>\d+)\s*個?音符?(?:開始|起)?))?'
     bar_ = r'(?:(?<![A-Za-z0-9])(?:bars?|b|mm?\.?|measures?)\s*(?P<n>\d+)|第\s*(?P<n2>\d+)\s*小節(?:開始|起)?)'
@@ -468,21 +472,24 @@ def bar_changes(said, fused, voices, out):
             on = moment(s, k, col, int(nth), n)
             if on is None:
                 return ' '
-            where = f' note {nth} of staff {k + 1} (beat {on + 1})'
+            where = f' note {nth} of staff {k + 1} (beat {on + 1}, {sounding(s, k, col, on)})'
         at = f'b{col}' + (f'@{on}' if on else ''); here = out.setdefault('systems', {}).setdefault(places.slot(s), {})
         here['changes'] = [c for c in here.get('changes') or [] if c['from'] != at] + [{'staff': k, 'from': at, 'voices': t} for k, t in enumerate(names)]
         told.append(places.Told(f'from bar {n}{where} to the end of its system (page {s["page"]}, bars {fb[si]}-{(fb + [len(every) + 1])[si + 1] - 1}) -> {" | ".join(names)}',
                                 bars=[(si, k, col, s['ncol'] - 1, t, on) for k, t in enumerate(names)]))
         return ' '
-    def pitches(text):
-        out = []
-        for st, acc, o in re.findall(r'([A-Ga-g])([#b♯♭]{0,2})(\d)', text or ''):
-            out.append([st.upper(), sum({'#': 1, '♯': 1, 'b': -1, '♭': -1}[x] for x in acc), int(o)])
-        return out
+    heard = {}
+
+    def has(notes):
+        """what each voice has at the bars as they are now, with the notes written by hand so far or without them (a note is counted among those that were read)"""
+        key = json.dumps([out.get(k) for k in ('systems', 'swaps')] + [out.get('notes') if notes else None], sort_keys=True)
+        if key not in heard:
+            heard[key] = note_edits.Heard(fused, voices, {k: out.get(k) for k in ('systems', 'swaps', *(['notes'] if notes else []))})
+        return heard[key]
 
     def edit(m):
-        """a note written by hand: added to a note of the staff, put in its place, taken away, or put in at a beat"""
-        n = int(m.group('n') or m.group('n2')); si, s = system_of(n)
+        """a note written by hand: added to a note of a voice, put in its place, taken away, or put in at a beat"""
+        n = int(m.group('n') or m.group('n2')); si, s = system_of(n); name = note_edits.name
         if s is None:
             return ' '
         v = staff_name(m.group('voice')); col = no[si].index(n)
@@ -491,33 +498,77 @@ def bar_changes(said, fused, voices, out):
         k = next((k for k, vs in enumerate(now) if any(v.startswith(x) or x.startswith(v) for x in vs)), None) if k is None else k
         if k is None:
             bad.append(f'bar {n}: no staff holds {v} there'); return ' '
-        word = m.group('op').lower()
-        op = 'add' if word in ('add', '加', '加上') else 'set' if word in ('set', '改', '改成') else \
+        word = (m.group('op') or m.group('op2') or m.group('op3')).lower(); L = F(s['lengths'][col])
+        op = 'add' if word in ('add', '加', '加上') else 'set' if word in ('set', 'change', '改', '改成') else \
             'insert' if word in ('insert', '插入') else 'drop'
-        ps = pitches(m.group('pitches'))
+        of, ps = note_edits.pitches(m.group('of') or m.group('of2')), note_edits.pitches(m.group('pitches'))
+        if op == 'drop' and ps:
+            of, ps = ps, []
         if op != 'drop' and not ps:
             bad.append(f'bar {n}: {word} needs the notes, as C4 (middle C), F#4, Bb3'); return ' '
-        L = F(s['lengths'][col])
+        if len(of) > 1 or word == 'change' and not of:
+            bad.append(f'bar {n}: please name one note at a time, as "bar {n} note 1 {v} {"drop E4" if op == "drop" else "change E4 to G4"}"'); return ' '
         if m.group('beat'):
             on = F(m.group('beat')).limit_denominator(48) - 1
             if not 0 <= on < L:
                 bad.append(f'bar {n} has {L} beats, there is no beat {m.group("beat")}'); return ' '
         else:
-            on = moment(s, k, col, int(m.group('nth') or m.group('nth2') or 1), n)
-            if on is None:
-                return ' '
-        e = dict(staff=k, op=op, pitches=ps)
+            on = None
+        who = [x for x in now[k] if x == v] or [x for x in now[k] if v.startswith(x) or x.startswith(v)]          # B1 of a staff of T and B: B
+        if len(now[k]) > 1 and len(who) > 1:
+            bad.append(f'bar {n}: staff {k + 1} holds {" and ".join(who)}: please say which of them'); return ' '
+        shared = len(now[k]) > 1; u = who[0] if shared else now[k][0]
+        if on is None:
+            nth = int(m.group('nth') or m.group('nth2') or 1)
+            ons = sorted({w for w, _, _ in has(False).of(u, si, k, col)})
+            if nth > len(ons):
+                bad.append(f'bar {n}: {u} has {len(ons)} notes there, not {nth}'); return ' '
+            on = ons[nth - 1]
+        slot = f'p{s["page"]}.s{s["system"]}.b{col}@{on}'; stored = (out.get('notes') or {}).get(slot) or []
+        old_ones = [x for x in stored if shared and x['staff'] == k and not x.get('voice')]          # from before the voice was kept: they change them all
+        if old_ones:        # what is said now takes their place, also in what the voices have there; put back where it is not taken
+            out['notes'][slot] = [x for x in stored if x not in old_ones]
+        refused = lambda why: (bad.append(why), old_ones and out['notes'].update({slot: stored})) and ' '
+        here = lambda x: [(p, sure) for w, p, sure in has(True).of(x, si, k, col) if w == on]
+        mine = here(u); others = {x: here(x) for x in now[k] if x != u}; at = f'bar {n}, beat {on + 1}'
+        called = lambda p: name(p) if p else 'a note without pitch'
+        there = [(p, [x for x in now[k] if p in [q for q, _ in here(x)]], all(sure for x in now[k] for q, sure in here(x) if q == p)) for p in {json.dumps(p): p for x in now[k] for p, _ in here(x)}.values()]
+        listed = ', '.join(f'{called(p)} ({" and ".join(xs)}{"" if sure else ", not certain whose"})' for p, xs, sure in sorted(there, key=lambda z: -note_edits.midi(z[0]) if z[0] else 0)) or 'no note that begins there'
+        read = f'The program reads there on staff {k + 1}: {listed}'
+        if op != 'insert' and not mine:
+            return refused(f'{at}: {u} has no note that begins there. {read}')
+        old = None
+        if of:
+            hit = [p for p, _ in mine if p and list(p[:2]) == of[0][:2] and of[0][2] in (None, p[2])]
+            if len(hit) != 1:
+                return refused(f'{at}: {u} has {"no" if not hit else "more than one"} {name(of[0])}. {read}. Name a note as it is read, with its octave as it sounds')
+            old = list(hit[0])
+        elif op in ('set', 'drop') and shared and not all(sure for _, sure in mine):
+            p = called(mine[0][0]); return refused(f'{at}: it is not certain which of the notes {u} sings. {read}. Say which one, as "bar {n} beat {float(on) + 1:g} {u} ' + (f'change {p} to {name(ps[0])}"' if op == 'set' else f'drop {p}"'))
+        near = old or next((p for p, _ in mine if p), None)
+        for i, p in enumerate(ps):
+            if p[2] is None:
+                ps[i] = note_edits.nearest(p, near) if near else None
+                if ps[i] is None:
+                    return refused(f'{at}: please write {name(p)} with its octave, as {name([*p[:2], 4])}')
+        if old and ps == [old]:
+            return refused(f'{at}: {u} has {name(old)} there already')
+        e = dict(staff=k, op=op, pitches=ps, voice=u, **(dict(of=old) if old else {}))
         if op == 'insert':
             e['dur'] = str(min(F(m.group('len') or 1).limit_denominator(48), L - on))
-        out.setdefault('notes', {}).setdefault(f'p{s["page"]}.s{s["system"]}.b{col}@{on}', []).append(e)
-        names = ' '.join(f'{a}{"#" * b if b > 0 else "b" * -b}{o}' for a, b, o in ps)
+        out.setdefault('notes', {}).setdefault(slot, []).append(e)
+        names = ' '.join(map(name, ps)); was = name(old) if old else ' '.join(called(p) for p, _ in mine)
         told.append(f'bar {n}, staff {k + 1} ({"+".join(now[k])}), beat {on + 1}: ' + dict(
-            add=f'{names} added to the note there', set=f'the note there becomes {names}', drop='the note there is taken away',
-            insert=f'{names} put in, {e.get("dur")} quarter notes long')[op])
+            add=f'{names} is added to {was} of {u}', set=f'{was} of {u} becomes {names}', drop=f'{was} of {u} is taken away',
+            insert=f'{names} is put in for {u}, {e.get("dur")} quarter notes long')[op]
+            + ''.join(f'; {x} keeps {" ".join(called(p) for p, _ in ns)}' for x, ns in others.items() if ns)
+                    + ('. What an earlier answer changed there for ' + ' and '.join(now[k]) + ' together no longer holds' if old_ones else ''))
         return ' '
     at_ = r'(?:\s*(?:,?\s*notes?\s*(?P<nth>\d+)|第\s*(?P<nth2>\d+)\s*個?音符?|,?\s*beat\s*(?P<beat>\d+(?:\.\d+)?)))?'
-    said = re.sub(bar_ + at_ + r'\s*(?P<voice>[A-Za-z][\w\-]*)\s*(?P<op>add|insert|set|drop|remove|加上?|插入|改成?|刪除?)'
-                  r'[\s:：]*(?P<pitches>(?:[A-Ga-g][#b♯♭]{0,2}\d[\s,+]*)+)?(?:\s*(?:len|長度)\s*(?P<len>\d+(?:[./]\d+)?))?', edit, said)
+    one = note_edits.PITCH
+    said = re.sub(bar_ + at_ + r'\s*(?P<voice>[A-Za-z][\w\-]*)\s*(?:(?P<op2>change)\s+(?P<of>' + one + r')\s*(?:to|->|→)|把\s*(?P<of2>' + one + r')\s*(?P<op>改成?|刪[掉除]?)'
+                  r'|(?P<op3>add|insert|set|drop|remove|加上?|插入|改成?|刪[掉除]?))'
+                  r'[\s:：]*(?P<pitches>' + one + r'(?:[\s,+]*' + one + r')*)?(?:\s*(?:len|長度)\s*(?P<len>\d+(?:[./]\d+)?))?', edit, said)
     rest = re.sub(bar_ + nth_ + r'\s*(?:[:：=]|->|→)\s*(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)', lambda m: take(_Both(m)), said)
     # the crossings after the changes: they speak of the staves as the changes leave them
     rest = re.sub(bar_ + nth_ + r'\s*(?:swap|cross|交叉|對調|交換)\s*(?P<voice>[A-Za-z][\w\-]*)', swap, rest)

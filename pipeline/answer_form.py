@@ -44,7 +44,7 @@ _flag, _any_text = (lambda v: isinstance(v, bool)), (lambda v: isinstance(v, str
 _place = _text(_BAR + r'(?:[<>]\d+)?')
 _pitch = lambda v: isinstance(v, list) and len(v) == 3 and _text('[A-G]')(v[0]) and all(isinstance(x, int) for x in v[1:])
 _change = _made({'staff': _whole(), 'from': _text(r'b\d+' + _ONSET), 'voices': _who}, {'to': _or_none(_text(r'b\d+'))})
-_edit = lambda v: _made(dict(staff=_whole(), op=lambda x: x in ('add', 'set', 'drop', 'insert')), dict(pitches=_list(_pitch), dur=_text(r'\d+(?:/[1-9]\d*)?')))(v)
+_edit = lambda v: _made(dict(staff=_whole(), op=lambda x: x in ('add', 'set', 'drop', 'insert')), dict(pitches=_list(_pitch), voice=_who, of=_pitch, dur=_text(r'\d+(?:/[1-9]\d*)?')))(v)
 
 
 def _length(v):

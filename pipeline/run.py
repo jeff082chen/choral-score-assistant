@@ -773,6 +773,10 @@ def report(out, text=None):
     if exp.get('notes_by_hand'):
         L += ['', '## Notes written by hand (from your answers, not read from the page)', '']
         L += [f'- bar {x["bar"]} (page {x["page"]}): {", ".join(x["voices"])}' for x in exp['notes_by_hand']]
+    if exp.get('notes_by_hand_of_all'):
+        L += ['', 'These answers are from before an answer about a note was kept with the voice it names. Each still changes the notes of every voice of its staff, as it did when you gave it. Where you meant one voice only, '
+              'give the answer again: it takes the place of the earlier one, and changes only the voice you name.', '']
+        L += [f'- bar {x["bar"]} (page {x["page"]}), beat {x["beat"]}: {" and ".join(x["voices"])}' for x in exp['notes_by_hand_of_all']]
     if exp.get('tempo_unit_unsure'):
         L += ['', '## Tempo marks whose note was not made out', '',
               'The number was read but not which note it counts (quarter, eighth, half). If another note is printed, the tempo is wrong by that much:', '']

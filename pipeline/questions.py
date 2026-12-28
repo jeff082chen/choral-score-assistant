@@ -783,19 +783,20 @@ What was read stays as it is, and is done as the question says. A staff left as 
 - `L2: 1=S+A, 2=T+B`: the same with the number of each staff. Between two staves a comma or a new line.
 - Names: a voice (S, A1, Tenor Solo), two voices on one staff (S+A), piano, an instrument (double bass), skip (no music to be played: an ossia, a table).
 - `bar 29: T, B, piano, piano`: where the voices change staff inside a system, what the staves are from bar 29 to the end of that system.
-- `bar 29 note 3: T, B, piano, piano`: the same from the third note of that bar (counted on the topmost staff whose voices change; rests are not counted).
+- `bar 29 note 3: T, B, piano, piano`: the same from the third note of that bar (counted on the topmost staff whose voices change, the notes of all its voices together; rests are not counted).
 - `bar 51 swap B`: where the lines of a divided voice cross, the whole bar.
-- `bar 51 note 2 swap B`: the same from the second note of the staff that holds B.
+- `bar 51 note 2 swap B`: the same from the second note of the staff that holds B (here too the notes of all its voices are counted together).
 
 - `page 8 system 2 staff 1 bars 56-57 are S Solo`: some bars of one staff alone.
 
 ### A note that is wrong or missing
 
-A note is named by its bar, its place in the bar (rests are not counted) and the voice of its staff. C4 is middle C; F#4, Bb3.
+A note is named by its bar, its voice and its place among the notes of that voice in the bar (rests are not counted, nor the notes of another voice on the same staff). Only the voice you name is changed. C4 is middle C; F#4, Bb3. Notes are named as they sound: a tenor in a treble clef sounds an octave lower than it is printed. The reply says which note was meant.
 
 - `bar 12 note 3 A set G4`: the third note of the altos in bar 12 becomes a G4; it keeps its length.
+- `bar 12 note 3 A change E4 to G4`: of the notes the altos have there, the one the program reads as E4 becomes a G4. Without the octave of the new note (`bar 12 note 3 A change E4 to G`) it is the nearest one.
 - `bar 12 note 3 A add E4`: an E4 sounds together with it.
-- `bar 12 note 3 A drop`: it is taken away.
+- `bar 12 note 3 A drop`: it is taken away; `bar 12 note 3 A drop E4`: only the E4.
 - `bar 12 beat 2.5 A insert E4 len 0.5`: a note where none was read, with its beat and its length in quarter notes (the first beat is 1).
 
 ### How long a bar is
