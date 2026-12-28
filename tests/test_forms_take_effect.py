@@ -41,7 +41,7 @@ SHOWN = {
     'tempo half = 60': ('', 'tempo half = 60'), 'page 2 system 3 bar 1': ('', 'leave out page 2 system 2 bar 1'),
     # in the instructions only (docs/usage)
     'L3: Solo, S, A, T, B, piano, piano': ('', 'L1: Solo, B'), 'L2 p8 s3: T, B': ('', 'L1 p2 s1: A, B'), 'L2 p8 s3: 1=T, 2=B, 3=?, 4=piano': ('', 'L1 p2 s1: 1=A, 2=?'), 'L2: 1=S, 2=A, 3=?, 4=piano': ('', 'L1: 1=?, 2=piano'),
-    'pages 6-11 L2: 1=T, 2=B, 3=?, 4=piano': ('', 'pages 1-1 L1: 1=A, 2=?'), 'bar 29: S, A, T, B, piano, piano': ('', 'bar 7: A, T'), 'bar 29 from staff note 3: …': ('', 'bar 7 note 3: A, T'), 'page 8 system 3 staff 2 is T': ('', 'page 1 system 2 staff 2 is B'),
+    'pages 6-11 L2: 1=T, 2=B, 3=?, 4=piano': ('', 'pages 1-1 L1: 1=A, 2=?'), 'bar 29: S, A, T, B, piano, piano': ('', 'bar 7: A, T'), 'bar 29 from staff note 3: …': ('', 'bar 7 note 3: A, T'), 'page 8 system 3 staff 2 is T': ('', 'page 1 system 2 staff 2 is B'), 'page 8 system 3 staff 2 is A Solo': ('', 'page 1 system 2 staff 2 is A Solo'), 'A solo': ('', 'page 1 system 2 staff 2 is A solo'), 'A 1': ('', 'page 1 system 2 staff 2 is A 1'), 'A div.': ('', 'page 1 system 2 staff 2 is A div.'),
     'bars 14-16 from note 2 are T+B': ('', 'page 2 system 2 staff 2 bars 14-16 from note 2 are T+B'), 'bar 12 note 3 A set G4 E4': ('', 'bar 12 note 3 T set G4 E4'), 'bar 12 swap A': ('', 'bar 3 swap S'), 'bars 12-13, 20 are 8 beats long': ('', 'bars 12-13, 15 are 8 beats long'),
     'repeat 1-45 x2': ('', 'repeat 1-6 x2'), 'leave out bars 6-7 and 27-28': ('', 'leave out bars 6-7 and 10-11'), 'tempo 72': ('', 'tempo 72')}
 CHINESE = {
@@ -55,6 +55,7 @@ CHINESE = {
     '只在最後一次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在最後一次唱'), '第 12 小節 第 3 個音 A 加 E4': ('', '第 12 小節 第 3 個音 T 加 E4'), '第 12 小節第 3 個音 A 把 E4 改成 G4': ('', '第 12 小節第 3 個音 T 把 D3 改成 G3'), '第 12 小節第 3 個音 A 刪掉 E4': ('', '第 12 小節第 3 個音 T 刪掉 D3'), '第 14-16 小節從第 2 個音起是 T+B': ('', '第 2 頁第 2 系統第 2 行第 14-16 小節從第 2 個音起是 T+B'), '不是第一結尾': ('repeat 1-6 x2\nbars 5-6 are the first ending', '第 5-6 小節不是第一結尾'), '第 2 頁第 3 系統第 1 小節': ('', '略過第 2 頁第 2 系統第 1 小節'),
     '第 7 頁第 2 系統是兩個系統，上面的有 4 行': ('', '第 2 頁第 2 系統是兩個系統，上面的有 1 行'),
     '第 3 頁第 2 系統的小節數照讀到的': ('page 2 system 2 has 5 bars', '第 2 頁第 2 系統的小節數照讀到的'),
+    '第 8 頁第 3 系統第 2 行是 A solo': ('', '第 1 頁第 2 系統第 2 行是 A solo'), '第 5 頁第 1、2 系統是同一個系統': ('', '第 2 頁第 1、2 系統是同一個系統'), '第 8 頁第 2 系統第 3 行低八度': ('', '第 2 頁第 2 系統第 1 行低八度'),
     '第 8 頁第 2 系統第 1 行第 56-57 小節是 S Solo': ('', '第 1 頁第 2 系統第 1 行第 6-7 小節是 S Solo')}
 
 

@@ -140,14 +140,14 @@ def test_answers_that_share_staves_are_one_range():
     assert "'p1.st0-3', 'p1.st2-5'" in str(e.value)
 
 
-def test_an_answer_that_a_group_reaches_out_of_stops_the_run():
+def test_an_answer_that_a_group_reaches_out_of_does_not_fit():
     sts = [staff(100 + 60 * k) for k in range(6)]
     for groups, said in (([[0, 1, 2], [3, 4, 5]], 'p1.st2-5'),        # the group of staves 0-2 reaches out of 2-5
                          ([[0, 1], [2, 3], [4, 5]], 'p1.st2-6'),      # the page has no seventh staff
                          ([[0, 1], [2, 3], [4, 5]], 'p1.st4-2')):
         with pytest.raises(fuse.JoinAnswer) as e:
             _told(sts, groups, said)
-        assert said in str(e.value) and e.value.code
+        assert said in str(e.value) and e.value.said == [said]
 
 
 # bar-count, image-bar-lines

@@ -179,7 +179,7 @@ def test_a_new_answer_is_not_laid_over_one_that_has_lost_its_place(tmp_path, mon
     out = tmp_path; (out / 'work').mkdir()
     old = dict(systems={'p8.s2': dict(staves=['S', 'A']), 'p9.s0': dict(staves=['S'])})
     now = {'p8.s0': sys_(0, 3), 'p8.s2': sys_(500, 3, number=2)}
-    for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', SCORE), ('work/voices.json', dict(voices=['S'], systems=[])), ('work/staves.json', {}),
+    for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', SCORE), ('work/voices.json', dict(voices=['S'], systems=[dict(page=s['page'], staves=[dict(role='voice', voices=['S'])] * len(s['staves'])) for s in SCORE['systems']])), ('work/staves.json', {}),
                     ('answers.json', old), ('work/systems.json', now)):
         (out / name).write_text(json.dumps(d))
     monkeypatch.setattr(sys, 'argv', ['answer.py', str(out / 'job.json'), 'page 8 system 2 staff 3 is T']); answer.main()
@@ -302,7 +302,7 @@ def test_a_form_that_names_a_staff_that_is_not_there_is_not_taken_by_halves():
 def test_only_answers_given_anew_lose_what_was_kept_of_them(tmp_path, monkeypatch):
     (tmp_path / 'work').mkdir(); fused = dict(systems=[dict(page=1, system=k, ncol=3, staves=[{}, {}]) for k in (0, 1)])
     at = {name: dict(said=v, at={'p1.s0': PAGE['p1.s0']}) for name, (v, _) in places.entries(dict(systems={'p1.s0': dict(staves=['S', 'A'])})).items()}
-    for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', fused), ('work/voices.json', dict(voices=['S'], systems=[])), ('work/staves.json', {}),
+    for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', fused), ('work/voices.json', dict(voices=['S'], systems=[dict(page=s['page'], staves=[dict(role='voice', voices=['S'])] * len(s['staves'])) for s in fused['systems']])), ('work/staves.json', {}),
                     ('answers.json', dict(systems={'p1.s0': dict(staves=['S', 'A'])})), ('work/systems.json', PAGE), ('work/kept.json', dict(places=at, shown=PAGE))):
         (tmp_path / name).write_text(json.dumps(d))
     monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), 'page 1 system 2 staff 1 is T']); answer.main()
@@ -319,7 +319,7 @@ def test_an_answer_that_lost_its_place_given_again_in_the_same_words_is_used_aga
     (tmp_path / 'work').mkdir(); fused = dict(systems=[dict(page=1, system=k, ncol=3, staves=[{}, {}]) for k in (0, 1)])
     mine = dict(systems={'p1.s1': dict(staves=[None, 'T'])}); work = tmp_path / 'work'
     at = {'systems p1.s1': dict(said=mine['systems']['p1.s1'], at={'p1.s1': sys_(5000)})}
-    for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', fused), ('work/voices.json', dict(voices=['S'], systems=[])), ('work/staves.json', {}),
+    for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', fused), ('work/voices.json', dict(voices=['S'], systems=[dict(page=s['page'], staves=[dict(role='voice', voices=['S'])] * len(s['staves'])) for s in fused['systems']])), ('work/staves.json', {}),
                     ('answers.json', mine), ('work/systems.json', PAGE), ('work/kept.json', dict(places=at, shown=PAGE))):
         (tmp_path / name).write_text(json.dumps(d))
     assert places.in_force(mine, str(work))[1]

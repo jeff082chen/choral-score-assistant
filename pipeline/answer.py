@@ -203,6 +203,24 @@ def reading(fused, voices, qs, percussion=()):
     return '\n'.join(L)
 
 
+def without_article(name):
+    """a name with "a" or "an" before it: "an Alto" -> "Alto". A capital A is the alto and never an article before what goes with the name of a voice
+    (A Solo, A 1, A div., A & T); a small a is one only before a word that is a name by itself. -> the name; None where "A Tenor"
+    can be a tenor, or an alto and a tenor; '' where what follows says something else (A only): that is for the model to read"""
+    import voices as V
+    m = re.fullmatch(r'(an?|An?|AN)\s+(.+)', name.strip(), re.S)
+    if not m:
+        return name
+    word, rest = m.groups(); alone = staff_name(rest)
+    if word != 'A' and word != 'a':
+        return rest
+    if alone == 'piano' or alone.startswith('instrument'):
+        return rest
+    if re.match(r'(?i)[\d+&/]|(?:and|solo|soloist|lead|div|divisi|unis|unisono|I{1,2}|[SATB]\d?)(?![A-Za-z])', rest):
+        return name
+    return rest if word == 'a' else None if V.label_voices(rest) or re.match(r'(?i)(?:ensemble ?)?(?:wo)?men\b', rest) else ''
+
+
 JOINS = r'\s*(?:\+|&|/|,|、|\band\b|和|與|与|及)\s*'
 
 
@@ -210,7 +228,8 @@ def staff_name(text):
     """a name the answer gives a staff, in the form questions.role_of reads: "Soprano and Alto" -> "S+A",
     "Tenor Solo" as it is, "piano", "instrument:double bass", "skip" """
     import voices as V
-    t = questions.solo_as_printed(' '.join(str(text).split())); low = t.lower()
+    t = questions.solo_as_printed(' '.join(str(text).split()))
+    t = re.sub(r'(?i)(?<=[\w.])[\s,(]+(?:div(?:isi)?|unis(?:ono)?)\b\.?\)?$', '', t); low = t.lower()          # A div.: the altos, however many lines they have
     if low in ('skip', 'not music', 'none', 'ossia'):
         return 'skip'
     if low in ('piano', 'keyboard', 'pf', 'pno', 'organ', 'accompaniment'):
@@ -371,6 +390,7 @@ def joined_systems(said, fused, out, tops):
             bad.append(f'page {page} systems {a}+{b}: ' + (f'page {page} has {len(here)} systems as read here' if b == a + 1
                                                          else 'only a system and the one right under it can be put together'))
             return ' '
+        places.fits_no_more(out, page, fused)
         joins = questions.staves_joined(here[a - 1], here[b - 1], tops)
         if joins is None:
             bad.append(f'page {page} systems {a}+{b}: no staff of them is one the page image shows')
@@ -710,7 +730,7 @@ def bar_changes(said, fused, voices, out):
 
 NAME = re.compile(r'[A-Z]|piano$|instrument|skip$')         # a name of a voice begins with a capital letter: "is wrong" names none
 OF_BARS = re.compile(r'(?i)小節|\b(?:bars?|measures?|mm?\.)\s*\d')
-_STAFF = [re.compile(r'(?i)(?<![A-Za-z])p(?:age)?\.?\s*(?P<page>\d+)[\s,，]*s(?:ystem)?\.?\s*(?P<system>\d+)[\s,，]*staff\s*(?P<staff>\d+)\s*(?:is|[:：=]|->|→)\s*(?:an?\s+)?(?P<name>[^\n,，;；。]+?)(?=\.(?:\s|$)|[\n,，;；。]|$)'),
+_STAFF = [re.compile(r'(?i)(?<![A-Za-z])p(?:age)?\.?\s*(?P<page>\d+)[\s,，]*s(?:ystem)?\.?\s*(?P<system>\d+)[\s,，]*staff\s*(?P<staff>\d+)\s*(?:is|[:：=]|->|→)\s*(?P<name>[^\n,，;；。]+?)(?=\.(?:\s|$)|[\n,，;；。]|$)'),
           re.compile(r'第?\s*(?P<page>\d+)\s*頁[\s,，的]*第?\s*(?P<system>\d+)\s*個?系統[\s,，的]*第?\s*(?P<staff>\d+)\s*行(?:譜表?)?\s*(?:是|唱|[:：=])\s*(?P<name>[^\n,，;；。]+?)(?=[\n,，;；。]|$)')]
 
 
@@ -731,7 +751,12 @@ def one_staff(said, fused, out):
     told, bad = [], []
 
     def take(m):
-        page, system, staff = (int(m.group(k)) for k in ('page', 'system', 'staff')); name = staff_name(m.group('name'))
+        page, system, staff = (int(m.group(k)) for k in ('page', 'system', 'staff')); name = without_article(m.group('name'))
+        if name == '':
+            return m.group(0)
+        if name is None:
+            of = m.group('name').strip().split(None, 1)[1]; bad.append(f'page {page} system {system} staff {staff}: "{m.group("name").strip()}" can be {of} alone, or A and {of} on one staff. Please write "{staff_name(of)}" or "A+{staff_name(of)}"'); return ' '
+        name = staff_name(name)
         if not NAME.match(name):                # in other words (男高音): left to the model, which writes the name in the short form
             return m.group(0)
         slot, why = playing_order.named(f'page {page} system {system} bar 1', fused['systems'], ())
@@ -763,7 +788,7 @@ def octaves(said, fused, out):
         if (s['staves'][staff - 1].get('clef') or [''])[0] != 'G':
             bad.append(f'{at} has no treble clef as read here: its octave cannot be set'); return ' '
         out.setdefault('octaves', {}).setdefault(places.slot(s), {})[str(staff - 1)] = -1 if m.group('low') else 0
-        told.append(f'{at} sounds {"an octave lower than written" if m.group("low") else "as written"}'); return ' '
+        told.append(places.Told(f'{at} sounds {"an octave lower than written" if m.group("low") else "as written"}', octave=next(i for i, x in enumerate(fused['systems']) if x is s))); return ' '
     for pat in _OCTAVE:
         said = pat.sub(take, said)
     return told, bad, said
@@ -880,6 +905,19 @@ def lay_down(lines, base, fused, voices, out):
     if not now:
         del out['systems']
     return by
+
+
+def staves_there(told, fused, rows, answers):
+    """for every system of which this answer names a staff by its number: how many staves the program has there and who each of them is with the answer.
+    The user counts on the page, and a staff the program left out or added makes the number another one. told: the lines understood"""
+    hit = sorted({si for x in told for si in [*([x.staff[0]] if getattr(x, 'staff', None) else []), *([x.octave] if getattr(x, 'octave', None) is not None else []), *(b[0] for b in getattr(x, 'bars', None) or ())]}); out = []
+    for si in hit:
+        s = fused['systems'][si]; low = (answers.get('octaves') or {}).get(places.slot(s)) or {}; n = questions.numbers_down(fused['systems'])[si]
+        other = [[x for x in dict.fromkeys(map(questions.now_named, r.get('changes') or ())) if x != questions.now_named(r)] for r in rows[si]]
+        who = [questions.now_named(r) + (f' (in some bars {", ".join(o)})' if o else '')
+               + {-1: ', an octave lower than written', 0: ', as written'}.get(low.get(str(k)), '') for k, (r, o) in enumerate(zip(rows[si], other))]
+        out.append(f'page {s["page"]} system {n} has {places.staves(len(who))} as the program reads it, from the top: ' + '; '.join(f'staff {k} is {w}' for k, w in enumerate(who, 1)))
+    return out
 
 
 def said_back(lines, by, voices, out):
@@ -1146,7 +1184,7 @@ def main():
     open_bad, said = without_stand_ins(a.said)
     aside_told, aside_bad, said = set_aside(said, fused, out)
     join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
-    cut_told, cut_bad, said = system_cuts.take(said, fused['systems'], out, questions.image_tops(work)); join_told, join_bad = join_told + cut_told, join_bad + cut_bad
+    cut_told, cut_bad, said = system_cuts.take(said, fused, out, questions.image_tops(work)); join_told, join_bad = join_told + cut_told, join_bad + cut_bad
     counted, said = bar_counts.take(said)          # laid down last: all else is said by the bars as they are now
     octave_told, octave_bad, said = octaves(said, fused, out)
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
@@ -1268,6 +1306,7 @@ def main():
     by = lay_down(lines, base, fused, voices, out); void = {x['at'] for x in lines if x.get('void') and not x['r']}
     placed += parts_hold([x for i, x in enumerate(bar_told) if i not in void], fused, voices, out) + said_back(lines, by, voices, out)
     then = dict(voices, systems=[dict(v, staves=row) for v, row in zip(voices['systems'], was_is.rows_of(fused['systems'], voices, out))])
+    placed += staves_there([x for i, x in enumerate(bar_told) if i not in void], fused, [v['staves'] for v in then['systems']], out)
     placed += [f'{x}. This came with the answer: the run stops for it once' for x in questions.clashes(out, then)]
     placed += [f'{x}. This was so before the answer too: the run does not stop for it' for x in questions.clashes(out, then, stood=True)]
     for x in ans.get('percussion') or []:

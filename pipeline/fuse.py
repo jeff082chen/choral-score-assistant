@@ -271,8 +271,10 @@ def read_twice(first, second, variant):
     return {p for p, d in second.items() if d != first.get(p)} if variant != '-heads' else set()
 
 
-class JoinAnswer(SystemExit):
-    """an answer of answers.json "joins" that cannot be done as it is written: the run stops, naming it"""
+class JoinAnswer(ValueError):
+    """answers of answers.json "joins" (said) that cannot be done with the staves as they are found now"""
+    def __init__(self, said, why):
+        super().__init__(why); self.said = said
 
 
 def hand_joined(groups, told, staves=(), pictured=()):
@@ -281,15 +283,17 @@ def hand_joined(groups, told, staves=(), pictured=()):
     detector found on the page (pictured, staves.json, counted from 0 down the page) that are one system. The range
     holds those staves and any an engine added among them, or after the last of them up to the next staff the image
     detector found (or the foot of the page), or before the first of them down from the one above it (or the head of
-    the page): a staff the image missed is named by the staves the image found around it. An answer puts together
+    the page): a staff the image missed is named by the staves the image found around it. Such a staff alone does not
+    bring its system into the range, though: at the foot of the system above, or at the head of the one below, it goes
+    with the staves of its system the image found. An answer puts together
     the groups that lie wholly in its range; where they are one already, it does nothing. A group that reaches out
-    of the range, or a range of staves the page does not have, stops the run (JoinAnswer): the answer was given for
-    other systems than these. Answers whose ranges share staves are one range: three systems made one are two
+    of the range, or a range of staves the page does not have, cannot be done (JoinAnswer, said: the answers that are
+    left out, laid_together): they were given for other systems than these. Answers whose ranges share staves are one range: three systems made one are two
     answers (0-3, 2-5), and a group 2-5 found whole lies in their range, not in either alone.
     -> (systems, the place of the first image system of each, how many image systems each holds)"""
     for said, a, b in told:
         if not 0 <= a <= b < len(pictured):
-            raise JoinAnswer(f'answers.json "joins" {said!r}: the page has {len(pictured)} staves (counted from 0), '
+            raise JoinAnswer([said], f'answers.json "joins" {said!r}: the page has {len(pictured)} staves (counted from 0), '
                              f'not {a} to {b}')
     ranges = []                 # [answers, first, last], those that share staves put together
     for said, a, b in sorted(told, key=lambda t: (t[1], t[2])):
@@ -298,14 +302,16 @@ def hand_joined(groups, told, staves=(), pictured=()):
         else:
             ranges.append([[said], a, b])
     together = set()            # i: group i is one system with group i - 1
-    for said, a, b in ranges:
-        said = ', '.join(repr(x) for x in said)
+    place = {id(x): k for k, x in enumerate(pictured)}; seen = [[place[id(staves[j])] for j in g if id(staves[j]) in place] for g in groups]
+    for answers, a, b in ranges:
+        said = ', '.join(repr(x) for x in answers)
         lo = mid_y(pictured[a - 1]) if a else -math.inf
         hi = mid_y(pictured[b + 1]) if b + 1 < len(pictured) else math.inf
-        within = [[lo < mid_y(staves[j]) < hi for j in g] for g in groups]
+        # a system goes by those of its staves the image found; one that has none, by where its staves stand
+        within = [[a <= k <= b for k in ks] if ks else [lo < mid_y(staves[j]) < hi for j in g] for g, ks in zip(groups, seen)]
         out = [i for i, w in enumerate(within) if any(w) and not all(w)]
         if out:
-            raise JoinAnswer(f'answers.json "joins" {said}: the system of staves {groups[out[0]][0]}-{groups[out[0]][-1]} '
+            raise JoinAnswer(answers, f'answers.json "joins" {said}: the system of staves {groups[out[0]][0]}-{groups[out[0]][-1]} '
                              f'(as found on the page now) reaches out of staves {a}-{b}; say again which systems are one')
         inside = [i for i, w in enumerate(within) if all(w)]
         # every staff of the page is in one group (group_systems cuts the staves top down into groups, joined_groups
@@ -319,6 +325,25 @@ def hand_joined(groups, told, staves=(), pictured=()):
         else:
             out.append(list(idx)); first.append(i); count.append(1)
     return out, first, count
+
+
+def laid_together(groups, told, staves, pictured, cuts, left):
+    """the systems of a page with all the user said of them (hand_joined, system_cuts.cut) -> (systems, first, count, lower). An answer that does not
+    fit the staves found now is left out, not the run stopped: the answer that settles it is read only after this step. left: {the answer: the
+    height of the staves it names, those the page has} is filled, and the run stops once to say so (kept.py)"""
+    def leave(xs, of):
+        for x in xs:
+            left[x] = [pictured[k]['lines'][0] for k in range(of[x][0], of[x][1] + 1) if k < len(pictured)]
+    while True:
+        try:
+            made = hand_joined(groups, told, staves, pictured); break
+        except JoinAnswer as e:
+            leave(e.said, {x: (a, b) for x, a, b in told}); told = [t for t in told if t[0] not in e.said]
+    if rules.on('cut-answered'):
+        off = [(x, k) for x, k in cuts if k >= len(pictured)]; leave([x for x, _ in off], {x: (k, k) for x, k in off}); cuts = [c for c in cuts if c not in off]
+        if cuts:
+            return system_cuts.cut(*made, cuts, staves, pictured)
+    return *made, set()
 
 
 def joins_held(joins, image_groups, idx, number=lambda j: j):
@@ -573,7 +598,7 @@ def endings_over(a, A, idx):
     return [r[2] for r in a['repeats']]
 
 
-def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=(), answers=None, counts=None, cuts=()):
+def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told=(), shift_by=None, misread=(), answers=None, counts=None, cuts=(), left=None):
     import cv2
     shift_by = shift_by or {}           # the rule that gave each slot its octave (run)
     staves, added = with_engine_staves(staves_all, audiveris_staves(job_work, page))
@@ -586,12 +611,7 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
     groups, binimg = group_systems(img, staves)
     image_groups = groups
     merged, joins = joined_groups(groups, staves, binimg)
-    groups, first_group, by_hand = hand_joined(merged, told, staves, staves_all); lower = set()
-    if cuts and rules.on('cut-answered'):
-        got = system_cuts.cut(groups, first_group, by_hand, cuts, staves, staves_all)
-        if isinstance(got, str):
-            raise JoinAnswer(got)
-        groups, first_group, by_hand, lower = got
+    groups, first_group, by_hand, lower = laid_together(merged, told, staves, staves_all, cuts, {} if left is None else left)
     number = {id(x): k for k, x in enumerate(staves_all)}     # a staff's place down the page as the image detector found it
     counts = counts or {}               # how many bars a system has, as the user says (by its place on the page)
     for si, idx in enumerate(groups):
@@ -1119,9 +1139,9 @@ def run(job_path, pages=None, lang='eng', without=(), counts=None):
     # pass 1: layout only, to find the voices
     import questions
     answers = {k: v for k, v in (questions.load_answers(job_path) or {}).items() if k not in without}      # systems the user said are one are put together before all else
-    first = []; carry = {}
+    first = []; carry = {}; not_fitting = {}
     for p in plist:
-        first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p), cuts=system_cuts.of_page(answers, p), counts=bar_counts.of_page(counts, p))
+        first += fuse_page(work, p, staves[str(p)], None, None, carry, joins_of(answers, p), cuts=system_cuts.of_page(answers, p), counts=bar_counts.of_page(counts, p), left=not_fitting)
     import voices as V
     settle_clefs(first)
     info, _ = V.analyse(job_path, dict(systems=first))
@@ -1217,7 +1237,7 @@ def run(job_path, pages=None, lang='eng', without=(), counts=None):
             st['lyric_x'] = lyric_text.starts_read([t for line in text['lines'] if line for t in line],
                                                    rec.get('lyric_x', []), st['spacing']) if text else []
     return dict(pages=plist, left_out=left_out, octave_shifts={k: v for k, v in voice_shift.items() if v}, systems=systems,
-                set_aside=[aside_record(s) for s in not_answered(left, by_user)]), here
+                set_aside=[aside_record(s) for s in not_answered(left, by_user)], **(dict(answers_not_fitting=not_fitting) if not_fitting else {})), here
 
 
 def not_answered(left, by_user):

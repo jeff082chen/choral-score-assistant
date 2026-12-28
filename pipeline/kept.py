@@ -116,6 +116,12 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
             unknown[name] = places.told(name, value, where, 'it is not known which reading of the pages this was given for', now_there)
         at_place[name] = dict(said=value, at=at)
         out += [name] if why and name not in lost else []
+    # what the user said of the systems of a page and the staves found now do not fit: fuse.py left it out
+    for name, text in places.not_fitting(BAR.rules(os.path.join(out_dir, 'work'))).items():
+        if was and was.get('shown') == now_there and (name in was.get('passed_over', ()) or go and name in was['stopped']):
+            out.append(name)
+        else:
+            lost[name] = text
     # the entries of answers.json in no form that is read (answer_form.split): the run stops once for each as it stands, whatever the pages are
     odd = answer_form.told(unread, json.load(open(os.path.join(out_dir, 'work', 'voices.json'))), now_there, slots) if unread else {}
     past = {k for k in odd if was and (k in was.get('passed_over', ()) or go and k in was['stopped'])}

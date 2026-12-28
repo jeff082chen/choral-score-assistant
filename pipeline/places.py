@@ -151,6 +151,34 @@ def no_voice(answers, voices):
     return out
 
 
+def rows_of(systems, page):
+    """the systems of a page as they are read now, each with its staves counted down the page, in words"""
+    out, k = [], 0
+    for n, s in enumerate((s for s in systems if s['page'] == page), 1):
+        m = len(s['staves']); out.append(f'system {n}: ' + (f'staff {k + 1}' if m == 1 else f'staves {k + 1}-{k + m}')); k += m
+    return '; '.join(out) or 'no systems'
+
+
+def not_fitting(fused):
+    """the answers about what is one system or two that do not fit the staves found now (fuse.laid_together) -> {name: what the user is told}"""
+    out = {}
+    for x, tops in (fused.get('answers_not_fitting') or {}).items():
+        page = int(re.match(r'p(\d+)', x)[1]); down = [st['top'] for s in fused['systems'] if s['page'] == page for st in s['staves']]
+        named = [down.index(t) + 1 for t in tops if t in down]; cut = '-' not in x
+        which = 'staves that are not found there now' if not named else f'staff {named[0]}' if len(named) == 1 else f'staves {named[0]}-{named[-1]}'
+        out[f'{"cuts" if cut else "joins"} {x}'] = (f'page {page}: that ' + (f'a system begins at {which}' if cut else f'{which} are one system') + f', counted down the page. The program reads there now: {rows_of(fused["systems"], page)}. '
+            + f'Say it again by these numbers of the systems, as "page {page} systems A+B are one system" or "page {page} system A is two systems, the first has N staves" with the numbers for the letters; this answer then goes')
+    return out
+
+
+def fits_no_more(out, page, fused):
+    """what the user says now of the systems of a page takes the place of such an answer about it"""
+    gone = [x for x in fused.get('answers_not_fitting') or {} if x.startswith(f'p{page}.')]
+    for kind in ('joins', 'cuts'):
+        if out.get(kind):
+            out[kind] = [x for x in out[kind] if x not in gone]
+
+
 def told(name, value, places, why, at=None):
     """an answer without a place, for the user: which, what it says, and why. at: the systems it was given for, for their numbers"""
     kind, _, k = name.partition(' ')

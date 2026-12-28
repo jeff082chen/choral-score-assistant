@@ -16,7 +16,7 @@ TOPS = {1: EIGHT, 2: EIGHT}
 
 
 def say(said, out=None, systems=PIECE, tops=TOPS):
-    out = {} if out is None else out; told, bad, rest = Y.take(said, systems, out, tops); return out, told, bad, rest.strip()
+    out = {} if out is None else out; told, bad, rest = Y.take(said, dict(systems=systems), out, tops); return out, told, bad, rest.strip()
 
 
 @pytest.mark.parametrize('said', ['page 2 system 1 is two systems, the first has 4 staves', 'p2 s1 is two systems; the upper one has 4 staves', 'Page 2, system 1 is two systems and the first has 4 staves',
@@ -58,7 +58,6 @@ def test_the_groups_are_cut_where_it_was_said():
     st = [dict(n=k) for k in range(6)]
     assert Y.cut([[0, 1], [2, 3, 4, 5]], [0, 1], [1, 1], [('p1.st4', 4)], st, st) == ([[0, 1], [2, 3], [4, 5]], [0, 1, 1], [1, 1, 1], {4})
     assert Y.cut([[0, 1], [2, 3]], [0, 1], [1, 1], [('p1.st2', 2)], st, st) == ([[0, 1], [2, 3]], [0, 1], [1, 1], set())          # they are two already
-    assert 'the page has 6 staves' in Y.cut([[0]], [0], [1], [('p1.st9', 9)], st, st)
 
 
 def test_the_form_in_answers_json():

@@ -17,9 +17,9 @@ _SAID = [re.compile(r'(?i)(?<![A-Za-z0-9])p(?:age|\.)?\s*(?P<page>\d+)\s*[,，]?
          re.compile(r'第\s*(?P<page>\d+)\s*頁\s*第?\s*(?P<nth>\d+)\s*(?:個)?系統\s*(?:其實)?\s*是\s*兩\s*個系統\s*[,，;；]?\s*(?:上面(?:的|那個|那一個)?|第一個)\s*有\s*(?P<n>\d+)\s*行(?:譜)?')]
 
 
-def take(said, systems, out, tops):
+def take(said, fused, out, tops):
     """-> ([understood], [what could not be placed], the answer without them). tops: questions.image_tops"""
-    told, bad = [], []
+    told, bad = [], []; systems = fused['systems']
 
     def one(m):
         what = ' '.join(m.group(0).split()); page, nth, n = (int(m[k]) for k in ('page', 'nth', 'n')); here = [s for s in systems if s['page'] == page]
@@ -30,7 +30,7 @@ def take(said, systems, out, tops):
             bad.append(f'{what}: that system has {places.staves(len(sts))}, so the first can have ' + (f'1 to {len(sts) - 1}' if len(sts) > 1 else 'none of them and leave one to the other')); return ' '
         if sts[n]['top'] not in tops.get(page, []):
             bad.append(f'{what}: staff {n + 1} was not found in the picture by itself, so the place cannot be kept'); return ' '
-        out['cuts'] = sorted({*(out.get('cuts') or []), f'p{page}.st{tops[page].index(sts[n]["top"])}'}); gone = places.of_page_gone(out, page)
+        places.fits_no_more(out, page, fused); out['cuts'] = sorted({*(out.get('cuts') or []), f'p{page}.st{tops[page].index(sts[n]["top"])}'}); gone = places.of_page_gone(out, page)
         told.append(f'page {page}: system {nth} is two systems, the first with {places.staves(n)} and the second with {len(sts) - n}. The systems of the page and the bars after it are counted anew'
                     + ('. NOTE: this is between the two staves of a piano as it was read, please check it on the page' if all((x.get('kind') or x.get('role')) == 'keyboard' for x in sts[n - 1:n + 1]) else '')
                     + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
@@ -48,13 +48,11 @@ def of_page(answers, page):
 
 def cut(groups, first, count, told, staves, pictured):
     """the systems of a page (as fuse.hand_joined gives them: lists of indices into staves, the place of the first group of each, how many
-    it holds) with those cut that the user said are two. -> (systems, first, count, the staff each of the lower ones begins with), or a text: why an answer cannot be done"""
+    it holds) with those cut that the user said are two. -> (systems, first, count, the staff each of the lower ones begins with). told: only staves the page
+    has (fuse.laid_together)"""
     begins = {}
     for x, k in told:
-        at = next((j for j, st in enumerate(staves) if k < len(pictured) and st is pictured[k]), None)
-        if at is None:
-            return f'answers.json "cuts" {x!r}: the page has {len(pictured)} staves (counted from 0), not {k}'
-        begins[at] = k
+        begins[next(j for j, st in enumerate(staves) if st is pictured[k])] = k
     out = []
     for g, f, c in zip(groups, first, count):
         run = []

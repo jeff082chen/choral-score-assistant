@@ -134,7 +134,7 @@ def test_the_report_lists_it(tmp_path):
 
 def test_a_new_answer_keeps_what_was_not_read_in_the_file(tmp_path, monkeypatch):
     (tmp_path / 'work').mkdir(); old = dict(layouts={'v:S': ['T']}, joins=['p5.g0'], bar=3)
-    for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', SCORE), ('work/voices.json', dict(voices=['S'], systems=[])), ('work/staves.json', {}),
+    for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', SCORE), ('work/voices.json', dict(voices=['S'], systems=[dict(page=s['page'], staves=[dict(role='voice', voices=['S'])] * len(s['staves'])) for s in SCORE['systems']])), ('work/staves.json', {}),
                     ('answers.json', old), ('work/systems.json', {'p8.s0': sys_(0, 3), 'p8.s2': sys_(500, 3, number=2)})):
         (tmp_path / name).write_text(json.dumps(d))
     monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), 'page 8 system 2 staff 3 is T']); answer.main()

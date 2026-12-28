@@ -106,8 +106,8 @@ def answers_in_force(job_path, work):
 
 
 def solo_as_printed(name):
-    """'S-solo' -> 'S Solo': one name for the solo of a voice, however an answer writes it"""
-    return re.sub(r'(?i)(?<=\w)-solo\b', ' Solo', name)
+    """'S-solo', 'S solo', 'S soloist' -> 'S Solo': one name for the solo of a voice, however an answer writes it"""
+    return re.sub(r'(?i)(?<=[\w.\'])(?:-|\s+)solo(?:ist)?\b(?=\s*\d*\s*(?:\+|$))', ' Solo', name)
 
 
 def role_of(text):
