@@ -48,6 +48,15 @@ def alone(systems):
     return n
 
 
+def holding(s, c):
+    """[(staff, note or rest)] a bar is held at. A rest too: the pause is the same. Over a rest of the whole bar the sign is printed in the middle of the bar and
+    says no beat: where another staff has one later, the bar is held from there (rules: fermata-whole-rest). What the user said stays"""
+    at = [(k, e) for k, st in enumerate(s['staves']) for e in BAR.adopted(st['bars'][c]) or [] if e.get('fermata')]
+    whole = lambda e: e.get('whole_rest') and e['fermata'] != 'said'
+    later = any(F(e['onset']) > 0 for _, e in at) and not any(F(e['onset']) == 0 and not whole(e) for _, e in at)
+    return [(k, e) for k, e in at if not (later and whole(e))] if rules.on('fermata-whole-rest') else at
+
+
 def _begins(s, c, on, staves=None):
     """the staves of a system on which a note or a rest begins at that moment of a bar"""
     return [k for k, st in enumerate(s['staves']) if (staves is None or k in staves) and any(F(e['onset']) == on for e in BAR.adopted(st['bars'][c]) or [])]
@@ -64,7 +73,7 @@ def answered(systems, said):
                 for k in _begins(s, c, on, x.get('staves')) if x['has'] else x.get('staves', range(len(s['staves']))):
                     b = s['staves'][k]['bars'][c]
                     if x['has']:
-                        b['events'] = [dict(e, fermata=True) if F(e['onset']) == on else e for e in BAR.adopted(b)]
+                        b['events'] = [dict(e, fermata='said' if e.get('whole_rest') else True) if F(e['onset']) == on else e for e in BAR.adopted(b)]
                     else:
                         _clear(b, on)
     return n
@@ -212,7 +221,7 @@ def reported(systems, voices, said):
     """the lines of report.md: every fermata the files are held at, and those that are not used"""
     held, out = [], []; at = _rows(systems, voices)
     for n, (si, c, slot, who) in at.items():
-        s = systems[si]; given = (said or {}).get(slot); here = [(on, k) for k, st in enumerate(s['staves']) for on in _at(st['bars'][c])]
+        s = systems[si]; given = (said or {}).get(slot); here = sorted({(F(e['onset']), k) for k, e in holding(s, c)})
         if here:
             held.append(f'- bar {n} (page {s["page"]}): {_on(here, who)}' + (' (with your answer)' if given else ''))
         elif given:

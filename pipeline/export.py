@@ -21,7 +21,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
-import as_read, free_repeats, grace_places, leave_out, note_edits, playing_order, rules  # noqa: E402
+import as_read, fermata, free_repeats, grace_places, leave_out, note_edits, playing_order, rules  # noqa: E402
 from playing_order import first_endings  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -248,8 +248,7 @@ def build(fused, voices, default_tempo, said=None):
             bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=keys[si][c], repeat_start=starts, repeat_end=ends, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
-                             ferm=sorted({(F(e['onset']), F(e['dur'])) for st in s['staves'] for e in BAR.adopted(st['bars'][c])
-                                          if e.get('fermata')})))   # also the ones over rests: the pause is the same
+                             ferm=sorted({(F(e['onset']), F(e['dur'])) for _, e in fermata.holding(s, c)})))
             # What each staff is, note by note: the voices of a line of music may change staff inside a system, from
             # a bar or from a note of a bar on (questions.role_at).
             sw = sorted({(x['voice'], x['onset']) for r in vs['staves'] for x in r.get('swaps') or [] if x['col'] == c})

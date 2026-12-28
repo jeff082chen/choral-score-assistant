@@ -417,3 +417,10 @@ def test_one_of_two_notes_of_the_same_pitch_cannot_be_named(line, way, then):
 def test_a_note_read_twice_alone_is_dropped_by_its_moment():
     p = piece(([[N(0, 2, 'D5'), N(0, 2, 'D5'), N(2, 2, 'E5')]], ['A'])); bad = say(p, 'bar 1 note 1 A drop D5')[1]; copy_ = bad[0].split('"')[1]; assert copy_ == 'bar 1 beat 1 A drop'
     told, bad, out = say(p, copy_); assert not bad and [q for a, _, q in heard(p, out)[0]['A']] == [76]
+
+
+def test_a_bar_is_held_from_the_fermata_that_says_a_beat():
+    """over a rest of the whole bar the sign says none (fermata.py)"""
+    half = [N(0, 2, 'C5'), dict(N(2, 2, 'D5'), fermata=True)]; rest = [dict(N(0, 4, 'C4'), rest=True, whole_rest=True, pitches=[], ties=[], fermata=True)]
+    f, v = piece(([half, [N(0, 4, 'C5')]], ['S']), ([copy.deepcopy(rest), copy.deepcopy(rest)], ['A'])); bars, per = export.build(f, v, None, None)[:2]
+    assert [b['ferm'] for b in bars] == [[(2, 2)], [(0, 4)]] and export.pauses(bars, [0, 1], per) == {(2, 4), (4, 8)}

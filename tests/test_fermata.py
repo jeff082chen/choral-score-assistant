@@ -134,3 +134,23 @@ def test_the_fusion_does_both_last_and_each_can_be_switched_off(tmp_path, monkey
     s = new(); done = fuse.fermatas_last(s, given, str(tmp_path), here); assert marks(s) == [[[], [3]]] and sorted(done.values()) == [1, 1] and seen == [(str(tmp_path), here)]
     monkeypatch.setattr(rules, 'SKIP', {'fermata-alone'}); s = new(); fuse.fermatas_last(s, given, str(tmp_path), here); assert marks(s) == [[[2], [3]]]
     monkeypatch.setattr(rules, 'SKIP', {'fermata-answered'}); s = new(); fuse.fermatas_last(s, given, str(tmp_path), here); assert marks(s) == [[[], []]]
+
+
+def whole(f=True):
+    return dict(events=[dict(onset='0', dur='4', rest=True, whole_rest=True, pitches=[], ties=[], fermata=f)], a=None, h=None, status='agree', source='homr')
+
+
+def holds(s, c=0):
+    return sorted({(str(e['onset']), k) for k, e in M.holding(s[0], c)})
+
+
+def test_over_a_rest_of_the_whole_bar_a_fermata_says_no_beat(monkeypatch):
+    s, v = piece([bar({2: True}), bar({0: True}), bar(), bar({0: True, 3: True})], [whole(), whole(), whole(), whole()])
+    assert [holds(s, c) for c in range(4)] == [[('2', 0)], [('0', 0), ('0', 1)], [('0', 1)], [('0', 0), ('0', 1), ('3', 0)]]
+    text = '\n'.join(M.reported(s, v, None)); assert '- bar 1 (page 3): beat 3 on staff 1 (S)\n' in text and '- bar 3 (page 3): beat 1 on staff 2 (A)' in text
+    monkeypatch.setattr(rules, 'SKIP', {'fermata-whole-rest'}); assert holds(s) == [('0', 1), ('2', 0)]
+
+
+def test_what_the_user_says_of_a_rest_of_the_whole_bar_stays():
+    s, v = piece([bar({2: True})], [whole(False)]); out = said('bar 1 beat 1 A has a fermata', s, v)[3]; M.answered(s, out['fermatas']); assert holds(s) == [('0', 1), ('2', 0)]
+    s, v = piece([bar({2: True})], [whole()]); out = said('bar 1 beat 3 has a fermata', s, v)[3]; M.answered(s, out['fermatas']); assert holds(s) == [('2', 0)]

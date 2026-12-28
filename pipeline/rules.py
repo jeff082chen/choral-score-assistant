@@ -306,6 +306,11 @@ register('fermata-alone-told',
 register('fermata-answered',
          'a bar has the fermatas the user says it has, or none: on the notes and rests that begin on the beat named, of all staves or of the voices named',
          thresholds=[], reads=['adopted'], evidence=['answers'], makes='mark', follows=['fermata-alone'])
+register('fermata-whole-rest',
+         'over a rest of the whole bar a fermata is printed in the middle of the bar and says no beat: where another staff has a fermata later in the bar, the bar is held from the first of those on, not from its beginning. '
+         'Where only such rests have one, the whole bar is held as before, and so it is where the user said it of that staff. '
+         '(On the development scores 13 bars in 11 scores were held too early by half a beat to three and a half; looked at on the page by one person, the other fermata is printed where it was read in all 13)',
+         thresholds=[], reads=['adopted'], evidence=['other-staves'], makes='mark', follows=['fermata-alone', 'fermata-answered'])
 register('repeat-other-side',
          'a bar line an engine read as a repeat sign on one side, with dots on its other side in the image, is a repeat sign on both',
          thresholds=[('staves', 0.25, 'staves of the system that show the dots (two at least, where there are two)', UNMEASURED)],
