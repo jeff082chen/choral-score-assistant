@@ -253,7 +253,7 @@ def main():
     order = playing_order.bar_order(gbars, said)
     off = playing_order.resting(order, said, list(per_voice))[0]
     parts = {v: export.sung(gbars, order, by, off.get(v, ()))[0] for v, by in per_voice.items()}
-    export.mark_left_out(gbars, order, parts, *export.tracks_of(parts, per_voice, gbars, order, export.sections(list(parts), export.together(vj))[0], off=off, count=export.lines_read(fused, vj, said))[1:])
+    export.mark_left_out(gbars, order, parts, *export.tracks_of(parts, per_voice, gbars, order, export.sections(list(parts), export.together(vj))[0], off=off, count=export.lines_read(fused, vj, said))[1:], per_voice)
     if rules.on('past-end'):
         at = {no[si][c] - 1: (s, c) for si, s in enumerate(fused['systems']) for c in range(s['ncol'])}
         over = {(id(at[i][0]['staves'][k]), at[i][1]): (notes, gbars[i]['L'])
@@ -366,7 +366,8 @@ def main():
                     it['other_reading'] = dict(reason=x['reason'], notes=text(x['taken']))
                     it['why'] += f' ({x["reason"]} there): ' + (text(x['taken']) or 'nothing read')
                 if hand:        # what the user wrote: the kept reading above is the page's, before these
-                    it['by_hand'] = [dict(op=x['op'], at_beat=str(F(x['onset']) + 1), notes=x.get('pitches'), length=x.get('dur')) for x in hand]
+                    it['by_hand'] = [dict(op=x['op'], at_beat=str(F(x['onset']) + 1), notes=x.get('pitches'), length=x.get('dur'),
+                                          **({k: x[k] for k in ('voice', 'of') if x.get(k)} if len(sv['voices']) > 1 else {})) for x in hand]
                 seen = [e for e in BAR.adopted(b) or [] if e.get('grace_mark') == 'seen']
                 if seen:        # which grace notes, before which note: the text of the reading does not show them
                     acc = {0: '', 1: '#', -1: 'b', 2: '##', -2: 'bb'}

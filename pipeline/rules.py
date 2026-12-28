@@ -333,6 +333,7 @@ register('given-length-ends',
          'in a bar whose length the user gave no note sounds past the end of the bar: that length is sure, so a note read longer is read too long. It is cut at the end of the bar and keeps its tie, one that begins behind '
          'the end is left out, and both are told in the reply and in the report. Where the notes do not fill that length, the tie of a note that ends before the end of the bar leads nowhere: the note ends where it is written '
          'and stays in the lines (tied-note-no-line would leave all of a long note out of them), and the reply says how far it sounds. '
+         'The note it was held into in the next bar is then struck once more. Where the length given is that of the page, most notes elsewhere that change with it become right; two of 21 looked up in the development scores were such a note struck again. '
          'Left as they were they sounded into the bar behind and stood there as notes together that are none: of ten bars given another length to try it, '
          'three made a voice divide that does not',
          thresholds=[], reads=['adopted'], evidence=['answers', 'length'], makes='length', follows=['breve-answered'])
@@ -354,8 +355,11 @@ register('breve-alone',
          '(17 bars in 4 scores, 16 of them right and 1 wrong: there whole notes are printed; the condition was chosen after the bars had been seen, so that is no test)',
          thresholds=[], reads=['adopted'], evidence=['time-signature', 'length', 'answers'], makes='prompt', follows=['breve-asked'])
 register('grace-seen',
-         'on a sung staff, a grace note homr read stands where the local model sees one in the picture',
+         'on a sung staff, a grace note homr read stands where the local model sees one in the picture; of those it saw in the development scores one in forty (four places in four scores) is not printed on the page',
          thresholds=[], reads=['homr', 'adopted'], evidence=['model', 'unpitched'], makes='mark')
+register('tie-over-grace',
+         'a line from a note to the next of its pitch is no tie where a grace note stands before that next one: another note of the voice lies between the two (thought of after one such place, the only one among the grace notes the model saw in the development scores: no measure of how often it is right)',
+         thresholds=[], reads=['adopted'], evidence=['neighbour-bars', 'line'], makes='tie')
 register('system-key',
          "the staves of a system have one key, the one most of the keys the two engines read at the start of each staff show; where none has most, homr's, as a preference measured where the two engines read a key differently, and marked for the user; a staff that is no sung staff and that both engines read in another key in many of its systems is a transposing instrument and keeps its own; a key that changes inside a system is decided bar column by bar column the same way, from the first column that decides the key the last one decides, where the next system opens in it; a staff read with fewer signs than the key in force takes them where the other engine read the note with the sign",
          thresholds=[('votes', 3, 'key readings of the system (two a staff)', 'set on 001-121 against the keys printed there (one tuning on one set of scores; to be checked on others)'),

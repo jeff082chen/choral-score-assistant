@@ -316,4 +316,4 @@ def test_no_example_at_the_end_of_the_page_needs_the_model(tmp_path, monkeypatch
     assert [x for x in lines if handed_in(tmp_path, monkeypatch, capsys, x)[0]] == []
 
 
-NOT_WHOLE = {'with repeats', 'sounds as written', 'the 1st and 3rd time', 'the last time', 'page 2 system 3 bar 1'}         # part of another form
+NOT_WHOLE = {'len dotted quarter', 'left hand', 'with repeats', 'sounds as written', 'the 1st and 3rd time', 'the last time', 'page 2 system 3 bar 1'}         # part of another form

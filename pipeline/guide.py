@@ -14,7 +14,7 @@ staves well enough); the guide is then written from that reading. It is a draft 
 words as read are printed after the guide, voice by voice with page numbers, so that each line can be checked
 against the print. Without a model (no server) the guide holds the tesseract draft of the words only.
 """
-import argparse, base64, collections, json, os, sys, urllib.request
+import argparse, base64, collections, json, os, sys, unicodedata, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lexicon
@@ -166,17 +166,24 @@ def cjk_font():
         return None
 
 
+def one_line(text):
+    """without the characters that end a paragraph (Unicode bidirectional class B): the text layout takes one paragraph and gives an error at them. The text
+    layer of some PDF pages has them among its letters"""
+    return ''.join(ch for ch in text if unicodedata.bidirectional(ch) != 'B')
+
+
 def pages(md, out_dir, width=1654, height=2339):
-    """the guide as page images (A4 at 200 dpi), plain layout: headings larger, lines wrapped by their drawn width"""
+    """the guide as page images (A4 at 200 dpi), plain layout: headings larger, lines wrapped by their drawn width. A line or a page that cannot be drawn
+    does not stop the others -> (paths, [what is missing, for the report])"""
     from PIL import Image, ImageDraw, ImageFont
     fp = cjk_font()
     if not fp:
-        return []
+        return [], ['no page was drawn: no font with Chinese characters was found']
     os.makedirs(out_dir, exist_ok=True)
     for f in os.listdir(out_dir):
         os.remove(os.path.join(out_dir, f))
     fonts = {k: ImageFont.truetype(fp, s) for k, s in (('h1', 52), ('h2', 40), ('p', 30))}
-    margin, imgs, img, dr, y = 130, [], None, None, 0
+    margin, imgs, img, dr, y, lost, missing = 130, [], None, None, 0, {}, []
 
     def new():
         nonlocal img, dr, y
@@ -186,26 +193,35 @@ def pages(md, out_dir, width=1654, height=2339):
         kind = 'h1' if raw.startswith('# ') else 'h2' if raw.startswith('#') else 'p'
         text = raw.lstrip('#> ').rstrip() if kind != 'p' or raw.startswith('>') else raw.rstrip()
         indent = (len(text) - len(text.lstrip())) * 14
-        text = text.strip(); font = fonts[kind]; lh = int(font.size * 1.5)
+        text = one_line(text).strip(); font = fonts[kind]; lh = int(font.size * 1.5)
         if not text:
             y += lh // 2; continue
         rows, cur = [], ''
-        for ch in text:
-            if dr.textlength(cur + ch, font=font) > width - 2 * margin - indent:
-                cut = cur.rfind(' ') if ch != ' ' and ' ' in cur[len(cur) // 2:] else len(cur)
-                rows.append(cur[:cut]); cur = cur[cut:].lstrip() + ch
-            else:
-                cur += ch
-        for r in rows + [cur]:
-            if y + lh > height - margin:
-                new()
-            dr.text((margin + indent, y), r, fill=(90, 90, 90) if raw.startswith('>') else (0, 0, 0), font=font)
-            y += lh
+        try:
+            for ch in text:
+                if dr.textlength(cur + ch, font=font) > width - 2 * margin - indent:
+                    cut = cur.rfind(' ') if ch != ' ' and ' ' in cur[len(cur) // 2:] else len(cur)
+                    rows.append(cur[:cut]); cur = cur[cut:].lstrip() + ch
+                else:
+                    cur += ch
+            for r in rows + [cur]:
+                if y + lh > height - margin:
+                    new()
+                dr.text((margin + indent, y), r, fill=(90, 90, 90) if raw.startswith('>') else (0, 0, 0), font=font)
+                y += lh
+        except Exception as e:
+            lost.setdefault((len(imgs), f'{type(e).__name__}: {e}'), []).append(text)
         y += lh // 3 if kind != 'p' else 0
     paths = []
     for i, im in enumerate(imgs):
-        paths.append(os.path.join(out_dir, f'g-{i + 1:02d}.png')); im.save(paths[-1])
-    return paths
+        to = os.path.join(out_dir, f'g-{i + 1:02d}.png')
+        try:
+            im.save(to); paths.append(to)
+        except Exception as e:
+            missing.append(f'page {i + 1} of the guide was not drawn ({type(e).__name__}: {e})')
+            if os.path.exists(to):          # begun and not finished: annotate.py would open it
+                os.remove(to)
+    return paths, missing + [f'page {n} of the guide lacks {len(x)} line{"s" * (len(x) > 1)} that could not be drawn ({why})' for (n, why), x in lost.items()]
 
 
 def main():
@@ -252,15 +268,20 @@ def main():
                 g['language_why'] = why
         except Exception as e:
             err = f'{type(e).__name__}: {e}'
-    dump_atomic(dict(model=a.model if g else None, error=err, answer=g, read={v: l for v, l in texts.items()}),
-                os.path.join(work, 'guide.json'), ensure_ascii=False, indent=1)
+    said = dict(model=a.model if g else None, error=err, answer=g, read={v: l for v, l in texts.items()})
+    dump_atomic(said, os.path.join(work, 'guide.json'), ensure_ascii=False, indent=1)
     md = markdown(g, texts, a.model)
     if unread:
         md += '\n## 模型沒有讀完的系統（這幾處用的是 OCR 草稿）\n\n' + '\n'.join(f'- {u}' for u in unread) + '\n'
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out')
     os.makedirs(out, exist_ok=True)
     open(os.path.join(out, 'lyrics_guide.md'), 'w').write(md)
-    pg = pages(md, os.path.join(work, 'guide'))
+    try:
+        pg, missing = pages(md, os.path.join(work, 'guide'))
+    except Exception as e:
+        pg, missing = [], [f'no page was drawn ({type(e).__name__}: {e})']
+    if missing:          # for the report
+        dump_atomic(dict(said, not_drawn=missing), os.path.join(work, 'guide.json'), ensure_ascii=False, indent=1)
     print(json.dumps(dict(voices=len(texts), lines=len(g['lines']) if g else 0, unsure=sum(l.get('unsure', False) for l in g['lines']) if g else 0,
                           model=bool(g), error=err, unread=unread, pages=len(pg)), ensure_ascii=False))
 

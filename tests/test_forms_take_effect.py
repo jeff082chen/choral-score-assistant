@@ -1,9 +1,9 @@
 """Every form of an answer that the page of questions and the instructions show does what it says: handed in on a drawn piece, without the model, the reply says something
 changes, the steps after it can read all of what is kept, and the files that sound are other files than without it. (`S sings bars 7-9 only the last time` was
 taken, the reply said so, and the files stayed as they were: what was kept for it was in no form the later steps read.)"""
-import json, os, re, sys
+import io, json, os, re, sys
 from fractions import Fraction as F
-import cv2, pytest
+import cv2, mido, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(HERE, '..', 'pipeline'); sys.path[:0] = [PIPE, HERE]
 import answer, answer_form, bar_counts, export, fuse, kept, lyric_text, places, playing_order, questions, voices as V  # noqa: E402
 from test_keyboard_braced import word  # noqa: E402
@@ -12,14 +12,19 @@ from test_set_aside import note  # noqa: E402
 
 TOPS = (100, 180, 500, 580)         # two pages, two systems on each, a staff of S and one of T in each, four bars in a system: bars 1-16
 ENDS = [X0, 325, 550, 775, X1]
+SAME, KEYS = 'bar 12 note 3 T set E3', 'L1 p2 s1: piano, piano'
 BOTH = 'S sings bars 3-4 only '
 
 # a form as it is shown -> (what is handed in first, the same form with bars, pages and names of this piece)
 SHOWN = {
     'L2: S+A, T+B, piano, piano': ('', 'L1: S+A, T+B'), 'L2 p8 s3: T, B, piano, piano': ('', 'L1 p2 s1: A, B'), 'pages 6-11 L2: T, B, piano, piano': ('', 'pages 1-2 L1: A, B'), 'L2: 1=S+A, 2=T+B': ('', 'L1: 1=S+A, 2=T+B'),
-    'bar 29: T, B, piano, piano': ('', 'bar 3: A, B'), 'bar 29 note 3: T, B, piano, piano': ('', 'bar 3 note 3: A, B'), 'bar 51 swap B': ('', 'bar 3 swap S'), 'bar 51 note 2 swap B': ('', 'bar 3 note 2 swap S'),
+    'bar 29: T, B, piano, piano': ('', 'bar 3: A, B'), 'bar 29 from staff note 3: T, B, piano, piano': ('', 'bar 3 from staff note 3: A, B'), 'bar 51 swap B': ('', 'bar 3 swap S'), 'bar 51 from staff note 2 swap B': ('', 'bar 3 from staff note 2 swap S'),
     'page 8 system 2 staff 1 bars 56-57 are S Solo': ('', 'page 1 system 2 staff 1 bars 6-7 are S Solo'),
-    'bar 12 note 3 A set G4': ('', 'bar 12 note 3 T set G4'), 'bar 12 note 3 A add E4': ('', 'bar 12 note 3 T add E4'), 'bar 12 note 3 A drop': ('', 'bar 12 note 3 T drop'), 'bar 12 beat 2.5 A insert E4 len 0.5': ('', 'bar 12 beat 2.5 T insert E4 len 0.5'),
+    'bar 12 note 3 A set G4': ('', 'bar 12 note 3 T set G4'), 'bar 12 note 3 A add E4': ('', 'bar 12 note 3 T add E4'), 'bar 12 note 3 A drop': ('', 'bar 12 note 3 T drop'), 'bar 12 note 3 A change E4 to G4': ('', 'bar 12 note 3 T change D3 to G3'), 'bar 12 note 3 A change E4 to G': ('', 'bar 12 note 3 T change D3 to G'), 'bar 12 note 3 A drop E4': ('', 'bar 12 note 3 T drop D3'), 'bar 12 beat 2.5 A insert E4 len 0.5': ('', 'bar 12 beat 2.5 T insert E4 len 0.5'),
+    'bar 12 note 3 A tie': (SAME, 'bar 12 note 3 T tie'), 'bar 12 note 3 A untie': (SAME + '\nbar 12 note 3 T tie', 'bar 12 note 3 T untie'), 'bar 12 note 3 A tie E4': (SAME, 'bar 12 note 3 T tie E3'),
+    'bar 12 note 3 A len 1.5': ('bar 12 note 4 T drop', 'bar 12 note 3 T len 1.5'), 'len dotted quarter': ('bar 12 note 4 T drop', 'bar 12 note 3 T len dotted quarter'),
+    'bar 12 note 3 A E4 len 1.5': ('bar 12 note 4 T drop', 'bar 12 note 3 T D3 len 1.5'), 'bar 12 A lengths 1.5 0.5 1 1': ('', 'bar 12 T lengths 1.5 0.5 1 1'),
+    'bar 12 note 3 right hand change E4 to G4': (KEYS, 'bar 12 note 3 right hand change D4 to A4'), 'left hand': (KEYS, 'bar 12 note 3 left hand set B3'),
     'bar 12 is 3 beats long': ('', 'bar 12 is 3 beats long'), 'bars 12-13, 20 are 2.5 beats long': ('', 'bars 12-13, 15 are 2.5 beats long'), 'bar 12 is 6 eighth notes long': ('', 'bar 12 is 6 eighth notes long'),
     'bar 12 is as long as read': ('bar 12 is 3 beats long', 'bar 12 is as long as read'),
     'page 8 system 2 staff 3 sounds an octave lower': ('', 'page 2 system 2 staff 1 sounds an octave lower'), 'sounds as written': ('page 2 system 2 staff 1 sounds an octave lower', 'page 2 system 2 staff 1 sounds as written'),
@@ -36,15 +41,18 @@ SHOWN = {
     'tempo half = 60': ('', 'tempo half = 60'), 'page 2 system 3 bar 1': ('', 'leave out page 2 system 2 bar 1'),
     # in the instructions only (docs/usage)
     'L3: Solo, S, A, T, B, piano, piano': ('', 'L1: Solo, B'), 'L2 p8 s3: T, B': ('', 'L1 p2 s1: A, B'), 'L2 p8 s3: 1=T, 2=B, 3=?, 4=piano': ('', 'L1 p2 s1: 1=A, 2=?'), 'L2: 1=S, 2=A, 3=?, 4=piano': ('', 'L1: 1=?, 2=piano'),
-    'pages 6-11 L2: 1=T, 2=B, 3=?, 4=piano': ('', 'pages 1-1 L1: 1=A, 2=?'), 'bar 29: S, A, T, B, piano, piano': ('', 'bar 7: A, T'), 'bar 29 note 3: …': ('', 'bar 7 note 3: A, T'), 'page 8 system 3 staff 2 is T': ('', 'page 1 system 2 staff 2 is B'),
+    'pages 6-11 L2: 1=T, 2=B, 3=?, 4=piano': ('', 'pages 1-1 L1: 1=A, 2=?'), 'bar 29: S, A, T, B, piano, piano': ('', 'bar 7: A, T'), 'bar 29 from staff note 3: …': ('', 'bar 7 note 3: A, T'), 'page 8 system 3 staff 2 is T': ('', 'page 1 system 2 staff 2 is B'),
     'bars 14-16 from note 2 are T+B': ('', 'page 2 system 2 staff 2 bars 14-16 from note 2 are T+B'), 'bar 12 note 3 A set G4 E4': ('', 'bar 12 note 3 T set G4 E4'), 'bar 12 swap A': ('', 'bar 3 swap S'), 'bars 12-13, 20 are 8 beats long': ('', 'bars 12-13, 15 are 8 beats long'),
     'repeat 1-45 x2': ('', 'repeat 1-6 x2'), 'leave out bars 6-7 and 27-28': ('', 'leave out bars 6-7 and 10-11'), 'tempo 72': ('', 'tempo 72')}
 CHINESE = {
+    '第 12 小節第 3 個音 A 接連結線': (SAME, '第 12 小節第 3 個音 T 接連結線'), '第 12 小節第 3 個音 A 拿掉連結線': (SAME + '\nbar 12 note 3 T tie', '第 12 小節第 3 個音 T 拿掉連結線'),
+    '第 12 小節第 3 個音 A 長度附點四分': ('bar 12 note 4 T drop', '第 12 小節第 3 個音 T 長度附點四分'), '第 12 小節 A 各音長度 1.5 0.5 1 1': ('', '第 12 小節 T 各音長度 1.5 0.5 1 1'),
+    '第 12 小節第 3 個音右手把 E4 改成 G4': (KEYS, '第 12 小節第 3 個音右手把 D4 改成 A4'),
     '第 113-120 小節奏 3 次': ('', '第 3-6 小節奏 3 次'), '第 72 小節後回到第 10 小節，停在第 49 小節': ('', '第 12 小節後回到第 2 小節，停在第 9 小節'), '第 40 小節後回到第 1 小節，第 20 小節後跳到第 41 小節': ('', '第 12 小節後回到第 1 小節，第 6 小節後跳到第 13 小節'),
     '第 72 小節後不跳': ('after bar 12 go back to bar 1', '第 12 小節後不跳'), '第 36-45 小節是第一結尾': ('repeat 1-6 x2', '第 5-6 小節是第一結尾'), '略過第 6-7 小節': ('', '略過第 6-7 小節'), '不要略過第 6-7 小節': ('leave out bars 6-7', '不要略過第 6-7 小節'),
     '第 12 小節是 3 拍': ('', '第 12 小節是 3 拍'), '第 12 小節是 6 個八分音符長': ('', '第 12 小節是 6 個八分音符長'), '第 12 小節照讀到的長度': ('bar 12 is 3 beats long', '第 12 小節照讀到的長度'),
     '第 20 小節前休 16 小節': ('', '第 10 小節前休 16 小節'), '第 20 小節是 16 小節休止': ('', '第 10 小節是 16 小節休止'), 'S 第 7-9 小節只在第 2 次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在第 2 次唱'),
-    '只在最後一次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在最後一次唱'), '第 12 小節 第 3 個音 A 加 E4': ('', '第 12 小節 第 3 個音 T 加 E4'), '第 14-16 小節從第 2 個音起是 T+B': ('', '第 2 頁第 2 系統第 2 行第 14-16 小節從第 2 個音起是 T+B'), '不是第一結尾': ('repeat 1-6 x2\nbars 5-6 are the first ending', '第 5-6 小節不是第一結尾'), '第 2 頁第 3 系統第 1 小節': ('', '略過第 2 頁第 2 系統第 1 小節'),
+    '只在最後一次唱': ('repeat 3-6 x3', 'S 第 3-4 小節只在最後一次唱'), '第 12 小節 第 3 個音 A 加 E4': ('', '第 12 小節 第 3 個音 T 加 E4'), '第 12 小節第 3 個音 A 把 E4 改成 G4': ('', '第 12 小節第 3 個音 T 把 D3 改成 G3'), '第 12 小節第 3 個音 A 刪掉 E4': ('', '第 12 小節第 3 個音 T 刪掉 D3'), '第 14-16 小節從第 2 個音起是 T+B': ('', '第 2 頁第 2 系統第 2 行第 14-16 小節從第 2 個音起是 T+B'), '不是第一結尾': ('repeat 1-6 x2\nbars 5-6 are the first ending', '第 5-6 小節不是第一結尾'), '第 2 頁第 3 系統第 1 小節': ('', '略過第 2 頁第 2 系統第 1 小節'),
     '第 7 頁第 2 系統是兩個系統，上面的有 4 行': ('', '第 2 頁第 2 系統是兩個系統，上面的有 1 行'),
     '第 3 頁第 2 系統的小節數照讀到的': ('page 2 system 2 has 5 bars', '第 2 頁第 2 系統的小節數照讀到的'),
     '第 8 頁第 2 系統第 1 行第 56-57 小節是 S Solo': ('', '第 1 頁第 2 系統第 1 行第 6-7 小節是 S Solo')}
@@ -64,7 +72,9 @@ class Drawn:
                 x = dict(note(ENDS[c] + 30 + 45 * q, (0, c + (p == 2 and k == 3 and c == 3 and q > 1))),        # the last staff: five bars where the one over it has four
                          onset=F(q), clef=['G', 2, 0], key=0, time=(4, 4), repeat=(0, 0), endings=[], staff=1, mlen=F(4))
                 low = ('CDEF'[(c + q) % 4], 0, 4); return dict(x, pitches=[low] if k % 2 else [low, ('GABG'[(c + 2 * q) % 4], 0, 4)], ties=[False] * (2 - k % 2))
-            return {k: dict(events=[ev(k, c, q) for c in range(4) for q in range(4)], clef=['G', 2, 0], kind=None) for k in range(4)}
+            def apart(k, c, q):         # the second beat of bar 9: the two notes of S are read as two of their own
+                e = ev(k, c, q); return [dict(e, pitches=[x], ties=[False]) for x in e['pitches']] if (p, k, c, q) == (2, 0, 0, 1) else [e]
+            return {k: dict(events=[e for c in range(4) for q in range(4) for e in apart(k, c, q)], clef=['G', 2, 0], kind=None) for k in range(4)}
         for name, f in (('read_homr', read), ('read_audiveris', lambda *a: {}), ('audiveris_staves', lambda *a: []), ('group_systems', lambda img, st: ([[0, 1], [2, 3]], img))):
             mp.setattr(fuse, name, f)
         mp.setattr(lyric_text, 'read', lambda *a, **k: {}); mp.setattr(V, 'ocr_words', lambda *a, **k: [word('la', t + 58, x) for t in TOPS for x in (200, 300, 400, 600)])
@@ -136,6 +146,26 @@ def test_what_the_reply_says_of_a_number_of_bars_is_what_comes_of_it(drawn, caps
         else:
             assert said == []
     assert ('is counted' in told) is False and ('the next one goes by the new list' in told) is (now != was)
+
+
+TWO_THERE = 'the program had 2 separate notes there, B4 (1 quarter note) and D4 (1 quarter note): '
+APART = {'set D4': ('D4 (1 quarter note) stays as read', [62]), 'set F4': ('none of them stays; F4 (1 quarter note) written there', [65]), 'add F4': ('B4 (1 quarter note) and D4 (1 quarter note) stay as read; F4 (1 quarter note) written there', [62, 65, 71]),
+         'change B4 to F4': ('D4 (1 quarter note) stays as read; F4 (1 quarter note) written there', [62, 65]), 'drop B4': ('D4 (1 quarter note) stays as read', [62]), 'drop': ('none of them stays', []),
+         '改成 D4': 'set D4', '改成 F4': 'set F4', '加 F4': 'add F4', '把 B4 改成 F4': 'change B4 to F4', '刪掉 B4': 'drop B4', '刪掉': 'drop'}
+
+
+@pytest.mark.parametrize('what', APART)
+def test_two_notes_read_apart_at_one_moment(drawn, capsys, what):
+    """a note written there is there once, and the reply says how many the program had and which of them stays"""
+    zh = isinstance(APART[what], str); told_, want = APART[APART[what]] if zh else APART[what]; (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); before = drawn.files(); capsys.readouterr()
+    drawn.step(answer.main, f'第 9 小節第 2 個音 S {what}' if zh else f'bar 9 note 2 S {what}'); told = capsys.readouterr().out; assert 'NOT ' not in told and TWO_THERE + told_ in told, told
+    after = drawn.files(); assert {k for k in after if after[k] != before[k]} >= {'S.mid', *(['all.mid'] if len(want) < 3 else [])} and after['T.mid'] == before['T.mid']
+    m = mido.MidiFile(file=io.BytesIO(after['S.mid'])); t = 0; at = []
+    for e in mido.merge_tracks(m.tracks):
+        t += e.time
+        if e.type == 'note_on' and e.velocity and t == (8 * 4 + 1) * m.ticks_per_beat:
+            at.append(e.note)
+    assert sorted(at) == want
 
 
 def by_place(line):
