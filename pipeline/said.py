@@ -10,7 +10,7 @@ _WORD_NUMBERS = {w: n for words in ('one two three four five six seven eight nin
 NAME_HERE = 'NAME'          # what stands for a name in a line that says how to write something; a capital letter stands for a number there
 _L = r'(?-i:[A-HJ-Z])(?!\w)'
 _LETTER = [re.compile('(?i)' + p) for p in (        # a letter where a number belongs. "staff S" is no such place: it can be the staff of S
-    rf'\b(?:pages?|systems?|bars?|measures?|tempo)\s*[ =:]\s*({_L})', rf'\btempo\b[^\n=＝]*[=＝]\s*({_L})', rf'\bstaff\s+(?![SATBM])({_L})', rf'\brepeat\s+({_L})\s*[-–]', rf'\b(?:pages|systems|bars|measures|repeat)\s+\d+[-–+]({_L})',
+    rf'\b(?:pages?|systems?|bars?|measures?|tempo|beat)\s*[ =:]\s*({_L})', rf'\btempo\b[^\n=＝]*[=＝]\s*({_L})', rf'\bstaff\s+(?![SATBM])({_L})', rf'\brepeat\s+({_L})\s*[-–]', rf'\b(?:pages|systems|bars|measures|repeat)\s+\d+[-–+]({_L})',
     rf'(?<=\d)\s*x\s?({_L})', rf'\b(?:is|rest|has)\s+({_L})\s+(?:bars?|staves|staff)\b', r'\b((?-i:N))th\s+time\b', rf'第\s*({_L})\s*(?:頁|個?系統|小節|行|次)')]
 
 
@@ -28,7 +28,7 @@ def without_stand_ins(said):
         x = stand_in(line)
         if x:
             need = f'has {x} where a name belongs. The line is not used: please write the name in place of {x}' if x == NAME_HERE else \
-                f'has the letter {x} where a number is needed. The line is not used: please write the number (of the bar, system or page). Rehearsal letters cannot be looked up yet, so give the bar number'
+                f'has the letter {x} where a number is needed. The line is not used: please write the number (of the bar, system, page or beat). Rehearsal letters cannot be looked up yet, so give the bar number'
             bad.append(f'"{line.strip()}" {need}')
         else:
             kept.append(line)

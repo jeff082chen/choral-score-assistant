@@ -3,7 +3,7 @@ before and after and what the pages were read as, by the same functions the late
 from what the answer was understood as: so an entry that says other than the user meant shows here."""
 import re
 from fractions import Fraction as F
-import bar_counts, breves, leave_out, places, playing_order, questions
+import bar_counts, breves, fermata, leave_out, places, playing_order, questions
 
 ROLES = dict(k='keyboard', i='instrument', s='skip', v='voice')
 KINDS = dict(swaps='lines that cross', notes='notes written by hand')
@@ -166,4 +166,4 @@ def of_octaves(before, after, systems):
 
 def lines(before, after, systems, voices):
     """every place where the answers after say other than those before, 'where: was -> is'"""
-    return of_staves(before, after, systems, voices) + bar_counts.changed(before, after, systems) + breves.changed(before, after, systems) + of_order(before, after, systems) + of_octaves(before, after, systems) + of_the_rest(before, after)
+    return of_staves(before, after, systems, voices) + bar_counts.changed(before, after, systems) + breves.changed(before, after, systems) + fermata.changed(before, after, systems) + of_order(before, after, systems) + of_octaves(before, after, systems) + of_the_rest(before, after)

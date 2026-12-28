@@ -34,7 +34,7 @@ sys.path.insert(0, HERE)
 import lexicon, omr, rules, system_cuts
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, breves, free_repeats, leave_out, names_over, places, playing_order, staff_hints, tempos  # noqa: E402
+import answer_form, breves, fermata, free_repeats, leave_out, names_over, places, playing_order, staff_hints, tempos  # noqa: E402
 from said import NAME_HERE, stand_in  # noqa: E402
 
 # What the user can set besides voices and notation, in their answer (answer.py) or under "settings" in answers.json.
@@ -415,6 +415,7 @@ def find(fused, voices, answers, tops=None):
                                                   'Otherwise no answer is needed.'])))
     qs += playing_order.rests_asked(voices, systems, answers.get('rests'))
     qs += breves.asked(systems, answers.get('lengths'))
+    qs += fermata.asked(systems, voices, answers.get('fermatas'))
     qs += ends_asked(systems, answers.get('order'))
     qs += endings_asked(systems, answers.get('order'))
     if voices.get('directions'):        # words about how often and in which order the bars are played
@@ -661,6 +662,7 @@ def asked_as(q, s, ids):
 # what only informs is not known to be right, so nothing in it can be copied as an answer: how to say it, with letters for the numbers
 IN_LETTERS = {'system-cut-doubt': 'Please look which staves belong together on this page. If they are right, there is nothing to do. If two of the systems counted here are one, say so in the form '
                          '"page P systems A+B are one system", with the numbers you see for the letters. If staves are missing or the page is cut off at the left, scanning it again is the surest way.',
+              'fermata-alone-told': fermata.HOW,
               'repeat-on-its-own': 'There is nothing to answer.',
               'ossia-read': 'Only where the two versions stand one behind the other, each in bars of its own, and you want one of them: look on the page which bars are the other one, and write "leave out bars A-B", with their numbers for the letters. '
                             'Where the other version stands in the same bars as the notes it can replace (a small staff over or under them, or small notes), do not leave out bars: the notes themselves would go too.'}
@@ -810,6 +812,16 @@ A note is named by its bar, its voice and its place among the notes of that voic
 - `bars 12-13, 20 are 2.5 beats long`: several bars; it holds for all staves of a bar.
 - `bar 12 is 6 eighth notes long`: the same as 3 beats.
 - `bar 12 is as long as read`: takes it back.
+
+### Fermatas
+
+A fermata slows all voices down, whichever staff it is printed on.
+
+- `bar 12 has no fermata`: nothing is slowed down in that bar. `bars 12-13, 20 have no fermata`: several bars.
+- `bar 12 has a fermata on beat 3`: or `bar 12 beat 3 has a fermata`. A beat is a quarter note, the first is 1, and a note or a rest must begin there.
+- `bar 12 beat 3 has no fermata`: that one alone is taken away.
+- `bar 12 beat 3 S has a fermata`: only the note of S is marked in the score file; the voices still slow down together.
+- `bar 12 fermatas as read`: takes back what you said of that bar.
 
 ### An 8 under a treble clef
 

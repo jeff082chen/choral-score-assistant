@@ -294,6 +294,18 @@ register('line-tie',
 register('fermata-image',
          'a fermata the image shows and no engine read is set, also one over a bar line',
          thresholds=[('on_bar_line', 0.8, 'staff spacing', UNMEASURED), ('to_note', 1.5, 'staff spacing', UNMEASURED)], reads=['homr', 'adopted'], evidence=['image:fermata', 'extents'], makes='mark')
+register('fermata-alone',
+         'a bar whose fermatas, on all its staves, were all read by Audiveris alone (homr read none at these moments, the image shows none by its shape) is not held. '
+         '(On the development scores 44 bars in 28 scores, each looked at on the page by one person: no fermata is printed over 34 of them, one is over 10. The cut was thought of after a sample had been looked at, '
+         '24 of these bars, 20 of them without a fermata; the way to measure it was then locked anew and the bars not yet seen were looked at: 14 of 20 without. The 10 that are printed are lost with it unless the user says so. '
+         'What homr alone read stays: over 20 of 25 such bars one is printed)',
+         thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves', 'image:fermata'], makes='mark', follows=['fermata-homr', 'fermata-vote', 'fermata-image'])
+register('fermata-alone-told',
+         'the bars fermata-alone does not hold are pointed out with their staves and beats, and how to say that a fermata is printed there. Which of them are printed is not known, so no line to copy is given',
+         thresholds=[], reads=['adopted'], evidence=['answers', 'voices'], makes='prompt', follows=['fermata-alone'], informs=True)
+register('fermata-answered',
+         'a bar has the fermatas the user says it has, or none: on the notes and rests that begin on the beat named, of all staves or of the voices named',
+         thresholds=[], reads=['adopted'], evidence=['answers'], makes='mark', follows=['fermata-alone'])
 register('repeat-other-side',
          'a bar line an engine read as a repeat sign on one side, with dots on its other side in the image, is a repeat sign on both',
          thresholds=[('staves', 0.25, 'staves of the system that show the dots (two at least, where there are two)', UNMEASURED)],

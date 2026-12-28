@@ -165,8 +165,8 @@ def test_the_answer_step_asks_again_only_about_what_was_unclear(tmp_path, monkey
     calls = []
     def run(said, *replies):
         (tmp_path / 'work').mkdir(exist_ok=True); left = list(replies)
-        for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', dict(systems=[dict(s, staves=[]) for s in SYSTEMS])),
-                        ('work/voices.json', dict(voices=[], systems=[])), ('work/staves.json', {}), ('work/questions.json', [dict(TIMES, page=1)])):
+        for name, d in (('job.json', dict(pdf='x.pdf', mode='midi')), ('work/fused.json', dict(systems=[dict(s, staves=[], lengths=['4'] * 20) for s in SYSTEMS])),
+                        ('work/voices.json', dict(voices=[], systems=[dict(page=s['page'], system=s['system'], staves=[]) for s in SYSTEMS])), ('work/staves.json', {}), ('work/questions.json', [dict(TIMES, page=1)])):
             json.dump(d, open(tmp_path / name, 'w'))
         monkeypatch.setattr(answer.guide, 'ask', lambda *a: (calls.append(a[2]), left.pop(0))[1]); monkeypatch.setattr(answer, 'done_now', lambda *a: [])         # there are no pages here to put together
         monkeypatch.setattr(sys, 'argv', ['answer.py', str(tmp_path / 'job.json'), said]); calls.clear(); answer.main()
@@ -186,6 +186,7 @@ def test_the_answer_step_asks_again_only_about_what_was_unclear(tmp_path, monkey
     assert 'What this answer changes (before -> now):\n  bars 13-20: bars 13-20 played 3 times -> bars 13-20 played 5 times\n' in out and not a['confirmed']
     a, out = run('yes', dict(first, unclear=[])); assert '(before -> now):\n  nothing\n' in out and a['confirmed']
     a, out = run('bar 3 is 8 beats long, and yes, go on', dict(first, unclear=[])); assert 'bar 3, length: as read -> 8 beats long' in out and a['lengths'] and not a['confirmed']
+    a, out = run('bar 4 has no fermata, and yes, go on', dict(first, unclear=[])); assert 'bar 4, fermatas: as read -> no fermata' in out and a['fermatas'] and not a['confirmed']
     a, out = run('staff 2 is a mezzo', dict(first, unclear=[], settings=dict(lyrics_language='hakka', romanise='auto')))
     assert 'NOT APPLIED: lyrics_language = hakka, which the answer does not speak of' in out and 'romanise = ' not in out and not a.get('settings') and not a['confirmed']
 

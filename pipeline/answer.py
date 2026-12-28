@@ -17,7 +17,7 @@ import argparse, collections, copy, http.client, json, os, re, sys, urllib.error
 from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import answer_form, as_read, bar_counts, breves, gm, guide, leave_out, names_over, note_edits, omr, places, playing_order, questions, rules, system_cuts, tempos, was_is
+import answer_form, as_read, bar_counts, breves, fermata, gm, guide, leave_out, names_over, note_edits, omr, places, playing_order, questions, rules, system_cuts, tempos, was_is
 from jsonio import dump_atomic  # noqa: E402
 from said import NAME_HERE, as_said, elsewhere, every_staff, number_words, one_row, other_than_said, settings_said, speaks_of, stand_in, without_stand_ins  # noqa: E402
 from said import places as said_places  # noqa: E402
@@ -1200,7 +1200,7 @@ def main():
     for v in (out.get('voices') or {}).values():       # the same form as what is stored below
         v['timbre'] = '' if v['kind'] == 'rhythm without pitch' else v.get('timbre') or ''
     out['reading_options'] = sorted(out.get('reading_options') or [])
-    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('cuts') or [], out.get('order') or {}, out.get('rests') or {}, out.get('octaves') or {}, out.get('lengths') or {}, out.get('counts') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
+    state_of = lambda: json.dumps([out.get('voices') or {}, out.get('systems') or {}, out.get('swaps') or {}, out.get('notes') or {}, out.get('joins') or [], out.get('cuts') or [], out.get('order') or {}, out.get('rests') or {}, out.get('octaves') or {}, out.get('lengths') or {}, out.get('counts') or {}, out.get('fermatas') or {}, out['reading_options'], out.get('settings') or {}, out.get('timbres') or {}], sort_keys=True)
     before = state_of(); was = places.entries(out); earlier = copy.deepcopy(out)
     open_bad, said = without_stand_ins(a.said)
     aside_told, aside_bad, said = set_aside(said, fused, out)
@@ -1211,6 +1211,7 @@ def main():
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
     said, place_bad = playing_order.by_number(said, fused['systems'])          # the forms after this one take a bar by its number
     long_told, long_bad, said = breves.take(said, fused['systems'], out)
+    ferm, said = fermata.take(said)          # laid down when it is known who sings which staff
     order_told, order_bad, said = playing_order.take(said, fused['systems'], out)
     out_told, out_bad, said = leave_out.take(said, fused['systems'], out)
     tempo_told, tempo_bad, said = tempos.take(said, out)
@@ -1223,6 +1224,8 @@ def main():
     part_told, part_bad, said = names_over.take(said, fused['systems'], voices, out, staff_name, NAME.match)
     staff_told, staff_bad, said = one_staff(said, fused, out); staff_told, staff_bad = part_told + staff_told, part_bad + staff_bad
     bar_told, bar_bad, said = bar_changes(said, fused, voices, out)
+    now = dict(voices, systems=[dict(v, staves=row) for v, row in zip(voices['systems'], was_is.rows_of(fused['systems'], voices, out))])
+    ferm_told, ferm_bad = fermata.put(ferm, fused['systems'], now, out, staff_name); bar_told, bar_bad = ferm_told + bar_told, ferm_bad + bar_bad
     bar_told, bar_bad = aside_told + join_told + order_told + staff_told + bar_told, open_bad + aside_bad + join_bad + order_bad + staff_bad + bar_bad
     written, rest = written_out(said, voices); unasked = {}
     if (written or bar_told or bar_bad or counted) and not re.search(r'\w', rest):

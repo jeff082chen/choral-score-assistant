@@ -59,7 +59,7 @@ import decisions  # noqa: E402
 import bar_text  # noqa: E402
 import as_read  # noqa: E402
 import bar_counts  # noqa: E402
-import breves  # noqa: E402
+import breves, fermata  # noqa: E402
 import system_cuts  # noqa: E402
 import bars as BAR  # noqa: E402
 import places  # noqa: E402
@@ -1262,6 +1262,19 @@ def aside_record(s):
                 staves=[dict({k: st[k] for k in ('top', 'bottom', 'spacing')}, holds=[bar_text.text(b['events']) for b in st['bars']]) for st in s['staves']])
 
 
+def fermatas_last(sy, answers, work, here):
+    """no pause where Audiveris alone read one, then what the user said of the fermatas -> what was done, for the line it prints"""
+    done = {}
+    if rules.on('fermata-alone'):
+        with decisions.watch('fermata-alone', sy):
+            done['bar not held, its fermatas read by Audiveris alone'] = fermata.alone(sy)
+    said = places.in_force(answers, work, here)[0].get('fermatas')
+    if said and rules.on('fermata-answered'):
+        with decisions.watch('fermata-answered', sy):
+            done['bar with the fermatas the user gave'] = fermata.answered(sy, said)
+    return done
+
+
 def mended(a, work, without=()):
     """the fusion of the piece with everything mended in it -> (the fusion, the systems of the pages (places.py), its fusions and merges for decisions.json)"""
     import questions
@@ -1337,6 +1350,8 @@ def mended(a, work, without=()):
         tidied['over-long bar filled by reading its system again'] = sum(x['filled'] for x in read)
         if read:
             res['read_again'] = read
+    # the fermatas last: by the notes and rests as they stand in the end
+    tidied.update(fermatas_last(sy, questions.load_answers(a.job), work, here))
     print('tidied:', dict(tidied))
     return res, here, fusions, merges
 

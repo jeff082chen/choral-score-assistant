@@ -172,6 +172,10 @@ def eight(p, n):
     p.systems[p.at(n)]['staves'][0]['eight_asked'] = 'both'
 
 
+def lone(p, n):
+    p.systems[p.at(n)]['fermatas_left'] = [dict(col=1, staff=0, onset='2')]
+
+
 def rests(p, n):
     p.voices[p.at(n)]['evidence']['rest_signs'] = [dict(col=1, side='before', signs=1, staves=2)]
 
@@ -181,6 +185,7 @@ CASES = {
     'octave-clef-ask': (eight, 'An 8 may be printed under the treble clef of S'),
     'repeat-end-unseen': (unseen, 'by one of the two reading programs only'),
     'breve-asked': (breve, '8 beats long'),
+    'fermata-alone-told': (lone, 'A fermata was read by one of the two reading programs only'),
     'breve-alone': (lambda p, n: breve(p, n, True), 'look at bar'),
     'ending-start-asked': (ending, 'numbered 1 was also read earlier in this repeat'),
     'rest-asked': (rests, 'A sign for several bars of rest'),
@@ -272,7 +277,7 @@ def test_a_name_in_a_question_has_one_meaning(tmp_path, monkeypatch):
 
 
 # what stands for a number in a line that is to be filled in -> a number that fits the page of Piece
-FILL = ((r'\bA-B\b', '2-3'), (r'\bA\+B\b', '1+2'), (r'\bpage P\b', 'page 1'), (r'\bstaff K\b', 'staff 1'), (r'\bbars A-', 'bars 6-'), (r'(?<=\d-)M\b', '3'), (r'\bxN\b', 'x2'), (r'\brest N bars\b', 'rest 4 bars'), (r'= N\b', '= 60'), (r'\btempo NOTE\b', 'tempo half'),
+FILL = ((r'\bbeat M\b', 'beat 3'), (r'\bA-B\b', '2-3'), (r'\bA\+B\b', '1+2'), (r'\bpage P\b', 'page 1'), (r'\bstaff K\b', 'staff 1'), (r'\bbars A-', 'bars 6-'), (r'(?<=\d-)M\b', '3'), (r'\bxN\b', 'x2'), (r'\brest N bars\b', 'rest 4 bars'), (r'= N\b', '= 60'), (r'\btempo NOTE\b', 'tempo half'),
         (r'\bback to bar N\b', 'back to bar 2'), (r'\bstop at bar M\b', 'stop at bar 4'), (r'\bbar N\b', 'bar 2'), (r'\b(\d)=\?', lambda m: m.group(1) + '=' + 'SATB'[int(m.group(1)) - 1]), (r'^(p\d+\.s\d+): \?', r'\1: T'))
 A_FORM = re.compile(r'"((?:after |before )?(?:bars?|page|pages|repeat|leave out|tempo|L\d+:) [^"]*)"')
 

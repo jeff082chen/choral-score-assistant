@@ -1,0 +1,136 @@
+"""A bar whose fermatas Audiveris alone read is not held and is pointed out; what the user says of fermatas is carried out and told (fermata.py)."""
+import copy, os, sys
+import pytest
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, '..', 'pipeline'), HERE]
+import answer, answer_form, fermata as M, places, questions, rules  # noqa: E402
+
+
+def ev(on, f=False, dur=1):
+    return dict(onset=str(on), dur=str(dur), rest=False, pitches=[['C', 0, 4]], ties=[False], fermata=f)
+
+
+def bar(adopted=(), a=(), h=()):
+    """four quarter notes; the beats (from 0) with a fermata as adopted (a dict: its value), as Audiveris and as homr read them"""
+    val = adopted if isinstance(adopted, dict) else dict.fromkeys(adopted, True)
+    return dict(events=[ev(i, val.get(i, False)) for i in range(4)], a=[ev(i, i in a) for i in range(4)], h=[ev(i, i in h) for i in range(4)], status='agree', source='homr')
+
+
+def piece(*rows):
+    """one system; rows: the bars of each staff"""
+    n = len(rows[0]); s = dict(page=3, system=0, ncol=n, lengths=['4'] * n, staves=[dict(bars=list(r), top=100 * k, bottom=100 * k + 40) for k, r in enumerate(rows)])
+    return [s], dict(voices=['S', 'A'], systems=[dict(staves=[dict(role='voice', voices=[v]) for v in 'SATB'[:len(rows)]])])
+
+
+def marks(systems):
+    return [[[i for i, e in enumerate(b['events']) if e['fermata']] for b in st['bars']] for st in systems[0]['staves']]
+
+
+def test_only_a_bar_with_no_other_source_on_any_staff_is_left():
+    s, v = piece([bar([2], a=[2]), bar([2], a=[2]), bar([2], a=[2]), bar([2], a=[2]), bar({2: 'seen'}, a=[2]), bar([1], h=[1])],
+                 [bar([0], a=[0]), bar([2], h=[2]), bar([2], a=[2], h=[2]), bar({2: 'seen'}), bar(), bar()])
+    was = marks(s); assert M.alone(s) == 1
+    assert marks(s) == [[[], *was[0][1:]], [[], *was[1][1:]]]
+    assert s[0]['fermatas_left'] == [dict(col=0, staff=0, onset='2'), dict(col=0, staff=1, onset='0')]
+    q, = M.asked(s, v, None); assert rules.informs(q) and (q['page'], q['bar']) == (3, 1) and 'bar 1, beat 1 on staff 2 (A); beat 3 on staff 1 (S).' in q['note']
+    assert M.asked(s, v, {'p3.s0.b0': [dict(has=False)]}) == []
+
+
+def test_a_fermata_no_engine_has_at_that_moment_stays():
+    """one whose note was moved by a rule: nothing says that Audiveris alone read it"""
+    s, _ = piece([bar([3], a=[2])]); assert M.alone(s) == 0 and marks(s) == [[[3]]] and 'fermatas_left' not in s[0]
+
+
+@pytest.mark.parametrize('off', ['fermata-alone-told'])
+def test_the_notice_can_be_switched_off(monkeypatch, off):
+    s, v = piece([bar([2], a=[2])]); M.alone(s); assert M.asked(s, v, None); monkeypatch.setattr(rules, 'SKIP', {off}); assert M.asked(s, v, None) == []
+
+
+def said(text, s, v, out=None):
+    out = {} if out is None else out; asks, rest = M.take(text); told, bad = M.put(asks, s, v, out, answer.staff_name); return told, bad, rest.strip(), out
+
+
+FORMS = {'bar 2 has no fermata': [dict(has=False)], '第 2 小節沒有延長記號': [dict(has=False)], '第2小節沒延長符號': [dict(has=False)],
+         'bar 2 beat 3 has a fermata': [dict(has=True, onset='2')], 'bar 2 has a fermata on beat 3': [dict(has=True, onset='2')], 'Bar 2, on beat 3 has a fermata': [dict(has=True, onset='2')], '第 2 小節第 3 拍有延長記號': [dict(has=True, onset='2')], '第2小節的第3拍有延長記號': [dict(has=True, onset='2')],
+         'bar 2 beat 3 A has a fermata': [dict(has=True, onset='2', staves=[1], voices=['A'])], '第 2 小節第 3 拍 A 有延長記號': [dict(has=True, onset='2', staves=[1], voices=['A'])], 'bar 2 beat 3 S and A have a fermata': [dict(has=True, onset='2', staves=[0, 1], voices=['S', 'A'])],
+         'bar 2 A has no fermata': [dict(has=False, staves=[1], voices=['A'])], 'bar 2 beat 3 has no fermata': [dict(has=False, onset='2')], '第 2 小節第 3 拍沒有延長記號': [dict(has=False, onset='2')],
+         'bar 2 has no fermata\nbar 2 beat 3 has a fermata': [dict(has=False), dict(has=True, onset='2')], 'bar 2 beat 3 has a fermata\nbar 2 has no fermata': [dict(has=False), dict(has=True, onset='2')]}
+
+
+@pytest.mark.parametrize('text', FORMS)
+def test_what_is_kept_of_each_form(text):
+    s, v = piece([bar(), bar([1], h=[1])], [bar(), bar()]); told, bad, rest, out = said(text, s, v)
+    assert not bad and not rest and told and out == dict(fermatas={'p3.s0.b1': FORMS[text]}) and answer_form.FORMS['fermatas'][1]('p3.s0.b1', FORMS[text])
+
+
+@pytest.mark.parametrize('text, why', [('bar 9 has no fermata', 'no such bar in this piece (it has 2 bars'), ('bar 2 has a fermata', 'please say on which beat'), ('bar 2 beat 2.5 has a fermata', 'begins on beat 2.5. In this bar they begin on beat 1, 2, 3, 4'),
+                                       ('bar 2 beat 3 T has a fermata', 'no staff holds T there. The staves are, from the top: S, A'), ('bar 2 fermatas as read', 'nothing to take back'), ('bar 2 beat 1 has a fermata on beat 3', 'one beat at a time')])
+def test_what_cannot_be_done_is_told_and_not_kept(text, why):
+    s, v = piece([bar(), bar()], [bar(), bar()]); told, bad, rest, out = said(text, s, v); assert not told and not rest and out == {} and why in bad[0]
+
+
+def test_not_beside_a_new_length_of_the_bar():
+    s, v = piece([bar()]); assert 'Say the length of the bar first' in said('bar 1 beat 3 has a fermata', s, v, dict(lengths={'p3.s0.b0': 3}))[1][0]
+    assert not said('bar 1 beat 3 has a fermata', s, v, dict(lengths={'p3.s0.b0': 4}))[1]
+
+
+@pytest.mark.parametrize('text, want', [('bar 1 has no fermata', [[], []]), ('bar 1 beat 1 has no fermata', [[2], []]), ('bar 1 beat 4 has a fermata', [[0, 2, 3], [0, 3]]), ('bar 1 beat 4 A has a fermata', [[0, 2], [0, 3]]), ('bar 1 S has no fermata', [[], [0]]),
+                                        ('bar 1 has no fermata; bar 1 beat 2 has a fermata', [[1], [1]])])
+def test_what_is_said_is_carried_out(text, want):
+    s, v = piece([bar({0: 'seen', 2: True}, h=[2])], [bar([0], a=[0])]); out = said(text, s, v)[3]; assert M.answered(s, out['fermatas']) == 1 and marks(s) == [[x] for x in want]
+
+
+def test_a_bar_that_was_left_is_held_where_the_user_says_so_and_back():
+    s, v = piece([bar([2], a=[2])], [bar([0], a=[0])]); M.alone(s); now = copy.deepcopy(s); out = said('bar 1 beat 3 has a fermata', s, v)[3]
+    M.answered(s, out['fermatas']); assert marks(s) == [[[2]], [[2]]] and M.asked(s, v, out['fermatas']) == []
+    text = '\n'.join(M.reported(s, v, out['fermatas'])); assert '- bar 1 (page 3): beat 3 on all 2 staves (with your answer)' in text and 'not used' not in text
+    told, bad, _, out = said('bar 1 fermatas as read', now, v, out); assert told and not bad and out == {} and M.asked(now, v, None)
+    text = '\n'.join(M.reported(now, v, None)); assert 'read by one program only and not used' in text and '- bar 1 (page 3): beat 1 on staff 2 (A); beat 3 on staff 1 (S)' in text and 'slow down at these' not in text
+
+
+def test_the_report_says_what_an_answer_no_longer_does():
+    s, v = piece([bar([1], h=[1]), bar()]); given = {'p3.s0.b0': [dict(has=True, onset='1/2')], 'p3.s0.b1': [dict(has=False)]}
+    M.answered(s, given); text = '\n'.join(M.reported(s, v, given)); assert '- bar 1 (page 3): your answer names beat 1.5, and no note or rest begins there now.' in text and '- bar 2 (page 3): none, by your answer' in text
+    assert M.reported(piece([bar()])[0], v, None) == []
+
+
+def test_the_answer_goes_by_its_place_like_the_others():
+    was = dict(fermatas={'p3.s0.b1': [dict(has=False)]}); assert 'fermatas p3.s0.b1' in places.entries(was) and places.without(was, ['fermatas p3.s0.b1'])['fermatas'] == {}
+    told = places.told('fermatas p3.s0.b1', [dict(has=False)], ['p3.s0.b1'], 'gone'); assert told == 'the fermatas of a bar, page 3 system 1 bar 2 - gone'
+
+
+@pytest.mark.parametrize('v', [[dict(has=True)], [dict(has=1)], [dict(has=True, onset='x')], [dict(has=False, staves=['S'])], dict(has=False), [dict(has=False, beat=2)]])
+def test_what_is_in_no_form_is_not_read(v):
+    assert not answer_form.FORMS['fermatas'][1]('p3.s0.b1', v)
+
+
+def test_the_notice_shows_no_line_to_copy():
+    from said import stand_in
+    assert stand_in('bar 2 has a fermata on beat M') == 'M' == stand_in('bar 2 beat M has a fermata') and stand_in('bar 12 beat 2.5 B insert E4') is None and questions.IN_LETTERS['fermata-alone-told'] == M.HOW
+
+
+def test_a_voice_that_begins_nothing_there_is_told():
+    s, v = piece([bar()], [bar()]); s[0]['staves'][1]['bars'][0]['events'] = [ev(0, dur=4)]
+    assert 'bar 1: no note or rest of A begins on beat 3. In this bar they begin on beat 1, 2, 3, 4' in said('bar 1 beat 3 A has a fermata', s, v)[1][0] and not said('bar 1 beat 3 S has a fermata', s, v)[1]
+
+
+def test_what_was_said_before_gives_way():
+    s, v = piece([bar()]); out = {}
+    for text, want in [('bar 1 beat 3 has a fermata', [dict(has=True, onset='2')]), ('bar 1 beat 3 has a fermata', [dict(has=True, onset='2')]), ('bar 1 beat 3 has no fermata', [dict(has=False, onset='2')]),
+                       ('bar 1 beat 1 has a fermata', [dict(has=False, onset='2'), dict(has=True, onset='0')]), ('bar 1 has no fermata', [dict(has=False)])]:
+        said(text, s, v, out); assert out['fermatas']['p3.s0.b0'] == want
+
+
+def test_a_bar_of_rest_put_in_by_an_answer_has_no_fermata():
+    s, v = piece([bar(), bar()]); s[0]['rests'] = {1: dict(before=2)}
+    told, bad, _, out = said('bar 2 has no fermata', s, v); assert not told and out == {} and 'bar 2 is itself a bar of rest an answer put in' in bad[0]
+    assert said('bar 4 has no fermata', s, v)[3] == dict(fermatas={'p3.s0.b1': [dict(has=False)]})
+
+
+def test_the_fusion_does_both_last_and_each_can_be_switched_off(tmp_path, monkeypatch):
+    import fuse
+    given = dict(fermatas={'p3.s0.b1': [dict(has=True, onset='3')], 'p9.s0.b0': [dict(has=True, onset='0')]}); new = lambda: piece([bar([2], a=[2]), bar()])[0]
+    here = {'p3.s0': None}
+    seen = []; monkeypatch.setattr(places, 'in_force', lambda a, work, now=None: (seen.append((work, now)), (dict(fermatas={'p3.s0.b1': a['fermatas']['p3.s0.b1']}), {}))[1])
+    s = new(); done = fuse.fermatas_last(s, given, str(tmp_path), here); assert marks(s) == [[[], [3]]] and sorted(done.values()) == [1, 1] and seen == [(str(tmp_path), here)]
+    monkeypatch.setattr(rules, 'SKIP', {'fermata-alone'}); s = new(); fuse.fermatas_last(s, given, str(tmp_path), here); assert marks(s) == [[[2], [3]]]
+    monkeypatch.setattr(rules, 'SKIP', {'fermata-answered'}); s = new(); fuse.fermatas_last(s, given, str(tmp_path), here); assert marks(s) == [[[], []]]

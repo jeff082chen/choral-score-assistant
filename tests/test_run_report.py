@@ -52,6 +52,14 @@ def test_the_report_says_how_to_answer_about_the_bars_of_a_system_and_what_was_a
     assert '## Systems whose number of bars you gave\n\n- page 2 system 1: 2 bars. The length of bar 4 is not sure' in (tmp_path / 'out' / 'report.md').read_text()
 
 
+def test_the_fermatas_stand_in_a_section_of_their_own(tmp_path):
+    """the lines without a heading before it (the opening tempo, the channels) are not under it"""
+    import run
+    _piece(tmp_path); f = tmp_path / 'work' / 'fused.json'; d = json.load(open(f)); d['systems'][0]['staves'][0]['bars'][1]['events'] = [dict(onset='0', dur='4', rest=False, pitches=[['C', 0, 4]], ties=[False], fermata=True)]
+    json.dump(d, open(f, 'w')); run.report(str(tmp_path)); md = (tmp_path / 'out' / 'report.md').read_text()
+    here = md.split('\n## Fermatas\n')[1].split('\n## ')[0]; assert '- bar 2 (page 1): beat 1 on staff 1 (S)' in here and 'Opening tempo' not in here and 'MIDI channel' not in here
+
+
 if __name__ == '__main__':
     import tempfile, pathlib
     with tempfile.TemporaryDirectory() as d:

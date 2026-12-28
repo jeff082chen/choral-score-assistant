@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, as_read, bar_counts, breves, leave_out, places, playing_order, questions, rules, system_cuts  # noqa: E402
+import answer_form, as_read, bar_counts, breves, fermata, leave_out, places, playing_order, questions, rules, system_cuts  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -793,6 +793,7 @@ def report(out, text=None):
         L += ['', f'Opening tempo: {exp.get("tempo")} is assumed ({exp.get("tempo_source")}). If the score prints a tempo at the beginning, give it with --tempo.']
     if exp.get('tracks_share_a_channel'):
         L += ['', 'More than 15 lines: in all.mid some tracks share a MIDI channel (one timbre, and a note both hold is cut when either ends).']
+    L += fermata.reported(fused['systems'], voices, answers.get('fermatas'))
     L += ['', '## Voices that hold two notes at once (every voice file should be one line)', '']
     if exp.get('two_notes_in_one_line'):
         L += ['The bar is the one in which the two sound together. Look at the bar before it too: a note read too long there sounds on into this one.', '']
