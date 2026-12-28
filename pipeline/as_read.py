@@ -86,19 +86,19 @@ def _lengths_read(fused):
 def elsewhere(fused, voices):
     """what differs, outside the bars whose length the user gave, between the piece as read and as those lengths make it
     what: 'home' is a note of such a bar itself, that stood behind the end of the bar as read and so sounded in the next one; `before` is then the bar it is of
-    -> [(what: 'ends' | 'anew' | 'held' | 'home' | 'other', bar, beat, note, bar it ends in before, now, voice, (bar, beats of it) the note, or for 'anew' the one before it, sounds to; for 'home' whether that bar has a note of its own there: (bar, None))]"""
+    -> [(what: 'ends' | 'anew' | 'held' | 'home' | 'other', bar, beat, note, bar it ends in before, now, voice, (bar, beats of it) the note, or for 'anew' the one before it, sounds to; for 'home' where the note of its own that sounds there in that bar begins: (bar, beat))]"""
     ns = given(fused['systems'])
     if not ns:
         return []
     read = _lengths_read(fused); a, behind = _sung(read, voices, set(ns)); b, _ = _sung(fused, voices); out = []
     for v in b:
         old, new = a[v] - b[v], b[v] - a[v]; begins = lambda z: {(n, on, p): (m, end) for n, on, m, end, p in z if n not in ns}; sounds = {(m, p): end for _, _, m, end, p in sorted(b[v])}
-        x, y = begins(old), begins(new); own = lambda n, on, p: any((i, a) <= (n, on) < (m, end) and q == p for i, a, m, end, q in b[v])
+        x, y = begins(old), begins(new); own = lambda n, on, p: max(((i, a) for i, a, m, end, q in b[v] if (i, a) <= (n, on) < (m, end) and q == p), default=None)
         for (n, on, p) in sorted({*x, *y}):
             now, was = y.get((n, on, p)), x.get((n, on, p))
             what = 'home' if was and not now and (v, n, on, p) in behind else 'ends' if now and was else 'anew' if now and on == 0 and n - 1 in ns else 'held' if was and on == 0 and n - 1 in ns else 'other'
             out.append((what, n, on, p, behind[v, n, on, p] if what == 'home' else was and was[0], now and now[0], v,
-                        (n - 1, sounds.get((n - 1, p))) if what == 'anew' else (n, None) if what == 'home' and own(n, on, p) else now))
+                        (n - 1, sounds.get((n - 1, p))) if what == 'anew' else own(n, on, p) if what == 'home' else now))
     return out
 
 
@@ -153,6 +153,13 @@ def left_out(fused, voices, gone):
             for (n, on, note, (m, end), there), vs in by.items()]
 
 
+def _stays(note, begins, n, on):
+    """the sentence on a note of the same pitch that sounds at this moment (bar n, on) as before; '' for none. begins: the (bar, beat) it begins at, or None"""
+    if not begins or begins[0] != n:
+        return f'. A {note} held on from bar {begins[0]} still sounds there' if begins else ''
+    return f'. The {note} bar {n} has of its own' + (' at that moment' if begins[1] == on else f', from beat {float(begins[1]) + 1:.4g} on,') + ' is still there'
+
+
 def ties(fused, voices, ns=None):
     """what became of the notes held over the bar lines of a bar whose length the user gave -> sentences"""
     by = collections.defaultdict(list)
@@ -169,7 +176,7 @@ def ties(fused, voices, ns=None):
         elif what == 'held':
             out.append(f'{who}: {note} at the beginning of bar {n} is held on from bar {n - 1} now, not begun anew')
         elif what == 'home':
-            out.append(f'{who}: {note} on {beat} of bar {n} is a note of bar {was}: as read it stood behind the end of that bar and sounded in bar {n}. It is not in bar {n} now' + (f'. The {note} bar {n} has of its own at that moment is still there' if to else ''))
+            out.append(f'{who}: {note} on {beat} of bar {n} is a note of bar {was}: as read it stood behind the end of that bar and sounded in bar {n}. It is not in bar {n} now{_stays(note, to, n, on)}')
         elif what == 'ends':
             out.append(f'{who}: {note} of bar {n} ({beat}) ' + (f'is held on to bar {now} now (as read: to bar {was})' if now > was else f'ends in bar {now} now: the tie breaks there, and {far} (as read: held on to bar {was})'
                                                                 if now < was else f'ends in bar {now} as before, at another beat'))
