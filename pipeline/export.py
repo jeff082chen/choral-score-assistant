@@ -143,14 +143,21 @@ def by_hand(events, edits):
             out.append(dict(onset=str(on), dur=x.get('dur') or '1', rest=False, pitches=ps, ties=[False] * len(ps), fermata=False, hand=ps))
         elif x['op'] == 'drop':
             out = [e for e in out if not any(e is a for a in at)]
-        for e in at if x['op'] in ('add', 'set') else []:
-            had = {tuple(p): t for p, t in zip(e['pitches'], e['ties'])}; came = [p for p in ps if p not in had]
-            tied = x['op'] == 'set' and note_edits.flagged(came, [t for p, t in had.items() if p not in ps])
-            old = [(p, had[p]) for p in ps if p in had] if x['op'] == 'set' else list(zip(e['pitches'], e['ties']))
-            was = [tuple(q) for q in e['pitches']]; new = [p for p in ps if p not in was]
-            e['hand'] = [*e.get('hand', []), *new] if x['op'] == 'add' or len(new) < len(ps) else []
-            both = old + [(p, tied) for p in ps if p not in [tuple(q) for q, _ in old]]
-            e['pitches'], e['ties'] = [p for p, _ in both], [t for _, t in both]
+        if x['op'] in ('add', 'set') and at:
+            had = {tuple(p): t for e in at for p, t in zip(e['pitches'], e['ties'])}; new = [p for p in dict.fromkeys(ps) if p not in had]
+            tied = x['op'] == 'set' and note_edits.flagged(new, [t for p, t in had.items() if p not in ps])
+            to = note_edits.shared_out(new if x['op'] == 'add' else list(dict.fromkeys(ps)), [([tuple(p) for p in e['pitches']], F(e['dur'])) for e in at])
+            for e, mine in zip(at, to):
+                own = list(zip(e['pitches'], e['ties'])); came = [p for p in mine if p in new]
+                e['hand'] = [*e.get('hand', []), *came] if x['op'] == 'add' or len(new) < len(ps) else []
+                both = [(p, t) for p, t in own if x['op'] == 'add' or tuple(p) in mine] + [(p, tied) for p in came]
+                e['pitches'], e['ties'] = [p for p, _ in both], [t for _, t in both]
+            small = next((e['grace'] for e in at if e.get('grace')), None); left = [e for e in at if e['pitches']]
+            if small and left and not any(e.get('grace') for e in left):
+                left[0]['grace'] = small
+            if left and any(e.get('fermata') for e in at) and not any(e.get('fermata') for e in left):
+                left[0]['fermata'] = True
+            out = [e for e in out if e['rest'] or e['pitches'] or not any(e is a for a in at)]
     return sorted(out, key=lambda e: F(e['onset']))
 
 

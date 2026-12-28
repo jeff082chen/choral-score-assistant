@@ -70,6 +70,17 @@ def flagged(new, gone):
     return len(new) == 1 and len(gone) == 1 and bool(gone[0])
 
 
+def shared_out(new, at):
+    """each of the notes written at a moment goes to one of the notes read there, not to every one: to that which has its pitch, else to the longest of those
+    that lose theirs, else to the longest. at: [(the pitches, how long)] -> [the new notes of each]"""
+    out = [[] for _ in at]; long = lambda ks: max(ks, key=lambda k: at[k][1])
+    losing = [k for k, (ps, _) in enumerate(at) if not any(p in ps for p in new)]
+    for p in new:
+        has = [k for k, (ps, _) in enumerate(at) if p in ps]
+        out[long(has or losing or range(len(at)))].append(p)
+    return out
+
+
 def timed(group, at, dur):
     """a note (and what sounds with it) moved to a moment and given a length, with the grace notes that take their time from its beginning (export.sounded)"""
     small = sorted((e for e in group if e['grace']), key=lambda e: e['onset']); step = min(F(1, 8), dur / (2 * len(small))) if small else F(0)
@@ -113,12 +124,16 @@ def change(events, x, inserted=()):
                 events = events + [dict(e, notes=[n for n in e['notes'] if n[0] != of])]; e['notes'] = [n for n in e['notes'] if n[0] == of]
             e['dur'] = max(F(x['dur']) - (e['onset'] - e['written']), F(x['dur']) / 2)
         return events
-    for n, e in enumerate(main):
+    if x['op'] == 'add':
+        new = [p for p in new if not any(midi(p) == q for e in main for q, _ in e['notes'])]
+    out = shared_out([midi(p) for p in new], [([q for q, _ in e['notes']], e['dur']) for e in main]) if main else []
+    gone = [t for e in main for p, t in e['notes'] if (of is None or p == of) and p not in [midi(q) for q in new]] if x['op'] == 'set' else []
+    was = {q for e in main for q, _ in e['notes']}; fresh = [p for p in new if midi(p) not in was]
+    for e, mine in zip(main, out):
         kept = list(e['notes']) if x['op'] == 'add' else [(p, t) for p, t in e['notes'] if of is not None and p != of]
-        came = [p for p in new if midi(p) not in [q for q, _ in kept]] if n == 0 else []
-        fresh = {midi(p) for p in came} - {q for q, _ in e['notes']}; had = dict(e['notes']); gone = [t for p, t in e['notes'] if (p, t) not in kept]
-        e['hand'] = e['hand'] | fresh if x['op'] == 'add' or len(fresh) < len(new) else set()          # as in export.by_hand
-        e['notes'] = sorted(kept + [(midi(p), had.get(midi(p), flagged(came, gone)) if x['op'] != 'add' else False) for p in came], key=lambda z: -z[0])
+        came = [p for p in new if midi(p) in mine and midi(p) not in [q for q, _ in kept]]; had = dict(e['notes'])
+        e['hand'] = e['hand'] | {midi(p) for p in came if p in fresh} if x['op'] == 'add' or len(fresh) < len(new) else set()          # as in export.by_hand
+        e['notes'] = sorted(kept + [(midi(p), had.get(midi(p), flagged(fresh, gone)) if x['op'] != 'add' else False) for p in came], key=lambda z: -z[0])
         e['spell'] = {**e['spell'], **{midi(p): p for p in came}}; e['unsure'] = e['unsure'] & {q for q, _ in kept}; e['added'] = e['added'] & {q for q, _ in kept}
     left = [e for e in at if not e['grace'] and e['notes']]
     return [e for e in events if e['notes'] and (e['written'] != on or left)]
