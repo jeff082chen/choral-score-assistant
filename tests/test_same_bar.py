@@ -279,11 +279,13 @@ def test_what_was_said_of_a_page_goes_on_when_two_of_its_systems_are_said_to_be_
     start(); assert go(drawn, SAID.format(13, 14, 15, 2, 15, 16))[0] and go(drawn, cut)[0] and go(drawn, 'page 2 systems 1+2 are one system')[0] and drawn.files() == first
 
 
-def test_what_was_said_of_the_system_that_is_cut_is_listed_once_one_by_one(drawn):  # noqa: F811
+@pytest.mark.parametrize('answered', [True, False])
+def test_what_was_said_of_the_system_that_is_cut_is_listed_once_one_by_one(drawn, answered):  # noqa: F811
+    """answered: --go together with the answer that cuts it, or in a run after it"""
     for x in ('answers.json', 'work/' + kept.FILE):
         (drawn.root / x).unlink(missing_ok=True)
-    go(drawn); assert go(drawn, SAID.format(9, 10, 11, 1, 11, 12))[0]; drawn.step(answer.main, 'page 2 system 1 is two systems, the first has 1 staves'); drawn.read(); look_ = lambda: kept.check(str(drawn.root), '1-2', questions.load_answers(drawn.job), go=True)
-    yes, said = look_(); head = 'These answers of yours are NOT used, because the systems they were given for are not the same now:'; i = said.index(head); assert not yes
+    go(drawn); assert go(drawn, SAID.format(9, 10, 11, 1, 11, 12))[0]; drawn.step(answer.main, 'page 2 system 1 is two systems, the first has 1 staves'); drawn.read(); look_ = lambda a=False: kept.check(str(drawn.root), '1-2', questions.load_answers(drawn.job), go=True, answered=a)
+    yes, said = look_(answered); head = 'These answers of yours are NOT used, because the systems they were given for are not the same now:'; i = said.index(head); assert not yes
     assert [x.split(' - ')[0] for x in said[i + 1:i + 5]] == ['- page 2 system 1: staff 1 from bar 3 of the system on: S Solo', '- notes written by hand, page 2 system 1 bar 3', '- how long a bar is, page 2 system 1 bar 1', '- the fermatas of a bar, page 2 system 1 bar 2']
     assert all('the staves of what was page 2 system 1 are not where they were' in x for x in said[i + 1:i + 5]) and said[i + 5].startswith('Give them again')
     assert look_()[0] and not questions.answers_in_force(drawn.job, str(drawn.root / 'work')).get('lengths')

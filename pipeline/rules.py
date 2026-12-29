@@ -128,7 +128,8 @@ register('answer-same-bar',
          'an answer is for the bars it was given for: each of them is looked for where it stood on the page, all its staves and both its bar lines, and the answer goes with it, whatever its number is '
          'now; where one is not found, or one stands between them that was not there, the run stops once and gives no number',
          thresholds=[('near', 2, 'spaces between staff lines, for a bar line across the page and a staff up and down', 'measured on the development scores: in 25 folders whose pages were read twice (380 systems) '
-                      'no bar line stood more than 0.37 from where it had been and no staff more than 0.64; the narrowest bar is 7.5 wide. To be measured again if a page read twice ever differs by more than 1')],
+                      'no bar line stood more than 0.37 from where it had been and no staff more than 0.64; the narrowest bar is 7.5 wide. To be measured again if a page read twice ever differs by more than 1. Where a page is made into a picture of another size about 2 percent of the systems '
+                      'have another number of bar lines (5 of 216, seen in the picture alone, not by the whole program): what is said of those bars stops too')],
          reads=[], evidence=['answers', 'image:staves', 'image:barlines', 'extents'], makes='layout',
          departs='a whole system is known by its staves alone. A record of an older version has no bar lines, and with the rule off none are looked at: then the names, the numbers and the staves are compared, '
                  'and of a range only its first and its last bar')
