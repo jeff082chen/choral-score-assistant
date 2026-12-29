@@ -41,9 +41,17 @@ def differences(before, after):
     return out
 
 
-def told(lines):
-    """the list the user is given -> the same items"""
-    out = set(); split = lambda x: x.split(', ')
+def known(*sides):
+    """every name there is before the answer or after it: of the voices, the instruments and the groups"""
+    out = set()
+    for files, _ in sides:
+        voices, others, _ = of_files(files); out |= {*voices, *others}
+    return out
+
+
+def told(lines, names=()):
+    """the list the user is given -> the same items. names: those there are (known), as a name may have a comma in it"""
+    one = '|'.join([*map(re.escape, sorted(names, key=len, reverse=True)), '[^,]+']); out = set(); split = lambda x: [m[1] for m in re.finditer(rf'({one})(?:, |$)', x)]
     for l in lines:
         if m := re.fullmatch(r'No longer a voice of the piece, so it has no files any more: (.+)', l):
             out |= {('gone', v) for v in split(m[1])}
@@ -51,7 +59,7 @@ def told(lines):
             out |= {('new', v) for v in split(m[1])}
         elif m := re.fullmatch(r'Files that are (not made any more|made now and were not before): (.+?)(, and one of every voice with the percussion .*)?', l):
             way = 'gone' if m[1].startswith('not') else 'new'; out |= {(f'file {way}', f) for f in split(m[2])} | ({('every voice', way)} if m[3] else set())
-        elif m := re.fullmatch(r'- (\S+): (?:divided into (.+?) now(?:, and into .+ before)?|no longer divided into .+)', l):
+        elif m := re.fullmatch(r'- (.+): (?:divided into (.+?) now(?:, and into .+ before)?|no longer divided into .+)', l):
             out.add(('lines', m[1], frozenset(split(m[2]) if m[2] else ())))
         elif m := re.fullmatch(r'- page (\d+): (?:system|no systems).*', l):
             out.add(('page', int(m[1])))
@@ -81,15 +89,15 @@ def test_all_that_changed_is_listed_and_nothing_else(drawn, lines):  # noqa: F81
     for line in lines:
         drawn.step(answer.main, line); drawn.read(); after, said = now()
         if 'system' in line:
-            end = said.index('') if '' in said else 0; assert told(said[:end]) == differences(before, after), said; many += len(told(said[:end]))
+            end = said.index('') if '' in said else 0; assert told(said[:end], known(before, after)) == differences(before, after), said; many += len(told(said[:end]))
         before = after
     assert bool(many) == (lines != [CUT, BACK])         # with the names printed beside the staves that one changes none
 
 
 def some(r):
     """a reading as kept.py notes it, by chance, and the files of it"""
-    voices = r.sample(['S', 'A', 'T', 'B', 'Bar'], r.randint(1, 5)); n = lambda v: r.choice([[], [], [f'{v}-upper', f'{v}-lower'], [f'{v}-div{k}' for k in (1, 2, 3)]])
-    files = dict(lines={v: n(v) for v in voices}, percussion=r.choice([[], ['drum'], ['drum', 'claps']]), beside=r.choice([[], ['piano'], ['instrument'], ['piano', 'instrument']]), groups=r.choice([[], ['group_1']]))
+    voices = r.sample(['S', 'A', 'T', 'B', 'Bar', 'S Solo', 'Tenor Solo', 'S1', 'T 2 Solo', 'Mezzo-S. 1'], r.randint(1, 5)); n = lambda v: r.choice([[], [], [f'{v}-upper', f'{v}-lower'], [f'{v}-div{k}' for k in (1, 2, 3)]])
+    files = dict(lines={v: n(v) for v in voices}, percussion=r.choice([[], ['drum'], ['Hand Claps', 'Perc. 1'], ['drum', 'Tambourine, small (opt.)']]), beside=r.choice([[], ['piano'], ['instrument'], ['piano', 'instrument']]), groups=r.choice([[], ['group_1'], ['group_choir 1', 'group_the upper voices: S, A'], ['group_第一部，高音']]))
     who = lambda: r.choice([['keyboard'], ['voice', r.choice(voices)], ['voice', r.choice(voices)]]); shape = [(p, n, r.randint(1, 3)) for p in (1, 2, 3) for n in range(1, r.randint(1, 3) + 1)]
     systems = {f'page {p} system {n}': [4, [who() for _ in range(k)]] for p, n, k in shape}; pages = collections.defaultdict(list)
     for (p, _, _), (_, staves) in zip(shape, systems.values()):
@@ -100,7 +108,7 @@ def some(r):
 def test_by_chance_too():
     r = random.Random(1); seen = collections.Counter()
     for _ in range(3000):
-        (a, out_a), (b, out_b) = some(r), some(r); said = Y.told_of_names(a, b, {1}); want = differences(out_a, out_b); assert told(said) == want, said; seen.update(x[0] for x in want)
+        (a, out_a), (b, out_b) = some(r), some(r); said = Y.told_of_names(a, b, {1}); want = differences(out_a, out_b); assert told(said, known(out_a, out_b)) == want, said; seen.update(x[0] for x in want)
         assert Y.told_of_names(a, a, {1}) == []
     assert min(seen[x] for x in ('gone', 'new', 'lines', 'file gone', 'file new', 'every voice', 'page', 'name')) > 100, seen
 
@@ -154,3 +162,11 @@ def test_the_lines_foretold_are_worked_out_from_the_same_notes(drawn, monkeypatc
     given, tracks = [], export.tracks_of; monkeypatch.setattr(export, 'tracks_of', lambda parts, *a: given.append((parts, *a[4:])) or tracks(parts, *a))
     drawn.step(export.main, '--no-audio'); kept.reading(str(drawn.root / 'work'), None, json.loads((drawn.root / 'answers.json').read_text()))
     full = [g for g in given if len(g) == 4 and g[3]]; assert len(full) == 3 and full[0] == full[1] == full[2]          # the files made, what conftest.py holds against them, and what is kept
+
+
+@pytest.mark.parametrize('line, item', [
+    ('- S Solo: divided into div1, div2 now, and into div1, div2, div3 before', ('lines', 'S Solo', frozenset({'div1', 'div2'}))), ('- Tenor Solo: no longer divided into upper, lower', ('lines', 'Tenor Solo', frozenset())),
+    ('- T 2 Solo: divided into upper, lower now', ('lines', 'T 2 Solo', frozenset({'upper', 'lower'}))), ('New as a voice of the piece: Mezzo-S. 1', ('new', 'Mezzo-S. 1')),
+    ('Files that are not made any more: Tambourine, small (opt.)', ('file gone', 'Tambourine, small (opt.)')), ('- page 2 system 1: staff 1 (staff 2 of system 3 before): S Solo -> Tenor Solo', ('name', 2, 1, 1, 'S Solo', 'Tenor Solo'))])
+def test_the_list_is_read_whatever_the_names_are(line, item):
+    assert told([line], {'Tambourine, small (opt.)', 'Tambourine'}) == {item}
