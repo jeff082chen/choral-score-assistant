@@ -222,6 +222,30 @@ def test_the_reply_says_where_the_files_are_slow_and_when_nothing_changes():
     told = said('bar 1 beat 4 S has a fermata; bar 1 beat 2 S has a fermata', s, v)[0]; assert all('slow from beat 2 to beat 3 and from beat 4 to the end of the bar' in x for x in told)
 
 
+@pytest.mark.parametrize('rows, text, want', [
+    ([[2], [2]], 'bar 1 has no fermata', 'The files do not slow down for a fermata in this bar'),
+    ([[2], []], 'bar 1 beat 3 has no fermata', 'The files do not slow down for a fermata in this bar'),
+    ([[2], [2]], 'bar 1 beat 3 S has no fermata', 'The files are slow from beat 3 to beat 4, for the fermatas that are left there: beat 3 on staff 2 (A)'),          # the other voice still has one
+    ([[1, 3], [1]], 'bar 1 beat 2 has no fermata', 'The files are slow from beat 4 to the end of the bar, for the fermatas that are left there: beat 4 on staff 1 (S)'),
+    ([[1], []], 'bar 1 beat 4 A has no fermata', 'The files are slow from beat 2 to beat 3, for the fermatas that are left there: beat 2 on staff 1 (S)'),          # there was none
+    ([[2], []], 'bar 1 has no fermata; bar 1 beat 2 has a fermata', 'The files are slow from beat 2 to beat 3, for the fermatas that are left there: beat 2 on all 2 staves')])
+def test_after_no_fermata_the_reply_says_whether_the_bar_is_slow_still(rows, text, want):
+    s, v = piece(*[[bar(r, h=r)] for r in rows]); told, bad, _, out = said(text, s, v); line = next(x for x in told if ': no fermata' in x); assert not bad and line.endswith('. ' + want)
+    M.answered(s, out['fermatas']); assert bool(M.slow(s[0], 0)) is ('are slow' in want)          # and the files do as it says
+
+
+def test_after_no_fermata_each_of_several_bars_is_told():
+    s, v = piece([bar([2], h=[2]), bar([1], h=[1]), bar([3], h=[3])], [bar(), bar([1], h=[1]), bar()]); told, = said('bars 1-3 S have no fermata', s, v)[0]
+    assert told.endswith('. The files do not slow down for a fermata in bars 1, 3. Bar 2: The files are slow from beat 2 to beat 3, for the fermatas that are left there: beat 2 on staff 2 (A)')
+
+
+def test_a_fermata_left_that_the_files_do_not_go_by_is_named_apart():
+    long = bar(); long['events'] = [ev(0, True, 4)]; s, v = piece([bar([3], h=[3])], [long], [bar([3], h=[3])]); told, = said('bar 1 S has no fermata', s, v)[0]
+    assert told.endswith('The files are slow from beat 4 to the end of the bar, for the fermatas that are left there: beat 4 on staff 3 (T). Left too, but the files do not go by them: beat 1 on staff 2 (A)')
+    long['events'].insert(0, ev(0, True)); told, = said('bar 1 S has no fermata', s, v)[0]          # a short note there too, which counts: one place is named once
+    assert told.endswith('for the fermatas that are left there: beat 1 on staff 2 (A); beat 4 on staff 3 (T)')
+
+
 @pytest.mark.parametrize('text, want', [
     ('bar 1 beat 1 has a fermata; bar 1 beat 1 S has no fermata', {(1, 0): True, (1, 1): 'said'}),          # the others keep theirs
     ('bar 1 beat 1 has no fermata; bar 1 beat 1 S has a fermata', {(0, 0): True}),                          # and what was taken away stays away

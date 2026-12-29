@@ -173,13 +173,28 @@ def _line(s, c, n, k, i, who):
     return f'"bar {n} beat {quarters(F(e["onset"]) + 1)} {v}{"rest" if e.get("rest") else note_edits.name(e["pitches"][0])} has a fermata"'
 
 
+def _marked(s, c, marks):
+    """the bar c of a system with these fermatas and no others, for slow and holding"""
+    return dict(staves=[dict(bars={c: dict(st['bars'][c], events=_laid(st['bars'][c], k, marks))}) for k, st in enumerate(s['staves'])])
+
+
+def _still(s, c, given, who):
+    """for the reply to "no fermata": where the files are slow in the bar with all that is said of it, and which fermatas that comes from; '' where they are not"""
+    now = _marked(s, c, _with(s, c, given)); here = holding(now, c); count = _spans([e for _, e in here])
+    if not here:
+        return ''
+    by = [sorted({(F(e['onset']), k) for k, e in here if ((F(e['onset']), F(e['onset']) + F(e['dur'])) in count) is used}) for used in (True, False)]; by[1] = [z for z in by[1] if z not in by[0]]
+    return (f'{_slow_words(slow(now, c), s["lengths"][c])}, for the fermatas that are left there: {_on(by[0], who)}'
+            + (f'. Left too, but the files do not go by them: {_on(by[1], who)}' if by[1] else ''))
+
+
 def _done(s, c, n, x, given, who):
     """for the reply, what one answer marks and where the files are slow with all that is said of the bar: sentences"""
     before, now = _read(s, c)[0], _with(s, c, given); event = lambda k, i: BAR.adopted(s['staves'][k]['bars'][c])[i]; marked = _meant(s, c, x); by = {}
     for k, i in marked:
         by.setdefault(k, []).append(_called(event(k, i)))
     out = ['It is on ' + '; '.join(f'staff {k + 1} ({who[k]}): {" and ".join(v)}' for k, v in by.items())]
-    of = lambda marks: slow(dict(staves=[dict(bars={c: dict(st['bars'][c], events=_laid(st['bars'][c], k, marks))}) for k, st in enumerate(s['staves'])]), c); spans = of(now)
+    of = lambda marks: slow(_marked(s, c, marks), c); spans = of(now)
     out.append(_slow_words(spans, s['lengths'][c]))
     others = [z for z in _there(s, c, F(x['onset'])) if z not in now]
     if set(now) == set(before) and spans == of(before):
@@ -326,9 +341,13 @@ def put(asks, systems, voices, out, name):
             del out['fermatas']
         bars = f'bar{"s" * (len(items) > 1)} {breves.listed([n for n, *_ in items])}'; beat = f', beat {x["beats"][0]}' if x['beats'] else ''; of = f' of {" and ".join(names)}' if names else ''; of += f' on {"the rest" if note == "rest" else note}' if note else ''
         told.append(f'{bars}{beat}: ' + ('the fermatas are taken as they were read' if x['has'] is None else f'a fermata{of}: all voices slow down there' if x['has'] else f'no fermata{of}'))
-        if x['has']:
+        if x['has'] is not None:
             later.append((len(told) - 1, items))
     for i, items in later:          # when all is laid down: what else is said of a bar can change where it is slow
+        if not items[0][2]['has']:
+            left = [(n, _still(systems[at[n][0]], at[n][1], (out.get('fermatas') or {}).get(slot) or [], at[n][3])) for n, slot, _ in items]; none = [n for n, t in left if not t]; many = len(items) > 1
+            told[i] += '. ' + '. '.join([*([f'The files do not slow down for a fermata in {f"bar{"s" * (len(none) > 1)} {breves.listed(none)}" if many else "this bar"}'] if none else []), *((f'Bar {n}: ' if many else '') + t for n, t in left if t)])
+            continue
         said_ = [(n, _done(systems[at[n][0]], at[n][1], n, item, have_, at[n][3])) for n, slot, item in items for have_ in [(out.get('fermatas') or {}).get(slot) or []]]
         told[i] += '. ' + ' '.join((f'Bar {n}: ' if len(items) > 1 else '') + t + '.' for n, t in said_)[:-1]
     return told, bad
