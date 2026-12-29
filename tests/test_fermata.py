@@ -1,8 +1,9 @@
 """A bar whose fermatas Audiveris alone read is not held and is pointed out; what the user says of fermatas is carried out and told (fermata.py)."""
-import copy, os, sys
+import copy, json, os, sys
+from fractions import Fraction as F
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, '..', 'pipeline'), HERE]
-import answer, answer_form, fermata as M, places, questions, rules  # noqa: E402
+import answer, answer_form, export, fermata as M, places, questions, rules  # noqa: E402
 
 
 def ev(on, f=False, dur=1):
@@ -249,6 +250,65 @@ def test_the_files_are_slow_where_the_reply_says(tmp_path):
     """the same rule as in export.py: the end of a shorter note ends it for all"""
     s, v = piece([bar({2: True})], [whole('said')]); assert M.slow(s[0], 0) == [(0, 3)]
     s, v = piece([bar({1: True, 2: True})]); assert M.slow(s[0], 0) == [(1, 3)]
+
+
+@pytest.mark.parametrize('ferms, slow', [
+    ([(1, 5)], {1, 2, 3, 4}),                                   # to the end of the note, at every step
+    ([(2, 3)], {2}),
+    ([(1, 2), (1, 5)], {1}),                                    # the end of a shorter note ends it for all
+    ([(1, 3), (3, 5)], {1, 2, 3, 4}),                           # one begins where another ends
+    ([(1, 5), (3, 5)], {1, 2, 3, 4}),
+    ([(6, 8)], {6, 7}),                                         # into the next tempo
+    ([], set())])
+def test_a_fermata_holds_through_every_step_of_a_ritardando(ferms, slow):
+    """and after it the tempo is the one the score has there"""
+    written = {F(t): b for t, b in enumerate([100., 96., 92., 88., 84., 80., 76., 120.])}; ends = {F(x) for f in ferms for x in f}
+    got = dict(export.held(written, [(F(s), F(e)) for s, e in ferms])); assert sorted(got) == sorted({*written, *ends})
+    assert {t for t in got if t in written and got[t] == written[t] / 2} == slow and all(got[t] == written[t] for t in written if t not in slow)
+    if ferms == [(6, 8)]:
+        assert got[F(8)] == 120          # no tempo is written there: the last one goes on
+
+
+def test_without_the_rule_the_next_step_ends_it(monkeypatch):
+    monkeypatch.setattr(rules, 'SKIP', {'fermata-every-step'}); written = {F(t): 100. - 5 * t for t in range(6)}
+    assert export.held(written, [(F(1), F(4))]) == [(0, 100), (1, 47.5), (2, 90), (3, 85), (4, 80), (5, 75)]
+
+
+def test_a_fermata_between_two_tempi_begins_and_ends_with_the_tempo_that_goes_on():
+    """also where the score writes no tempo at its ends; the tempi given are left as they are"""
+    written = {F(0): 100., F(4): 80.}; assert export.held(written, [(F(1), F(5))]) == [(0, 100), (1, 50), (4, 40), (5, 80)] and written == {0: 100, 4: 80}
+
+
+def test_the_midi_files_are_slow_to_the_end_of_every_fermata(tmp_path, monkeypatch):
+    """export.py to its end: a ritardando in the first bar and a tempo in the second, with a fermata over the note of both, of one, of none"""
+    import mido
+    from test_export_twice import _job
+    def tempi(name, *over):
+        job = _job(tmp_path / name, 0, (4, 4), 4); w = tmp_path / name / 'work'; f, v = (json.load(open(w / x)) for x in ('fused.json', 'voices.json'))
+        v['systems'][0]['evidence']['tempo'] = [dict(kind='mark', bpm=100., col=0), dict(kind='slower', col=0), dict(kind='a tempo', col=1)]
+        for c in over:
+            f['systems'][0]['staves'][0]['bars'][c]['events'][0]['fermata'] = True
+        (w / 'fused.json').write_text(json.dumps(f)); (w / 'voices.json').write_text(json.dumps(v)); out = []
+        monkeypatch.setattr(sys, 'argv', ['export.py', job, '--no-audio']); export.main()
+        for n in ('all', 'S'):
+            at, got = 0, {}
+            for x in mido.MidiFile(tmp_path / name / 'out' / 'midi' / f'{n}.mid').tracks[0]:
+                at += x.time
+                if x.type == 'set_tempo':
+                    got[at / 480] = x.tempo
+            out.append(got)
+        assert out[0] == out[1]; return out[0]
+    plain = tempi('none'); assert sorted(plain) == [0, 1, 2, 3, 4] and plain[0] < plain[1] < plain[2] < plain[3] and plain[4] == plain[0]
+    for name, over in (('both', (0, 1)), ('first', (0,)), ('second', (1,))):
+        got = tempi(name, *over); want = {t: x * (2 if (t >= 4) in over else 1) for t, x in plain.items()}
+        assert all(abs(got[t] - want[t]) <= 1 for t in want) and set(got) - set(want) <= {8} and got.get(8, plain[4]) == plain[4]
+
+
+def test_the_bar_is_as_slow_as_the_reply_says_in_a_ritardando():
+    for given in ({0: True}, {0: True, 3: True}, {1: True, 2: True, 3: True}, {3: True}):
+        s, v = piece([bar(given)]); spans = M.slow(s[0], 0); written = {F(t): 100. - 5 * t for t in range(5)}
+        got = export.held(written, [(F(t), F(t + 1)) for t in given])
+        assert [t for t, b in got if b == written[t] / 2] == [t for t in range(4) if any(a <= t < b for a, b in spans)]
 
 
 def test_nothing_changes_is_said_only_where_nothing_does():

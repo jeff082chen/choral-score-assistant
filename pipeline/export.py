@@ -54,6 +54,19 @@ def unsure_units(bars, marks, fixed=None):
             for i in sorted(marks) for e in marks[i] if e.get('unit_unsure') and e is not given]
 
 
+def held(tempi, ferms):
+    """{time: tempo} of the score -> the tempo map [(time, tempo)] with every fermata [(from, to)] slowed: whatever tempo the score has from one of
+    its ends to the other, each step of a ritardando too, and after it the tempo the score has there"""
+    slowed, out, slow = {}, [], False
+    for s, e in sorted(set(ferms)):
+        slowed[s] = True; slowed[e] = False          # the end of a shorter note ends it for all
+    every = rules.on('fermata-every-step')
+    for x in sorted({*tempi, *slowed}):
+        bpm = tempi.get(x) or bpm; slow = slowed.get(x, slow)
+        out.append((x, bpm / FERMATA_FACTOR if slow and (every or x in slowed) else bpm))
+    return out
+
+
 def tempo_profile(bars, marks, fixed):
     """the written tempo, bar by bar: -> ([[(offset in the bar, bpm)] per bar], first tempo, where it comes from).
     A metronome mark sets the tempo; rit. and accel. change it gradually up to the next tempo direction; a tempo
@@ -1234,12 +1247,7 @@ def main():
         if k != now:
             now = k; keys.append((t, k))
         t += bars[i]['L']
-    pts = sorted(tmap.items())
-    def tempo_at(x):
-        return [b for tt, b in pts if tt <= x][-1]
-    for s, e in sorted(set(ferms)):
-        tmap[s] = tempo_at(s) / FERMATA_FACTOR; tmap[e] = tempo_at(e)
-    tempo_map = sorted(tmap.items())
+    tempo_map = held(tmap, ferms)
     numbered, section_of = sections(list(parts), together(voices))
     tracks, voice_of, leaves = tracks_of(parts, per_voice, bars, order, numbered, not a.no_divisi, off, lines_read(fused, voices, said_order, a.unpitched, not a.no_divisi))
     mark_left_out(bars, order, parts, voice_of, leaves, per_voice)
