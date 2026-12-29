@@ -160,3 +160,15 @@ def test_what_is_proposed_for_two_ways_can_be_copied():
 
 def test_a_solo_has_one_name_in_every_form():
     assert [questions.solo_as_printed(x) for x in ('A solo', 'S-solo', "S' soloist", 'T1 SOLO', 'A solo+T', 'Solo', 'a solo tenor')] == ['A Solo', 'S Solo', "S' Solo", 'T1 Solo', 'A Solo+T', 'Solo', 'a solo tenor']
+
+
+@pytest.mark.parametrize('old', [dict(joins=['p2.st0-9']), dict(cuts=['p2.st7'])])
+def test_the_report_says_every_time_that_an_answer_was_not_used(three, old):
+    """the run stops once for such an answer and then goes on without it: every report made so names it, and none does when it is given anew"""
+    import run
+    path = three.root / 'answers.json'; path.write_text(json.dumps(old)); three.read(); root = str(three.root); look = lambda: kept.check(root, None, json.loads(path.read_text()), go=True)
+    on, told = look(); line, = [x for x in told if 'counted down the page' in x]; assert not on
+    for _ in range(2):
+        assert look() == (True, []); three.files(); run.report(root); text = (three.root / 'out' / 'report.md').read_text()
+        assert text.split('## ANSWERS OF YOURS THAT WERE NOT USED')[1].split('## The run')[0].strip().split('\n')[2:] == [line]          # word for word what was said when it stopped
+    three.step(answer.main, 'page 2 systems 1+2 are one system'); three.read(); look(); three.files(); run.report(root); assert 'NOT USED' not in (three.root / 'out' / 'report.md').read_text()

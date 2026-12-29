@@ -710,7 +710,7 @@ def guide_missing(out):
 def report(out, text=None):
     answers, unread = questions.read_answers(os.path.join(out, 'job.json')); answers, left_out = places.in_force(answers, os.path.join(out, 'work'))
     fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), answers)
-    left_out = {**left_out, **places.no_voice(answers, json.load(open(os.path.join(out, 'work', 'voices.json')))['voices'])}
+    left_out = {**left_out, **places.no_voice(answers, json.load(open(os.path.join(out, 'work', 'voices.json')))['voices']), **places.not_fitting(fused)}
     no = playing_order.numbers(fused['systems'])
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
