@@ -5,7 +5,8 @@ or another version of the program it would pass a reading nobody has seen. And a
 a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it names other bars. So the record
 (work/kept.json) holds, of the last time the run came to this point:
 
-  reading   what was shown: the pages, the voices, who is on every staff of every system and how many bars it has, and what was open
+  reading   what was shown: the pages, the voices, who is on every staff of every system and how many bars it has, what was open, and
+            the files that would be made from it (export.files_to_come)
   answers   a digest of answers.json without "confirmed": where the user changed an answer since, the reading may differ by it
   confirmed what answers.json said then; passed: whether the run went on
   slots     every bar by its place, in the order it was counted (playing_order.slots)
@@ -17,7 +18,7 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
 No record means it is not known what was confirmed, which is taken as not confirmed."""
 import hashlib, json, os, re
 import bars as BAR
-import answer_form, bar_counts, places, playing_order, questions, rules, system_cuts
+import answer_form, bar_counts, export, places, playing_order, questions, rules, system_cuts
 from jsonio import dump_atomic
 
 FILE = 'kept.json'
@@ -25,7 +26,7 @@ AGAIN = ('The "confirmed" in answers.json does not count for this reading. When 
          'run again with --go, or say so with --answer "yes" (the local model reads that).')
 
 
-def reading(work, pages, answers):
+def reading(work, pages, answers, unpitched=None):
     """-> (what the user is shown of the reading, for comparison; the bars by their places)"""
     fused = playing_order.with_rests(BAR.rules(work), answers)
     voices = json.load(open(os.path.join(work, 'voices.json')))
@@ -33,7 +34,7 @@ def reading(work, pages, answers):
     who = lambda r: [r['role'], *(r.get('voices') or []), *([[c['col'], str(c.get('onset') or 0), c['role'], *(c.get('voices') or [])] for c in r.get('changes') or []])]
     systems = {f'page {s["page"]} system {s["system"] + 1}': [s['ncol'], [who(r) for r in v['staves']]] for s, v in zip(fused['systems'], voices['systems'])}
     left = sorted(f'{q["kind"]}: page {q["page"]}' for q in json.load(open(asked)) if not rules.informs(q)) if os.path.exists(asked) else []
-    return dict(pages=pages, voices=list(voices['voices']), systems=systems, open=left), playing_order.slots(fused['systems'])
+    return dict(pages=pages, voices=list(voices['voices']), systems=systems, open=left, files=export.files_to_come(work, fused, voices, answers, unpitched)), playing_order.slots(fused['systems'])
 
 
 def ranges(answers):
@@ -80,11 +81,11 @@ def moved(about, text, at, slots):
                                         f'The bars this was written for are counted {", ".join(map(str, now))} now')
 
 
-def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=()):
+def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(), unpitched=None):
     """May the run go on? go: --go; answered: the user gave an answer in this run. -> (yes or no, what to tell the user where not)"""
     path = os.path.join(out_dir, 'work', FILE)
     was = json.load(open(path)) if os.path.exists(path) else None
-    now, slots = reading(os.path.join(out_dir, 'work'), pages, answers); mine = digest(answers)
+    now, slots = reading(os.path.join(out_dir, 'work'), pages, answers, unpitched); mine = digest(answers)
     # the ranges of bars. Where they no longer fit the run stops once, also with --go; the user has then seen it, and --go lets them stand
     # A range the user wrote anew goes by the list shown last. One that answer.py wrote in this run goes by the count as it is now, the
     # bars of rest of the same answer put in (playing_order.rests_done), as long as the bars read from the pages are the same

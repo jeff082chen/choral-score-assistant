@@ -503,7 +503,7 @@ def main():
     import kept
     answers, unread = questions.read_answers(job)
     # what was confirmed, and whether it is still what is there (kept.py). A dry run looks and keeps nothing
-    on, told = kept.check(a.out, a.pages, answers, a.go, bool(a.answer), keep=KEEP, unread=unread)
+    on, told = kept.check(a.out, a.pages, answers, a.go, bool(a.answer), keep=KEEP, unread=unread, unpitched=a.unpitched)
     if not on:
         if answers.get('confirmed'):    # the questions that a confirmed reading no longer lists are shown again
             step('6b questions', ask + ['--not-confirmed'], ok_codes=(0, 3))

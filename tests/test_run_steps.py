@@ -349,3 +349,11 @@ def test_a_step_that_read_no_text_for_want_of_a_language_pack_runs_again_once_it
     monkeypatch.setattr(ocr, 'lacking', lambda lang: [])
     assert run_once(out, monkeypatch)[:3] == ['5 fuse', '5b percussion staves', '6 voices']
     assert run_once(out, monkeypatch) == []
+
+
+def test_what_is_kept_goes_by_the_voices_without_pitch_named_in_the_run(tmp_path, monkeypatch):
+    """--unpitched changes which files a voice has: the list of files kept with the reading must go by it as the export does"""
+    import kept
+    seen, check = [], kept.check; monkeypatch.setattr(kept, 'check', lambda *a, **k: seen.append(k.get('unpitched')) or check(*a, **k))
+    run_once(_piece(tmp_path), monkeypatch, ('--go', '--unpitched', 'S'))
+    assert seen == ['S']

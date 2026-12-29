@@ -1174,6 +1174,51 @@ def written_in_no_line(fused, voices, order, unpitched=None):
             if (x['voice'], x['bar'] - 1, F(x['onset']), x['note']) in hand]
 
 
+def strokes_of(percussion, fused, bars, order, wished):
+    """the percussion staves that have a stroke -> {name: its strokes, as played}. wished: {name: the sound the user wants it to have}"""
+    import gm
+    perc = {}; number = [n for row in playing_order.numbers(fused['systems']) for n in row]
+    for inst in percussion:
+        said_key = wished.get(inst['name'])
+        if said_key and not gm.drum(said_key):
+            sys.exit(f'no percussion sound "{said_key}" for {inst["name"]} (a key 35-81 or a name such as: hand clap, cowbell, low conga, cabasa, tambourine)')
+        ev = [[] for _ in bars]
+        for b, strokes in inst['bars'].items():         # by the bars read, without the rests put in
+            if not 0 <= int(b) < len(number):
+                sys.exit(f'{inst["name"]} has strokes in bar {int(b) + 1} as read, and the score has {len(number)}: they would be in no file. Run percussion.py again')
+            if not bars[number[int(b)] - 1].get('put_in'):
+                for on, du, place in strokes:
+                    key = gm.drum(said_key, place) if said_key else gm.drum(inst['name'], place)
+                    ev[number[int(b)] - 1].append(dict(onset=F(on), dur=F(du), fermata=False, notes=[(-(key or 38), False)]))
+        notes, _, _ = flatten(bars, order, ev)
+        if notes:
+            perc[inst['name']] = notes
+    return perc
+
+
+def played_beside(accomp, bars, order):
+    """the staves that are not sung and hold a note -> {name: the notes, as played}"""
+    notes = {name: flatten(bars, order, ev)[0] for name, ev in accomp.items()}
+    return {name: x for name, x in notes.items() if x}
+
+
+def files_to_come(work, fused, voices, answers, unpitched=None):
+    """the files of the piece as it is read now, before any is written -> dict(lines={voice: the names of its lines, none where it does not
+    divide}, percussion=[...], beside=[the staves not sung], groups=[...]); None where the files could not be made (main says why).
+    fused: with the bars of rest put in, without the grace notes that the local model adopts later"""
+    p = os.path.join(work, 'percussion.json')
+    said = playing_order.said_order(answers.get('order'), fused['systems'])[0]; unpitched = unpitched or answers.get('unpitched')
+    try:
+        bars, per, _, accomp = build(fused, voices, None, said); no_pitch(per, unpitched, len(bars)); order = playing_order.bar_order(bars, said)
+        off = playing_order.resting(order, said, list(per))[0]; parts = {v: sung(bars, order, ev, off.get(v, ()))[0] for v, ev in per.items()}
+        voice_of = tracks_of(parts, per, bars, order, sections(list(parts), together(voices))[0], True, off, lines_read(fused, voices, said, unpitched))[1]
+        perc = strokes_of(json.load(open(p))['instruments'] if os.path.exists(p) else [], fused, bars, order, answers.get('timbres') or {})
+    except SystemExit:
+        return None
+    return dict(lines={v: [x for x, of in voice_of.items() if of == v] for v in parts}, percussion=list(perc), beside=list(played_beside(accomp, bars, order)),
+                groups=[f'group_{g}' for g, vs in (answers.get('groups') or {}).items() if any(v in parts for v in vs)])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('job'); ap.add_argument('--out'); ap.add_argument('--tempo', type=float)
@@ -1269,27 +1314,8 @@ def main():
         write_midi(os.path.join(out, 'midi', f'{v}_guide.mid'), [(v, notes, 110)] + others, tempo_map, total, metre, keys, prog)
         files.append(f'{v}_guide')
     # percussion staves (pipeline/percussion.py): each its own file, sounding as the drum its name stands for
-    perc = {}; number = [n for row in playing_order.numbers(fused['systems']) for n in row]
-    for inst in percussion:
-        said_key = wished.get(inst['name'])
-        if said_key and not gm.drum(said_key):
-            sys.exit(f'no percussion sound "{said_key}" for {inst["name"]} (a key 35-81 or a name such as: hand clap, cowbell, low conga, cabasa, tambourine)')
-        ev = [[] for _ in bars]
-        for b, strokes in inst['bars'].items():         # by the bars read, without the rests put in
-            if not 0 <= int(b) < len(number):
-                sys.exit(f'{inst["name"]} has strokes in bar {int(b) + 1} as read, and the score has {len(number)}: they would be in no file. Run percussion.py again')
-            if not bars[number[int(b)] - 1].get('put_in'):
-                for on, du, place in strokes:
-                    key = gm.drum(said_key, place) if said_key else gm.drum(inst['name'], place)
-                    ev[number[int(b)] - 1].append(dict(onset=F(on), dur=F(du), fermata=False, notes=[(-(key or 38), False)]))
-        notes, _, _ = flatten(bars, order, ev)
-        if notes:
-            perc[inst['name']] = notes
-    acc = {}
-    for name, bar_events in accomp.items():
-        notes, _, _ = flatten(bars, order, bar_events)
-        if notes:
-            acc[name] = notes
+    perc = strokes_of(percussion, fused, bars, order, wished)
+    acc = played_beside(accomp, bars, order)
     for name, notes in perc.items():
         write_midi(os.path.join(out, 'midi', f'{name}.mid'), [(name, notes, 100)], tempo_map, total, metre, keys, prog); files.append(name)
     if perc:
