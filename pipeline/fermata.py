@@ -185,7 +185,7 @@ def _still(s, c, given, who):
     if not here:
         return ''
     at = lambda es: sorted({(F(e['onset']), k) for k, e in es}); used = at([(k, e) for k, e in here if (F(e['onset']), F(e['onset']) + F(e['dur'])) in count])
-    early = [z for z in at(here) if z not in used]; over = [z for z in at([(k, e) for k, st in enumerate(now['staves']) for e in st['bars'][c]['events'] if e.get('fermata') and not any(e is x for _, x in here)]) if z not in used]
+    early = [z for z in at(here) if z not in used]; over = at([(k, e) for k, st in enumerate(now['staves']) for e in BAR.adopted(st['bars'][c]) if e.get('fermata') and not any(e is x for _, x in here)])
     return (f'{_slow_words(slow(now, c), s["lengths"][c])}, for the fermatas that are left there: {_on(used, who)}'
             + (f'. Left too: {_on(early, who)}. That note ends together with one that begins later and has a fermata too, and the files slow down from the last of them to begin' if early else '')
             + (f'. Left too: {_on(over, who)}, over a rest of the whole bar. The sign says no beat there, so the files go by the others' if over else ''))
