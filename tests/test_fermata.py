@@ -279,6 +279,11 @@ def test_a_fermata_between_two_tempi_begins_and_ends_with_the_tempo_that_goes_on
     written = {F(0): 100., F(4): 80.}; assert export.held(written, [(F(1), F(5))]) == [(0, 100), (1, 50), (4, 40), (5, 80)] and written == {0: 100, 4: 80}
 
 
+def test_a_fermata_over_nothing_that_lasts_slows_nothing():
+    """begun and ended at one moment: the end counts, or all that follows would be slow"""
+    written = {F(0): 100., F(2): 90.}; assert export.held(written, [(F(1), F(1))]) == [(0, 100), (1, 100), (2, 90)]
+
+
 def test_the_midi_files_are_slow_to_the_end_of_every_fermata(tmp_path, monkeypatch):
     """export.py to its end: a ritardando in the first bar and a tempo in the second, with a fermata over the note of both, of one, of none"""
     import mido
