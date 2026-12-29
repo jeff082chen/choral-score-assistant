@@ -261,13 +261,3 @@ def test_the_report_has_the_line_of_the_numbers(tmp_path, monkeypatch):
     _piece(tmp_path); (tmp_path / 'answers.json').write_text('{}'); text = lambda: (run.report(str(tmp_path)), (tmp_path / 'out' / 'report.md').read_text())[1]; plain = text()
     monkeypatch.setattr(places, 'counted_now', lambda *a: {'voice S': ('3-6', '7-10')}); line = '- voice S: your answer said bars 3-6. The same bars are counted 7-10 now, and the answer is used for them\n'
     assert line in text() and text().replace(line, '') == plain
-
-
-@pytest.mark.parametrize('some', ['page 2 system 1 staff 1 bars 10-11 are S Solo', 'page 2 system 1 staff 1 bars 10-11 are S Solo\npage 2 system 1 staff 2 bars 9-10 are A Solo'])
-def test_systems_are_cut_where_a_staff_is_another_voice_in_some_bars(drawn, some):  # noqa: F811
-    """what is noted of a staff that changes hands inside a system can be compared, on the page of the answer and on others"""
-    for page in (1, 2):
-        for x in ('answers.json', 'work/' + kept.FILE):
-            (drawn.root / x).unlink(missing_ok=True)
-        go(drawn); assert go(drawn, some)[0]; r = json.loads((drawn.root / 'work' / kept.FILE).read_text())['reading']['systems']; assert any(isinstance(x, list) for x in r['page 2 system 1'][1][0])
-        _, said = go(drawn, f'page {page} system 1 is two systems, the first has 1 staves'); assert any('After your answer about the systems of page' in x for x in said)

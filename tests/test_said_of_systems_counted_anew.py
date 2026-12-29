@@ -201,3 +201,14 @@ def test_no_number_where_the_answer_counted_the_range_anew_already(drawn, monkey
     next(s for s in f['systems'] if places.slot(s) == 'p1.s1')['ncol'] = 3; g['p1.s1'].update(bars=3, on_page=dict(g['p1.s1']['on_page'], bars=g['p1.s1']['on_page']['bars'][:3]))
     (work / 'fused.json').write_text(json.dumps(f)); (work / places.FILE).write_text(json.dumps(g)); on, said = look(drawn, go=True, answered=True); line = next(x for x in said if 'voice T: ' in x and 'bars' in x)
     assert on is yes and says in line and ('are counted' in line) is yes and questions.load_answers(drawn.job)['unpitched'] == ('T:15-16' if rests else 'T:13-14')
+
+
+@pytest.mark.parametrize('page', [1, 2])
+@pytest.mark.parametrize('some', ['page 2 system 1 staff 1 bars 10-11 are S Solo', 'page 2 system 1 staff 1 bars 10-11 are S Solo\npage 2 system 1 staff 2 bars 9-10 are A Solo'])
+def test_systems_are_cut_where_a_staff_is_another_voice_in_some_bars(drawn, some, page):  # noqa: F811
+    """what is noted of a staff that changes hands inside a system can be compared, on the page of the answer and on others"""
+    for x in ('answers.json', 'work/' + kept.FILE):
+        (drawn.root / x).unlink(missing_ok=True)
+    drawn.read(); look(drawn, go=True); drawn.step(answer.main, some); drawn.read(); assert look(drawn, go=True, answered=True)[0]
+    r = json.loads((drawn.root / 'work' / kept.FILE).read_text())['reading']['systems']; assert any(isinstance(x, list) for x in r['page 2 system 1'][1][0])
+    drawn.step(answer.main, f'page {page} system 1 is two systems, the first has 1 staves'); drawn.read(); _, said = look(drawn, go=True, answered=True); assert any('After your answer about the systems of page' in x for x in said)
