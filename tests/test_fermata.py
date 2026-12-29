@@ -241,9 +241,16 @@ def test_after_no_fermata_each_of_several_bars_is_told():
 
 def test_a_fermata_left_that_the_files_do_not_go_by_is_named_apart():
     long = bar(); long['events'] = [ev(0, True, 4)]; s, v = piece([bar([3], h=[3])], [long], [bar([3], h=[3])]); told, = said('bar 1 S has no fermata', s, v)[0]
-    assert told.endswith('The files are slow from beat 4 to the end of the bar, for the fermatas that are left there: beat 4 on staff 3 (T). Left too, but the files do not go by them: beat 1 on staff 2 (A)')
+    assert told.endswith('The files are slow from beat 4 to the end of the bar, for the fermatas that are left there: beat 4 on staff 3 (T). Left too: beat 1 on staff 2 (A). That note ends together with one that begins later and has a fermata too, and the files slow down from the last of them to begin')
     long['events'].insert(0, ev(0, True)); told, = said('bar 1 S has no fermata', s, v)[0]          # a short note there too, which counts: one place is named once
     assert told.endswith('for the fermatas that are left there: beat 1 on staff 2 (A); beat 4 on staff 3 (T)')
+
+
+def test_a_fermata_left_over_a_rest_of_the_whole_bar_is_named_apart():
+    s, v = piece([bar([1], h=[1])], [whole(True)], [bar([3], h=[3])]); told, = said('bar 1 S has no fermata', s, v)[0]
+    assert told.endswith('for the fermatas that are left there: beat 4 on staff 3 (T). Left too: beat 1 on staff 2 (A), over a rest of the whole bar. The sign says no beat there, so the files go by the others')
+    s, v = piece([bar([1], h=[1])], [whole(True)]); told, = said('bar 1 S has no fermata', s, v)[0]          # alone it holds the whole bar
+    assert told.endswith('The files are slow from beat 1 to the end of the bar, for the fermatas that are left there: beat 1 on staff 2 (A)')
 
 
 @pytest.mark.parametrize('text, want', [

@@ -179,13 +179,16 @@ def _marked(s, c, marks):
 
 
 def _still(s, c, given, who):
-    """for the reply to "no fermata": where the files are slow in the bar with all that is said of it, and which fermatas that comes from; '' where they are not"""
+    """for the reply to "no fermata": where the files are slow in the bar with all that is said of it, which fermatas that comes from, and why they do not go by
+    the others that are left; '' where they are not slow"""
     now = _marked(s, c, _with(s, c, given)); here = holding(now, c); count = _spans([e for _, e in here])
     if not here:
         return ''
-    by = [sorted({(F(e['onset']), k) for k, e in here if ((F(e['onset']), F(e['onset']) + F(e['dur'])) in count) is used}) for used in (True, False)]; by[1] = [z for z in by[1] if z not in by[0]]
-    return (f'{_slow_words(slow(now, c), s["lengths"][c])}, for the fermatas that are left there: {_on(by[0], who)}'
-            + (f'. Left too, but the files do not go by them: {_on(by[1], who)}' if by[1] else ''))
+    at = lambda es: sorted({(F(e['onset']), k) for k, e in es}); used = at([(k, e) for k, e in here if (F(e['onset']), F(e['onset']) + F(e['dur'])) in count])
+    early = [z for z in at(here) if z not in used]; over = [z for z in at([(k, e) for k, st in enumerate(now['staves']) for e in st['bars'][c]['events'] if e.get('fermata') and not any(e is x for _, x in here)]) if z not in used]
+    return (f'{_slow_words(slow(now, c), s["lengths"][c])}, for the fermatas that are left there: {_on(used, who)}'
+            + (f'. Left too: {_on(early, who)}. That note ends together with one that begins later and has a fermata too, and the files slow down from the last of them to begin' if early else '')
+            + (f'. Left too: {_on(over, who)}, over a rest of the whole bar. The sign says no beat there, so the files go by the others' if over else ''))
 
 
 def _done(s, c, n, x, given, who):
