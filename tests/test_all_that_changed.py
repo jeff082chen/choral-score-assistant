@@ -107,7 +107,16 @@ def test_by_chance_too():
 
 def test_where_the_files_before_are_not_known_it_says_so():
     a, b = some(random.Random(2))[0], some(random.Random(3))[0]; old = {k: v for k, v in a.items() if k != 'files'}
-    assert 'kept by an earlier version' in Y.told_of_names(old, b, {1})[-2] and 'cannot be made' in Y.told_of_names(a, dict(b, files=None), {1})[-2]
+    assert 'kept by an earlier version' in Y.told_of_names(old, b, {1})[-2] and 'could not be worked out from the reading as it is now' in Y.told_of_names(a, dict(b, files=None), {1})[-2]
+    assert 'could not be worked out from the reading before this one' in Y.told_of_names(dict(a, files=None), b, {1})[-2]
+
+
+def test_where_the_files_cannot_be_worked_out_the_run_goes_on_and_says_that_they_are_not_known(drawn, monkeypatch):  # noqa: F811
+    import export
+    root = str(drawn.root); path = drawn.root / 'answers.json'; path.unlink(missing_ok=True); (drawn.root / 'work' / kept.FILE).unlink(missing_ok=True); drawn.known.clear(); drawn.read()
+    look = lambda **k: kept.check(root, None, json.loads(path.read_text()) if path.exists() else {}, **k); look(go=True); drawn.step(answer.main, ONE); drawn.read(); build = export.build
+    monkeypatch.setattr(export, 'build', lambda *a, **k: (_ for _ in ()).throw(IndexError('list index out of range'))); on, said = look(go=True); assert on and any(x.startswith('Which other files change is not known: they could not') for x in said)
+    assert 'IndexError: list index out of range' in (drawn.root / 'run.log').read_text(); monkeypatch.setattr(export, 'build', build); assert look(go=True)[0]
 
 
 def test_how_it_is_said():

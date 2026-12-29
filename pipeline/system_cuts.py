@@ -140,7 +140,8 @@ def files_changed(was, now):
     """what the user is told of the files, by export.files_to_come then and now: the voices that divide otherwise, and the files of no voice"""
     a, b = was.get('files'), now.get('files')
     if not a or not b:
-        return ['Which other files change is not known: ' + ('the reading before this one was kept by an earlier version of the program' if b else 'the files cannot be made from the reading as it is now') + '.']
+        return ['Which other files change is not known: ' + ('they could not be worked out from the reading as it is now' if not b else 'they could not be worked out from the reading before this one' if 'files' in was else
+                                                            'the reading before this one was kept by an earlier version of the program') + '.']
     out = []; short = lambda v, xs: ', '.join(x[len(v) + 1:] for x in xs)
     for v, xs in b['lines'].items():
         old = a['lines'].get(v, [])
