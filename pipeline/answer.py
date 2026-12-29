@@ -216,7 +216,7 @@ def without_article(name):
         return rest
     if alone == 'piano' or alone.startswith('instrument'):
         return rest
-    if re.match(r'(?i)[\d+&/]|(?:and|solo|soloist|lead|div|divisi|unis|unisono|I{1,2}|[SATB]\d?)(?![A-Za-z])', rest):
+    if re.match(r'(?i)[\d+&/]|(?:and|solo|soloist|lead|div|divisi|unis|unisono|I{1,2}|[SATB]\d?)(?![A-Za-z])|\((?:div|unis)[^()]*\)$', rest):
         return name
     return rest if word == 'a' else None if V.label_voices(rest) or re.match(r'(?i)(?:ensemble ?)?(?:wo)?men\b', rest) else ''
 
@@ -335,7 +335,7 @@ def written_out(said, voices):
         found.append(dict(layout=lay, names=names or [], pages=m.group('pages') or '', systems=m.group('systems') or '', **(dict(either=either) if either else {})))
         return ' '
     scope = r'(?:\s+p(?:ages?)?\.?\s*(?P<pages>\d+(?:\s*[-,]\s*\d+)*))?(?:\s+s(?:ystems?)?\.?\s*(?P<systems>\d+(?:\s*[-,]\s*\d+)*))?'
-    names = r'(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)'
+    names = r'(?P<names>[^\n;；。]+?)(?:\.(?=\s|$)|(?=[\n;；。]|$))'
     q0, q1 = '[\'"‘“「]', '[\'"’”」]'
     rest = re.sub(r'(?<![A-Za-z0-9])(?P<id>L\d+)' + scope + r'\s*(?:[:：=]|->|→)\s*(?P<key>)' + names, take, said)
     rest = re.sub(q0 + r'(?P<key>[vkis]:[^\'"’”」]*)' + q1 + '(?P<id>)' + scope + r'\s*(?:is|are|[:：=]|->|→|是|改成)\s*' + names, take, rest)
@@ -361,7 +361,7 @@ def set_aside(said, fused, out):
             bad.append(f'{slot} has {len(there[slot]["staves"])} staves, {len(names)} names were given'); return ' '
         out.setdefault('systems', {})[slot] = dict(staves=names)
         told.append(f'{slot}: ' + (f'part of the piece, as {", ".join(names)}' if set(names) != {'skip'} else 'stays out of the piece')); return ' '
-    rest = re.sub(r'(?i)(?<![A-Za-z0-9])(p\d+\.s\d+)\s*[:：=]\s*([^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)', take, said)
+    rest = re.sub(r'(?i)(?<![A-Za-z0-9])(p\d+\.s\d+)\s*[:：=]\s*([^\n;；。]+?)(?:\.(?=\s|$)|(?=[\n;；。]|$))', take, said)
     return told, bad, rest
 
 
@@ -372,6 +372,27 @@ def still_open(fused, out):
     return [f'page {x["page"]} system {x["system"] + 1} is still left out of the piece, and this answer does not settle it. '
             f'If it is music of the piece, answer "{s}: " and what each staff is (as "{s}: S"); if not, "{s}: skip"'
             for x in fused.get('set_aside') or [] for s in [questions.slot_of(x)] if s not in done]
+
+
+def put_in_with(here, a, b, tops):
+    """what goes into the system that systems a and b of a page (from 1) are put together to, where a staff of it was not found in the picture but added by a
+    reading program -> a sentence, or ''. here: the systems of the page; tops: the staves found on the page. A system that
+    holds added staves only is named by no answer: fuse.hand_joined puts it in by where it stands, though the user did not name it"""
+    seen = [tops.index(st['top']) for s in here[a - 1:b] for st in s['staves'] if st['top'] in tops]
+    if not seen:
+        return ''
+    first, last = min(seen), max(seen); at = {st['top']: st for s in here for st in s['staves']}
+    added = lambda st: st['top'] not in tops; mid = lambda st: st.get('y', st['top'])
+    edge = lambda k: mid(at[tops[k]]) if tops[k] in at else tops[k] + 2 * next(iter(at.values())).get('spacing', 0)
+    lo, hi = edge(first - 1) if first else float('-inf'), edge(last + 1) if last + 1 < len(tops) else float('inf')
+    too = [n for n, s in enumerate(here, 1) if n not in (a, b) and all(added(st) and lo < mid(st) < hi for st in s['staves'])]
+    parts = {n: here[n - 1]['staves'] for n in sorted((a, b, *too))}; new = {n: [k for k, st in enumerate(sts, 1) if added(st)] for n, sts in parts.items()}
+    of = lambda n, ks: f'sta{"ff" if len(ks) == 1 else "ves"} {", ".join(map(str, ks))} of system {n}'
+    if not any(new.values()):
+        return ''
+    return (' As read here, these staves go into it, from the top: ' + '; '.join(of(n, range(1, len(sts) + 1)) for n, sts in parts.items())
+            + '. Not found in the picture, but added by a reading program: ' + '; '.join(of(n, ks) for n, ks in new.items() if ks)
+            + ''.join(f'. System {n} goes in too, though you did not name it: it has no staff that was found in the picture, and it stands next to them. Please check on the page that it belongs there' for n in too) + '.')
 
 
 def joined_systems(said, fused, out, tops):
@@ -396,12 +417,13 @@ def joined_systems(said, fused, out, tops):
             bad.append(f'page {page} systems {a}+{b}: no staff of them is one the page image shows')
             return ' '
         low = here[b - 1]['staves'][0]['top']; mine = f'p{page}.st{tops[page].index(low)}' if low in tops.get(page, []) else None
+        more = ''
         if mine in (out.get('cuts') or []):           # an answer cut them: that is taken back, and they are one as before
             out['cuts'].remove(mine)
         else:
-            out['joins'] = sorted(set(out.get('joins') or []) | {joins})
+            out['joins'] = sorted(set(out.get('joins') or []) | {joins}); more = put_in_with(here, a, b, tops.get(page, []))
         gone = places.of_page_gone(out, page)
-        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer). {system_cuts.NAMES_LATER}'
+        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer).{more} {system_cuts.NAMES_LATER}'
                     + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
         return ' '
     num = r'(?:s(?:ystems?)?\.?\s*)?'
@@ -773,7 +795,7 @@ def bar_changes(said, fused, voices, out, trying=False):
                   r'|(?:lengths|各音長度)\s*[:：]?\s*(?P<durs>' + note_edits.LONG + r'(?:[\s,，、]*' + note_edits.LONG + ')*)'
                   r'|(?P<op3>add|insert|set|drop|remove|加上?|插入|改成?|刪[掉除]?))'
                   r'[\s:：]*(?P<pitches>' + one + r'(?:[\s,+]*' + one + r')*)?(?:\s*(?:len|長度)\s*(?P<len>' + note_edits.LONG + '))?', edit, said)
-    rest = re.sub(bar_ + nth_ + r'\s*(?:[:：=]|->|→)\s*(?P<names>[^\n;；。]+?)(?=\.(?:\s|$)|[\n;；。]|$)', lambda m: take(_Both(m)), said)
+    rest = re.sub(bar_ + nth_ + r'\s*(?:[:：=]|->|→)\s*(?P<names>[^\n;；。]+?)(?:\.(?=\s|$)|(?=[\n;；。]|$))', lambda m: take(_Both(m)), said)
     # the crossings after the changes: they speak of the staves as the changes leave them
     rest = re.sub(bar_ + nth_ + r'\s*(?:swap|cross|交叉|對調|交換)\s*(?P<voice>' + voice_ + ')', swap, rest)
     rest = re.sub(bar_ + nth_ + r'\s*(?P<voice>' + voice_ + r')\s*(?:交叉|對調|交換)', swap, rest)
@@ -782,7 +804,7 @@ def bar_changes(said, fused, voices, out, trying=False):
 
 NAME = re.compile(r'[A-Z]|piano$|instrument|skip$')         # a name of a voice begins with a capital letter: "is wrong" names none
 OF_BARS = re.compile(r'(?i)小節|\b(?:bars?|measures?|mm?\.)\s*\d')
-_STAFF = [re.compile(r'(?i)(?<![A-Za-z])p(?:age)?\.?\s*(?P<page>\d+)[\s,，]*s(?:ystem)?\.?\s*(?P<system>\d+)[\s,，]*staff\s*(?P<staff>\d+)\s*(?:is|[:：=]|->|→)\s*(?P<name>[^\n,，;；。]+?)(?=\.(?:\s|$)|[\n,，;；。]|$)'),
+_STAFF = [re.compile(r'(?i)(?<![A-Za-z])p(?:age)?\.?\s*(?P<page>\d+)[\s,，]*s(?:ystem)?\.?\s*(?P<system>\d+)[\s,，]*staff\s*(?P<staff>\d+)\s*(?:is|[:：=]|->|→)\s*(?P<name>[^\n,，;；。]+?)(?:\.(?=\s|$)|(?=[\n,，;；。]|$))'),
           re.compile(r'第?\s*(?P<page>\d+)\s*頁[\s,，的]*第?\s*(?P<system>\d+)\s*個?系統[\s,，的]*第?\s*(?P<staff>\d+)\s*行(?:譜表?)?\s*(?:是|唱|[:：=])\s*(?P<name>[^\n,，;；。]+?)(?=[\n,，;；。]|$)')]
 
 

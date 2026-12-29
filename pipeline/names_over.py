@@ -175,7 +175,7 @@ def nth(systems, i):
 
 _BARS = r'(?:bars?\s*(?P<a>\d+)(?:\s*(?:-|–|to)\s*(?:bar\s*)?(?P<b>\d+))?(?:\s*,?\s*from\s+note\s*(?P<note>\d+))?)'
 _ZH = r'第\s*(?P<a>\d+)(?:\s*(?:-|–|~|到|至)\s*第?\s*(?P<b>\d+))?\s*小節(?:\s*,?，?從第\s*(?P<note>\d+)\s*個?音符?(?:起|開始)?)?'
-_NAME = r'(?P<name>[^\n,，;；。]+?)(?=\.(?:\s|$)|[\n,，;；。]|$)'
+_NAME = r'(?P<name>[^\n,，;；。]+?)(?:\.(?=\s|$)|(?=[\n,，;；。]|$))'
 FORMS = [re.compile(r'(?i)(?<![A-Za-z])p(?:age)?\.?\s*(?P<page>\d+)[\s,，]*s(?:ystem)?\.?\s*(?P<system>\d+)[\s,，]*staff\s*(?P<staff>\d+)[\s,，]*' + _BARS + r'\s*(?:is|are|[:：=]|->|→)\s*(?:sung\s+by\s+)?' + _NAME),
          re.compile(r'第?\s*(?P<page>\d+)\s*頁[\s,，的]*第?\s*(?P<system>\d+)\s*個?系統[\s,，的]*第?\s*(?P<staff>\d+)\s*行(?:譜表?)?[\s,，的]*' + _ZH + r'\s*(?:是|由|改?由|改?唱|[:：=])\s*' + _NAME.replace('+?)', '+?)(?:唱)?', 1))]
 
