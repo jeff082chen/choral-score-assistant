@@ -254,18 +254,72 @@ def but_not(nxt):
     return ''.join(f', but not time {t} the bar is played ({word})' for t, (met, word) in enumerate(nxt, 1) if not met)
 
 
-def ties_told(was, now, i, on, gone=(), came=()):
-    """what an answer does to the ties at the notes it changes -> sentences. was, now: Heard.ties before and after; on: the moment it is about, as read, or
-    None for the whole bar; gone, came: the note it takes away and the one it puts there"""
-    out = []
-    for key, (called, end, nxt) in was.items():
-        b, k, at, p = key; same = key if key in now or b != i or at != on or p not in gone else next(((b, k, at, q) for q in came if (b, k, at, q) in now), key)
-        met = [m for m, _ in nxt]; new = now.get(same); after = [m for m, _ in new[2]] if new else [False] * len(met)
-        if after == met and same == key and (any(met) or key in now):
-            continue
-        where = f'bar {b + 1}, beat {at + 1}'
-        if any(after):
-            out.append(f'{new[0]} ({where}) ' + ('stays tied to the next note' if any(met) else 'was read with a tie, which leads to the next note now') + but_not(new[2]))
-        else:
-            out.append(f'the tie from {called} ({where}) ' + ('is taken away, for it leads to no note of its pitch now' if any(met) else 'leads to no note of its pitch and is taken away') + ': the note ends where it is written')
-    return out
+class Later:
+    """parts of a reply that are only known when all of the answer is read: a mark stands for each until then"""
+    def __init__(self):
+        self.parts = []
+
+    def __call__(self, say):
+        """say() -> the words -> what stands for them so far"""
+        self.parts.append(say); return f'\0{len(self.parts) - 1}\0'
+
+    def written(self, lines):
+        return [re.sub(r'\0(\d+)\0', lambda m: self.parts[int(m.group(1))](), x) if '\0' in x else x for x in lines]
+
+
+class Ties:
+    """what an answer does to ties, told by what is there when all of it is done: two notes that are tied can be changed one after the other, and the tie that leads
+    nowhere after the first of them stays after the second. Every tie is followed from line to line (its note can get another name), and told once, at the
+    last line that did something to it"""
+    def __init__(self):
+        self.all = []
+
+    def find(self, u, key):          # both hands are one track, and a tie of either is told once
+        return next((x for x in self.all if x['voice'] == u and x['key'] == key), None)
+
+    def step(self, line, u, i, k, was, now, on=None, gone=(), came=()):
+        """one line of the answer. was, now: Heard.ties before and after it; on: the moment it is about, as read, or None for the whole bar; gone, came: the
+        note it takes away and those it puts there"""
+        u = HANDS[0] if u in HANDS else u
+        for key, (called, _, nxt) in was.items():
+            if not self.find(u, key):
+                self.all.append(dict(voice=u, key=key, first=(key, called, nxt), last=[m for m, _ in nxt], line=None))
+        for x in [x for x in self.all if x['voice'] == u and (x['key'] in was or x['key'][:2] == (i, k))]:
+            b, st, at, p = key = x['key']
+            came_ = [q for q in came if (b, st, at, q) not in was]          # one that was there has its own tie
+            if key not in now and b == i and at == on and p in gone and came_:
+                key = next(((b, st, at, q) for q in came_ if (b, st, at, q) in now), (b, st, at, came_[0]) if len(came_) == 1 else key)
+            last = [m for m, _ in now[key][2]] if key in now else None
+            if (key, last) != (x['key'], x['last']):
+                x.update(key=key, last=last, line=line)
+        for key, (called, _, nxt) in now.items():
+            x = self.find(u, key)
+            if not x:
+                self.all.append(dict(voice=u, key=key, first=None, last=[m for m, _ in nxt], line=line))
+            elif x['last'] is None:         # it leads to a note again
+                x.update(last=[m for m, _ in nxt], line=line)
+
+    def by_hand(self, u, key):
+        """a tie a line of the answer gives or takes away: that line says so itself"""
+        u = HANDS[0] if u in HANDS else u
+        self.all = [x for x in self.all if (x['voice'], x['key']) != (u, key)]; x = dict(voice=u, key=key, first=None, last=None, line=None, given=True); self.all.append(x); return x
+
+    def told(self, line, heard):
+        """the sentences of one line. heard: Heard with all of the answer"""
+        out = []
+        for x in [x for x in self.all if x['line'] == line]:
+            b, k, at, p = x['key']; new = heard.ties(x['voice'], b, k).get(x['key']); after = [m for m, _ in new[2]] if new else []; where = f'bar {b + 1}, beat {quarters(at + 1)}'
+            first, called, nxt = x['first'] or (x['key'], '', []); met = [m for m, _ in nxt]
+            if any(after):
+                if x['first'] and after == met and first == x['key']:
+                    continue
+                out.append(f'{new[0]} ({where}) ' + ('stays tied to the next note' if any(met) or x.get('given') else 'was read with a tie, which leads to the next note now') + but_not(new[2]))
+            elif x['first'] and not (new and first == x['key'] and not any(met)):
+                there = any(e['staff'] == k and e.get('place', e['written']) == at and p in dict(e['notes']) for e in heard.track(x['voice'])[b] if not e['grace'])
+                out.append(f'the tie from {called} ({where}) ' + ('goes with that note' if not there else
+                           ('is taken away, for it leads to no note of its pitch now' if any(met) else 'leads to no note of its pitch and is taken away') + ': the note ends where it is written'))
+        return out
+
+    def next(self, x, heard):
+        """what stands behind the note of a tie that was given, or None where it is not tied in the end"""
+        new = heard.ties(x['voice'], x['key'][0], x['key'][1]).get(x['key']); return new[2] if new else None

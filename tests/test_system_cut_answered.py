@@ -89,7 +89,7 @@ def test_what_the_change_is_called():
 
 
 def shown(rows, voices=()):
-    v = lambda *names: ['voice', *names]; return dict(voices=list(voices), systems={f'page {p} system {n}': [4, [v(*x) if isinstance(x, tuple) else x for x in names]] for p, n, names in rows})
+    v = lambda *names: ['voice', *names]; return dict(voices=list(voices), files=dict(lines={x: [] for x in voices}, percussion=[], beside=[], groups=[]), systems={f'page {p} system {n}': [4, [v(*x) if isinstance(x, tuple) else x for x in names]] for p, n, names in rows})
 
 
 SATB = [('S',), ('A',), ('Bar', 'B'), ['keyboard'], ['keyboard']]
@@ -104,7 +104,6 @@ def test_the_systems_on_other_pages_whose_names_changed_and_from_what_to_what():
 def test_what_a_staff_was_called_and_is_called_now():
     v = ['voice', 'S']; at = lambda col, *names: ['voice', 'S', [[col, '0', 'voice', *names]]]
     assert Y.from_to([v, ['keyboard'], ['voice', 'Bar'], ['instrument']], [v, ['voice', 'A'], ['voice', 'B'], ['skip']]) == 'staff 2: piano -> A; staff 3: Bar -> B; staff 4: instrument -> skip'
-    assert Y.from_to([v, ['voice', 'A']], [v]) == 'from the top: S, A -> S'          # a staff more or less: the numbers do not go together
     assert Y.from_to([v], [at(2, 'S', 'A')]) == 'staff 1: S -> S (in some bars S+A)'
     assert Y.from_to([at(2, 'T')], [at(3, 'T')]) == 'staff 1: S (in some bars T), but the names change at another place in the system'
     assert Y.from_to([at(2, 'S')], [v]) == 'staff 1: S, but the names change at another place in the system'
@@ -160,8 +159,8 @@ def test_with_a_yes_beside_it_the_reading_is_shown_again_first(drawn, monkeypatc
 def test_the_run_names_the_systems_on_other_pages_that_got_other_names(tmp_path):
     from test_what_was_confirmed import look, score
     one, two = ((1, 4), (2, 4), (3, 4)), ((1, 4), (1, 4), (2, 4), (3, 4)); score(tmp_path, one); look(tmp_path, pages='1-3'); score(tmp_path, two, ('S', 'B')); cut = dict(cuts=['p1.st1'])
-    said = look(tmp_path, cut, pages='1-3')[1]; assert 'about the systems of page 1 the staves of these systems on other pages got other names too' in said[0] and said[1] == '- page 2 system 1; page 3 system 1: staff 2: A -> B'
-    assert said[2:4] == ['No longer a voice of the piece, so it has no files any more: A', 'New as a voice of the piece: B']
+    said = look(tmp_path, cut, pages='1-3')[1]; assert 'about the systems of page 1 the staves of these systems on other pages got other names too' in said[2] and said[:2] == ['After your answer about the systems of page 1 these staves are called otherwise (before -> now):', '- page 1: system 1: S, A -> system 1: S, B; system 2: S, B'] and said[3] == '- page 2 system 1; page 3 system 1: staff 2: A -> B'
+    assert said[4:6] == ['No longer a voice of the piece, so it has no files any more: A', 'New as a voice of the piece: B']
     assert 'got other names too' not in ' '.join(look(tmp_path, cut, pages='1-3')[1])          # said once: it is what was shown now
 
 

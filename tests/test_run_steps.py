@@ -2,11 +2,15 @@
 ran; when a page image, an engine's reading or answers.json changes, the steps that read it run again, and an
 engine whose input changed reads its pages again (--force)."""
 import json, os, sys
+import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'pipeline'))
 sys.path.insert(0, HERE)
+import export  # noqa: E402
 from test_run_plan import _folder  # noqa: E402
+
+FILES_TO_COME = export.files_to_come          # the program's own (conftest.py puts another in its place for pieces without notes)
 
 # what each step writes in this play of it (its real output is not needed: only that it changes with its input)
 WRITES = {'1 render': ['work/page_info.json', 'work/pages/p-001.png'], '2 staves': ['work/staves.json'],
@@ -295,7 +299,7 @@ def test_no_module_of_the_pipeline_reads_a_log():
             src = open(os.path.join(here, f)).read()
             named |= {(f, x) for x in re.findall(r"""([\w-]+\.log)\b""", src)}
             opened += [(f, m.group(0)) for m in re.finditer(r"open\(([^()]|\([^()]*\))*\)", src) if '.log' in m.group(0)]
-    assert {x for _, x in named} == {'run.log'} and {f for f, _ in named} == {'omr.py', 'run.py', 'tools.py', 'ocr.py'}   # run.py also writes one (the programs' versions); tools.py, ocr.py: their docstrings
+    assert {x for _, x in named} == {'run.log'} and {f for f, _ in named} == {'omr.py', 'run.py', 'kept.py', 'tools.py', 'ocr.py'}   # kept.py adds what it could not work out; run.py also writes one (the programs' versions); tools.py, ocr.py: their docstrings
     assert opened and all(re.search(r""", ['"][wa]['"]\)$""", o) for _, o in opened), opened
 
 
@@ -349,3 +353,21 @@ def test_a_step_that_read_no_text_for_want_of_a_language_pack_runs_again_once_it
     monkeypatch.setattr(ocr, 'lacking', lambda lang: [])
     assert run_once(out, monkeypatch)[:3] == ['5 fuse', '5b percussion staves', '6 voices']
     assert run_once(out, monkeypatch) == []
+
+
+def test_what_is_kept_goes_by_the_voices_without_pitch_named_in_the_run(tmp_path, monkeypatch):
+    """--unpitched changes which files a voice has: the list of files kept with the reading must go by it as the export does"""
+    import kept
+    seen, check = [], kept.check; monkeypatch.setattr(kept, 'check', lambda *a, **k: seen.append(k.get('unpitched')) or check(*a, **k))
+    run_once(_piece(tmp_path), monkeypatch, ('--go', '--unpitched', 'S'))
+    assert seen == ['S']
+
+
+@pytest.mark.parametrize('error', [KeyError('no such'), AssertionError(), RecursionError('deep'), SystemExit('no notes')])
+def test_a_list_of_files_that_cannot_be_made_does_not_stop_the_run(tmp_path, monkeypatch, capsys, error):
+    """which files are to come is only told to the user: where it cannot be worked out the run goes on to its end, and what failed is in run.log"""
+    out = _piece(tmp_path); monkeypatch.setattr(export, 'build', lambda *a, **k: (_ for _ in ()).throw(error)); monkeypatch.setattr(export, 'files_to_come', FILES_TO_COME)
+    assert run_once(out, monkeypatch) == ALL; kept_ = json.load(open(out / 'work' / 'kept.json')); assert kept_['passed'] and kept_['reading']['files'] is None
+    said = capsys.readouterr().err; log = (out / 'run.log').read_text(); known = isinstance(error, SystemExit)          # said by main itself when the files are made
+    assert (f'({type(error).__name__}: {error}). The run goes on.' in said) != known and (f'{type(error).__name__}' in log and 'Traceback' in log) != known
+    before = log; run_once(out, monkeypatch, ('--go', '--dry-run')); assert (out / 'run.log').read_text() == before          # a dry run writes nothing

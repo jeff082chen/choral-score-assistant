@@ -7,7 +7,7 @@ stays the same when the systems are found otherwise:
   "cuts": ["p7.st4"]
 
 fuse.py cuts there after everything else that puts staves together (cut). The bars and systems behind it are counted anew, and voices.py names the
-staves from the start, so names on other pages can change too: the run shows which did, and what they were (kept.py). To take it back the two are said to be
+staves from the start, so names on other pages can change too: the run shows which did, and what they were, and which files come and go (kept.py). To take it back the two are said to be
 one ("page 7 systems 2+3 are one system", answer.joined_systems)."""
 import collections, re
 import places
@@ -93,13 +93,66 @@ def counted_anew(answers, was):
 
 def names_changed(was, now, pages):
     """the systems on other pages whose staves got other names than they had when the reading was last shown (kept.reading), those with the same
-    change in one line: ['page 2 systems 1-3; page 4 system 1: staff 3: Bar+B -> B']"""
-    a, b = was['systems'], now['systems']; alike = {}
+    change in one line: ['page 2 systems 1-3; page 4 system 1: staff 3: Bar+B -> B']. Not of a page whose systems are others now (counted_otherwise)"""
+    a, b = was['systems'], now['systems']; alike = {}; pages = {*pages, *counted_otherwise(was, now)}
     for k in b:
         page, nth = map(int, re.findall(r'\d+', k))
-        if page not in pages and k in a and a[k][1] != b[k][1]:
+        if page not in pages and a[k][1] != b[k][1]:
             alike.setdefault(from_to(a[k][1], b[k][1]), {}).setdefault(page, []).append(nth)
     return [f'{"; ".join(on_page(p, ns) for p, ns in at.items())}: {what}' for what, at in alike.items()]
+
+
+def by_page(reading):
+    """{page: [the staves of each of its systems, from the top]}, of what kept.reading notes"""
+    out = {}
+    for k, (_, staves) in reading['systems'].items():
+        out.setdefault(int(re.findall(r'\d+', k)[0]), []).append(staves)
+    return out
+
+
+def counted_otherwise(was, now):
+    """the pages that have other systems now than when the reading was last shown: another number of them, or of staves in one"""
+    a, b = by_page(was), by_page(now); many = lambda x: [len(s) for s in x or ()]
+    return {p for p in {*a, *b} if many(a.get(p)) != many(b.get(p))}
+
+
+def names_here(was, now, pages):
+    """the staves of these pages that are called otherwise, one line for a system as it is now. The systems are not the same, so a staff is known
+    by its place down the page; where the page has more staves now, or fewer, all are listed as they were and as they are"""
+    a, b = by_page(was), by_page(now); out = []; wide = lambda x: '; '.join(f'system {n}: ' + ', '.join(map(called, s)) for n, s in enumerate(x, 1)) or 'no systems'
+    for page in sorted(pages):
+        old = [(n, k, who) for n, s in enumerate(a.get(page, ()), 1) for k, who in enumerate(s, 1)]; new = b.get(page, [])
+        if len(old) != sum(map(len, new)):
+            out.append(f'page {page}: {wide(a.get(page, []))} -> {wide(new)}'); continue
+        before = iter(old)
+        for n, s in enumerate(new, 1):
+            said = []
+            for k, who in enumerate(s, 1):
+                m, j, o = next(before)
+                if o != who:
+                    x, y = called(o), called(who); at = '' if (m, j) == (n, k) else f' (staff {j} of system {m} before)'
+                    said.append(f'staff {k}{at}: ' + (f'{x} -> {y}' if x != y else f'{x}, but the names change at another place in the system'))
+            out += [f'page {page} system {n}: ' + '; '.join(said)] if said else []
+    return out
+
+
+def files_changed(was, now):
+    """what the user is told of the files, by export.files_to_come then and now: the voices that divide otherwise, and the files of no voice"""
+    a, b = was.get('files'), now.get('files')
+    if not a or not b:
+        return ['Which other files change is not known: ' + ('they could not be worked out from the reading as it is now' if not b else 'they could not be worked out from the reading before this one' if 'files' in was else
+                                                            'the reading before this one was kept by an earlier version of the program') + '.']
+    out = []; short = lambda v, xs: ', '.join(x[len(v) + 1:] for x in xs)
+    for v, xs in b['lines'].items():
+        old = a['lines'].get(v, [])
+        if xs != old:
+            out.append(f'- {v}: ' + (f'divided into {short(v, xs)} now' + (f', and into {short(v, old)} before' if old else '') if xs else f'no longer divided into {short(v, old)}'))
+    out = ['These voices divide otherwise now; each line has files of its own:', *out] if out else []
+    rest = lambda x: [*x['percussion'], *['all_with_percussion'] * bool(x['percussion']), *x['beside'], *['all_with_accompaniment'] * bool(x['beside']), *x['groups']]
+    each = lambda x, y: ', and one of every voice with the percussion (its name with _with_percussion)' if x['percussion'] and not y['percussion'] else ''
+    gone, come = ([f for f in rest(x) if f not in rest(y)] for x, y in ((a, b), (b, a)))
+    out += [f'Files that are not made any more: {", ".join(gone)}{each(a, b)}'] if gone else []
+    return out + ([f'Files that are made now and were not before: {", ".join(come)}{each(b, a)}'] if come else [])
 
 
 def on_page(page, ns):
@@ -116,8 +169,6 @@ def on_page(page, ns):
 def from_to(old, new):
     """the staves of one system that are called otherwise, from the top. old, new: as kept.reading notes who is on them"""
     a, b = [called(x) for x in old], [called(x) for x in new]
-    if len(a) != len(b):
-        return f'from the top: {", ".join(a)} -> {", ".join(b)}'
     return '; '.join(f'staff {k}: ' + (f'{x} -> {y}' if x != y else f'{x}, but the names change at another place in the system') for k, (x, y, o, n) in enumerate(zip(a, b, old, new), 1) if o != n)
 
 
@@ -130,13 +181,16 @@ def called(who):
 
 
 def told_of_names(was, now, pages):
-    """what the user is told of the names after these pages were counted anew"""
+    """what the user is told after these pages were counted anew: the names, the voices and the files that are others now"""
     if not pages:
         return []
+    here = names_here(was, now, {*pages, *counted_otherwise(was, now)}); answered = 'After your answer about the systems of page ' + ', '.join(map(str, sorted(pages)))
     others, gone, come = names_changed(was, now, pages), [x for x in was['voices'] if x not in now['voices']], [x for x in now['voices'] if x not in was['voices']]
-    out = [f'After your answer about the systems of page {", ".join(map(str, sorted(pages)))} the staves of these systems on other pages got other names too (before -> now); please look at them above:', *(f'- {x}' for x in others)] if others else []
+    out = [f'{answered} these staves are called otherwise (before -> now):', *(f'- {x}' for x in here)] if here else []
+    out += [f'{answered} the staves of these systems on other pages got other names too (before -> now); please look at them above:', *(f'- {x}' for x in others)] if others else []
     out += [f'No longer a voice of the piece, so it has no files any more: {", ".join(gone)}'] if gone else []
     out += [f'New as a voice of the piece: {", ".join(come)}'] if come else []
+    out += files_changed(was, now)
     return out + [''] if out else []
 
 

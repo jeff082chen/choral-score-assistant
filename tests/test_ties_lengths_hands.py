@@ -72,7 +72,7 @@ def test_the_lengths_of_a_bar(line):
     told, bad, out = say(S1, 'bar 2 S lengths 1 1 2', out=out); assert not bad and '1.5 (E5), 0.5 (rest), 2 (E5) -> 1 (E5), 1 (rest), 2 (E5)' in told[0] and len(out['notes']['p1.s0.b1@0']) == 1
     told, bad, out = say(S1, 'bar 2 note 2 S set G5', out=out); assert not bad; assert [x for x in heard(S1, out)[1]['S'] if 4 <= x[0] < 8] == [(4, 1, 76), (6, 2, 79)]           # still the second note, wherever it stands now
     told, bad, _ = say(S1, 'bar 2 note 2 S len 1', out=out); assert not told and 'lengths of all notes' in bad[0]
-    told, bad, out = say(S1, 'bar 2 beat 3 S insert A5 len eighth', out=out); assert 'are taken back' in told[0] and [x['op'] for e in out['notes'].values() for x in e] == ['set', 'insert']
+    told, bad, out = say(S1, 'bar 2 beat 3 S insert A5 len eighth', out=out); assert 'in this bar (1 1 2) no longer fit and are taken back: say them again with all its notes and rests. They are 4 now, in quarter notes: ' in told[0] and [x['op'] for e in out['notes'].values() for x in e] == ['set', 'insert']
 
 
 def test_lengths_reach_into_ties():
@@ -130,6 +130,16 @@ HANDS = piece((ONE, ['S']), ([[N(0, 2, 'C5', 'E5'), N(2, 2, 'D5')], [N(0, 4, 'D5
 def test_the_hands_of_a_keyboard(line, gone, new):
     told, bad, out = say(HANDS, line); assert not bad, bad; was, now = heard(HANDS, {})[0], heard(HANDS, out)[0]; assert was['S'] == now['S'] and re.search('(right|left) hand', told[0])
     assert (gone is None or gone in was['piano'] and gone not in now['piano']) and (new is None or new in now['piano'] and new not in was['piano'])
+
+
+def test_a_longer_note_of_one_hand_says_which_others_it_covers():
+    """a voice sings one note at a time and such an answer is refused there; a hand may hold it, and the reply says over what"""
+    told, bad, out = say(HANDS, 'bar 1 note 1 left hand G3 len 3'); assert not bad and 'A3' not in told[0].split('; ')[0] and 'it sounds on over A3 (beat 3) of the same hand' in told[0], (told, bad)
+    assert {(0, 3, 55), (2, 2, 57)} <= set(heard(HANDS, out)[0]['piano'])
+    p = piece((ONE, ['S']), ([[N(0, 4, 'C5')]] * 3, []), ([[N(0, 1, 'C3', 'G3'), N(1, 1, 'D3'), N(2, 1, 'E3'), N(3, 1, 'F3')]] + [[N(0, 4, 'C3')]] * 2, []))
+    assert 'over D3 (beat 2), E3 (beat 3) of the same hand' in say(p, 'bar 1 note 1 left hand C3 len 3')[0][0]
+    for line in ('bar 1 note 1 left hand C3 len 1/2', 'bar 1 note 4 left hand len 1/2'):
+        assert 'sounds on over' not in say(p, line)[0][0]
 
 
 def test_a_tie_of_one_hand_is_not_broken_off_by_the_other():

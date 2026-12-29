@@ -503,7 +503,7 @@ def main():
     import kept
     answers, unread = questions.read_answers(job)
     # what was confirmed, and whether it is still what is there (kept.py). A dry run looks and keeps nothing
-    on, told = kept.check(a.out, a.pages, answers, a.go, bool(a.answer), keep=KEEP, unread=unread)
+    on, told = kept.check(a.out, a.pages, answers, a.go, bool(a.answer), keep=KEEP, unread=unread, unpitched=a.unpitched)
     if not on:
         if answers.get('confirmed'):    # the questions that a confirmed reading no longer lists are shown again
             step('6b questions', ask + ['--not-confirmed'], ok_codes=(0, 3))
@@ -710,7 +710,7 @@ def guide_missing(out):
 def report(out, text=None):
     answers, unread = questions.read_answers(os.path.join(out, 'job.json')); answers, left_out = places.in_force(answers, os.path.join(out, 'work'))
     fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), answers)
-    left_out = {**left_out, **places.no_voice(answers, json.load(open(os.path.join(out, 'work', 'voices.json')))['voices'])}
+    left_out = {**left_out, **places.no_voice(answers, json.load(open(os.path.join(out, 'work', 'voices.json')))['voices']), **places.not_fitting(fused)}
     no = playing_order.numbers(fused['systems'])
     voices = json.load(open(os.path.join(out, 'work', 'voices.json')))
     exp = json.load(open(os.path.join(out, 'out', 'export_report.json')))
@@ -783,7 +783,9 @@ def report(out, text=None):
         L += [f'- bar {x["bar"]} (page {x["page"]}): {", ".join(x["voices"])}' for x in exp['notes_by_hand']]
     if exp.get('notes_by_hand_of_all'):
         L += ['', 'These answers are from before an answer about a note was kept with the voice it names. Each still changes the notes of every voice of its staff, as it did when you gave it. Where you meant one voice only, '
-              'give the answer again: it takes the place of the earlier one, and changes only the voice you name.', '']
+              'give the answer again: it takes the place of the earlier one, and changes only the voice you name.', '',
+              'Before, a tie was taken away wherever its note was changed. Now it stays where the changed note still leads to a note of its pitch, for example where both of two tied notes were changed to the same one. '
+              'Where no tie is printed there, say untie for the first of them.', '']
         L += [f'- bar {x["bar"]} (page {x["page"]}), beat {x["beat"]}: {" and ".join(x["voices"])}' for x in exp['notes_by_hand_of_all']]
     if exp.get('tempo_unit_unsure'):
         L += ['', '## Tempo marks whose note was not made out', '',
