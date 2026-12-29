@@ -337,3 +337,75 @@ def test_the_line_the_reply_shows_can_be_handed_in(names, left):
     assert line == ('bar 1 beat 1 ' + (names[1] + ' ' if names[1] != 'piano' else '') + 'rest has a fermata' if left else f'bar 1 beat 1 {names[0].split("+")[0]} C4 has a fermata')
     M.answered(s, out['fermatas']); was = on(s); told, bad, rest, out = said(line, s, v, out); assert told and not bad and not rest
     M.answered(s, out['fermatas']); assert set(on(s)) == (set(was) if left else {*was, (0, 0)})
+
+
+def held_note(on, dur, f=True, whole_=False):
+    return dict(ev(on, f, dur), whole_rest=True, rest=True, pitches=[], ties=[]) if whole_ else ev(on, f, dur)
+
+
+def staff(*events):
+    return dict(events=list(events), a=None, h=None, status='agree', source='homr')
+
+
+TOGETHER = [([[(0, 4)], [(2, 2)]], [(2, 4)]),                                 # the last to begin of those that end together
+            ([[(0, 4)], [(1, 3)], [(3, 1)]], [(3, 4)]),                       # of three as well
+            ([[(0, 4)], [(0, 4)]], [(0, 4)]),                                 # no other: the long note itself
+            ([[(0, 2)], [(1, 1), (2, 2)], [(3, 1)]], [(1, 2), (3, 4)]),       # each moment by itself
+            ([[(0, 3)], [(2, 2)]], [(0, 3)]),                                 # not together: as before, the end of the shorter one ends it for all
+            ([[(0, 1), (1, 3)], [(0, 4)]], [(0, 4)])]                         # one ends where the last begins
+
+
+@pytest.mark.parametrize('rows, want', TOGETHER)
+def test_of_fermatas_that_end_together_the_last_to_begin_counts(rows, want):
+    s, v = piece(*[[staff(*(held_note(*x) for x in r))] for r in rows]); assert M.slow(s[0], 0) == want
+    spans = [(F(a), F(a + d)) for r in rows for a, d in r]; got = dict(export.held({F(0): 100.}, spans, spans))
+    at = lambda t: got[max(x for x in got if x <= t)]; assert all((at(F(t, 2)) == 50) == any(a <= F(t, 2) < b for a, b in want) for t in range(8))
+
+
+def test_the_rule_can_be_switched_off(monkeypatch):
+    s, v = piece([staff(held_note(0, 4))], [staff(held_note(2, 2))]); monkeypatch.setattr(rules, 'SKIP', {'fermata-end-together'}); assert M.slow(s[0], 0) == [(0, 4)]
+    spans = [(F(0), F(4)), (F(2), F(4))]; assert export.held({F(0): 100.}, spans, spans) == [(0, 50), (2, 50), (4, 100)]
+
+
+def test_a_rest_of_the_whole_bar_goes_by_the_fermatas_that_count():
+    """a long note that does not say where the bar is slow does not keep the rest at the beginning either; what the user said of the rest stays"""
+    rows = lambda f: [[staff(held_note(0, 3))], [staff(held_note(2, 1), held_note(3, 1, False))], [staff(held_note(0, 4, f, True))]]
+    s, v = piece(*rows(True)); assert M.slow(s[0], 0) == [(2, 3)] and M.said_whole(s[0], 0) == []
+    s, v = piece(*rows('said')); assert M.slow(s[0], 0) == [(0, 3)] and M.said_whole(s[0], 0) == [(0, 4)]
+    s, v = piece([staff(held_note(2, 2))], [staff(held_note(0, 4, 'said', True))]); assert M.slow(s[0], 0) == [(0, 4)]
+    spans = [(F(0), F(4)), (F(2), F(4))]; assert export.held({F(0): 100.}, spans, spans, spans[:1])[0] == (0, 50)
+
+
+def test_a_note_played_behind_its_grace_note_goes_with_the_place_it_is_written_at():
+    late = (F(17, 8), F(4)); written = [(F(0), F(4)), (F(2), F(4))]
+    assert export.held({F(0): 100.}, [*written, late], written) == [(0, 100), (2, 50), (F(17, 8), 50), (4, 100)]
+
+
+def test_the_report_says_where_it_is_slow_only_where_not_every_fermata_counts():
+    s, v = piece([staff(held_note(0, 4)), staff(held_note(0, 4))], [staff(held_note(2, 2)), staff(held_note(0, 4))]); got = [x for x in M.reported(s, v, {}) if x.startswith('- bar')]
+    assert got == ['- bar 1 (page 3): beat 1 on staff 1 (S); beat 3 on staff 2 (A). The files are slow from beat 3 to the end of the bar', '- bar 2 (page 3): beat 1 on all 2 staves']
+
+
+HALVES = lambda *second, **more: [held_note(0, 2, False), dict(held_note(*second), **more)]
+
+
+@pytest.mark.parametrize('first, second, want', [([held_note(0, 4)], HALVES(2, 2), (2, 4)), ([held_note(0, 4)], HALVES(2, 1), (0, 3)), ([held_note(0, 4)], HALVES(2, 2, False), (0, 4)),
+                                                 ([held_note(0, 4, 'said', True)], HALVES(2, 2), (0, 4)),                      # the user's word for the rest of the whole bar
+                                                 (HALVES(2, 2), HALVES(2, 2, grace=[['D', 0, 4]]), (2, 4)),                   # one is played a little later, behind its grace note
+                                                 ([dict(held_note(0, 4), grace=[['D', 0, 4]])], HALVES(2, 2), (2, 4))])         # and the grace note before the long one is not slow by itself
+def test_the_midi_files_are_slow_from_the_last_to_begin(tmp_path, monkeypatch, first, second, want):
+    """export.py to its end, with two voices, in two bars"""
+    import mido
+    from test_export_twice import _job
+    job = _job(tmp_path, 0, (4, 4), 4); w = tmp_path / 'work'; f, v = (json.load(open(w / x)) for x in ('fused.json', 'voices.json')); st = f['systems'][0]['staves'][0]
+    f['systems'][0]['staves'].append(dict(copy.deepcopy(st), staff=1)); v['voices'].append('A'); v['systems'][0]['staves'].append(dict(role='voice', voices=['A'], name='A'))
+    for c in (0, 1):
+        st['bars'][c]['events'] = copy.deepcopy(first); f['systems'][0]['staves'][1]['bars'][c]['events'] = copy.deepcopy(second)
+    (w / 'fused.json').write_text(json.dumps(f)); (w / 'voices.json').write_text(json.dumps(v)); monkeypatch.setattr(sys, 'argv', ['export.py', job, '--no-audio', '--tempo', '100']); export.main()
+    at, got = 0, {}
+    for x in mido.MidiFile(tmp_path / 'out' / 'midi' / 'all.mid').tracks[0]:
+        at += x.time
+        if x.type == 'set_tempo':
+            got[F(at, 480)] = round(60e6 / x.tempo)
+    now = lambda t: got[max(x for x in got if x <= t)]; assert max(got) >= 4
+    assert [t for t in range(9) if now(t) < 100] == [t + k for k in (0, 4) for t in range(*want)] and M.slow(f['systems'][0], 0) == [want]

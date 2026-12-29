@@ -60,8 +60,28 @@ def holding(s, c):
     says no beat: where another staff has one later, the bar is held from there (rules: fermata-whole-rest). What the user said stays"""
     at = [(k, e) for k, st in enumerate(s['staves']) for e in BAR.adopted(st['bars'][c]) or [] if e.get('fermata')]
     whole = lambda e: e.get('whole_rest') and e['fermata'] != 'said'
-    later = any(F(e['onset']) > 0 for _, e in at) and not any(F(e['onset']) == 0 and not whole(e) for _, e in at)
+    begins = [on for on, _ in _spans([e for _, e in at if not whole(e)])]; later = bool(begins) and min(begins) > 0
     return [(k, e) for k, e in at if not (later and whole(e))] if rules.on('fermata-whole-rest') else at
+
+
+def together(spans, said=()):
+    """of the fermatas [(from, to)], those the files are slow for: of several that end at one moment the last to begin, as all stop together there and a
+    longer note beside it is only held on (rules: fermata-end-together). said: spans the user asked for from their beginning, which stay"""
+    last = {}
+    for a, b in spans:
+        last[b] = max(a, last.get(b, a))
+    return {(a, b) for a, b in spans if last[b] == a or not rules.on('fermata-end-together')} | set(said)
+
+
+def _spans(events):
+    """{(from, to)} in the bar: where these notes and rests, each with a fermata, make the files slow"""
+    of = lambda es: {(F(e['onset']), F(e['onset']) + F(e['dur'])) for e in es}
+    return together(of(events), of(e for e in events if e['fermata'] == 'said'))
+
+
+def said_whole(s, c):
+    """[(from, how long)] of the fermatas the user says are over a rest of the whole bar"""
+    return sorted({(F(e['onset']), F(e['dur'])) for _, e in holding(s, c) if e['fermata'] == 'said'})
 
 
 def _is(e, note):
@@ -127,13 +147,19 @@ def answered(systems, said):
 def slow(s, c):
     """[(from, to)] in quarter notes from the start of the bar: where the files are slow in it, as export.py has it (the end of a shorter note ends it for all)"""
     at = {}
-    for on, dur in sorted({(F(e['onset']), F(e['dur'])) for _, e in holding(s, c)}):
-        at[on] = True; at[on + dur] = False
+    for on, end in sorted(_spans([e for _, e in holding(s, c)])):
+        at[on] = True; at[end] = False
     out = []
     for x, y in zip(sorted(at), sorted(at)[1:]):
         if at[x]:
             out = out[:-1] + [(out[-1][0], y)] if out and out[-1][1] == x else out + [(x, y)]
     return out
+
+
+def _slow_words(spans, length):
+    """where the files are slow in a bar, in words"""
+    end = lambda y: 'the end of the bar' if y >= F(length) else f'beat {quarters(y + 1)}'
+    return 'The files are slow from ' + ' and from '.join(f'beat {quarters(a + 1)} to {end(b)}' for a, b in spans)
 
 
 def _called(e):
@@ -154,8 +180,7 @@ def _done(s, c, n, x, given, who):
         by.setdefault(k, []).append(_called(event(k, i)))
     out = ['It is on ' + '; '.join(f'staff {k + 1} ({who[k]}): {" and ".join(v)}' for k, v in by.items())]
     of = lambda marks: slow(dict(staves=[dict(bars={c: dict(st['bars'][c], events=_laid(st['bars'][c], k, marks))}) for k, st in enumerate(s['staves'])]), c); spans = of(now)
-    end = lambda y: 'the end of the bar' if y >= F(s['lengths'][c]) else f'beat {quarters(y + 1)}'
-    out.append('The files are slow from ' + ' and from '.join(f'beat {quarters(a + 1)} to {end(b)}' for a, b in spans))
+    out.append(_slow_words(spans, s['lengths'][c]))
     others = [z for z in _there(s, c, F(x['onset'])) if z not in now]
     if set(now) == set(before) and spans == of(before):
         out.append('That is how it was read, so nothing changes')
@@ -332,7 +357,8 @@ def reported(systems, voices, said):
     for n, (si, c, slot, who) in at.items():
         s = systems[si]; given = (said or {}).get(slot); here = sorted({(F(e['onset']), k) for k, e in holding(s, c)})
         if here:
-            held.append(f'- bar {n} (page {s["page"]}): {_on(here, who)}' + (' (with your answer)' if given else ''))
+            es = [e for _, e in holding(s, c)]; some = len(_spans(es)) < len({(F(e['onset']), F(e['onset']) + F(e['dur'])) for e in es})          # not from every one of them
+            held.append(f'- bar {n} (page {s["page"]}): {_on(here, who)}' + (f'. {_slow_words(slow(s, c), s["lengths"][c])}' if some else '') + (' (with your answer)' if given else ''))
         elif given:
             out.append(f'- bar {n} (page {s["page"]}): none, by your answer')
         out += [f'- bar {n} (page {s["page"]}): your answer names beat {quarters(F(x["onset"]) + 1)}, and no {"note or rest" if not x.get("note") else x["note"]} begins there now. It does nothing: please say it again'

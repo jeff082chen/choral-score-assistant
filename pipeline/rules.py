@@ -317,6 +317,11 @@ register('fermata-every-step',
          'Before, the first change ended it. (On the development scores 36 bars in 25 pieces of music, about one in eight of those that are held; all 36 were looked at on the page by one person: a fermata is printed over every one, '
          'over the notes or rests from which the files are slow; one is held a beat too long, by a sign the image shows that belongs to the staff below)',
          thresholds=[], reads=['adopted'], evidence=['page-text'], makes='mark', follows=['fermata-whole-rest'])
+register('fermata-end-together',
+         'of several fermatas in a bar that end at the same moment, over notes or rests that begin at different ones, the files are slow from the last to begin: all stop together there, and a longer note beside it is only held on. '
+         'Fermatas that end at different moments stay as they are, and so does one the user says is over a rest of the whole bar. (68 bars in 40 development scores have such fermatas, all looked at on the page by one person: in every one both the longest and the last to begin are printed and end together. '
+         'The files change in 55 of them; in 9 of the others a short note beside the long one was given the sign too, and the bar is still slow from there)',
+         thresholds=[], reads=['adopted'], evidence=['other-staves'], makes='mark', follows=['fermata-whole-rest', 'fermata-answered'])
 register('repeat-other-side',
          'a bar line an engine read as a repeat sign on one side, with dots on its other side in the image, is a repeat sign on both',
          thresholds=[('staves', 0.25, 'staves of the system that show the dots (two at least, where there are two)', UNMEASURED)],

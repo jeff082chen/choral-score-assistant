@@ -54,10 +54,13 @@ def unsure_units(bars, marks, fixed=None):
             for i in sorted(marks) for e in marks[i] if e.get('unit_unsure') and e is not given]
 
 
-def held(tempi, ferms):
+def held(tempi, ferms, written=(), said=()):
     """{time: tempo} of the score -> the tempo map [(time, tempo)] with every fermata [(from, to)] slowed: whatever tempo the score has from one of
-    its ends to the other, each step of a ritardando too, and after it the tempo the score has there"""
+    its ends to the other, each step of a ritardando too, and after it the tempo the score has there. written: them by where the notes are written, of which those count that
+    fermata.together leaves (with said, the user's); a span that is only in ferms is a part of one of these, as a note is played behind its grace note"""
     slowed, out, slow = {}, [], False
+    kept = fermata.together(written, said)
+    ferms = [(s, e) for s, e in ferms if any(a <= s and e <= b for a, b in kept)] if written else ferms
     for s, e in sorted(set(ferms)):
         slowed[s] = True; slowed[e] = False          # the end of a shorter note ends it for all
     every = rules.on('fermata-every-step')
@@ -261,7 +264,7 @@ def build(fused, voices, default_tempo, said=None):
             bars.append(dict(L=F(s['lengths'][c]), metre=metre_of(s, c, F(s['lengths'][c]), metres, bars[-1] if bars else None), key=keys[si][c], repeat_start=starts, repeat_end=ends, ending=None,
                              ending_starts=(s.get('endings') or [[]] * s['ncol'])[c],
                              page=s['page'], system=s['system'],
-                             ferm=sorted({(F(e['onset']), F(e['dur'])) for _, e in fermata.holding(s, c)})))
+                             ferm=sorted({(F(e['onset']), F(e['dur'])) for _, e in fermata.holding(s, c)}), ferm_said=fermata.said_whole(s, c)))
             # What each staff is, note by note: the voices of a line of music may change staff inside a system, from
             # a bar or from a note of a bar on (questions.role_at).
             sw = sorted({(x['voice'], x['onset']) for r in vs['staves'] for x in r.get('swaps') or [] if x['col'] == c})
@@ -1219,13 +1222,13 @@ def main():
     prog.update(said)
     no_pitch(per_voice, a.unpitched, len(bars))
     profile, base, tempo_source = tempo_profile(bars, marks, a.tempo)
-    parts, total, ferms = {}, F(0), []
+    parts, total, ferms, whole = {}, F(0), [], []
     for v, bar_events in per_voice.items():
         notes, ferm, total = sung(bars, order, bar_events, off.get(v, ()))
         parts[v] = notes; ferms += ferm
     t = F(0)
     for i in order:
-        ferms += [(t + on, t + on + du) for on, du in bars[i]['ferm']]; t += bars[i]['L']
+        ferms += [(t + on, t + on + du) for on, du in bars[i]['ferm']]; whole += [(t + on, t + on + du) for on, du in bars[i].get('ferm_said') or []]; t += bars[i]['L']
     # tempo map on the played timeline: the written tempo of every bar, fermatas slowed
     tmap = {}
     t = F(0)
@@ -1247,7 +1250,7 @@ def main():
         if k != now:
             now = k; keys.append((t, k))
         t += bars[i]['L']
-    tempo_map = held(tmap, ferms)
+    tempo_map = held(tmap, ferms, pauses(bars, order, per_voice), whole)
     numbered, section_of = sections(list(parts), together(voices))
     tracks, voice_of, leaves = tracks_of(parts, per_voice, bars, order, numbered, not a.no_divisi, off, lines_read(fused, voices, said_order, a.unpitched, not a.no_divisi))
     mark_left_out(bars, order, parts, voice_of, leaves, per_voice)
