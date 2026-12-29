@@ -298,7 +298,7 @@ register('fermata-alone',
          'a bar whose fermatas, on all its staves, were all read by Audiveris alone (homr read none at these moments, the image shows none by its shape) is not held. '
          '(On the development scores 44 bars in 28 scores, each looked at on the page by one person: no fermata is printed over 34 of them, one is over 10. The cut was thought of after a sample had been looked at, '
          '24 of these bars, 20 of them without a fermata; the way to measure it was then locked anew and the bars not yet seen were looked at: 14 of 20 without. The 10 that are printed are lost with it unless the user says so. '
-         'What homr alone read stays: over 20 of 25 such bars one is printed)',
+         'What homr alone read stays: over 20 of 25 such bars one is printed. On the scores held back from development the rule holds as well)',
          thresholds=[], reads=['audiveris', 'homr', 'adopted'], evidence=['other-staves', 'image:fermata'], makes='mark', follows=['fermata-homr', 'fermata-vote', 'fermata-image'])
 register('fermata-alone-told',
          'the bars fermata-alone does not hold are pointed out with their staves and beats, and how to say that a fermata is printed there. Which of them are printed is not known, so no line to copy is given',
@@ -315,12 +315,12 @@ register('fermata-whole-rest',
 register('fermata-every-step',
          'a fermata slows the files from its beginning to its end: where the tempo changes on the way, as at each step of a ritardando, the new tempo is slowed too, and after the fermata the tempo is the one the score has there. '
          'Before, the first change ended it. (On the development scores 36 bars in 25 pieces of music, about one in eight of those that are held; all 36 were looked at on the page by one person: a fermata is printed over every one, '
-         'over the notes or rests from which the files are slow; one is held a beat too long, by a sign the image shows that belongs to the staff below)',
+         'over the notes or rests from which the files are slow; one is held a beat too long, by a sign the image shows that belongs to the staff below. On the scores held back from development there were too few such places to tell; none of them went further from the page)',
          thresholds=[], reads=['adopted'], evidence=['page-text'], makes='mark', follows=['fermata-whole-rest'])
 register('fermata-end-together',
          'of several fermatas in a bar that end at the same moment, over notes or rests that begin at different ones, the files are slow from the last to begin: all stop together there, and a longer note beside it is only held on. '
          'Fermatas that end at different moments stay as they are, and so does one the user says is over a rest of the whole bar. (68 bars in 40 development scores have such fermatas, all looked at on the page by one person: in every one both the longest and the last to begin are printed and end together. '
-         'The files change in 55 of them; in 9 of the others a short note beside the long one was given the sign too, and the bar is still slow from there)',
+         'The files change in 55 of them; in 9 of the others a short note beside the long one was given the sign too, and the bar is still slow from there. On the scores held back from development there were too few such places to tell; none of them went further from the page)',
          thresholds=[], reads=['adopted'], evidence=['other-staves'], makes='mark', follows=['fermata-whole-rest', 'fermata-answered'])
 register('repeat-other-side',
          'a bar line an engine read as a repeat sign on one side, with dots on its other side in the image, is a repeat sign on both',
