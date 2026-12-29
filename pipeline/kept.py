@@ -15,7 +15,17 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
   places    every answer kept by its place, with the systems it was given for; passed_over: those not used that the user has let go,
             also the entries of answers.json in no form that is read (answer_form.py) and the systems that contradict themselves (questions.clashes)
 
-No record means it is not known what was confirmed, which is taken as not confirmed."""
+No record means it is not known what was confirmed, which is taken as not confirmed.
+
+Whether a range kept by number still means the bars it was written for is judged by its first and its last bar only: the numbers still count to
+the same names (page, system of the page, bar of the system), and those systems have as many staves as then, each where it was on the page. This
+is less than "every bar of the range is the bar it was then". Not seen, so the run goes on without a word:
+  - the system is read with another number of bars, and both ends still have their names and numbers: a barline more inside it shifts the bars after it
+  - as many bars, with the barlines at other places: where they are across the page is not kept
+  - systems between the two ends that changed, where the numbers after them come out the same
+  - a record of an older version, without the systems of the range (of): only the names and the numbers are compared
+An answer kept by its place is held against its system in the same way (places.misfit): it stops where its bar is not there any more, and not where
+the system only has another number of bars."""
 import hashlib, json, os, re, sys, traceback
 import bars as BAR
 import answer_form, bar_counts, export, places, playing_order, questions, rules, system_cuts
