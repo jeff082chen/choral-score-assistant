@@ -1213,7 +1213,7 @@ def played_beside(accomp, bars, order):
 
 def files_to_come(work, fused, voices, answers, unpitched=None):
     """the files of the piece as it is read now, before any is written -> dict(lines={voice: the names of its lines, none where it does not
-    divide}, percussion=[...], beside=[the staves not sung], groups=[...], heard=dict(bars, played, files=what sounds in each bar of each file made from the staves themselves: heard.of_files)); None where the files could not be made (main says why).
+    divide}, percussion=[...], beside=[the staves not sung], groups=[...], heard=dict(bars, played, files=what sounds in each bar of each file made from the staves themselves, held: heard.of_files)); None where the files could not be made (main says why).
     fused: with the bars of rest put in, without the grace notes that the local model adopts later"""
     p = os.path.join(work, 'percussion.json')
     said = playing_order.said_order(answers.get('order'), fused['systems'])[0]; unpitched = unpitched or answers.get('unpitched')
@@ -1225,7 +1225,8 @@ def files_to_come(work, fused, voices, answers, unpitched=None):
     except SystemExit:
         return None
     beside = played_beside(accomp, bars, order)
-    return dict(heard=dict(bars=len(bars), played=len(order), files=heard.of_files({**{v: tracks[v] for v in parts}, **beside, **perc}, bars, order, tick, ticks)),
+    sounds, held = heard.of_files({**{v: tracks[v] for v in parts}, **beside, **perc}, bars, order, tick, ticks)
+    return dict(heard=dict(bars=len(bars), played=len(order), files=sounds, held=held),
                 lines={v: [x for x, of in voice_of.items() if of == v] for v in parts}, percussion=list(perc), beside=list(beside),
                 groups=[f'group_{g}' for g, vs in (answers.get('groups') or {}).items() if any(v in parts for v in vs)])
 

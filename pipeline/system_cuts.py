@@ -180,7 +180,7 @@ def called(who):
     return here + (f' (in some bars {", ".join(other)})' if other else '')
 
 
-UNEVEN = 'The staves of one system all have the same bars, so they may not be one system: please look at the page.'
+UNEVEN = 'The staves of one system all have the same bars. So either these are not one system, or the bar lines of one of them were read wrong: please look at the page.'
 
 
 def uneven(a, b, x, y):

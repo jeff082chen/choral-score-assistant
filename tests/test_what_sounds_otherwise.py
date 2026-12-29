@@ -10,11 +10,13 @@ from test_layout_rules import staff  # noqa: E402
 UNKNOWN = 'Which bars sound otherwise after your answer about the systems of page 2 is not known: '
 
 
-def piece(*systems, played=None):
-    """systems: (page, number on it, {height of a staff: octave}, {file: a word of marks, one letter a bar}); every file has the bars it is not told for silent"""
+def piece(*systems, played=None, who=None, held=None):
+    """systems: (page, number on it, {height of a staff: octave}, {file: a word of marks, one letter a bar}); every file has the bars it is not told for silent.
+    who: {system: what is on its staves}, the files it has where not told; held: {file: {bar: its mark by what sounds inside the bar}}"""
     slots = [f'p{p}.s{k}.b{c}' for p, k, _, marks in systems for c in range(max(map(len, marks.values())))]; names = dict.fromkeys(n for *_, m in systems for n in m)
     files = {n: ' '.join(x for *_, m in systems for x in m.get(n, '.' * max(map(len, m.values())))) for n in names}
-    return dict(slots=slots, staves={f'p{p}.s{k}': [[t, o] for t, o in sts.items()] for p, k, sts, _ in systems}, heard=dict(bars=len(slots), played=played or len(slots), files=files))
+    return dict(slots=slots, staves={f'p{p}.s{k}': [[t, o] for t, o in sts.items()] for p, k, sts, _ in systems}, heard=dict(bars=len(slots), played=played or len(slots), files=files, held=held or {}),
+                systems={f'page {p} system {k + 1}': [0, (who or {}).get((p, k), [['voice', *marks]])] for p, k, _, marks in systems})
 
 
 A, B, C, D = {100: 0}, {200: 0}, {300: 0}, {400: 0}
@@ -28,8 +30,8 @@ def test_after_a_join_the_systems_under_it_are_found_where_they_are_counted_now(
 
 def test_what_the_second_system_had_in_the_same_voice_is_told_as_gone():
     was = piece((1, 0, A, dict(S='abcd')), (1, 1, B, dict(S='efgh')), (1, 2, C, dict(S='ijkl'))); now = piece((1, 0, {**A, **B}, dict(S='abcx')), (1, 1, C, dict(S='ijky')))
-    assert heard.compare(was, now) == ['the piece has 8 bars now, 12 before', 'S: 2 bars sound otherwise: 1 of page 1 system 1, 1 of page 1 system 2',
-                                       'S: what it had in 5 bars is not there any more: 1 of page 1 system 1, 4 of page 1 system 2, as the systems were counted before']
+    assert heard.compare(was, now) == ['the piece has 8 bars now, 12 before', 'S: 1 bar sounds otherwise: 1 of page 1 system 1',
+                                       'S: what it had in 5 bars is not there any more: 1 of page 1 system 1, 4 of page 1 system 2, as the systems were counted before', 'S: 1 bar sounds otherwise elsewhere: 1 of page 1 system 2']
 
 
 def test_a_cut_goes_by_the_same_rule():
@@ -42,9 +44,38 @@ def test_bars_that_have_none_to_be_held_against():
     was = piece((1, 0, A, dict(S='abcd')), (1, 1, B, dict(T='efg'))); now = piece((1, 0, {**A, **B}, dict(S='abc', T='efg')))
     assert heard.compare(was, now) == ['the piece has 3 bars now, 7 before', 'S: what it had in 1 bar is not there any more: 1 of page 1 system 1, as the systems were counted before']
     was, now = piece((1, 0, A, dict(S='abcd'))), piece((1, 0, A, dict(S='abc'))); assert heard.compare(was, now)[1:] == ['S: what it had in 1 bar is not there any more: 1 of page 1 system 1, as the systems were counted before']
-    assert heard.compare(now, was)[1:] == ['S: 1 bar sounds otherwise: 1 of page 1 system 1']
+    assert heard.compare(now, was)[1:] == ['S: 1 bar sounds otherwise elsewhere: 1 of page 1 system 1']
     was, now = piece((1, 0, A, dict(S='ab'))), piece((1, 0, A, dict(T='ab')))                    # a file that was not there, and one that is not there now
-    assert heard.compare(was, now) == ['T: 2 bars sound otherwise: 2 of page 1 system 1', 'S: 2 bars sound otherwise: 2 of page 1 system 1']
+    assert heard.compare(was, now) == [
+        'T: 2 bars sound otherwise in 1 other system (page 1): it is taken from staff 1 (T) there now, and was from no staff before', 'S: 2 bars sound otherwise in 1 other system (page 1): it is taken from no staff there now, and was from staff 1 (S) before']
+
+
+def test_a_voice_taken_from_another_staff_in_other_systems_is_one_line():
+    both, one, up = [['voice', 'T', 'B']], [['voice', 'B']], [['voice', 'S'], ['voice', 'S', ['3', '0', 'voice', 'B']]]; other = lambda x: [(p, k, {100 * k + 700: 0}, dict(B=x)) for p, k in ((1, 2), (2, 0), (3, 0), (5, 0))]
+    top = (1, 0, A, dict(B='ab')), (1, 1, B, dict(B='cd')); was = piece(*top, *other('efg'), who={(p, k): both for p, k in ((1, 2), (2, 0), (3, 0), (5, 0))})
+    now = piece((1, 0, {**A, **B}, dict(B='xb')), *[(p, k - (p == 1), sts, m) for p, k, sts, m in other('efy')], who={(1, 1): one, (2, 0): one, (3, 0): one, (5, 0): up})
+    assert heard.compare(was, now)[1:] == ['B: 1 bar sounds otherwise: 1 of page 1 system 1', 'B: what it had in 3 bars is not there any more: 1 of page 1 system 1, 2 of page 1 system 2, as the systems were counted before',
+                                           'B: 3 bars sound otherwise in 3 other systems (pages 1-3): it is taken from staff 1 (B) there now, and was from staff 1 (T+B) before',
+                                           'B: 1 bar sounds otherwise in 1 other system (page 5): it is taken from staff 2 (S, from some bar on B) there now, and was from staff 1 (T+B) before']
+    assert heard.sung_on([['piano'], ['voice', 'S', [1, '0', 'piano']]], 'piano') == 'staff 1 (piano) and staff 2 (S, from some bar on piano)'
+
+
+def test_a_note_that_goes_on_into_a_system_put_together_is_named_as_the_reason():
+    """over the end of the bar alone, bar by bar up to that system; not where something else is other too, nor where no such system follows"""
+    three = lambda w, x, y, z, last, **k: piece((1, 0, A, dict(S=w + x)), *([(1, 1, B, dict(S='mn')), (1, 2, C, dict(S='op'))] if y == '' else [(1, 1, {**B, **C}, dict(S='mn'))]), (2, 0, A, dict(S=z)), (3, 0, A, dict(S=last)), held=k)
+    was = three('ab', 'c', '', 'qrs', 'tu', S={'1': 'i', '2': 'j', '7': 'k', '8': 'l'}); now = three('aB', 'C', 'x', 'QrS', 'tu', S={'1': 'i', '2': 'j', '5': 'k', '7': 'v'})
+    assert [x for x in heard.compare(was, now) if 'length' in x or 'elsewhere' in x] == ['S: 3 bars sound otherwise: 2 of page 1 system 1, 1 of page 2 system 1: a note that goes on from there into page 1 system 2, or from that one, has another length now',
+                                                                                         'S: 1 bar sounds otherwise elsewhere: 1 of page 2 system 1']
+    now = three('aB', 'c', 'x', 'qrS', 'tu', S={'1': 'i', '2': 'j', '7': 'l'}); assert [x for x in heard.compare(was, now) if 'length' in x or 'elsewhere' in x] == ['S: 2 bars sound otherwise elsewhere: 1 of page 1 system 1, 1 of page 2 system 1']
+
+
+def test_the_mark_of_what_sounds_inside_the_bar():
+    bars = [dict(L=F(4))] * 3; of = lambda *notes: heard.of_files({'S': notes}, bars, (0, 1, 2), export.tick, export.ticks); (_, a), (_, b) = of((F(2), F(4), 60)), of((F(2), F(7), 60))
+    assert set(a['S']) == {'0', '1'} and set(b['S']) == {'0', '1', '2'} and a['S']['0'] == b['S']['0'] and a['S']['1'] != b['S']['1'] and of((F(1), F(5), 60))[1]['S']['1'] == a['S']['1'] and of((F(0), F(4), 60))[1] == {} and of((F(2), F(2), 60))[0]['S'].split()[0] == a['S']['0']
+
+
+def test_the_pages_in_words():
+    assert [heard.pages_of(x) for x in (['p4.s0', 'p4.s1'], ['p1.s0', 'p2.s0', 'p4.s2', 'p12.s0', 'p13.s0'])] == ['page 4', 'pages 1-2, 4, 12-13']
 
 
 def test_a_staff_that_is_taken_at_another_octave_is_named():
@@ -64,12 +95,12 @@ def test_what_is_played_more_often_is_told_where_the_bars_are_as_many():
 
 
 def test_a_system_at_the_same_height_on_another_page_is_another():
-    was, now = (piece((1, 0, A, dict(S='abcd')), (2, 0, A, dict(S=x))) for x in ('efgh', 'abcd')); assert heard.compare(was, now) == ['S: 4 bars sound otherwise: 4 of page 2 system 1']
+    was, now = (piece((1, 0, A, dict(S='abcd')), (2, 0, A, dict(S=x))) for x in ('efgh', 'abcd')); assert heard.compare(was, now) == ['S: 4 bars sound otherwise elsewhere: 4 of page 2 system 1']
 
 
 def test_the_marks_of_a_bar():
     """by the place in the bar, the length and the pitch; of a note that goes on from the bar before too; in a bar that is played twice, of both times"""
-    bars = [dict(L=F(4))] * 3; of = lambda notes, order=(0, 1, 2): heard.of_files({'S': notes}, bars, order, export.tick, export.ticks)['S'].split()
+    bars = [dict(L=F(4))] * 3; of = lambda notes, order=(0, 1, 2): heard.of_files({'S': notes}, bars, order, export.tick, export.ticks)[0]['S'].split()
     a = of([(F(0), F(4), 60), (F(4), F(4), 60)]); assert a[0] == a[1] and a[2] == '.' and len(a) == 3
     for other in [(F(4), F(4), 62)], [(F(4), F(3), 60)], [(F(5), F(3), 60)], [(F(5), F(4), 60)], [(F(4), F(4), 60), (F(4), F(4), 64)]:
         assert of([(F(0), F(4), 60), *other])[1] != a[1]

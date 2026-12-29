@@ -57,7 +57,7 @@ def the_files_are_those_foretold(monkeypatch, request):
             assert there == set(names_of(told))
             assert set(told['heard']['files']) == {*told['lines'], *told['beside'], *told['percussion']}
             said = playing_order.said_order(answers.get('order'), fused['systems'])[0]; b = export.build(fused, json.load(open(os.path.join(work, 'voices.json'))), None, said)[0]
-            assert marks_of(os.path.join(a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out'), 'midi'), told['heard']['files'], b, playing_order.bar_order(b, said)) == told['heard']['files']
+            assert marks_of(os.path.join(a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out'), 'midi'), told['heard']['files'], b, playing_order.bar_order(b, said)) == (told['heard']['files'], told['heard']['held'])
             assert (told['heard']['bars'], told['heard']['played']) == (len(b), len(playing_order.bar_order(b, said)))
         if code:
             raise code

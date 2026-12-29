@@ -176,7 +176,7 @@ def test_the_report_says_every_time_that_an_answer_was_not_used(three, old):
     told = text.split('## What sounds otherwise after your answers about the systems of a page')[1].split('\n## ')[0]; assert [x for x in told.split('\n') if x] == heard.told(heard.kept(root)) and len(heard.told(heard.kept(root))) > 1
 
 
-UNEVEN = 'The staves of one system all have the same bars, so they may not be one system: please look at the page.'
+UNEVEN = 'The staves of one system all have the same bars. So either these are not one system, or the bar lines of one of them were read wrong: please look at the page.'
 
 
 @pytest.fixture

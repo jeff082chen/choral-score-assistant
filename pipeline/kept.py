@@ -155,7 +155,7 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     let = [x for x in clash if was and (x in was.get('passed_over', ()) or right and x in was['stopped'])]
     out += let; clash = [x for x in clash if x not in let]
     yes = right and not (stop or lost or unknown or odd or clash)
-    counted = system_cuts.counted_anew(answers, was) if was and not same else set(); sounds = heard.after(answers, was, dict(slots=slots, staves=now['staves'], heard=now['heard']), unfit)
+    counted = system_cuts.counted_anew(answers, was) if was and not same else set(); sounds = heard.after(answers, was, dict(now, slots=slots), unfit)
     if keep:
         dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd, *clash]), shown=now_there, places=at_place, cuts=sorted(answers.get('cuts') or []), **(dict(joins=sorted(answers['joins'])) if answers.get('joins') else {}), **(dict(sounds=sounds) if sounds else {}),
                          passed_over=sorted(out)), path, ensure_ascii=False, indent=1)
