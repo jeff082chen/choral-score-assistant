@@ -227,9 +227,9 @@ def from_to(old, new):
 
 
 def called(who):
-    """a staff as kept.reading notes it ([role, the voices, the changes inside the system]), as an answer would name it"""
+    """a staff as kept.reading notes it ([role, the voices, a list for each change inside the system]), as an answer would name it"""
     import questions
-    name = lambda role, *voices: questions.now_named(dict(role=role, voices=voices)); more = who[-1] if isinstance(who[-1], list) else []
+    name = lambda role, *voices: questions.now_named(dict(role=role, voices=voices)); more = [x for x in who if isinstance(x, list)]
     here = name(*(x for x in who if not isinstance(x, list))); other = [x for x in dict.fromkeys(name(*c[2:]) for c in more) if x != here]
     return here + (f' (in some bars {", ".join(other)})' if other else '')
 
