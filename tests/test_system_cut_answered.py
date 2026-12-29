@@ -102,7 +102,7 @@ def test_the_systems_on_other_pages_whose_names_changed_and_from_what_to_what():
 
 
 def test_what_a_staff_was_called_and_is_called_now():
-    v = ['voice', 'S']; at = lambda col, *names: ['voice', 'S', [[col, '0', 'voice', *names]]]
+    v = ['voice', 'S']; at = lambda col, *names: ['voice', 'S', [col, '0', 'voice', *names]]
     assert Y.from_to([v, ['keyboard'], ['voice', 'Bar'], ['instrument']], [v, ['voice', 'A'], ['voice', 'B'], ['skip']]) == 'staff 2: piano -> A; staff 3: Bar -> B; staff 4: instrument -> skip'
     assert Y.from_to([v], [at(2, 'S', 'A')]) == 'staff 1: S -> S (in some bars S+A)'
     assert Y.from_to([at(2, 'T')], [at(3, 'T')]) == 'staff 1: S (in some bars T), but the names change at another place in the system'

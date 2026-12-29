@@ -193,3 +193,14 @@ def test_no_number_where_the_answer_counted_the_range_anew_already(drawn, monkey
     counted = lambda f: [dict(s, ncol=3) if (s['page'], s['system']) == (1, 1) else s for s in f]; (drawn.root / 'answers.json').unlink(missing_ok=True); (drawn.root / 'work' / kept.FILE).unlink(missing_ok=True); drawn.read(); look(drawn, go=True)
     spoken(monkeypatch, '13-14'); drawn.step(answer.main, rests + 'T bars 13-14 are spoken'); p = drawn.root / 'work' / 'fused.json'; f = json.loads(p.read_text()); f['systems'] = counted(f['systems']); _ = None
     p.write_text(json.dumps(f)); said = look(drawn, go=True, answered=True)[1]; line, = [x for x in said if x.startswith('- voice T')]; assert says in line and ('are counted' in line) is not rests.startswith('before') and questions.load_answers(drawn.job)['unpitched'] == ('T:15-16' if rests else 'T:13-14')
+
+
+@pytest.mark.parametrize('page', [1, 2])
+@pytest.mark.parametrize('some', ['page 2 system 1 staff 1 bars 10-11 are S Solo', 'page 2 system 1 staff 1 bars 10-11 are S Solo\npage 2 system 1 staff 2 bars 9-10 are A Solo'])
+def test_systems_are_cut_where_a_staff_is_another_voice_in_some_bars(drawn, some, page):  # noqa: F811
+    """what is noted of a staff that changes hands inside a system can be compared, on the page of the answer and on others"""
+    for x in ('answers.json', 'work/' + kept.FILE):
+        (drawn.root / x).unlink(missing_ok=True)
+    drawn.read(); look(drawn, go=True); drawn.step(answer.main, some); drawn.read(); assert look(drawn, go=True, answered=True)[0]
+    r = json.loads((drawn.root / 'work' / kept.FILE).read_text())['reading']['systems']; assert any(isinstance(x, list) for x in r['page 2 system 1'][1][0])
+    drawn.step(answer.main, f'page {page} system 1 is two systems, the first has 1 staves'); drawn.read(); _, said = look(drawn, go=True, answered=True); assert any('After your answer about the systems of page' in x for x in said)

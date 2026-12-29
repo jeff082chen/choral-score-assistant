@@ -14,7 +14,7 @@ def names(work):
     """-> {page: [[what every staff is called] of every system]}"""
     voices, fused = (json.load(open(os.path.join(work, f))) for f in ('voices.json', 'fused.json')); out = collections.defaultdict(list)
     for s, v in zip(fused['systems'], voices['systems']):
-        out[s['page']].append([Y.called([r['role'], *r['voices'], [[c['col'], str(c.get('onset') or 0), c['role'], *c['voices']] for c in r.get('changes') or []]]) for r in v['staves']])
+        out[s['page']].append([Y.called([r['role'], *r['voices'], *([c['col'], str(c.get('onset') or 0), c['role'], *c['voices']] for c in r.get('changes') or [])]) for r in v['staves']])
     return out
 
 
@@ -130,8 +130,8 @@ def test_where_the_files_cannot_be_worked_out_the_run_goes_on_and_says_that_they
 
 def test_how_it_is_said():
     v = lambda *x: ['voice', *x]; files = lambda **k: dict(dict(lines={}, percussion=[], beside=[], groups=[]), **k)
-    a = dict(voices=['S', 'A', 'T'], systems={'page 1 system 1': [4, [v('S'), v('A')]], 'page 1 system 2': [4, [v('S'), v('T', [[1, '0', 'voice', 'A']])]]}, files=files(lines=dict(S=['S-upper', 'S-lower'], A=['A-upper', 'A-lower'], T=[]), beside=['piano']))
-    b = dict(voices=['S', 'A', 'T'], systems={'page 1 system 1': [4, [v('S'), v('S'), v('A'), v('T', [[2, '0', 'voice', 'A']])]]}, files=files(lines=dict(S=[], A=['A-div1', 'A-div2', 'A-div3'], T=['T-upper', 'T-lower']), percussion=['drum']))
+    a = dict(voices=['S', 'A', 'T'], systems={'page 1 system 1': [4, [v('S'), v('A')]], 'page 1 system 2': [4, [v('S'), v('T', [1, '0', 'voice', 'A'])]]}, files=files(lines=dict(S=['S-upper', 'S-lower'], A=['A-upper', 'A-lower'], T=[]), beside=['piano']))
+    b = dict(voices=['S', 'A', 'T'], systems={'page 1 system 1': [4, [v('S'), v('S'), v('A'), v('T', [2, '0', 'voice', 'A'])]]}, files=files(lines=dict(S=[], A=['A-div1', 'A-div2', 'A-div3'], T=['T-upper', 'T-lower']), percussion=['drum']))
     assert Y.told_of_names(a, b, {1}) == ['After your answer about the systems of page 1 these staves are called otherwise (before -> now):',
         '- page 1 system 1: staff 2: A -> S; staff 3 (staff 1 of system 2 before): S -> A; staff 4 (staff 2 of system 2 before): T (in some bars A), but the names change at another place in the system',
         'These voices divide otherwise now; each line has files of its own:', '- S: no longer divided into upper, lower', '- A: divided into div1, div2, div3 now, and into upper, lower before', '- T: divided into upper, lower now',
