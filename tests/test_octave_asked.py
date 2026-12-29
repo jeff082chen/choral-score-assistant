@@ -119,14 +119,14 @@ def test_what_changes_is_told_by_the_number_of_the_system_on_its_page():
     ss = [dict(page=2, system=1), dict(page=2, system=3)]; assert was_is.of_octaves({}, dict(octaves={'p2.s3': {'0': -1, '1': 0}}), ss) == ['page 2 system 2 staff 1, octave: as read -> an octave lower', 'page 2 system 2 staff 2, octave: as read -> as written']
 
 
-def test_two_systems_put_together_take_back_what_was_said_of_the_octave_there():
+def test_two_systems_put_together_keep_what_was_said_of_the_octave_there():
     f, _ = score(); out = dict(octaves={'p1.s1': {'0': -1}, 'p2.s0': {'0': -1}}); tops = {1: [100, 300, 500]}
     import questions as Q; old = Q.staves_joined; Q.staves_joined = lambda *a: 'p1.st0-1'
     try:
         told, _, _ = answer.joined_systems('page 1 systems 1+2 are one system', f, out, tops)
     finally:
         Q.staves_joined = old
-    assert out['octaves'] == {'p2.s0': {'0': -1}} and '1 earlier answers' in told[0]
+    assert out['octaves'] == {'p1.s1': {'0': -1}, 'p2.s0': {'0': -1}} and 'the earlier answer about a place on this page' in told[0]
 
 
 @pytest.mark.parametrize('staff, now, want', [

@@ -47,10 +47,10 @@ def test_between_the_staves_of_a_piano_it_is_done_and_noted():
     assert 'NOTE' not in say('page 2 system 1 is two systems, the first has 3 staves', systems=[s])[1][0]
 
 
-def test_what_was_said_about_the_page_is_taken_back_and_counted():
+def test_what_was_said_about_the_page_stays_and_is_counted():
     was = dict(systems={'p2.s0': 'x', 'p1.s0': 'y'}, lengths={'p2.s0.b1': 3}, counts={'p2.s0': 5}, order=dict(times=[{'from': 'p2.s0.b0', 'to': 'p2.s0.b1', 'times': 3}, {'from': 'p1.s0.b0', 'to': 'p1.s0.b1', 'times': 2}]))
-    out, told, _, _ = say('page 2 system 1 is two systems, the first has 4 staves', was)
-    assert out['systems'] == {'p1.s0': 'y'} and not out['lengths'] and not out['counts'] and len(out['order']['times']) == 1 and '4 earlier answers about places on this page are taken back' in told[0]
+    was['systems'] = {k: dict(staves=['S']) for k in was['systems']}; out, told, _, _ = say('page 2 system 1 is two systems, the first has 4 staves', json.loads(json.dumps(was)))
+    assert out.pop('cuts') and out == was and 'the 4 earlier answers about places on this page go with the staves and bars they were given for' in told[0]
 
 
 # ---- the cut itself (fuse.fuse_page)

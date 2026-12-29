@@ -137,16 +137,12 @@ def staves(n):
     return f'{n} staff' if n == 1 else f'{n} staves'
 
 
-def of_page_gone(out, page):
-    """what was said before about a place on this page counted its systems as they were: it is taken out. -> how many answers"""
-    gone = [(kind, k) for kind in ('systems', *BY_BAR) for k in (out.get(kind) or {}) if k.startswith(f'p{page}.s')]
-    for kind, k in gone:
-        del out[kind][k]
-    for kind, given in (out.get('order') or {}).items():       # the playing order: an entry that names a bar of this page
-        left = [x for x in given if not any(str(v).startswith(f'p{page}.s') for v in x.values())]
-        gone += [(kind, x) for x in given if x not in left]
-        out['order'][kind] = left
-    return len(gone)
+def stay(answers, page):
+    """what the reply says of the answers about places on a page whose systems the user puts together or cuts: they go with their bars (follow); which ones
+    have none any more is known when the page is put together anew, and kept.check names them"""
+    n = sum(any(p.startswith(f'p{page}.s') for p in where) for _, where in entries(answers).values())
+    return f'; the {n} earlier answers about places on this page go with the staves and bars they were given for. Any whose bars are not there after this is listed when the run stops next, and is not used' if n > 1 else (
+        '; the earlier answer about a place on this page goes with the staves and bars it was given for. If they are not there after this, the run says so when it stops next, and it is not used' if n else '')
 
 
 def in_order(shapes):
