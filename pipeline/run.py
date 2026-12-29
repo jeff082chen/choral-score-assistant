@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, as_read, bar_counts, breves, leave_out, places, playing_order, questions, rules, system_cuts  # noqa: E402
+import answer_form, as_read, bar_counts, breves, heard, leave_out, places, playing_order, questions, rules, system_cuts  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -780,9 +780,13 @@ def report(out, text=None):
               'it stays as the rules left it' for x in fused['not_arbitrated']]
     if exp.get('systems_joined_by_hand'):
         L += ['', '## Systems put together by your answer (the page was read as separate systems there)', '']
-        L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' for x in exp['systems_joined_by_hand']]
+        apart = {(s['page'], s['system'] + 1): '. They were ' + system_cuts.apart(s) for s in fused['systems'] if s.get('read_apart')}
+        L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' + apart.get((x['page'], x['system']), '') for x in exp['systems_joined_by_hand']]
     if any(s.get('cut_by_hand') for s in fused['systems']):
         L += ['', '## Systems cut in two by your answer', '', *system_cuts.reported(fused['systems'])]
+    sounds = heard.kept(out)
+    if sounds:
+        L += ['', '## What sounds otherwise after your answers about the systems of a page', *(y for x in heard.told(sounds) for y in ([x] if x.startswith('- ') else ['', x, '']))]
     if answers.get('counts'):
         L += ['', '## Systems whose number of bars you gave', '', *bar_counts.reported(answers['counts'], fused['systems'], exp.get('bar_lengths_to_check') or ())]
     if answers.get('lengths'):

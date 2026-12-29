@@ -89,6 +89,7 @@ def test_all_that_changed_is_listed_and_nothing_else(drawn, lines):  # noqa: F81
     for line in lines:
         drawn.step(answer.main, line); drawn.read(); after, said = now()
         if 'system' in line:
+            said = said[:next((i for i, x in enumerate(said) if x.startswith('After ') and 'sounds otherwise' in x or x.startswith(('Nothing sounds', 'Which bars sound'))), len(said))]        # (what sounds otherwise: test_what_sounds_otherwise.py)
             end = said.index('') if '' in said else 0; assert told(said[:end], known(before, after)) == differences(before, after), said; many += len(told(said[:end]))
         before = after
     assert bool(many) == (lines != [CUT, BACK])         # with the names printed beside the staves that one changes none

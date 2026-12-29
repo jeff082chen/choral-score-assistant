@@ -423,7 +423,7 @@ def joined_systems(said, fused, out, tops):
         else:
             out['joins'] = sorted(set(out.get('joins') or []) | {joins}); more = put_in_with(here, a, b, tops.get(page, []))
         gone = places.of_page_gone(out, page)
-        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer).{more} {system_cuts.NAMES_LATER}'
+        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer).{more}{system_cuts.uneven(a, b, here[a - 1]["ncol"], here[b - 1]["ncol"])} {system_cuts.NAMES_LATER}'
                     + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
         return ' '
     num = r'(?:s(?:ystems?)?\.?\s*)?'

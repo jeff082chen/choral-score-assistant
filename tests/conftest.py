@@ -9,6 +9,25 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
 
 
+def marks_of(midi, files, bars, order):
+    """what heard.of_files makes of the notes that stand in the MIDI files themselves. files: the names"""
+    import heard, mido
+    from export import tick
+    rows = {}
+    for name in files:
+        m = mido.MidiFile(os.path.join(midi, name + '.mid')); assert m.ticks_per_beat == 480 and len(m.tracks) == 2; at, on, rows[name] = 0, {}, []
+        for x in m.tracks[1]:
+            at += x.time
+            if x.type in ('note_on', 'note_off'):
+                p = -x.note if x.channel == 9 else x.note
+                if x.type == 'note_on' and x.velocity:
+                    on[p] = at
+                else:
+                    rows[name].append((on.pop(p), at, p))
+        assert not on
+    return heard.of_files(rows, bars, order, tick, sorted)
+
+
 def names_of(files):
     """the names of the MIDI files that export.files_to_come tells of"""
     tracks = [x for v, lines in files['lines'].items() for x in (v, *lines)]; perc, beside = files['percussion'], files['beside']
@@ -36,6 +55,10 @@ def the_files_are_those_foretold(monkeypatch, request):
             told = export.files_to_come(work, fused, json.load(open(os.path.join(work, 'voices.json'))), answers, a.unpitched)
             there = {f[:-4] for f in os.listdir(os.path.join(a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out'), 'midi'))}
             assert there == set(names_of(told))
+            assert set(told['heard']['files']) == {*told['lines'], *told['beside'], *told['percussion']}
+            said = playing_order.said_order(answers.get('order'), fused['systems'])[0]; b = export.build(fused, json.load(open(os.path.join(work, 'voices.json'))), None, said)[0]
+            assert marks_of(os.path.join(a.out or os.path.join(os.path.dirname(os.path.abspath(a.job)), 'out'), 'midi'), told['heard']['files'], b, playing_order.bar_order(b, said)) == told['heard']['files']
+            assert (told['heard']['bars'], told['heard']['played']) == (len(b), len(playing_order.bar_order(b, said)))
         if code:
             raise code
     monkeypatch.setattr(export, 'main', made)
