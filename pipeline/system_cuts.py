@@ -17,8 +17,8 @@ _SAID = [re.compile(r'(?i)(?<![A-Za-z0-9])p(?:age|\.)?\s*(?P<page>\d+)\s*[,，]?
          re.compile(r'第\s*(?P<page>\d+)\s*頁\s*第?\s*(?P<nth>\d+)\s*(?:個)?系統\s*(?:其實)?\s*是\s*兩\s*個系統\s*[,，;；]?\s*(?:上面(?:的|那個|那一個)?|第一個)\s*有\s*(?P<n>\d+)\s*行(?:譜)?')]
 
 
-def take(said, fused, out, tops):
-    """-> ([understood], [what could not be placed], the answer without them). tops: questions.image_tops"""
+def take(said, fused, out, tops, anew=None):
+    """-> ([understood], [what could not be placed], the answer without them). tops: questions.image_tops; anew: as in answer.joined_systems"""
     told, bad = [], []; systems = fused['systems']
 
     def one(m):
@@ -30,7 +30,7 @@ def take(said, fused, out, tops):
             bad.append(f'{what}: that system has {places.staves(len(sts))}, so the first can have ' + (f'1 to {len(sts) - 1}' if len(sts) > 1 else 'none of them and leave one to the other')); return ' '
         if sts[n]['top'] not in tops.get(page, []):
             bad.append(f'{what}: staff {n + 1} was not found in the picture by itself, so the place cannot be kept'); return ' '
-        places.fits_no_more(out, page, fused); out['cuts'] = sorted({*(out.get('cuts') or []), f'p{page}.st{tops[page].index(sts[n]["top"])}'}); gone = places.of_page_gone(out, page)
+        places.fits_no_more(out, page, fused); out['cuts'] = sorted({*(out.get('cuts') or []), f'p{page}.st{tops[page].index(sts[n]["top"])}'}); gone = places.of_page_gone(out, page); from_here(anew, page, nth)
         told.append(f'page {page}: system {nth} is two systems, the first with {places.staves(n)} and the second with {len(sts) - n}. The systems of the page and the bars after it are counted anew. {NAMES_LATER}'
                     + ('. NOTE: this is between the two staves of a piano as it was read, please check it on the page' if all((x.get('kind') or x.get('role')) == 'keyboard' for x in sts[n - 1:n + 1]) else '')
                     + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
@@ -38,6 +38,49 @@ def take(said, fused, out, tops):
     for pat in _SAID:
         said = pat.sub(one, said)
     return told, bad, said
+
+
+def from_here(anew, page, nth):
+    if anew is not None:
+        anew[page] = min(nth, anew.get(page, nth))
+
+
+_TO = r'\s*(?:-|–|to|到|至)\s*'
+_NO_BAR = r'(?!\d|\.\d|\s*(?:bars?|measures?|beats?|x|times|個?小節|拍|次|個)(?![A-Za-z]))'          # "after bar 20, 16 bars of rest" names one bar
+_NAMED = [re.compile(r'(?i)(?<![A-Za-z])(?:bars?|measures?|mm?\.|repeat)\s*(?P<bars>\d+(?:' + _TO + r'(?:bar\s*)?\d+)?(?:\s*(?:,\s*and\b|,|，|、|\band\b|&|和)\s*\d+' + _NO_BAR + '(?:' + _TO + r'\d+)?)*)'),
+          re.compile(r'第\s*(?P<bars>\d+(?:' + _TO + r'\d+)?(?:\s*(?:,|，|、|和|與|跟)\s*(?:第\s*)?\d+(?:' + _TO + r'\d+)?)*)\s*小節')]
+_SYSTEM = [re.compile(r'(?i)(?<![A-Za-z0-9])p(?:age)?\.?\s*(\d+)[\s,，]*s(?:ystem)?\.?\s*(\d+)'), re.compile(r'第?\s*(\d+)\s*頁[\s,，的]*第?\s*(\d+)\s*個?系統')]
+# kept by the bars at their ends, whatever is between: the rest name each bar for itself
+_BY_ENDS = re.compile(r'(?i)(?<![A-Za-z])(?:repeat|ending|leave\s+out|sings?\b.*\b(?:time|only))(?![A-Za-z])|[奏唱]|結尾|略過|跳過')
+_SENTENCES = re.compile(r'(?<=[\n;；。])|(?<=\.)(?<!\bp\.)(?<!\bs\.)(?<!\bm\.)(?<!\bmm\.)(?=\s)')
+
+
+def later(said, systems, anew):
+    """The sentences of an answer about a bar or a system that is another one with the same answer: of the pages where it puts systems together or
+    cuts one, from there down (anew: {page: the first of them, from 1}). They speak of the systems as they were shown, and the bars there are counted
+    anew, so nothing is laid down for them, and the reply says so where it would say what they do. A sentence that names such a bar beside others is
+    left out whole. -> ([what the reply says], the answer without them)"""
+    if not anew:
+        return [], said
+    import playing_order
+    nth, other, seen = {}, set(), {}
+    for s, row in zip(systems, playing_order.numbers(systems)):
+        n = seen[s['page']] = seen.get(s['page'], 0) + 1
+        if n >= anew.get(s['page'], n + 1):
+            other.update(row); nth[s['page'], n] = row
+    told, out = [], []
+    for x in _SENTENCES.split(said):
+        named = set(); ends = _BY_ENDS.search(x); by_no = playing_order.by_number(x, systems)[0]
+        for m in (m for p in _NAMED for m in p.finditer(by_no)):
+            for a, b in re.findall(r'(\d+)(?:' + _TO + r'(?:bar\s*)?(\d+))?', m['bars']):
+                a, b = int(a), int(b or a); named |= {a, b} if ends else set(range(a, b + 1))
+        pages = {p for (p, n), row in nth.items() if named & set(row)} | {int(p) for r in _SYSTEM for p, n in r.findall(x) if (int(p), int(n)) in nth}
+        if not pages:
+            out.append(x); continue
+        where = ' and '.join(f'page {p} from system {anew[p]} on' for p in sorted(pages))
+        told.append(f'"{" ".join(x.split()).rstrip(";；。")}" is NOT used this time and changes nothing: this answer also puts systems together or apart, so the systems of {where} are counted anew, and their bars too. '
+                    'Look at the new numbers of the bars after the next run, and say it again with them'); out.append('\n')
+    return told, ''.join(out)
 
 
 def of_page(answers, page):

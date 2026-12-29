@@ -145,7 +145,7 @@ Its parts:
 Return JSON "forms": for every part its number and its form.'''.replace('{name}', NAME_HERE)
 
 
-def in_forms(parts, said, qs, systems, voices, out, ask):
+def in_forms(parts, said, qs, systems, voices, out, ask, anew=None):
     """the parts of an answer the settings have no place for, read once more as sentences about the playing order and bars of
     rest and who is on a staff: the model writes them in the forms the user could have written, and those are read as if the user had. A form that is
     not one, or that names a bar or a voice neither the user nor a question named, is not used.
@@ -168,6 +168,9 @@ def in_forms(parts, said, qs, systems, voices, out, ask):
             last = len(there[0]['staves']); return m.group(1) + (str(last) if m.group(4).lower() == 'last' else m.group(4))
         if re.search(r'(?i)最[下底]|\b(?:bottom|lowest|last)\b', said):
             form = re.sub(r'(?i)(page (\d+) system (\d+) staff )(last|\d+)\b', lowest, form)
+        late = system_cuts.later(form, systems, anew or {})[0]
+        if late:          # a bar the user named in words: nothing is laid down for it
+            told += [f'"{p}" -> {t}' for t in late]; continue
         a, bad, rest = playing_order.take_rests(form, systems, trial)
         e, bad5, rest = breves.take(rest, systems, trial)
         b, bad2, rest = playing_order.take(rest, systems, trial); f, bad6, rest = leave_out.take(rest, systems, trial); b, bad2 = e + b + f, bad5 + bad2 + bad6
@@ -395,12 +398,13 @@ def put_in_with(here, a, b, tops):
             + ''.join(f'. System {n} goes in too, though you did not name it: it has no staff that was found in the picture, and it stands next to them. Please check on the page that it belongs there' for n in too) + '.')
 
 
-def joined_systems(said, fused, out, tops):
+def joined_systems(said, fused, out, tops, anew=None):
     """Two systems of a page that are one system (the line that joins their staves was not seen), written out:
         page 5 systems 1+2 are one system       (also p5 s1+2: one system; 第 5 頁第 1、2 系統是同一個系統)
     systems are counted from 1 down the page as the reading shows them now. Kept in answers.json "joins" by the
     staves they hold, as the image detector found them (tops: questions.image_tops; "p5.st0-5": the staves of page 5
     from the first to the sixth are one system), which stay the same when the systems are found otherwise.
+    anew: takes {page: the first of its systems (from 1) that is another one with this answer} (system_cuts.later)
     -> ([understood], [not placed], the answer without them)"""
     told, bad = [], []
 
@@ -422,7 +426,7 @@ def joined_systems(said, fused, out, tops):
             out['cuts'].remove(mine)
         else:
             out['joins'] = sorted(set(out.get('joins') or []) | {joins}); more = put_in_with(here, a, b, tops.get(page, []))
-        gone = places.of_page_gone(out, page)
+        gone = places.of_page_gone(out, page); system_cuts.from_here(anew, page, a)
         told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer).{more} {system_cuts.NAMES_LATER}'
                     + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
         return ' '
@@ -1269,8 +1273,9 @@ def main():
     before = state_of(); was = places.entries(out); earlier = copy.deepcopy(out)
     open_bad, said = without_stand_ins(a.said)
     aside_told, aside_bad, said = set_aside(said, fused, out)
-    join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work))
-    cut_told, cut_bad, said = system_cuts.take(said, fused, out, questions.image_tops(work)); join_told, join_bad = join_told + cut_told, join_bad + cut_bad
+    anew = {}; join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work), anew)
+    cut_told, cut_bad, said = system_cuts.take(said, fused, out, questions.image_tops(work), anew)
+    later, said = system_cuts.later(said, fused['systems'], anew); join_told, join_bad = join_told + cut_told + later, join_bad + cut_bad
     counted, said = bar_counts.take(said)          # laid down last: all else is said by the bars as they are now
     octave_told, octave_bad, said = octaves(said, fused, out)
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
@@ -1329,7 +1334,7 @@ def main():
             ans['unclear'] = [rest.strip()]
         if ans['unclear']:
             try:
-                told, ans['unclear'] = in_forms(ans['unclear'], rest.strip(), qs, fused['systems'], voices, out, lambda prompt, schema: model(prompt, schema, 1000))
+                told, ans['unclear'] = in_forms(ans['unclear'], rest.strip(), qs, fused['systems'], voices, out, lambda prompt, schema: model(prompt, schema, 1000), anew)
                 bar_told += told
             except NotRead as e:          # it read the words once, and could not say these in the forms: what it did make of them is told apart from what was taken as it stands
                 by_model = [f'{v["voice"]}: {v["kind"]}' for v in ans['voices'] if v['kind'] != 'not mentioned' and v['voice'] in known]

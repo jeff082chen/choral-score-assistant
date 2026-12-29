@@ -146,7 +146,7 @@ def test_two_notes_read_apart_at_one_moment(drawn, capsys, what):
     assert sorted(at) == want
 
 
-@pytest.mark.parametrize('line', ['page 1 system 1 has 7 bars', '第 1 頁第 1 系統有 7 小節', 'page 1 system 1 has 7 bars\npage 2 system 2 has 5 bars', 'page 2 system 2 has 5 bars', 'page 1 system 1 has 7 bars\npage 1 systems 1+2 are one system'])
+@pytest.mark.parametrize('line', ['page 1 system 1 has 7 bars', '第 1 頁第 1 系統有 7 小節', 'page 1 system 1 has 7 bars\npage 2 system 2 has 5 bars', 'page 2 system 2 has 5 bars', 'page 2 system 2 has 5 bars\npage 1 systems 1+2 are one system'])
 def test_what_the_reply_says_of_a_number_of_bars_is_what_comes_of_it(drawn, capsys, line):
     (drawn.root / 'answers.json').unlink(missing_ok=True); drawn.read(); fused = lambda: {places.slot(s): s['ncol'] for s in json.loads((drawn.root / 'work' / 'fused.json').read_text())['systems']}
     was = fused(); capsys.readouterr(); drawn.step(answer.main, line); told = capsys.readouterr().out; drawn.read(); now = fused(); at = lambda slot: 'page {} system {}: '.format(slot[1], int(slot[-1]) + 1)
