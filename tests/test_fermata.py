@@ -81,8 +81,8 @@ def test_what_is_said_is_carried_out(text, want):
 
 def test_a_bar_that_was_left_is_held_where_the_user_says_so_and_back():
     s, v = piece([bar([2], a=[2])], [bar([0], a=[0])]); M.alone(s); now = copy.deepcopy(s); out = said('bar 1 beat 3 has a fermata', s, v)[3]
-    M.answered(s, out['fermatas']); assert marks(s) == [[[2]], [[2]]] and M.asked(s, v, out['fermatas']) == []
-    text = '\n'.join(M.reported(s, v, out['fermatas'])); assert '- bar 1 (page 3): beat 3 on all 2 staves (with your answer)' in text and 'not used' not in text
+    M.answered(s, out['fermatas']); assert marks(s) == [[[2]], [[]]] and M.asked(s, v, out['fermatas']) == []          # it was read on the upper staff only
+    text = '\n'.join(M.reported(s, v, out['fermatas'])); assert '- bar 1 (page 3): beat 3 on staff 1 (S) (with your answer)' in text and 'not used' not in text
     told, bad, _, out = said('bar 1 fermatas as read', now, v, out); assert told and not bad and out == {} and M.asked(now, v, None)
     text = '\n'.join(M.reported(now, v, None)); assert 'read by one program only and not used' in text and '- bar 1 (page 3): beat 1 on staff 2 (A); beat 3 on staff 1 (S)' in text and 'slow down at these' not in text
 
@@ -98,7 +98,7 @@ def test_the_answer_goes_by_its_place_like_the_others():
     told = places.told('fermatas p3.s0.b1', [dict(has=False)], ['p3.s0.b1'], 'gone'); assert told == 'the fermatas of a bar, page 3 system 1 bar 2 - gone'
 
 
-@pytest.mark.parametrize('v', [[dict(has=True)], [dict(has=1)], [dict(has=True, onset='x')], [dict(has=False, staves=['S'])], dict(has=False), [dict(has=False, beat=2)]])
+@pytest.mark.parametrize('v', [[dict(has=True)], [dict(has=1)], [dict(has=True, onset='x')], [dict(has=False, staves=['S'])], dict(has=False), [dict(has=False, beat=2)], [dict(has=True, onset='2', note='C')], [dict(has=True, onset='2', note='S')]])
 def test_what_is_in_no_form_is_not_read(v):
     assert not answer_form.FORMS['fermatas'][1]('p3.s0.b1', v)
 
@@ -154,3 +154,113 @@ def test_over_a_rest_of_the_whole_bar_a_fermata_says_no_beat(monkeypatch):
 def test_what_the_user_says_of_a_rest_of_the_whole_bar_stays():
     s, v = piece([bar({2: True})], [whole(False)]); out = said('bar 1 beat 1 A has a fermata', s, v)[3]; M.answered(s, out['fermatas']); assert holds(s) == [('0', 1), ('2', 0)]
     s, v = piece([bar({2: True})], [whole()]); out = said('bar 1 beat 3 has a fermata', s, v)[3]; M.answered(s, out['fermatas']); assert holds(s) == [('2', 0)]
+
+
+def two(low=True, high=False):
+    """a bar whose first quarter note stands beside a rest of the whole bar, as a staff of two voices has it"""
+    rest = lambda f: dict(onset='0', dur='4', rest=True, whole_rest=True, pitches=[], ties=[], fermata=f)
+    return dict(events=[ev(0, high), rest(low)], a=[ev(0, high), rest(low)], h=[ev(0), rest(False)], status='agree', source='audiveris')
+
+
+def on(s):
+    return {(k, i): e['fermata'] for k, st in enumerate(s[0]['staves']) for i, e in enumerate(st['bars'][0]['events']) if e['fermata']}
+
+
+REST = 'the rest of the whole bar'; ONE_OF = 'More than one note or rest begins there.'
+
+
+@pytest.mark.parametrize('left', [True, False])
+@pytest.mark.parametrize('text, want, slow, told', [
+    ('bar 1 beat 1 A has a fermata', {(1, 1): 'said'}, [(0, 4)], ['It is on staff 2 (A): ' + REST + '. The files are slow from beat 1 to the end of the bar.', ONE_OF]),
+    ('bar 1 beat 1 has a fermata', {(1, 1): 'said'}, [(0, 4)], ['It is on staff 2 (A): ' + REST + '.', ONE_OF]),          # not on the first beat S sings
+    ('bar 1 beat 1 S has a fermata', {(0, 0): True}, [(0, 1)], ['It is on staff 1 (S): C4. The files are slow from beat 1 to beat 2']),          # none was read there
+    ('bar 1 beat 1 A C4 has a fermata', {(1, 0): True}, [(0, 1)], ['a fermata of A on C4: ', 'It is on staff 2 (A): C4.']),
+    ('bar 1 beat 1 A rest has a fermata', {(1, 1): 'said'}, [(0, 4)], ['a fermata of A on the rest: ']), ('第 1 小節第 1 拍 A 休止有延長記號', {(1, 1): 'said'}, [(0, 4)], ['a fermata of A on the rest: ']),
+    ('bar 1 beat 1 C4 has a fermata', {(0, 0): True, (1, 0): True}, [(0, 1)], ['It is on staff 1 (S): C4; staff 2 (A): C4.'])])
+def test_a_fermata_goes_back_on_what_it_was_read_on(left, text, want, slow, told):
+    """070: over a rest of the whole bar beside a first note: said to be there, it was put on both, and the files were slow for the first beat only"""
+    s, v = piece([bar()], [two()])
+    if left:
+        assert M.alone(s) == 1 and s[0]['fermatas_left'] == [dict(col=0, staff=1, onset='0', notes=[1])] and not on(s)
+    was = copy.deepcopy(s); reply, bad, rest, out = said(text, s, v); assert not bad and not rest and answer_form.FORMS['fermatas'][1]('p3.s0.b0', out['fermatas']['p3.s0.b0'])
+    M.answered(s, out['fermatas']); assert on(s) == (want if left else {(1, 1): True, **want}) and (M.slow(s[0], 0) == slow or not left)
+    assert not left or all(x in reply[0] for x in told), reply
+    again = copy.deepcopy(was); M.answered(again, out['fermatas']); assert again == s
+    # the next answer goes by the fused system with this one in it: what was read is still known, and taken back all is as before
+    assert M._read(s[0], 0) == M._read(was[0], 0)
+
+
+def test_the_places_are_written_down_only_where_others_begin_there():
+    s, _ = piece([two(high=True)], [bar([0], a=[0])]); M.alone(s); assert s[0]['fermatas_left'] == [dict(col=0, staff=0, onset='0'), dict(col=0, staff=1, onset='0')] and 'fermatas_read' not in s[0]
+
+
+def test_a_closer_name_takes_the_place_of_the_wider_one():
+    s, v = piece([bar()], [two(False)]); out = {}
+    for text, want in [('bar 1 beat 1 has a fermata', [{}]), ('bar 1 beat 1 A has a fermata', [dict(staves=[1], voices=['A'])]), ('bar 1 beat 1 A C4 has a fermata', [dict(staves=[1], voices=['A'], note='C4')]),
+                       ('bar 1 beat 1 S has a fermata', [dict(staves=[1], voices=['A'], note='C4'), dict(staves=[0], voices=['S'])]), ('bar 1 beat 1 A C4 has no fermata', [dict(staves=[0], voices=['S']), dict(has=False, staves=[1], voices=['A'], note='C4')]),
+                       ('bar 1 beat 1 A has a fermata', [dict(staves=[0], voices=['S']), dict(has=False, staves=[1], voices=['A'], note='C4'), dict(staves=[1], voices=['A'])])]:
+        told, bad, *_ = said(text, s, v, out); assert not bad and out['fermatas']['p3.s0.b0'] == [dict(dict(has=True, onset='0'), **x) for x in want], text
+    s, v = piece([bar()], [two(False)]); assert said('bar 1 beat 1 A has a fermata; bar 1 beat 1 A rest has no fermata', s, v)[3]['fermatas']['p3.s0.b0'][0]['has'] is False
+
+
+@pytest.mark.parametrize('text, why', [('bar 1 beat 1 A E4 has a fermata', 'E4 is not among what begins on the staff of A on beat 1: C4, ' + REST), ('bar 1 beat 2 rest has a fermata', 'rest is not among what begins on beat 2: C4'),
+                                       ('bar 1 beat 1 A C has a fermata', 'please say the octave of C too'), ('bar 1 A C4 has no fermata', 'please say on which beat C4 begins'), ('bar 1 beat 1 T C4 has a fermata', 'no staff holds T there')])
+def test_a_note_that_is_not_there_is_told(text, why):
+    s, v = piece([bar()], [two(False)]); told, bad, rest, out = said(text, s, v); assert not told and not rest and out == {} and why in bad[0], bad
+
+
+def test_a_voice_goes_before_a_note_of_the_same_name():
+    s, v = piece([bar()], [two(False)]); v['systems'][0]['staves'][0]['voices'] = ['A1']; assert said('bar 1 beat 1 A1 has a fermata', s, v)[3]['fermatas']['p3.s0.b0'] == [dict(has=True, onset='0', staves=[0], voices=['A1'])]
+
+
+def test_the_reply_says_where_the_files_are_slow_and_when_nothing_changes():
+    s, v = piece([bar([2], h=[2])], [whole(False)]); told = said('bar 1 beat 3 has a fermata', s, v)[0][0]; assert 'It is on staff 1 (S): C4. The files are slow from beat 3 to beat 4. That is how it was read, so nothing changes' in told and ONE_OF not in told
+    told = said('bar 1 beat 1 A has a fermata', s, v)[0][0]; assert 'It is on staff 2 (A): the rest of the whole bar. The files are slow from beat 1 to beat 4' in told and 'nothing changes' not in told          # the shorter note ends it for all, as in the files
+    s, v = piece([bar(), bar()], [bar(), bar()]); told, = said('bars 1-2 beat 4 S has a fermata', s, v)[0]; assert told.count('It is on staff 1 (S): C4. The files are slow from beat 4 to the end of the bar') == 2 and 'Bar 1: ' in told and 'Bar 2: ' in told
+    told = said('bar 1 beat 4 S has a fermata; bar 1 beat 2 S has a fermata', s, v)[0]; assert all('slow from beat 2 to beat 3 and from beat 4 to the end of the bar' in x for x in told)
+
+
+@pytest.mark.parametrize('text, want', [
+    ('bar 1 beat 1 has a fermata; bar 1 beat 1 S has no fermata', {(1, 0): True, (1, 1): 'said'}),          # the others keep theirs
+    ('bar 1 beat 1 has no fermata; bar 1 beat 1 S has a fermata', {(0, 0): True}),                          # and what was taken away stays away
+    ('bar 1 beat 1 A C4 has a fermata; bar 1 beat 1 A rest has a fermata', {(1, 0): True, (1, 1): 'said'}),
+    ('bar 1 beat 1 A C4 has a fermata; bar 1 beat 1 A has no fermata', {})])
+def test_two_answers_about_one_moment(text, want):
+    s, v = piece([bar([0], h=[0])], [two(high=True)]) if 'no fermata; ' in text else piece([bar()], [two(False)]); out = {}
+    for x in text.split('; '):
+        assert not said(x, s, v, out)[1]
+    M.answered(s, out['fermatas']); assert on(s) == want
+
+
+def test_what_has_no_fermata_is_left_as_it_is():
+    s, v = piece([bar()]); del s[0]['staves'][0]['bars'][0]['events'][1]['fermata']; was = copy.deepcopy(s[0]['staves'][0]['bars'][0]['events']); M.answered(s, said('bar 1 beat 3 has a fermata', s, v)[3]['fermatas'])
+    now = s[0]['staves'][0]['bars'][0]['events']; assert now[:2] + now[3:] == was[:2] + was[3:] and now[2]['fermata'] is True
+
+
+def test_a_note_that_was_named_is_told_as_it_was_named():
+    s, v = piece([bar()], [two(False)]); reply, *_, out = said('bar 1 beat 1 A C4 has a fermata', s, v); assert ONE_OF not in reply[0]
+    assert M.changed({}, out, s) == ['bar 1, fermatas: as read -> a fermata of A on beat 1 (C4)']
+    s[0]['staves'][1]['bars'][0]['events'][0]['pitches'] = [['D', 0, 4]]; assert 'your answer names beat 1, and no C4 begins there now' in '\n'.join(M.reported(s, v, out['fermatas']))          # read otherwise now
+    assert 'no staff holds B there' in said('bar 1 beat 1 B has a fermata', s, v)[1][0]          # a voice, not a note without its octave
+
+
+def test_the_files_are_slow_where_the_reply_says(tmp_path):
+    """the same rule as in export.py: the end of a shorter note ends it for all"""
+    s, v = piece([bar({2: True})], [whole('said')]); assert M.slow(s[0], 0) == [(0, 3)]
+    s, v = piece([bar({1: True, 2: True})]); assert M.slow(s[0], 0) == [(1, 3)]
+
+
+def test_nothing_changes_is_said_only_where_nothing_does():
+    same = 'nothing changes'; s, v = piece([bar({2: True})], [bar()]); assert same in said('bar 1 beat 3 has a fermata', s, v)[0][0] and same not in said('bar 1 beat 3 A has a fermata', s, v)[0][0]          # one more in the score file
+    s, v = piece([bar({2: True})], [whole()]); assert same not in said('bar 1 beat 1 A has a fermata', s, v)[0][0]          # held from the first beat now
+
+
+def test_a_note_named_without_its_voice_is_the_one_it_was_read_on():
+    s, v = piece([bar()], [bar([0], a=[0])]); M.alone(s); M.answered(s, said('bar 1 beat 1 C4 has a fermata', s, v)[3]['fermatas']); assert on(s) == {(1, 0): True}
+
+
+def test_no_fermata_takes_away_what_was_put_beside_the_one_that_was_read():
+    s, v = piece([bar()], [two()]); M.alone(s); out = {}
+    for x in ('bar 1 beat 1 A C4 has a fermata', 'bar 1 beat 1 A has no fermata'):
+        said(x, s, v, out)
+    M.answered(s, out['fermatas']); assert on(s) == {}

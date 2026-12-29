@@ -47,7 +47,7 @@ _change = _made({'staff': _whole(), 'from': _text(r'b\d+' + _ONSET), 'voices': _
 _edit = lambda v: _edit_of(v) and (v['op'] != 'len' or 'dur' in v) and (v['op'] != 'lengths' or bool(v.get('durs')) and len(v['durs']) == len(v.get('from') or []))
 _edit_of = lambda v: _made(dict(staff=_whole(), op=lambda x: x in ('add', 'set', 'drop', 'insert', 'tie', 'untie', 'len', 'lengths')), dict(durs=_list(_text(r'\d+(?:/[1-9]\d*)?')), **{'from': _list(_text(r'\d+(?:/[1-9]\d*)?'))}, pitches=_list(_pitch), voice=_who, of=_pitch, dur=_text(r'\d+(?:/[1-9]\d*)?')))(v)
 
-_fermata = lambda v: _made(dict(has=lambda x: isinstance(x, bool)), dict(onset=_text(r'\d+(?:/[1-9]\d*)?'), staves=_list(_whole()), voices=_list(_who)))(v) and (not v['has'] or 'onset' in v)
+_fermata = lambda v: _made(dict(has=lambda x: isinstance(x, bool)), dict(onset=_text(r'\d+(?:/[1-9]\d*)?'), staves=_list(_whole()), voices=_list(_who), note=_text(r'rest|[A-G](?:#{1,2}|b{1,2})?\d')))(v) and (not v['has'] or 'onset' in v)
 
 
 def _length(v):
@@ -74,7 +74,7 @@ FORMS = {
     'octaves': (dict, lambda k, v: _text(_SYSTEM)(k) and isinstance(v, dict) and all(_text(r'\d+')(n) and d in (-1, 0) and not isinstance(d, bool) for n, d in v.items()),
                 '"p3.s1": {"0": -1}, the staves of a system counted from 0: -1 an octave lower, 0 as written'),
     'lengths': (dict, lambda k, v: _text(_BAR)(k) and _length(v), '"p3.s1.b2": 8 or "5/2", quarter notes, from 1/2 to 16'),
-    'fermatas': (dict, lambda k, v: _text(_BAR)(k) and _list(_fermata)(v), '"p3.s1.b2": [{"has": false}, {"has": true, "onset": "2", "staves": [0], "voices": ["S"]}], the moment in quarter notes from the start of the bar'),
+    'fermatas': (dict, lambda k, v: _text(_BAR)(k) and _list(_fermata)(v), '"p3.s1.b2": [{"has": false}, {"has": true, "onset": "2", "staves": [0], "voices": ["S"]}], the moment in quarter notes from the start of the bar; "note": "C4" or "rest", one of what begins there'),
     'counts': (dict, lambda k, v: _text(_SYSTEM)(k) and _whole(1)(v) and v <= 40, '"p3.s1": 5, the bars of a system'),
     'voices': (dict, lambda k, v: _made(dict(kind=lambda x: x in KINDS), dict(group=_any_text, bars=_text(f'(?:{_RANGES})?'), timbre=_any_text))(v),
                f'"S": {{"kind": one of {", ".join(KINDS)}, "group": "", "bars": "", "timbre": ""}}'),

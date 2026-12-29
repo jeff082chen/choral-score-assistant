@@ -2,17 +2,22 @@
 
 A fermata slows every voice. Where all the fermatas of a bar, on all its staves, were read by Audiveris alone (homr read none at these moments and the image
 shows none by its shape), more of them are other signs than fermatas: such a bar is not held, and is put to the user (rules: fermata-alone, fermata-alone-told).
-fuse.py writes them down in the system: "fermatas_left": [{"col", "staff", "onset"}].
+fuse.py writes them down in the system: "fermatas_left": [{"col", "staff", "onset"}], with "notes": [their places among the notes and rests of the bar on that staff]
+where others begin there that had none.
 
 An answer about a bar is kept by its place in answers.json, what was said of it in this order:
 
   "fermatas": {"p2.s1.b0": [{"has": false}, {"has": true, "onset": "2", "staves": [0], "voices": ["S"]}]}
 
-without "onset": the whole bar; without "staves": every staff. fuse.py carries it out last (rules: fermata-answered)."""
+without "onset": the whole bar; without "staves": every staff; with "note" ("Bb2", "rest") that one alone. fuse.py carries it out last (rules: fermata-answered).
+
+Where a fermata was read at the moment the user names, on the staves they name, it is that one they mean: it goes back on the notes and rests it was read on, and on
+no other that begins there (a sign over a rest of the whole bar is not one over the first beat another voice sings beside it). Where none was read, it goes on all of
+them. What was read in a bar with an answer is kept in the system for this: "fermatas_read": {bar: [[staff, place, value]]}."""
 import re
 from fractions import Fraction as F
 import bars as BAR
-import breves, playing_order, rules
+import breves, note_edits, playing_order, rules
 from note_edits import quarters
 
 
@@ -40,7 +45,9 @@ def alone(systems):
             if any(x for *_, x in have) and all(by == {'audiveris'} for *_, x in have for by in x.values()):
                 n += 1
                 for k, b, x in have:
-                    left += [dict(col=c, staff=k, onset=str(on)) for on in sorted(x)]
+                    for on in sorted(x):
+                        there = [(i, bool(e.get('fermata'))) for i, e in enumerate(BAR.adopted(b)) if F(e['onset']) == on]; have_it = [i for i, it in there if it]
+                        left.append(dict(col=c, staff=k, onset=str(on), **(dict(notes=have_it) if len(have_it) < len(there) else {})))
                     if x:
                         _clear(b)
         if left:
@@ -57,9 +64,50 @@ def holding(s, c):
     return [(k, e) for k, e in at if not (later and whole(e))] if rules.on('fermata-whole-rest') else at
 
 
-def _begins(s, c, on, staves=None):
-    """the staves of a system on which a note or a rest begins at that moment of a bar"""
-    return [k for k, st in enumerate(s['staves']) if (staves is None or k in staves) and any(F(e['onset']) == on for e in BAR.adopted(st['bars'][c]) or [])]
+def _is(e, note):
+    """whether a note or a rest is the one the user names: 'rest', or a pitch with its octave"""
+    return bool(e.get('rest')) if note == 'rest' else [list(p) for p in e.get('pitches') or []].count(note_edits.pitches(note)[0]) > 0
+
+
+def _there(s, c, on, staves=None, note=None):
+    """[(staff, place among the notes and rests of the bar)] of what begins at that moment of a bar"""
+    return [(k, i) for k, st in enumerate(s['staves']) if staves is None or k in staves
+            for i, e in enumerate(BAR.adopted(st['bars'][c]) or []) if F(e['onset']) == on and (not note or _is(e, note))]
+
+
+def _read(s, c):
+    """the fermatas of a bar as they were read: ({(staff, place): value} of those it is held at, {(staff, place)} of those that were left out)"""
+    kept = (s.get('fermatas_read') or {}).get(str(c))
+    held = {(k, i): v for k, i, v in kept} if kept is not None else {(k, i): e['fermata'] for k, st in enumerate(s['staves']) for i, e in enumerate(BAR.adopted(st['bars'][c]) or []) if e.get('fermata')}
+    left = {(x['staff'], i) for x in s.get('fermatas_left') or [] if x['col'] == c for _, i in _there(s, c, F(x['onset']), [x['staff']]) if i in x.get('notes', [i])}
+    return held, left
+
+
+def _meant(s, c, x):
+    """the notes and rests one thing the user said is about: [(staff, place)]"""
+    if 'onset' not in x:
+        return [(k, i) for k, st in enumerate(s['staves']) if k in x.get('staves', [k]) for i, _ in enumerate(BAR.adopted(st['bars'][c]) or [])]
+    at = _there(s, c, F(x['onset']), x.get('staves'), x.get('note'))
+    if not x['has']:
+        return at
+    held, left = _read(s, c); return [z for z in at if z in held or z in left] or at
+
+
+def _with(s, c, given):
+    """{(staff, place): value} of the fermatas a bar has with what the user said of it"""
+    now = dict(_read(s, c)[0])
+    for x in given:
+        for k, i in _meant(s, c, x):
+            if x['has']:
+                now[k, i] = 'said' if BAR.adopted(s['staves'][k]['bars'][c])[i].get('whole_rest') else True
+            else:
+                now.pop((k, i), None)
+    return now
+
+
+def _laid(b, k, now):
+    """the notes and rests of a staff's bar with these fermatas and no others"""
+    return [dict(e, fermata=now[k, i]) if (k, i) in now else dict(e, fermata=False) if e.get('fermata') else e for i, e in enumerate(BAR.adopted(b) or [])]
 
 
 def answered(systems, said):
@@ -67,16 +115,46 @@ def answered(systems, said):
     n = 0
     for s in systems:
         for c in range(s['ncol']):
-            given = (said or {}).get(f'p{s["page"]}.s{s["system"]}.b{c}') or []; n += bool(given)
-            for x in given:
-                on = F(x['onset']) if 'onset' in x else None
-                for k in _begins(s, c, on, x.get('staves')) if x['has'] else x.get('staves', range(len(s['staves']))):
-                    b = s['staves'][k]['bars'][c]
-                    if x['has']:
-                        b['events'] = [dict(e, fermata='said' if e.get('whole_rest') else True) if F(e['onset']) == on else e for e in BAR.adopted(b)]
-                    else:
-                        _clear(b, on)
+            given = (said or {}).get(f'p{s["page"]}.s{s["system"]}.b{c}') or []
+            if given:
+                n += 1; read = _read(s, c)[0]; now = _with(s, c, given)
+                s.setdefault('fermatas_read', {})[str(c)] = [[k, i, v] for (k, i), v in sorted(read.items())]
+                for k in {k for k, _ in (*read, *now)}:
+                    s['staves'][k]['bars'][c]['events'] = _laid(s['staves'][k]['bars'][c], k, now)
     return n
+
+
+def slow(s, c):
+    """[(from, to)] in quarter notes from the start of the bar: where the files are slow in it, as export.py has it (the end of a shorter note ends it for all)"""
+    at = {}
+    for on, dur in sorted({(F(e['onset']), F(e['dur'])) for _, e in holding(s, c)}):
+        at[on] = True; at[on + dur] = False
+    out = []
+    for x, y in zip(sorted(at), sorted(at)[1:]):
+        if at[x]:
+            out = out[:-1] + [(out[-1][0], y)] if out and out[-1][1] == x else out + [(x, y)]
+    return out
+
+
+def _called(e):
+    """a note or a rest, in words"""
+    return 'the rest of the whole bar' if e.get('whole_rest') else f'the rest of {quarters(F(e["dur"]))} quarter note{"s" * (F(e["dur"]) != 1)}' if e.get('rest') else ' and '.join(note_edits.name(p) for p in e['pitches'])
+
+
+def _done(s, c, x, given, who):
+    """for the reply, what one answer marks and where the files are slow with all that is said of the bar: sentences"""
+    before, now = _read(s, c)[0], _with(s, c, given); event = lambda k, i: BAR.adopted(s['staves'][k]['bars'][c])[i]; marked = _meant(s, c, x); by = {}
+    for k, i in marked:
+        by.setdefault(k, []).append(_called(event(k, i)))
+    out = ['It is on ' + '; '.join(f'staff {k + 1} ({who[k]}): {" and ".join(v)}' for k, v in by.items())]
+    of = lambda marks: slow(dict(staves=[dict(bars={c: dict(st['bars'][c], events=_laid(st['bars'][c], k, marks))}) for k, st in enumerate(s['staves'])]), c); spans = of(now)
+    end = lambda y: 'the end of the bar' if y >= F(s['lengths'][c]) else f'beat {quarters(y + 1)}'
+    out.append('The files are slow from ' + ' and from '.join(f'beat {quarters(a + 1)} to {end(b)}' for a, b in spans))
+    if set(now) == set(before) and spans == of(before):
+        out.append('That is how it was read, so nothing changes')
+    if len(_there(s, c, F(x['onset']), x.get('staves'))) > 1 and not x.get('note'):
+        out.append('More than one note or rest begins there. To name one of them, say its voice, its note, or both before "has a fermata", as in "S has a fermata", "C4 has a fermata", "S rest has a fermata"')
+    return '. '.join(out)
 
 
 def _rows(systems, voices):
@@ -127,7 +205,7 @@ def asked(systems, voices, said):
 
 _BARS = r'(?:(?i:bars?)\s+' + breves._LIST + r'|第\s*' + breves._LIST.replace('?P<bars>', '?P<zh>') + r'\s*小節)'
 _BEAT = r'(?:[\s,，]*(?i:(?:on|at)\s+)?(?i:beat)\s*(?P<beat{0}>\d+(?:\.\d+)?)|[\s,，的]*第\s*(?P<zhbeat{0}>\d+(?:\.\d+)?)\s*拍)?'
-_WHO = r'(?:[\s,，的]*(?P<who>' + playing_order._VOICES + r'))?'
+_WHO = r'(?:[\s,，的]*(?P<who>' + playing_order._VOICES + r'))?(?:[\s,，的]+(?P<note>(?i:the\s+)?(?i:rest)(?![A-Za-z])|休止符?|' + note_edits.PITCH + r'))?'
 _SAID = [re.compile(r'(?<![A-Za-z])' + _BARS + _BEAT.format(1) + _WHO + r'\s*(?:(?i:ha(?:s|ve))\s+(?:(?P<no>(?i:no))\s+|(?i:an?\s+)?)(?i:fermatas?)(?![A-Za-z])|(?P<none>沒有|沒)?有?\s*(?:延長記號|延長符號))' + _BEAT.format(2)),
          re.compile(r'(?<![A-Za-z])' + _BARS + r'\s*(?P<back>(?i:fermatas?\s+as\s+read)(?![A-Za-z])|的?\s*(?:延長記號|延長符號)\s*照讀到的)')]
 
@@ -137,6 +215,7 @@ def take(said):
         bar 12 has no fermata                  (第 12 小節沒有延長記號); bars 12-13, 20 have no fermata
         bar 12 beat 3 has a fermata            (第 12 小節第 3 拍有延長記號); also: bar 12 has a fermata on beat 3
         bar 12 beat 3 S has a fermata          (第 12 小節第 3 拍 S 有延長記號)
+        bar 12 beat 3 S C4 has a fermata       (第 12 小節第 3 拍 S C4 有延長記號): of what begins there, that note alone; also without the voice; "rest" (休止) for a rest
         bar 12 fermatas as read                (第 12 小節的延長記號照讀到的): takes back what was said of the bar
     -> ([what is asked for], the answer without it)"""
     out = []
@@ -146,10 +225,16 @@ def take(said):
         for a, b in re.findall(r'(\d+)(?:\s*(?:-|–|to|到|至)\s*(\d+))?', g['bars'] or g['zh']):
             ns += range(int(a), int(b or a) + 1) if int(b or a) >= int(a) else [0]
         beats = [g[k] for k in ('beat1', 'zhbeat1', 'beat2', 'zhbeat2') if g.get(k)]
-        out.append(dict(text=' '.join(m.group(0).split()), bars=ns, beats=beats, who=g.get('who'), has=None if g.get('back') else not (g.get('no') or g.get('none')))); return ' '
+        out.append(dict(text=' '.join(m.group(0).split()), bars=ns, beats=beats, who=g.get('who'), note=g.get('note'), has=None if g.get('back') else not (g.get('no') or g.get('none')))); return ' '
     for p in reversed(_SAID):
         said = p.sub(one, said)
     return out, said
+
+
+def _within(new, old):
+    """whether a fermata the user places now is one of those an earlier answer placed at that moment, named more closely: it takes the place of that answer"""
+    return (new['has'] and old['has'] and new.get('onset') == old.get('onset') and ('staves' not in old or set(new.get('staves') or ()) and set(new['staves']) <= set(old['staves']))
+            and ('note' not in old or old['note'] == new.get('note')))
 
 
 def put(asks, systems, voices, out, name):
@@ -157,7 +242,7 @@ def put(asks, systems, voices, out, name):
     -> ([understood], [what could not be placed])"""
     if not asks:
         return [], []
-    told, bad = [], []; at = _rows(systems, voices); slots = playing_order.slots(systems)
+    told, bad, later = [], [], []; at = _rows(systems, voices); slots = playing_order.slots(systems)
     for x in sorted(asks, key=lambda x: x['has'] is True):          # "none in bar 12" and "one on beat 3 of bar 12": that one alone
         why = None; items = []; what = x['text']
         gone = [n for n in x['bars'] if not 1 <= n <= len(slots)]; rest = [n for n in x['bars'] if n not in gone and n not in at]
@@ -169,20 +254,30 @@ def put(asks, systems, voices, out, name):
             si, c, slot, who = at[n]; s = systems[si]; L = F(s['lengths'][c]); on = F(x['beats'][0]).limit_denominator(48) - 1 if x['beats'] else None; item = dict(has=x['has'])
             here = sorted({F(e['onset']) for st in s['staves'] for e in BAR.adopted(st['bars'][c]) or []}); begin = ', '.join(quarters(y + 1) for y in here) or 'none'
             names = [name(v) for v in re.split(r'\s*(?:\+|,|，|、|&|\band\b|和|與|跟)\s*', x['who'])] if x['who'] else []
-            ks = sorted({k for v in names for k, w in enumerate(who) if v in w.split('+')}); lost = [v for v in names if not any(v in w.split('+') for w in who)]
+            note = 'rest' if x.get('note') and re.search(r'(?i)rest|休止', x['note']) else x.get('note'); holds = lambda v: any(v in w.split('+') for w in who)
+            if x['who'] and not note and re.fullmatch(note_edits.PITCH, x['who']) and re.search(r'\d$', x['who']) and not holds(names[0]):
+                names, note = [], x['who']          # "C4 has a fermata", and no voice of that name
+            note = note if note in (None, 'rest') or note_edits.pitches(note)[0][2] is None else note_edits.name(note_edits.pitches(note)[0])
+            ks = sorted({k for v in names for k, w in enumerate(who) if v in w.split('+')}); lost = [v for v in names if not holds(v)]
             if lost:
                 why = f'bar {n}: no staff holds {", ".join(lost)} there. The staves are, from the top: {", ".join(who)}'
             elif F((out.get('lengths') or {}).get(slot) or L) != L:
                 why = f'bar {n}: this answer gives the bar another length, and what is read in it can be another then. Say the length of the bar first, and the fermata in the next answer'
             elif x['has'] and on is None:
                 why = f'please say on which beat, as "bar {n} has a fermata on beat M". Notes and rests begin there on beat {begin}'
-            elif on is not None and not _begins(s, c, on, ks or None):
+            elif on is not None and not _there(s, c, on, ks or None):
                 why = f'bar {n}: no note or rest{" of " + " and ".join(names) if names else ""} begins on beat {x["beats"][0]}. In this bar they begin on beat {begin}'
+            elif note and note != 'rest' and note_edits.pitches(note)[0][2] is None:
+                why = f'bar {n}: please say the octave of {note} too (C4 is middle C)'
+            elif note and on is None:
+                why = f'bar {n}: please say on which beat {note} begins'
+            elif note and not _there(s, c, on, ks or None, note):
+                why = f'bar {n}: {note} is not among what begins{" on the staff of " + " and ".join(names) if names else ""} on beat {x["beats"][0]}: ' + ', '.join(_called(BAR.adopted(s['staves'][k]['bars'][c])[i]) for k, i in _there(s, c, on, ks or None))
             elif x['has'] is None and slot not in (out.get('fermatas') or {}):
                 why = f'bar {n}: nothing was said of its fermatas before, so there is nothing to take back'
             if why:
                 break
-            item.update({'onset': str(on)} if on is not None else {}, **(dict(staves=ks, voices=names) if names else {})); items.append((n, slot, item))
+            item.update({'onset': str(on)} if on is not None else {}, **(dict(staves=ks, voices=names) if names else {}), **(dict(note=note) if note else {})); items.append((n, slot, item))
         if why:
             bad.append(f'{what}: {why}'); continue
         have = out.setdefault('fermatas', {})
@@ -192,11 +287,16 @@ def put(asks, systems, voices, out, name):
             elif item == dict(has=False):
                 have[slot] = [item]
             else:
-                have[slot] = [y for y in have.get(slot) or [] if {**y, 'has': 0} != {**item, 'has': 0}] + [item]
+                have[slot] = [y for y in have.get(slot) or [] if {**y, 'has': 0} != {**item, 'has': 0} and not _within(item, y)] + [item]
         if not have:
             del out['fermatas']
-        bars = f'bar{"s" * (len(items) > 1)} {breves.listed([n for n, *_ in items])}'; beat = f', beat {x["beats"][0]}' if x['beats'] else ''; of = f' of {" and ".join(names)}' if x['who'] else ''
+        bars = f'bar{"s" * (len(items) > 1)} {breves.listed([n for n, *_ in items])}'; beat = f', beat {x["beats"][0]}' if x['beats'] else ''; of = f' of {" and ".join(names)}' if names else ''; of += f' on {"the rest" if note == "rest" else note}' if note else ''
         told.append(f'{bars}{beat}: ' + ('the fermatas are taken as they were read' if x['has'] is None else f'a fermata{of}: all voices slow down there' if x['has'] else f'no fermata{of}'))
+        if x['has']:
+            later.append((len(told) - 1, items))
+    for i, items in later:          # when all is laid down: what else is said of a bar can change where it is slow
+        said_ = [(n, _done(systems[at[n][0]], at[n][1], item, have_, at[n][3])) for n, slot, item in items for have_ in [(out.get('fermatas') or {}).get(slot) or []]]
+        told[i] += '. ' + ' '.join((f'Bar {n}: ' if len(items) > 1 else '') + t + '.' for n, t in said_)[:-1]
     return told, bad
 
 
@@ -204,7 +304,7 @@ def _words(xs):
     """what was said of a bar, in words"""
     if xs is None:
         return 'as read'
-    one = lambda x: ('a fermata' if x['has'] else 'no fermata') + (f' of {" and ".join(x["voices"])}' if x.get('voices') else '') + (f' on beat {quarters(F(x["onset"]) + 1)}' if 'onset' in x else '')
+    one = lambda x: ('a fermata' if x['has'] else 'no fermata') + (f' of {" and ".join(x["voices"])}' if x.get('voices') else '') + (f' on beat {quarters(F(x["onset"]) + 1)}' if 'onset' in x else '') + (f' ({x["note"]})' if x.get('note') else '')
     return ', '.join(map(one, xs))
 
 
@@ -226,8 +326,8 @@ def reported(systems, voices, said):
             held.append(f'- bar {n} (page {s["page"]}): {_on(here, who)}' + (' (with your answer)' if given else ''))
         elif given:
             out.append(f'- bar {n} (page {s["page"]}): none, by your answer')
-        out += [f'- bar {n} (page {s["page"]}): your answer names beat {quarters(F(x["onset"]) + 1)}, and no note or rest begins there now. It does nothing: please say it again'
-                for x in given or [] if x['has'] and not _begins(s, c, F(x['onset']), x.get('staves'))]
+        out += [f'- bar {n} (page {s["page"]}): your answer names beat {quarters(F(x["onset"]) + 1)}, and no {"note or rest" if not x.get("note") else x["note"]} begins there now. It does nothing: please say it again'
+                for x in given or [] if x['has'] and not _there(s, c, F(x['onset']), x.get('staves'), x.get('note'))]
     left = _left(systems, voices, said)
     L = ['', '## Fermatas', '', 'The files slow down at these. Where one is wrong, "bar N has no fermata" takes it away; where one is missing, "bar N has a fermata on beat M" puts it there.', '', *held] if held else []
     L += ([] if L else ['', '## Fermatas', '']) + ['', *out] if out else []

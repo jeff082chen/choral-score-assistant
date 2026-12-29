@@ -10,8 +10,8 @@ from test_playing_order import line  # noqa: E402
 TOPS = (400, 1000, 1160)
 
 
-def note(onset, dur, x, pitch=67):
-    return dict(onset=str(onset), dur=str(dur), pitches=[pitch], ties=[], rest=False, fermata=False, pos=[x, 0], whole_rest=False)
+def note(onset, dur, x, pitch=('G', 0, 4)):
+    return dict(onset=str(onset), dur=str(dur), pitches=[list(pitch)], ties=[], rest=False, fermata=False, pos=[x, 0], whole_rest=False)
 
 
 def bar(x, *durs):

@@ -39,7 +39,7 @@ SHOWN = {
     'before bar 20 rest 16 bars': ('', 'before bar 10 rest 16 bars'), 'after bar 20 rest 16 bars': ('', 'after bar 16 rest 16 bars'), 'bar 20 is 16 bars of rest': ('', 'bar 10 is 16 bars of rest'),
     'page 3 system 2 has 5 bars': ('', 'page 2 system 2 has 5 bars'), 'page 3 system 2 has as many bars as read': ('page 2 system 2 has 5 bars', 'page 2 system 2 has as many bars as read'),
     'bar 12 has no fermata': ('bar 12 beat 3 has a fermata', 'bar 12 has no fermata'), 'bars 12-13, 20 have no fermata': ('bar 12 beat 3 has a fermata', 'bars 11-12, 15 have no fermata'), 'bar 12 has a fermata on beat 3': ('', 'bar 12 has a fermata on beat 3'),
-    'bar 12 beat 3 has a fermata': ('', 'bar 12 beat 3 has a fermata'), 'bar 12 beat 3 has no fermata': ('bar 12 beat 3 has a fermata', 'bar 12 beat 3 has no fermata'), 'bar 12 beat 3 S has a fermata': ('', 'bar 12 beat 3 S has a fermata'),
+    'bar 12 beat 3 has a fermata': ('', 'bar 12 beat 3 has a fermata'), 'bar 12 beat 3 has no fermata': ('bar 12 beat 3 has a fermata', 'bar 12 beat 3 has no fermata'), 'bar 12 beat 3 S has a fermata': ('', 'bar 12 beat 3 S has a fermata'), 'bar 12 beat 3 S C4 has a fermata': ('', 'bar 12 beat 3 T D3 has a fermata'),
     'bar 12 fermatas as read': ('bar 12 beat 3 has a fermata', 'bar 12 fermatas as read'),
     'tempo half = 60': ('', 'tempo half = 60'), 'page 2 system 3 bar 1': ('', 'leave out page 2 system 2 bar 1'),
     # in the instructions only (docs/usage)
@@ -48,7 +48,7 @@ SHOWN = {
     'bars 14-16 from note 2 are T+B': ('', 'page 2 system 2 staff 2 bars 14-16 from note 2 are T+B'), 'bar 12 note 3 A set G4 E4': ('', 'bar 12 note 3 T set G4 E4'), 'bar 12 swap A': ('', 'bar 3 swap S'), 'bars 12-13, 20 are 8 beats long': ('', 'bars 12-13, 15 are 8 beats long'),
     'repeat 1-45 x2': ('', 'repeat 1-6 x2'), 'leave out bars 6-7 and 27-28': ('', 'leave out bars 6-7 and 10-11'), 'tempo 72': ('', 'tempo 72')}
 CHINESE = {
-    '第 12 小節沒有延長記號': ('bar 12 beat 3 has a fermata', '第 12 小節沒有延長記號'), '第 12 小節第 3 拍有延長記號': ('', '第 12 小節第 3 拍有延長記號'), '第 12 小節第 3 拍 S 有延長記號': ('', '第 12 小節第 3 拍 S 有延長記號'),
+    '第 12 小節沒有延長記號': ('bar 12 beat 3 has a fermata', '第 12 小節沒有延長記號'), '第 12 小節第 3 拍有延長記號': ('', '第 12 小節第 3 拍有延長記號'), '第 12 小節第 3 拍 S 有延長記號': ('', '第 12 小節第 3 拍 S 有延長記號'), '第 12 小節第 3 拍 S C4 有延長記號': ('', '第 12 小節第 3 拍 T D3 有延長記號'),
     '第 12 小節第 3 拍沒有延長記號': ('bar 12 beat 3 has a fermata', '第 12 小節第 3 拍沒有延長記號'), '第 12 小節的延長記號照讀到的': ('bar 12 beat 3 has a fermata', '第 12 小節的延長記號照讀到的'),
     '第 12 小節第 3 個音 A 接連結線': (SAME, '第 12 小節第 3 個音 T 接連結線'), '第 12 小節第 3 個音 A 拿掉連結線': (SAME + '\nbar 12 note 3 T tie', '第 12 小節第 3 個音 T 拿掉連結線'),
     '第 12 小節第 3 個音 A 長度附點四分': ('bar 12 note 4 T drop', '第 12 小節第 3 個音 T 長度附點四分'), '第 12 小節 A 各音長度 1.5 0.5 1 1': ('', '第 12 小節 T 各音長度 1.5 0.5 1 1'),

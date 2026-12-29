@@ -304,7 +304,8 @@ register('fermata-alone-told',
          'the bars fermata-alone does not hold are pointed out with their staves and beats, and how to say that a fermata is printed there. Which of them are printed is not known, so no line to copy is given',
          thresholds=[], reads=['adopted'], evidence=['answers', 'voices'], makes='prompt', follows=['fermata-alone'], informs=True)
 register('fermata-answered',
-         'a bar has the fermatas the user says it has, or none: on the notes and rests that begin on the beat named, of all staves or of the voices named',
+         'a bar has the fermatas the user says it has, or none: on the notes and rests that begin on the beat named, of all staves or of the voices named, or on the one note named. '
+         'Where a fermata was read at that moment on these staves, it goes back on what it was read on, and on nothing else that begins there',
          thresholds=[], reads=['adopted'], evidence=['answers'], makes='mark', follows=['fermata-alone'])
 register('fermata-whole-rest',
          'over a rest of the whole bar a fermata is printed in the middle of the bar and says no beat: where another staff has a fermata later in the bar, the bar is held from the first of those on, not from its beginning. '

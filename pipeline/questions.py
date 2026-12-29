@@ -820,7 +820,8 @@ A fermata slows all voices down, whichever staff it is printed on.
 - `bar 12 has no fermata`: nothing is slowed down in that bar. `bars 12-13, 20 have no fermata`: several bars.
 - `bar 12 has a fermata on beat 3`: or `bar 12 beat 3 has a fermata`. A beat is a quarter note, the first is 1, and a note or a rest must begin there.
 - `bar 12 beat 3 has no fermata`: that one alone is taken away.
-- `bar 12 beat 3 S has a fermata`: only the note of S is marked in the score file; the voices still slow down together.
+- `bar 12 beat 3 S has a fermata`: only what is on the staff of S is marked in the score file; the voices still slow down together.
+- `bar 12 beat 3 S C4 has a fermata`: of the notes and rests that begin there, this one alone. For a rest write "rest" in place of C4.
 - `bar 12 fermatas as read`: takes back what you said of that bar.
 
 ### An 8 under a treble clef
