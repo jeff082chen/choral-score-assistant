@@ -514,6 +514,8 @@ def main():
         print('\n'.join(told))
         print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '
               f'Answer in your own words with --answer "..." (or edit {apath}), then run the same command with --go.')
+        if made_before(a.out):
+            print(made_before(a.out))
         sys.exit(WAITING)
     if told:          # nothing to wait for, but it is not said again
         print('\n'.join(told))
@@ -592,6 +594,13 @@ def order_stopped(x):
     return (f'the playing order was not worked out to its end: it goes round in a circle and was stopped at bar {x["bar"]} (page {x["page"]}). '
             'The files hold the bars up to there, the circle several times over. Say in your answer in which order the bars are played, '
             'or take back what you said about it ("after bar N no jump", "repeat A-B x2")')
+
+
+def made_before(out):
+    """at a stop: that the music files in out/ are of an earlier run, where there are any; None on a first run"""
+    d = os.path.join(out, 'out', 'midi')
+    if os.path.isdir(d) and any(f.endswith('.mid') for f in os.listdir(d)):
+        return f'The music files and report.md in {os.path.join(out, "out")} are of an earlier run: an answer given since then is not in them. The run with --go makes them anew.'
 
 
 def report_not_yet(out, why=None):
