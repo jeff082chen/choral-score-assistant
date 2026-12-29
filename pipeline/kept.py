@@ -10,7 +10,7 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
   answers   a digest of answers.json without "confirmed": where the user changed an answer since, the reading may differ by it
   confirmed what answers.json said then; passed: whether the run went on
   slots     every bar by its place, in the order it was counted (playing_order.slots)
-  ranges    the ranges of bars kept by number, each with the places of the bars it was written for; stopped: those the run stopped for
+  ranges    the ranges of bars kept by number, each with the places of the bars it was written for and the systems they were in then (of); stopped: those the run stopped for
   shown     the systems as fuse.py found them (places.py): how many bars, where the staves are, how they were read
   places    every answer kept by its place, with the systems it was given for; passed_over: those not used that the user has let go,
             also the entries of answers.json in no form that is read (answer_form.py) and the systems that contradict themselves (questions.clashes)
@@ -86,10 +86,13 @@ def bars_at(text, slots):
     return [slots[n - 1] if 1 <= n <= len(slots) else None for n in map(int, re.findall(r'\d+', text))]
 
 
-def moved(about, text, at, slots):
-    """in words: the range no longer names the bars it was written for (at: their places; None: not known)"""
+def moved(about, text, at, slots, sure=True):
+    """in words: the range no longer names the bars it was written for (at: their places; None: not known). sure: the systems at those places are the
+    ones they were, and the numbers are not already counted anew by the answer; else no number is given, for it could be a wrong one"""
     if at is None:
         return f'{about}: bars {text}. It is not known by which count of the bars this was written'
+    if not sure:
+        return f'{about}: bars {text}. The bars this was written for are not counted by these numbers any more. Please look at the new numbers of the bars and say it again with them'
     now = [slots.index(x) + 1 if x in slots else None for x in at]
     return f'{about}: bars {text}. ' + ('Some of the bars this was written for are not there now' if None in now else
                                         f'The bars this was written for are counted {", ".join(map(str, now))} now')
@@ -105,19 +108,22 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     # bars of rest of the same answer put in (playing_order.rests_done), as long as the bars read from the pages are the same
     read = lambda at: [x for x in at if not re.search('[<>]', x)]
     list_of = slots if was and answered and read(was['slots']) == read(slots) else was and was['slots']
-    named, stop = {}, {}
+    named, stop = {}, {}; now_there = places.found(os.path.join(out_dir, 'work')) or {}
     for about, text in ranges(answers).items():
         old = (was or {}).get('ranges', {}).get(about)
-        at = None if was is None else old['at'] if old and old['bars'] == text else bars_at(text, list_of)
-        if at != bars_at(text, slots):
+        mine_ = old and old['bars'] == text; at = None if was is None else old['at'] if mine_ else bars_at(text, list_of)
+        of = (old if mine_ and 'of' in old else dict(of=(was or {}).get('shown') or {}))['of']; of = {s: of[s] for s in dict.fromkeys(places.system_of(x) for x in at or [] if x) if s in of}
+        same_there = not of or not places.misfit({}, [x for x in at if x], now_there, of)          # the same name may be another system: one above it was cut, or two were put together
+        if at != bars_at(text, slots) or not same_there:
             if go and was and about in was['stopped'] and was['slots'] == slots:
-                at = bars_at(text, slots)
+                at = bars_at(text, slots); of = {s: now_there[s] for s in dict.fromkeys(places.system_of(x) for x in at if x) if s in now_there}
             else:
-                stop[about] = moved(about, text, at, slots)
-        named[about] = dict(bars=text, at=at)
+                put_in = lambda xs: [x for x in xs if re.search('[<>]', x)]
+                stop[about] = moved(about, text, at, slots, same_there and not (was and answered and not mine_ and put_in(was['slots']) != put_in(slots)))
+        named[about] = dict(bars=text, at=at, of=of)
     # the answers kept by place. One whose place is not the same is not used, also with --go: the run stops once to say so, and --go goes on
     # without it. Where it is not known which systems it was given for it is used where it can be, and the user is asked to look
-    now_there = places.found(os.path.join(out_dir, 'work')) or {}; at_place, lost, unknown, out = {}, {}, {}, []
+    at_place, lost, unknown, out = {}, {}, {}, []
     no_voice = places.no_voice(answers, now['voices'])
     for name, (value, where) in places.entries(answers).items() if now_there else ():
         at = places.given_for(was or {}, name, value, where)

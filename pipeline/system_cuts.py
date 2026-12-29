@@ -31,7 +31,7 @@ def take(said, fused, out, tops, anew=None):
         if sts[n]['top'] not in tops.get(page, []):
             bad.append(f'{what}: staff {n + 1} was not found in the picture by itself, so the place cannot be kept'); return ' '
         places.fits_no_more(out, page, fused); out['cuts'] = sorted({*(out.get('cuts') or []), f'p{page}.st{tops[page].index(sts[n]["top"])}'}); gone = places.of_page_gone(out, page); from_here(anew, page, nth)
-        told.append(f'page {page}: system {nth} is two systems, the first with {places.staves(n)} and the second with {len(sts) - n}. The systems of the page and the bars after it are counted anew. {NAMES_LATER}'
+        told.append(f'page {page}: system {nth} is two systems, the first with {places.staves(n)} and the second with {len(sts) - n}. {NAMES_LATER}'
                     + ('. NOTE: this is between the two staves of a piano as it was read, please check it on the page' if all((x.get('kind') or x.get('role')) == 'keyboard' for x in sts[n - 1:n + 1]) else '')
                     + (f'; {gone} earlier answers about places on this page are taken back, say them again if they still hold' if gone else ''))
         return ' '
@@ -53,6 +53,19 @@ _SYSTEM = [re.compile(r'(?i)(?<![A-Za-z0-9])p(?:age)?\.?\s*(\d+)[\s,，]*s(?:yst
 # kept by the bars at their ends, whatever is between: the rest name each bar for itself
 _BY_ENDS = re.compile(r'(?i)(?<![A-Za-z])(?:repeat|ending|leave\s+out|sings?\b.*\b(?:time|only))(?![A-Za-z])|[奏唱]|結尾|略過|跳過')
 _SENTENCES = re.compile(r'(?<=[\n;；。])|(?<=\.)(?<!\bp\.)(?<!\bs\.)(?<!\bm\.)(?<!\bmm\.)(?=\s)')
+
+
+def not_now(said, anew):
+    """what the reply says of a sentence that is not laid down because systems are put together or apart in the same answer"""
+    where = ' and '.join(f'page {p} from system {n} on' for p, n in sorted(anew.items()))
+    return (f'"{said}" is NOT used this time and changes nothing: this answer also puts systems together or apart, so the systems of {where} are counted anew, and the bars from there on too. '
+            'Look at the new numbers of the bars after the next run, and say it again with them')
+
+
+def by_the_old(anew):
+    """by which numbers the answer was read and the reply speaks, where systems are put together or apart"""
+    import playing_order
+    pages = sorted(anew); return [f'the systems of page{"s" * (len(pages) > 1)} {" and ".join(map(str, pages))} and the bars from there on are counted anew after this. {playing_order.BY_THE_OLD}. The numbers of bars in this reply are the old ones'] if anew else []
 
 
 def later(said, systems, anew):
@@ -77,9 +90,7 @@ def later(said, systems, anew):
         pages = {p for (p, n), row in nth.items() if named & set(row)} | {int(p) for r in _SYSTEM for p, n in r.findall(x) if (int(p), int(n)) in nth}
         if not pages:
             out.append(x); continue
-        where = ' and '.join(f'page {p} from system {anew[p]} on' for p in sorted(pages))
-        told.append(f'"{" ".join(x.split()).rstrip(";；。")}" is NOT used this time and changes nothing: this answer also puts systems together or apart, so the systems of {where} are counted anew, and their bars too. '
-                    'Look at the new numbers of the bars after the next run, and say it again with them'); out.append('\n')
+        told.append(not_now(' '.join(x.split()).rstrip(';；。'), {p: anew[p] for p in pages})); out.append('\n')
     return told, ''.join(out)
 
 

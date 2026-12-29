@@ -1275,7 +1275,7 @@ def main():
     aside_told, aside_bad, said = set_aside(said, fused, out)
     anew = {}; join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work), anew)
     cut_told, cut_bad, said = system_cuts.take(said, fused, out, questions.image_tops(work), anew)
-    later, said = system_cuts.later(said, fused['systems'], anew); join_told, join_bad = join_told + cut_told + later, join_bad + cut_bad
+    later, said = system_cuts.later(said, fused['systems'], anew); join_told, join_bad = join_told + cut_told + system_cuts.by_the_old(anew) + later, join_bad + cut_bad
     counted, said = bar_counts.take(said)          # laid down last: all else is said by the bars as they are now
     octave_told, octave_bad, said = octaves(said, fused, out)
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)
@@ -1355,6 +1355,8 @@ def main():
         print(json.dumps(ans, ensure_ascii=False, indent=1), file=sys.stderr)
     out.setdefault('said', []).append(a.said)
     kinds = out.setdefault('voices', {}); groups = collections.defaultdict(list); unp = []
+    for v in [v for v in ans['voices'] if anew and v.get('bars') and v['kind'] != 'not mentioned' and v['voice'] in known]:        # kept by number, and the new numbers are not known yet: nothing of it is laid down
+        ans['voices'].remove(v); bar_told.append(system_cuts.not_now(f'{v["voice"]}: {v["kind"]}, bars {v["bars"]}', anew))
     for v in ans['voices']:        # what the new answer says is laid over the settings so far, field by field
         if v['voice'] not in known:
             continue
@@ -1422,8 +1424,8 @@ def main():
     count_told, count_bad = bar_counts.lay_down(counted, fused['systems'], out)
     placed += count_told; ans['unclear'] += ['NOT APPLIED: ' + b for b in count_bad]
     changes = was_is.lines(earlier, out, fused['systems'], voices)      # in the bar numbers the answer was given in
-    anew = playing_order.rests_done(fused, out)          # the last thing done: every number above is one of the old count
-    placed += [anew] if anew else []
+    recounted = playing_order.rests_done(fused, out, bool(anew), bool(counted))          # the last thing done: every number above is one of the old count
+    placed += [recounted] if recounted else []
     now = places.entries(out)
     places.given_again(work, [k for k in now if k not in was or now[k][0] != was[k][0]])
     # an answer that changes settings is shown back before the run goes on: only a bare "yes" confirms

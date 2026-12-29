@@ -23,7 +23,7 @@ def say(said, out=None, systems=PIECE, tops=TOPS):
                                   '第 2 頁第 1 系統是兩個系統，上面的有 4 行', '第2頁第1個系統其實是兩個系統，第一個有4行譜'])
 def test_it_is_kept_by_the_staff_the_lower_one_begins_with(said):
     out, told, bad, rest = say(said); assert out == dict(cuts=['p2.st4']) and not bad and not rest
-    assert told[0].startswith('page 2: system 1 is two systems, the first with 4 staves and the second with 4.') and 'counted anew' in told[0]
+    assert told[0].startswith('page 2: system 1 is two systems, the first with 4 staves and the second with 4.') and Y.NAMES_LATER in told[0]
 
 
 @pytest.mark.parametrize('said', ['page 2 system 1 is two systems', 'page 2 system 1 is two systems, the first has N staves', 'page 2 systems 1+2 are one system', 'system 1 is two systems, the first has 4 staves'])

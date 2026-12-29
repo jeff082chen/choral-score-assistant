@@ -1,6 +1,6 @@
 """Bars of rest the user puts in where one sign stands for several bars (playing_order.take_rests, export.put_rests_in):
 what is written, where the bars go, and that every count of bars goes by them."""
-import copy, json, os, sys
+import copy, json, os, re, sys
 from fractions import Fraction as F
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'pipeline'))
@@ -160,7 +160,9 @@ def test_corrections_written_for_a_bar_find_it_behind_a_rest():
 def test_ranges_kept_as_numbers_are_counted_anew():
     f, _ = TWO(); out = dict(rests={}, unpitched='T2:2-6,B', voices=dict(T2=dict(kind='rhythm without pitch', bars='2-6')))
     P.with_rests(f, out); P.take_rests('before bar 5 rest 3 bars', f['systems'], out)
-    assert 'now has 10 bars (before: 7)' in P.rests_done(f, out)
+    kept_ = json.dumps(out); assert P.rests_done(f, out, systems=True) is None and json.dumps(out) == kept_          # how many there are is known when the systems are read again
+    other = json.loads(kept_); told = P.rests_done(copy.deepcopy(f), other, counts=True); assert not re.search(r'\d', told) and P.BY_THE_OLD in told
+    assert 'now has 10 bars (before: 7)' in P.rests_done(f, out) and other == out
     assert out['unpitched'] == 'T2:2-9,B' and out['voices']['T2']['bars'] == '2-9'
     P.take_rests('before bar 8 rest 0 bars', f['systems'], out); P.rests_done(f, out)
     assert out['unpitched'] == 'T2:2-6,B' and P.rests_done(f, out) is None

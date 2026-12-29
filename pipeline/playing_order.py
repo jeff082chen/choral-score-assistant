@@ -102,6 +102,9 @@ def numbers(systems):
     return out
 
 
+BY_THE_OLD = 'All of this answer was read by the numbers as they were; the next one goes by the new list in questions.md'
+
+
 def recount(text, old, new):
     """bar numbers in a text ("9-40") as counted before a change of the rests, as they are counted after it"""
     def one(m):
@@ -349,9 +352,13 @@ def take_rests(said, systems, out):
     return told, bad, said
 
 
-def rests_done(fused, out):
+def rests_done(fused, out, systems=False, counts=False):
     """count the bars anew after an answer about rests: the ranges of bars kept as numbers go with it. -> a line for the
-    user, or None where nothing changed"""
+    user, or None where nothing changed. systems: the same answer puts systems together or apart, counts: it gives a system another number of bars.
+    How many bars there are then is only known when the systems are read again, so it is not said; with systems the ranges stay as they were
+    given, and kept.check stops for them"""
+    if systems:
+        return None
     old = slots(fused['systems']); new = slots(with_rests(fused, out)['systems'])
     if old == new:
         return None
@@ -361,8 +368,7 @@ def rests_done(fused, out):
     if out.get('unpitched'):
         out['unpitched'] = ','.join(v + sep + recount(r, old, new) for v, sep, r in (x.partition(':') for x in out['unpitched'].split(',')))
     first = next((i for i, (a, b) in enumerate(zip(old, new)) if a != b), min(len(old), len(new)))
-    return (f'the bars are counted anew from bar {first + 1} on: the piece now has {len(new)} bars (before: {len(old)}). All of this answer was read by '
-            'the numbers as they were; the next one goes by the new list in questions.md')
+    return ('the bars are counted anew' + ('' if counts else f' from bar {first + 1} on: the piece now has {len(new)} bars (before: {len(old)})') + f'. {BY_THE_OLD}')
 
 
 def rest_places(found, s):
