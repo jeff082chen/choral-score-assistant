@@ -10,7 +10,7 @@ fuse.py cuts there after everything else that puts staves together (cut). The ba
 staves from the start, so names on other pages can change too: the run shows which did, and what they were, and which files come and go (kept.py). To take it back the two are said to be
 one ("page 7 systems 2+3 are one system", answer.joined_systems)."""
 import collections, re
-import places
+import bar_counts, places
 
 CUT = r'p(\d+)\.st(\d+)'
 _SAID = [re.compile(r'(?i)(?<![A-Za-z0-9])p(?:age|\.)?\s*(?P<page>\d+)\s*[,，]?\s*s(?:ystem|\.)?\s*(?P<nth>\d+)\s+(?:is|are)\s+two\s+systems\s*[,，;；:]?\s*(?:and\s+)?the\s+(?:first|upper|top)(?:\s+one)?\s+has\s+(?P<n>\d+)\s+sta(?:ves|ff)(?![A-Za-z])'),
@@ -232,6 +232,35 @@ def called(who):
     name = lambda role, *voices: questions.now_named(dict(role=role, voices=voices)); more = who[-1] if isinstance(who[-1], list) else []
     here = name(*(x for x in who if not isinstance(x, list))); other = [x for x in dict.fromkeys(name(*c[2:]) for c in more) if x != here]
     return here + (f' (in some bars {", ".join(other)})' if other else '')
+
+
+UNEVEN = 'The staves of one system all have the same bars. So either these are not one system, or the bar lines of one of them were read wrong: please look at the page.'
+
+
+def uneven(a, b, x, y):
+    """for the reply to an answer that puts systems a and b of a page together: x and y are the numbers of bars they have as read. '' where they are the same"""
+    return '' if x == y else f' As read here, system {a} has {bar_counts.bars(x)} and system {b} has {bar_counts.bars(y)}. {UNEVEN}'
+
+
+def apart(s):
+    """what is said of a system the user put together from systems that were read with different numbers of bars (fuse.read_apart), or ''"""
+    if not s.get('read_apart'):
+        return ''
+    parts, at, anew = [], 0, []
+    for x in s['read_apart']:
+        k = list(range(at + 1, at + x['staves'] + 1)); at += x['staves']; one = len(k) == 1
+        parts.append((f'staff {k[0]}' if one else f'staves {k[0]}-{k[-1]}') + (f' with {bar_counts.bars(x["bars"])}' if x['bars'] else ' with no bars'))
+        anew += k if x['bars'] != s['ncol'] else []
+    named = lambda ks: ('staff ' if len(ks) == 1 else 'staves ') + ', '.join(map(str, ks)); none = [k for k in anew if s['staves'][k - 1].get('fits_no_bars')]; put = [k for k in anew if k not in none]
+    return (f'read as systems with different numbers of bars ({"; ".join(parts)}), put together as one of {bar_counts.bars(s["ncol"])}.'
+            + (f' The notes of {named(put)} are put into these bars anew.' if put else '')
+            + (f' No notes of {named(none)} are there: they were read in other bars only.' if none else '') + f' {UNEVEN}')
+
+
+def told_of_apart(systems, pages):
+    """what the user is told of the systems on these pages after an answer put them together"""
+    out = [f'- page {s["page"]} system {s["system"] + 1}: {apart(s)}' for s in systems if s['page'] in pages and s.get('read_apart')]
+    return ['Your answer puts together systems that do not have the same number of bars:', *out, ''] if out else []
 
 
 def told_of_names(was, now, pages):

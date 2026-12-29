@@ -28,7 +28,7 @@ An answer kept by its place is held against its system in the same way (places.m
 the system only has another number of bars."""
 import hashlib, json, os, re, sys, traceback
 import bars as BAR
-import answer_form, bar_counts, export, places, playing_order, questions, rules, system_cuts
+import answer_form, bar_counts, export, heard, places, playing_order, questions, rules, system_cuts
 from jsonio import dump_atomic
 
 FILE = 'kept.json'
@@ -58,7 +58,8 @@ def reading(work, pages, answers, unpitched=None, log=True):
     who = lambda r: [r['role'], *(r.get('voices') or []), *([[c['col'], str(c.get('onset') or 0), c['role'], *(c.get('voices') or [])] for c in r.get('changes') or []])]
     systems = {f'page {s["page"]} system {s["system"] + 1}': [s['ncol'], [who(r) for r in v['staves']]] for s, v in zip(fused['systems'], voices['systems'])}
     left = sorted(f'{q["kind"]}: page {q["page"]}' for q in json.load(open(asked)) if not rules.informs(q)) if os.path.exists(asked) else []
-    return dict(pages=pages, voices=list(voices['voices']), systems=systems, open=left, files=files(work, fused, voices, answers, unpitched, log)), playing_order.slots(fused['systems'])
+    made = files(work, fused, voices, answers, unpitched, log); sounds = made.pop('heard', None) if made else None
+    return dict(pages=pages, voices=list(voices['voices']), systems=systems, open=left, files=made, heard=sounds, staves=heard.of_staves(fused['systems'])), playing_order.slots(fused['systems'])
 
 
 def ranges(answers):
@@ -148,7 +149,8 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
         at_place[name] = dict(said=value, at=at)
         out += [name] if why and name not in lost else []
     # what the user said of the systems of a page and the staves found now do not fit: fuse.py left it out
-    for name, text in places.not_fitting(BAR.rules(os.path.join(out_dir, 'work'))).items():
+    unfit = places.not_fitting(BAR.rules(os.path.join(out_dir, 'work')))
+    for name, text in unfit.items():
         if was and was.get('shown') == now_there and (name in was.get('passed_over', ()) or go and name in was['stopped']):
             out.append(name)
         else:
@@ -169,12 +171,15 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     let = [x for x in clash if was and (x in was.get('passed_over', ()) or right and x in was['stopped'])]
     out += let; clash = [x for x in clash if x not in let]
     yes = right and not (stop or lost or unknown or odd or clash)
+    counted = system_cuts.counted_anew(answers, was) if was and not same else set(); sounds = heard.after(answers, was, dict(now, slots=slots), unfit)
     if keep:
-        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd, *clash]), shown=now_there, places=at_place, cuts=sorted(answers.get('cuts') or []), **(dict(joins=sorted(answers['joins'])) if answers.get('joins') else {}),
+        dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd, *clash]), shown=now_there, places=at_place, cuts=sorted(answers.get('cuts') or []), **(dict(joins=sorted(answers['joins'])) if answers.get('joins') else {}), **(dict(sounds=sounds) if sounds else {}),
                          passed_over=sorted(out)), path, ensure_ascii=False, indent=1)
     said = []
     # systems cut in two or put together, or no longer, since the reading was last shown: the staves are named from the start, on other pages too
-    said += system_cuts.told_of_names(was['reading'], now, system_cuts.counted_anew(answers, was)) if was and not same else []
+    said += system_cuts.told_of_names(was['reading'], now, counted) if counted else []
+    said += system_cuts.told_of_apart(BAR.rules(os.path.join(out_dir, 'work'))['systems'], system_cuts.counted_anew(answers, was or {}))
+    said += [*heard.told(sounds), ''] if sounds else []
     if odd:
         said += ['These entries of answers.json are NOT used, because the program does not read them as they are written:'] + [f'- {x}' for x in odd.values()] + [
             *(['"confirmed" does not cover this: the reading above was made without them.'] if confirmed else []),

@@ -3,9 +3,9 @@ the staves found now (fuse.laid_together, places.not_fitting, kept.check), the s
 import collections, json, os, sys
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
-import answer, fuse, kept, questions, voices as V  # noqa: E402
+import answer, fuse, kept, questions, system_cuts, voices as V  # noqa: E402
 from test_forms_take_effect import drawn  # noqa: E402,F401
-from test_layout_rules import staff  # noqa: E402
+from test_layout_rules import X0, X1, staff  # noqa: E402
 
 STS = [staff(100 + 60 * k) for k in range(6)]
 ADDED = staff(310)                                  # between staves 3 and 4 of the image, counted from 0
@@ -148,7 +148,7 @@ def test_a_staff_that_is_no_music_still_ends_what_goes_in():
 
 
 def test_a_cut_taken_back_tells_of_no_added_staves(drawn):
-    f = dict(systems=[dict(page=1, system=k, staves=[dict(top=y, y=y + 20, spacing=10)]) for k, y in enumerate((100, 160, 190))]); out = dict(cuts=['p1.st1'])
+    f = dict(systems=[dict(page=1, ncol=4, system=k, staves=[dict(top=y, y=y + 20, spacing=10)]) for k, y in enumerate((100, 160, 190))]); out = dict(cuts=['p1.st1'])
     told = answer.joined_systems('page 1 systems 1+2 are one system', f, out, {1: [100, 160, 220]})[0]; assert not out.get('cuts') and 'joins' not in out and '(joined by your answer). The names' in told[0]
 
 
@@ -171,4 +171,74 @@ def test_the_report_says_every_time_that_an_answer_was_not_used(three, old):
     for _ in range(2):
         assert look() == (True, []); three.files(); run.report(root); text = (three.root / 'out' / 'report.md').read_text()
         assert text.split('## ANSWERS OF YOURS THAT WERE NOT USED')[1].split('## The run')[0].strip().split('\n')[2:] == [line]          # word for word what was said when it stopped
-    three.step(answer.main, 'page 2 systems 1+2 are one system'); three.read(); look(); three.files(); run.report(root); assert 'NOT USED' not in (three.root / 'out' / 'report.md').read_text()
+    three.step(answer.main, 'page 2 systems 1+2 are one system'); three.read(); look(); three.files(); run.report(root); text = (three.root / 'out' / 'report.md').read_text(); assert 'NOT USED' not in text
+    import heard
+    told = text.split('## What sounds otherwise after your answers about the systems of a page')[1].split('\n## ')[0]; assert [x for x in told.split('\n') if x] == heard.told(heard.kept(root)) and len(heard.told(heard.kept(root))) > 1
+
+
+UNEVEN = 'The staves of one system all have the same bars. So either these are not one system, or the bar lines of one of them were read wrong: please look at the page.'
+
+
+@pytest.fixture
+def uneven(drawn, monkeypatch):
+    """two systems of page 2, four bars in the upper one; the lower one is read with as many bars as bars[0]"""
+    read = fuse.read_homr; bars = [3]; few = lambda evs: [e for e in evs if len({x['bar'] for x in evs if x['bar'] < e['bar']}) < bars[0]]
+
+    def homr(work, p, staves):
+        got = read(work, p, staves)
+        if p == 2:
+            got = {k: dict(x, events=few(got[k - 1 if k == 3 else k]['events'] if k > 1 else x['events'])) if k > 1 else x for k, x in got.items()}
+        return got
+    monkeypatch.setattr(fuse, 'read_homr', homr); (drawn.root / 'answers.json').unlink(missing_ok=True); (drawn.root / 'work' / 'kept.json').unlink(missing_ok=True); drawn.bars = bars; drawn.read(); return drawn
+
+
+def of_page_2(d):
+    return [s for s in json.loads((d.root / 'work' / 'fused.json').read_text())['systems'] if s['page'] == 2]
+
+
+def shown(d, capsys, go=False):
+    """what the run says at the stop after the reading"""
+    return '\n'.join(kept.check(str(d.root), '1-2', questions.load_answers(d.job), go)[1])
+
+
+@pytest.mark.parametrize('said', ['page 2 systems 1+2 are one system', '第 2 頁第 1、2 系統是同一個系統'])
+def test_two_systems_of_different_numbers_of_bars_put_together_are_told(uneven, capsys, said):
+    assert [s['ncol'] for s in of_page_2(uneven)] == [4, 3]; shown(uneven, capsys); capsys.readouterr(); uneven.step(answer.main, said); told = capsys.readouterr().out
+    assert f'(joined by your answer). As read here, system 1 has 4 bars and system 2 has 3 bars. {UNEVEN} The names of the staves' in told, told
+    uneven.read(); one, = of_page_2(uneven); assert one['read_apart'] == [dict(staves=2, bars=4), dict(staves=2, bars=3)] and one['joined_by_hand'] == 2
+    anew = {4: 'staves 3, 4', 3: 'staves 1, 2'}[one['ncol']]
+    line = f'read as systems with different numbers of bars (staves 1-2 with 4 bars; staves 3-4 with 3 bars), put together as one of {one["ncol"]} bars. The notes of {anew} are put into these bars anew. {UNEVEN}'
+    now = shown(uneven, capsys); assert f'- page 2 system 1: {line}' in now, now
+    assert line not in shown(uneven, capsys)                      # said once, as what else the answer changes
+    assert system_cuts.apart(one) == line
+
+
+def test_systems_of_the_same_number_of_bars_are_not(uneven, capsys):
+    uneven.bars[0] = 4; uneven.read(); assert [s['ncol'] for s in of_page_2(uneven)] == [4, 4]; shown(uneven, capsys); capsys.readouterr()
+    uneven.step(answer.main, 'page 2 systems 1+2 are one system'); assert 'As read here, system' not in (told := capsys.readouterr().out) and UNEVEN not in told
+    uneven.read(); one, = of_page_2(uneven); assert 'read_apart' not in one and UNEVEN not in shown(uneven, capsys) and system_cuts.apart(one) == ''
+
+
+def test_a_cut_taken_back_says_it_too(uneven, capsys):
+    """the reply to the answer that puts them together says it whatever made them two; nothing is kept of it, for the system is as it was read"""
+    out = dict(cuts=['p2.st2']); st = lambda y: dict(top=y); f = dict(systems=[dict(page=2, system=0, ncol=4, staves=[st(100), st(180)]), dict(page=2, system=1, ncol=1, staves=[st(500), st(580)])])
+    told, bad, _ = answer.joined_systems('page 2 systems 1+2 are one system', f, out, {2: [100, 180, 500, 580]}); assert not bad and not out.get('cuts') and 'joins' not in out
+    assert f'As read here, system 1 has 4 bars and system 2 has 1 bar. {UNEVEN}' in told[0]
+
+
+def test_a_staff_that_only_audiveris_read_in_other_bars_is_left_without_notes_and_told(uneven, monkeypatch):
+    homr = fuse.read_homr; L = lambda n: [(X0 + (X1 - X0) * k // n, X0 + (X1 - X0) * (k + 1) // n) for k in range(n)]
+    ns = [4, 3, 3, 3]; monkeypatch.setattr(fuse, 'read_homr', lambda w, p, s: {k: x for k, x in homr(w, p, s).items() if p == 1 or k < 1})
+    monkeypatch.setattr(fuse, 'read_audiveris', lambda w, p, s: {} if p == 1 else {k: dict(bars=[[] for _ in range(n)], extents=L(n), repeats=[(0, 0, [])] * n, clef=None, time=[None] * n, kind='single', keys=[0] * n, again=[None] * n, key=0, lengths=[None] * n, system=k // 2, system_key=0, endings=[[]] * n)
+                                                                         for k, n in enumerate(ns)})
+    none = lambda: not any('fits_no_bars' in st for s in of_page_2(uneven) for st in s['staves'])
+    uneven.read(); assert of_page_2(uneven)[0]['ncol'] == 4 and none()          # staff 2 does not fit either, but no answer put it there
+    ns[1] = 4; uneven.read(); assert [s['ncol'] for s in of_page_2(uneven)] == [4, 3] and none()
+    uneven.step(answer.main, 'page 2 systems 1+2 are one system'); uneven.read(); one, = of_page_2(uneven); assert one['ncol'] == 4 and [st.get('fits_no_bars') for st in one['staves']] == [None, None, True, True]
+    two = dict(one, page=3); told = system_cuts.told_of_apart([one, two], {2}); assert len(told) == 3 and told[1].startswith('- page 2 system 1: ') and 'No notes of staves 3, 4 are there' in told[1] and not system_cuts.told_of_apart([one], {1})
+
+
+def test_a_staff_whose_one_reading_does_not_fit_is_told():
+    s = dict(ncol=4, read_apart=[dict(staves=1, bars=4), dict(staves=3, bars=3), dict(staves=1, bars=None)], staves=[{}, {}, dict(fits_no_bars=True), {}, {}])
+    assert system_cuts.apart(s) == ('read as systems with different numbers of bars (staff 1 with 4 bars; staves 2-4 with 3 bars; staff 5 with no bars), put together as one of 4 bars. '
+                                    'The notes of staves 2, 4, 5 are put into these bars anew. No notes of staff 3 are there: they were read in other bars only. ' + UNEVEN)

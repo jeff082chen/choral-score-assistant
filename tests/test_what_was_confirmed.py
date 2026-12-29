@@ -226,6 +226,21 @@ def test_the_run_waits_where_confirmed_has_no_record_and_shows_all_questions(tmp
     assert '8 export' not in run_once(out, monkeypatch, ()) and run_once(out, monkeypatch, ()) == []
 
 
+@pytest.mark.parametrize('there, said', [((), False), (('questions.md',), False), (('midi/',), False), (('midi/all.mid.part',), False), (('midi/all.mid',), True)])
+def test_a_stop_says_that_the_music_files_are_of_an_earlier_run_only_where_there_are_any(tmp_path, monkeypatch, capsys, there, said):
+    """the whole of run.py, its steps played"""
+    ran = lambda cmd, **k: type('R', (), dict(returncode=0, stdout='', stderr=''))
+    for n, more in enumerate(((), ('--answer', 'bar 1 S is C4'))):
+        out = _piece(tmp_path / str(n)); run_once(out, monkeypatch, more); (out / 'out').mkdir(exist_ok=True); (out / 'out' / 'questions.md').write_text('THE PAGE')
+        for f in there:
+            p = out / 'out' / f; (p if f.endswith('/') else p.parent).mkdir(parents=True, exist_ok=True); p.exists() or p.write_text('x')
+        monkeypatch.setattr(run, 'DRY', None); monkeypatch.setattr(run.subprocess, 'run', ran); capsys.readouterr()
+        with pytest.raises(SystemExit) as e:
+            run.main()
+        told = capsys.readouterr().out; assert e.value.code == run.WAITING and 'THE PAGE' in told and 'Waiting for you' in told
+        assert ('are of an earlier run: an answer given since then is not in them' in told) == said
+
+
 def test_an_answer_that_says_yes_lets_the_run_pass_where_confirmed_had_no_record(tmp_path, monkeypatch):
     out = _piece(tmp_path); (out / 'answers.json').write_text(json.dumps(YES))
     run_once(out, monkeypatch, ())

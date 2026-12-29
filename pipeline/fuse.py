@@ -588,6 +588,15 @@ def system_columns(idx, staves, A, H, binimg, made, count=None):
     return ext, own, conflict
 
 
+def read_apart(parts, staves, A, H, binimg):
+    """the systems the user put together to one (parts: the staves of each), as they are read each by itself, where they have not the same number of bars:
+    [dict(staves=how many, bars=how many)], from the top; bars is None where no engine read it. [] where all have the same, which is what one system has"""
+    out = []
+    for part in parts:
+        ext = system_columns(part, staves, A, H, binimg, [])[0]; out.append(dict(staves=len(part), bars=ext and len(ext)))
+    return out if len({x['bars'] for x in out} - {None}) > 1 else []
+
+
 def in_no_bar(events, bars, ext, pos):
     """homr's notes of a staff (the pos-th of its system) that homr_bars could put in no bar, for the system's notes: said,
     not dropped in silence. -> [the sentence] or []"""
@@ -660,6 +669,9 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
             made.append(('cut-answered', 'system', None, 'cut', ('answers', 'image:staves')))
         if by_hand[si] > 1:
             sysrec['joined_by_hand'] = by_hand[si]      # the user said these systems are one (answers.json "joins")
+            parts = merged[first_group[si]:first_group[si] + by_hand[si]]; apart = read_apart(parts, staves, A, H, binimg)
+            if apart and sum(parts, []) == list(idx):       # (not where another answer cuts the system they were put together to)
+                sysrec['read_apart'] = apart             # they have not the same number of bars: said in the reply and in report.md (system_cuts.apart)
         if tuple(idx) in joins:
             sysrec['joined'] = joins[tuple(idx)]          # the sizes of the groups of staves this system was put together from
         if conflict:
@@ -796,6 +808,8 @@ def fuse_page(job_work, page, staves_all, octave_votes, shifts, carry=None, told
                                          spacing=staves[r['staff']]['spacing'],
                                          top=staves[r['staff']]['lines'][0], bottom=staves[r['staff']]['lines'][4],
                                          eight=eight_under_clef(img, staves[r['staff']]) if shifts is None else None))
+            if 'read_apart' in sysrec and r['a'] and not r['h'] and not r['a_bars']:
+                sysrec['staves'][-1]['fits_no_bars'] = True          # its one reading has another number of bars than the system now
             if misread and tuple(r['slot']) in misread:
                 st = sysrec['staves'][-1]; read = st['clef']; st.update(clef=list(TREBLE), clef_h=None, clef_read=read)
                 decisions.note(st, 'clef-other-systems', 'clef', read, st['clef'], ('homr', 'other-systems'))

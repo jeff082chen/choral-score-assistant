@@ -21,7 +21,7 @@ from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
 import readings  # noqa: E402
 from corrections import cut_short  # noqa: E402
-import as_read, fermata, free_repeats, grace_places, leave_out, note_edits, playing_order, rules  # noqa: E402
+import as_read, fermata, free_repeats, grace_places, heard, leave_out, note_edits, playing_order, rules  # noqa: E402
 from playing_order import first_endings  # noqa: E402
 
 STEP = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -1041,6 +1041,15 @@ def one_at_a_time(notes):
     return out
 
 
+def tick(t, tpb=480):
+    return int(round(t * tpb))
+
+
+def ticks(notes, tpb=480):
+    """(start, duration, pitch) in quarters -> (start, end, pitch) in ticks, as they stand in the file"""
+    return one_at_a_time([(tick(s, tpb), tick(s + d, tpb) - 1, p) for s, d, p in notes])
+
+
 def write_midi(path, tracks, tempo_map, total, metre, keys, program=0, tpb=480):
     """tracks: [(name, notes, velocity)], tempo_map: [(time in quarters, bpm)]; metre: [(time in quarters on the
     played timeline, (beats, beat unit))], every change of time signature; keys: [(time in quarters, fifths)], every
@@ -1052,30 +1061,30 @@ def write_midi(path, tracks, tempo_map, total, metre, keys, program=0, tpb=480):
     meta = mido.MidiTrack(); mid.tracks.append(meta)
     last = 0
     for t, kind, x in sorted([(t, 1, bpm) for t, bpm in tempo_map] + [(t, 0, m) for t, m in metre] + [(t, -1, k) for t, k in keys]):
-        tick = int(round(t * tpb))
+        at = tick(t, tpb)
         if kind < 0:        # without it a notation program guesses a key from the notes and spells them by its guess
             name = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'][max(-7, min(7, x)) + 7]
-            meta.append(mido.MetaMessage('key_signature', key=name, time=tick - last))
+            meta.append(mido.MetaMessage('key_signature', key=name, time=at - last))
         elif kind:
-            meta.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(x), time=tick - last))
+            meta.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(x), time=at - last))
         else:
-            meta.append(mido.MetaMessage('time_signature', numerator=x[0], denominator=x[1], time=tick - last))
-        last = tick
+            meta.append(mido.MetaMessage('time_signature', numerator=x[0], denominator=x[1], time=at - last))
+        last = at
     for ch, (name, notes, vel) in enumerate(tracks):
         tr = mido.MidiTrack(); mid.tracks.append(tr)
         ch = (list(range(9)) + list(range(10, 16)))[ch % 15]      # never the percussion channel, however many tracks
         tr.append(mido.MetaMessage('track_name', name=name, time=0))
         tr.append(mido.Message('program_change', channel=ch % 16, program=prog.get(name, prog.get(re.sub(r'-(upper|lower|div\d+)$', '', name), prog.get('', 0))), time=0))
         evs = []
-        for s, e, p in one_at_a_time([(int(round(s * tpb)), int(round((s + d) * tpb)) - 1, p) for s, d, p in notes]):
+        for s, e, p in ticks(notes, tpb):
             evs.append((s, 1, p)); evs.append((e, 0, p))
         last = 0
-        for tick, on, p in sorted(evs, key=lambda e: (e[0], e[1])):
+        for at, on, p in sorted(evs, key=lambda e: (e[0], e[1])):
             # a note without pitch (--unpitched, a percussion staff) sounds as a drum on the percussion channel
             tr.append(mido.Message('note_on' if on else 'note_off', channel=9 if p < 0 else ch % 16,
                                    note=-p if p < 0 else min(127, p),
-                                   velocity=vel if on else 0, time=max(0, tick - last)))
-            last = max(last, tick)
+                                   velocity=vel if on else 0, time=max(0, at - last)))
+            last = max(last, at)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     mid.save(path)
 
@@ -1219,18 +1228,21 @@ def played_beside(accomp, bars, order):
 
 def files_to_come(work, fused, voices, answers, unpitched=None):
     """the files of the piece as it is read now, before any is written -> dict(lines={voice: the names of its lines, none where it does not
-    divide}, percussion=[...], beside=[the staves not sung], groups=[...]); None where the files could not be made (main says why).
+    divide}, percussion=[...], beside=[the staves not sung], groups=[...], heard=dict(bars, played, files=what sounds in each bar of each file made from the staves themselves, held: heard.of_files)); None where the files could not be made (main says why).
     fused: with the bars of rest put in, without the grace notes that the local model adopts later"""
     p = os.path.join(work, 'percussion.json')
     said = playing_order.said_order(answers.get('order'), fused['systems'])[0]; unpitched = unpitched or answers.get('unpitched')
     try:
         bars, per, _, accomp = build(fused, voices, None, said); no_pitch(per, unpitched, len(bars)); order = playing_order.bar_order(bars, said)
         off = playing_order.resting(order, said, list(per))[0]; parts = {v: sung(bars, order, ev, off.get(v, ()))[0] for v, ev in per.items()}
-        voice_of = tracks_of(parts, per, bars, order, sections(list(parts), together(voices))[0], True, off, lines_read(fused, voices, said, unpitched))[1]
+        tracks, voice_of, _ = tracks_of(parts, per, bars, order, sections(list(parts), together(voices))[0], True, off, lines_read(fused, voices, said, unpitched))
         perc = strokes_of(json.load(open(p))['instruments'] if os.path.exists(p) else [], fused, bars, order, answers.get('timbres') or {})
     except SystemExit:
         return None
-    return dict(lines={v: [x for x, of in voice_of.items() if of == v] for v in parts}, percussion=list(perc), beside=list(played_beside(accomp, bars, order)),
+    beside = played_beside(accomp, bars, order)
+    sounds, held = heard.of_files({**{v: tracks[v] for v in parts}, **beside, **perc}, bars, order, tick, ticks)
+    return dict(heard=dict(bars=len(bars), played=len(order), files=sounds, held=held),
+                lines={v: [x for x, of in voice_of.items() if of == v] for v in parts}, percussion=list(perc), beside=list(beside),
                 groups=[f'group_{g}' for g, vs in (answers.get('groups') or {}).items() if any(v in parts for v in vs)])
 
 
@@ -1311,7 +1323,7 @@ def main():
     write_midi(os.path.join(out, 'midi', 'all.mid'), [(x, n, 90) for x, n in leaves], tempo_map, total, metre, keys, prog)
     # The sound is made from one track for every voice, as before: with a track for every line, what a divided voice
     # sings in unison would sound twice, louder than where it divides.
-    heard = {'all': [(v, parts[v], 90) for v in names if v not in section_of]}
+    mixes = {'all': [(v, parts[v], 90) for v in names if v not in section_of]}
     shared = len(leaves) > 15               # more tracks than channels: some share one, and its timbre
     files.append('all')
     for v, notes in tracks.items():
@@ -1343,7 +1355,7 @@ def main():
                    [(x, n, 95) for x, n in leaves] + [(n, x, 70) for n, x in acc.items()], tempo_map, total, metre, keys,
                    {**{n: 0 for n in acc}, **prog})
         files.append('all_with_accompaniment')
-        heard['all_with_accompaniment'] = [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()]
+        mixes['all_with_accompaniment'] = [(v, parts[v], 95) for v in names] + [(n, x, 70) for n, x in acc.items()]
     # the same voices as a score for a notation program: note names, clefs, key and time signatures (notation.py)
     import notation
     notation.write(os.path.join(out, 'score.musicxml'), os.path.basename(os.path.dirname(os.path.abspath(out))) or 'score',
@@ -1368,15 +1380,15 @@ def main():
     if not a.no_audio and not lacks:
         for f in files:
             src = os.path.join(out, 'midi', f + '.mid')
-            if f in heard:
+            if f in mixes:
                 src = os.path.join(out, 'audio', f + '.sound.mid')
-                write_midi(src, heard[f], tempo_map, total, metre, keys, {**{n: 0 for n in acc}, **prog} if f != 'all' else prog)
+                write_midi(src, mixes[f], tempo_map, total, metre, keys, {**{n: 0 for n in acc}, **prog} if f != 'all' else prog)
             why = render(src, os.path.join(out, 'audio', f + '.mp3'), sf)
             if why:
                 failed.append(dict(file=f, why=why))
             else:
                 rendered += 1
-            if f in heard:
+            if f in mixes:
                 os.remove(src)
     by_page = {p: [s for s in fused['systems'] if s['page'] == p] for p in sorted({s['page'] for s in fused['systems']})}
     rep = dict(tracks_share_a_channel=shared, bars=len(bars), bars_played=len(order), repeats=[i for i, b in enumerate(bars) if b['repeat_end']],

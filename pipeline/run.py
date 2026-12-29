@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from jsonio import dump_atomic  # noqa: E402
 import bars as BAR  # noqa: E402
-import answer_form, as_read, bar_counts, breves, fermata, leave_out, places, playing_order, questions, rules, system_cuts  # noqa: E402
+import answer_form, as_read, bar_counts, breves, fermata, heard, leave_out, places, playing_order, questions, rules, system_cuts  # noqa: E402
 
 
 WAITING = 3      # exit code: the reading is shown, the run waits for the user
@@ -514,6 +514,8 @@ def main():
         print('\n'.join(told))
         print(f'Waiting for you: check the reading above ({os.path.join(a.out, "out", "questions.md")}, with pictures). '
               f'Answer in your own words with --answer "..." (or edit {apath}), then run the same command with --go.')
+        if made_before(a.out):
+            print(made_before(a.out))
         sys.exit(WAITING)
     if told:          # nothing to wait for, but it is not said again
         print('\n'.join(told))
@@ -592,6 +594,13 @@ def order_stopped(x):
     return (f'the playing order was not worked out to its end: it goes round in a circle and was stopped at bar {x["bar"]} (page {x["page"]}). '
             'The files hold the bars up to there, the circle several times over. Say in your answer in which order the bars are played, '
             'or take back what you said about it ("after bar N no jump", "repeat A-B x2")')
+
+
+def made_before(out):
+    """at a stop: that the music files in out/ are of an earlier run, where there are any; None on a first run"""
+    d = os.path.join(out, 'out', 'midi')
+    if os.path.isdir(d) and any(f.endswith('.mid') for f in os.listdir(d)):
+        return f'The music files and report.md in {os.path.join(out, "out")} are of an earlier run: an answer given since then is not in them. The run with --go makes them anew.'
 
 
 def report_not_yet(out, why=None):
@@ -771,9 +780,13 @@ def report(out, text=None):
               'it stays as the rules left it' for x in fused['not_arbitrated']]
     if exp.get('systems_joined_by_hand'):
         L += ['', '## Systems put together by your answer (the page was read as separate systems there)', '']
-        L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' for x in exp['systems_joined_by_hand']]
+        apart = {(s['page'], s['system'] + 1): '. They were ' + system_cuts.apart(s) for s in fused['systems'] if s.get('read_apart')}
+        L += [f'- page {x["page"]}, system {x["system"]}: {x["of"]} systems read as one' + apart.get((x['page'], x['system']), '') for x in exp['systems_joined_by_hand']]
     if any(s.get('cut_by_hand') for s in fused['systems']):
         L += ['', '## Systems cut in two by your answer', '', *system_cuts.reported(fused['systems'])]
+    sounds = heard.kept(out)
+    if sounds:
+        L += ['', '## What sounds otherwise after your answers about the systems of a page', *(y for x in heard.told(sounds) for y in ([x] if x.startswith('- ') else ['', x, '']))]
     if answers.get('counts'):
         L += ['', '## Systems whose number of bars you gave', '', *bar_counts.reported(answers['counts'], fused['systems'], exp.get('bar_lengths_to_check') or ())]
     if answers.get('lengths'):
