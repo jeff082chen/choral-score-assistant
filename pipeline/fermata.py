@@ -141,7 +141,13 @@ def _called(e):
     return 'the rest of the whole bar' if e.get('whole_rest') else f'the rest of {quarters(F(e["dur"]))} quarter note{"s" * (F(e["dur"]) != 1)}' if e.get('rest') else ' and '.join(note_edits.name(p) for p in e['pitches'])
 
 
-def _done(s, c, x, given, who):
+def _line(s, c, n, k, i, who):
+    """the line that names one note or rest of a bar, as it can be handed in; a keyboard has no voice to name"""
+    e = BAR.adopted(s['staves'][k]['bars'][c])[i]; v = who[k].split('+')[0]; v = v + ' ' if re.fullmatch(playing_order._VOICE, v) else ''
+    return f'"bar {n} beat {quarters(F(e["onset"]) + 1)} {v}{"rest" if e.get("rest") else note_edits.name(e["pitches"][0])} has a fermata"'
+
+
+def _done(s, c, n, x, given, who):
     """for the reply, what one answer marks and where the files are slow with all that is said of the bar: sentences"""
     before, now = _read(s, c)[0], _with(s, c, given); event = lambda k, i: BAR.adopted(s['staves'][k]['bars'][c])[i]; marked = _meant(s, c, x); by = {}
     for k, i in marked:
@@ -150,10 +156,13 @@ def _done(s, c, x, given, who):
     of = lambda marks: slow(dict(staves=[dict(bars={c: dict(st['bars'][c], events=_laid(st['bars'][c], k, marks))}) for k, st in enumerate(s['staves'])]), c); spans = of(now)
     end = lambda y: 'the end of the bar' if y >= F(s['lengths'][c]) else f'beat {quarters(y + 1)}'
     out.append('The files are slow from ' + ' and from '.join(f'beat {quarters(a + 1)} to {end(b)}' for a, b in spans))
+    others = [z for z in _there(s, c, F(x['onset'])) if z not in now]
     if set(now) == set(before) and spans == of(before):
         out.append('That is how it was read, so nothing changes')
-    if len(_there(s, c, F(x['onset']), x.get('staves'))) > 1 and not x.get('note'):
-        out.append('More than one note or rest begins there. To name one of them, say its voice, its note, or both before "has a fermata", as in "S has a fermata", "C4 has a fermata", "S rest has a fermata"')
+        if others:
+            out.append(f'To have another note or rest that begins there marked too, name its voice, its note, or both, as in {_line(s, c, n, *others[0], who)}')
+    elif len(_there(s, c, F(x['onset']), x.get('staves'))) > 1 and not x.get('note'):
+        out.append(f'More than one note or rest begins there. To have one of them alone marked, name its voice, its note, or both, as in {_line(s, c, n, *marked[0], who)}')
     return '. '.join(out)
 
 
@@ -295,7 +304,7 @@ def put(asks, systems, voices, out, name):
         if x['has']:
             later.append((len(told) - 1, items))
     for i, items in later:          # when all is laid down: what else is said of a bar can change where it is slow
-        said_ = [(n, _done(systems[at[n][0]], at[n][1], item, have_, at[n][3])) for n, slot, item in items for have_ in [(out.get('fermatas') or {}).get(slot) or []]]
+        said_ = [(n, _done(systems[at[n][0]], at[n][1], n, item, have_, at[n][3])) for n, slot, item in items for have_ in [(out.get('fermatas') or {}).get(slot) or []]]
         told[i] += '. ' + ' '.join((f'Bar {n}: ' if len(items) > 1 else '') + t + '.' for n, t in said_)[:-1]
     return told, bad
 

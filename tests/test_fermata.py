@@ -214,7 +214,8 @@ def test_a_voice_goes_before_a_note_of_the_same_name():
 
 
 def test_the_reply_says_where_the_files_are_slow_and_when_nothing_changes():
-    s, v = piece([bar([2], h=[2])], [whole(False)]); told = said('bar 1 beat 3 has a fermata', s, v)[0][0]; assert 'It is on staff 1 (S): C4. The files are slow from beat 3 to beat 4. That is how it was read, so nothing changes' in told and ONE_OF not in told
+    s, v = piece([bar([2], h=[2])], [bar()]); told = said('bar 1 beat 3 has a fermata', s, v)[0][0]; assert 'It is on staff 1 (S): C4. The files are slow from beat 3 to beat 4. That is how it was read, so nothing changes. To have another note or rest that begins there marked too, name its voice, its note, or both, as in "bar 1 beat 3 A C4 has a fermata"' in told and ONE_OF not in told
+    s, v = piece([bar([2], h=[2])], [whole(False)]); told = said('bar 1 beat 3 has a fermata', s, v)[0][0]; assert told.endswith('so nothing changes')          # nothing else begins there
     told = said('bar 1 beat 1 A has a fermata', s, v)[0][0]; assert 'It is on staff 2 (A): the rest of the whole bar. The files are slow from beat 1 to beat 4' in told and 'nothing changes' not in told          # the shorter note ends it for all, as in the files
     s, v = piece([bar(), bar()], [bar(), bar()]); told, = said('bars 1-2 beat 4 S has a fermata', s, v)[0]; assert told.count('It is on staff 1 (S): C4. The files are slow from beat 4 to the end of the bar') == 2 and 'Bar 1: ' in told and 'Bar 2: ' in told
     told = said('bar 1 beat 4 S has a fermata; bar 1 beat 2 S has a fermata', s, v)[0]; assert all('slow from beat 2 to beat 3 and from beat 4 to the end of the bar' in x for x in told)
@@ -264,3 +265,15 @@ def test_no_fermata_takes_away_what_was_put_beside_the_one_that_was_read():
     for x in ('bar 1 beat 1 A C4 has a fermata', 'bar 1 beat 1 A has no fermata'):
         said(x, s, v, out)
     M.answered(s, out['fermatas']); assert on(s) == {}
+
+
+@pytest.mark.parametrize('names', [('S', 'A'), ('S1+S2', 'A Solo 1'), ('S', 'piano')])
+@pytest.mark.parametrize('left', [True, False])
+def test_the_line_the_reply_shows_can_be_handed_in(names, left):
+    s, v = piece([bar()], [two()]); v['systems'][0]['staves'] = [questions.role_of(x) for x in names]
+    if left:
+        M.alone(s)
+    reply, _, _, out = said('bar 1 beat 1 has a fermata', s, v); line, = __import__('re').findall('"([^"]+)"', reply[0]); assert ('More than one' in reply[0]) == left == ('nothing changes' not in reply[0])
+    assert line == ('bar 1 beat 1 ' + (names[1] + ' ' if names[1] != 'piano' else '') + 'rest has a fermata' if left else f'bar 1 beat 1 {names[0].split("+")[0]} C4 has a fermata')
+    M.answered(s, out['fermatas']); was = on(s); told, bad, rest, out = said(line, s, v, out); assert told and not bad and not rest
+    M.answered(s, out['fermatas']); assert set(on(s)) == (set(was) if left else {*was, (0, 0)})
