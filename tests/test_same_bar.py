@@ -99,6 +99,19 @@ def test_a_place_on_the_page_is_the_same_for_every_size_of_the_picture_and_for_t
     assert b['p1.s0']['on_page']['picture'] == 'rect/p-001.png'
 
 
+def test_a_staff_more_or_fewer_is_another_system():
+    now = copy.deepcopy(THEN); now['p1.s1']['on_page']['staves'].append([500, 540]); now['p1.s1']['staves'].append([1000, 1080])
+    for said in (dict(octaves={'p1.s1': {'0': -1}}), dict(lengths={'p1.s1.b1': 3})):
+        assert follow(said, now)[1] and follow(said, THEN, now)[1]
+    assert 'it was given for 3 staves, and that system has 2' in list(follow(dict(systems={'p1.s1': dict(staves=['S', 'A', 'T'])}), THEN)[1].values())[0]
+
+
+def test_a_range_over_a_system_between_and_one_left_out_of_the_piece():
+    three = laid([(0, X), (300, X), (600, X)]); said = dict(order=dict(times=[{'from': 'p1.s0.b2', 'to': 'p1.s2.b1', 'times': 3}])); assert follow(said, three, three) == (said, {})
+    cut = laid([(0, X), (300, [100, 200, 250, 300, 400, 500]), (600, X)]); assert 'what was page 1 system 2 bar 2 has no bar' in list(follow(said, cut, three)[1].values())[0]
+    out = copy.deepcopy(three); out['p1.s1']['number'] = None; assert follow(dict(order=dict(times=[{'from': 'p1.s0.b2', 'to': 'p1.s1.b1', 'times': 3}])), out, laid([(0, X), (600, X)])) == (said, {})          # a table found since, called no music
+
+
 def test_in_a_fusion_that_is_not_the_last_word_a_bar_is_also_the_one_of_its_number():
     off = copy.deepcopy(THEN); off['p1.s1']['on_page']['bars'][1][1] = off['p1.s1']['on_page']['bars'][2][0] = 340; one = dict(lengths={'p1.s1.b1': 3}, systems={'p1.s1': dict(staves=['S', 'A'], changes=[{'staff': 0, 'from': 'b1@1', 'voices': 'S Solo'}])})
     assert places.follow(one, dict(shown=THEN), off, rough=True) == (one, {}) and len(follow(one, off)[1]) == 2
@@ -143,6 +156,20 @@ def test_the_bars_after_the_one_that_was_cut_go_on(tmp_path):
 def test_single_bars_and_several_ranges_in_one_text():
     slots = lambda g: playing_order.slots(places.systems_of(g, {})); one = lambda text: places.recounted(text, dict(at=places.bars_at(text, slots(THEN)), of=THEN), ABOVE, slots(ABOVE))
     assert one('3') == ('7', None) and one('1-2, 4, 6 - 8') == ('5-6, 8, 10-12', None) and one('7-9')[0] is None
+
+
+def test_bars_of_rest_the_user_put_in_between_are_the_users_own():
+    slots = lambda g, r: playing_order.slots(places.systems_of(g, dict(rests=r))); old = dict(at=places.bars_at('3-6', slots(THEN, {})), of=THEN)
+    assert places.recounted('3-6', old, ABOVE, slots(ABOVE, {'p1.s2.b0': dict(before=2)})) == ('7-12', None)
+
+
+def test_a_range_written_anew_is_not_read_as_the_one_before_it(tmp_path):
+    given(tmp_path, '3-6'); (tmp_path / 'work' / places.FILE).write_text(json.dumps(ABOVE)); assert places.in_force(spoken('5-6'), str(tmp_path / 'work'))[0] == spoken('5-6')
+
+
+def test_what_is_shown_is_counted_with_the_bars_of_rest_where_they_are_now(tmp_path):
+    said = dict(rests={'p1.s1.b0': dict(before=2)}); piece(tmp_path, THEN); piece(tmp_path, THEN, said, go=True); assert piece(tmp_path, ABOVE, said, go=True) == (True, [])
+    slots = json.loads((tmp_path / 'work' / kept.FILE).read_text())['slots']; assert len(slots) == 14 and slots[8:11] == ['p1.s2.b0<1', 'p1.s2.b0<2', 'p1.s2.b0']
 
 
 # ---- a record of an older version
@@ -205,6 +232,18 @@ def test_one_that_lost_its_place_and_its_name_too_is_not_dropped_without_a_word(
     capsys.readouterr(); drawn.step(answer.main, 'tempo 90'); told = capsys.readouterr().out; new = json.loads((drawn.root / 'answers.json').read_text())
     assert new['lengths'] == {'p1.s0.b2': 2} and 'It is not kept any longer: what you said of another place has its name now' in told and 'how long a bar is, page 1 system 1 bar 3' in told
     lower_only(drawn, monkeypatch, True); drawn.read()
+
+
+def test_two_that_say_the_same_of_two_systems_are_not_taken_for_one_another_when_they_move(drawn, monkeypatch):  # noqa: F811
+    for x in ('answers.json', 'work/' + kept.FILE):
+        (drawn.root / x).unlink(missing_ok=True)
+    three = lambda n: monkeypatch.setattr(fuse, 'group_systems', lambda img, st: ([[0], [1], [2], [3]][4 - n:], img)); three(3); go(drawn); assert go(drawn, 'bar 1 is 3 beats long\nbar 5 is 3 beats long')[0]
+    three(4); assert go(drawn)[0] and go(drawn, 'tempo 90')[0]; new = json.loads((drawn.root / 'answers.json').read_text())['lengths']; assert new == {'p1.s1.b0': 3, 'p1.s2.b0': 3}
+    assert questions.answers_in_force(drawn.job, str(drawn.root / 'work'))['lengths'] == new; lower_only(drawn, monkeypatch, True); drawn.read()
+
+
+def test_the_first_look_at_the_pages_does_not_hold_the_bars_to_their_lines(drawn, monkeypatch):  # noqa: F811
+    seen = []; real = places.in_force; monkeypatch.setattr(places, 'in_force', lambda *a, **k: seen.append(k.get('rough', False)) or real(*a, **k)); drawn.step(fuse.main); assert seen[0] is True
 
 
 def test_the_report_says_the_numbers_a_range_has_now(tmp_path):

@@ -433,8 +433,8 @@ def recounted(text, old, now, slots):
             return None, f'what was bar {ends[0] + k} ({said(bare(p), of)}) ' + ('was a bar of rest you had put in, and it is not there now' if found else 'is not found where it was on the page') + (f', nor are {len(gone) - 1} more of them' if len(gone) > 1 else '')
         a, b = slots.index(where[0]), slots.index(where[-1])
         more = [p for p in slots[a:b + 1] if p not in where and p == bare(p)]          # bars of rest between them are ones the user put in
-        if more or [p for p in slots[a:b + 1] if p in where] != where:
-            return None, f'{len(more)} bar{"s" * (len(more) != 1)} that {"were" if len(more) != 1 else "was"} not there then stand{"s" * (len(more) == 1)} between them now, the first on {said(bare(more[0]), now)}' if more else 'they do not follow one another any more'
+        if more:
+            return None, f'{len(more)} bar{"s" * (len(more) != 1)} that {"were" if len(more) != 1 else "was"} not there then stand{"s" * (len(more) == 1)} between them now, the first on {said(bare(more[0]), now)}'
         out.append(f'{a + 1}-{b + 1}' if len(ends) > 1 else str(a + 1))
     rest = iter(out)
     return re.sub(r'\d+(?:\s*[-–]\s*\d+)?', lambda _: next(rest), text), None
