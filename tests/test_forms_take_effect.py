@@ -70,7 +70,7 @@ class Drawn:
         self.root, self.job, self.mp, self.known = root, str(root / 'job.json'), mp, {}; work = root / 'work'; (work / 'pages').mkdir(parents=True); sts = [staff(t) for t in TOPS]; pages = (1, 2)
         for p in pages:
             cv2.imwrite(str(work / 'pages' / f'p-{p:03d}.png'), page(sts, [*ENDS[1:-1], X1 - 1]))
-        for name, d in (('../job.json', dict(pdf='x.pdf', source=dict(kind='pdf'), work='work', pages='1-2')), ('staves.json', {str(p): sts for p in pages}), ('page_info.json', {str(p): dict(w=1200, h=800) for p in pages})):
+        for name, d in (('../job.json', dict(pdf='x.pdf', source=dict(kind='pdf'), work='work', pages='1-2')), ('staves.json', {str(p): sts for p in pages}), ('page_info.json', {str(p): dict(img_w=1200, img_h=800, dpi=72, rotate=0, pdf_sha='x') for p in pages})):
             (work / name).write_text(json.dumps(d))
 
         def read(job_work, p, staves):
@@ -163,7 +163,7 @@ def test_what_the_reply_says_of_a_number_of_bars_is_what_comes_of_it(drawn, caps
                 ok, text = kept.check(str(drawn.root), '1-2', given, answered=answered); text = '\n'.join(text) if isinstance(text, list) else text
                 assert not ok and 'The number of bars you gave is NOT used for these systems:' in text and f'page 1 system 1 - {why}. It has 4 bars' in text and 'the systems they were given for are not the same' not in text
             assert kept.check(str(drawn.root), '1-2', given, go=True)[0]
-            f = drawn.root / 'work' / kept.FILE; was_ = json.loads(f.read_text()); was_['places']['counts p1.s0']['at'] = {'p1.s0': dict(was_['shown']['p1.s0'], staves=[[900, 940], [960, 1000]])}; was_['passed_over'] = was_['stopped'] = []; f.write_text(json.dumps(was_))          # given for other staves: that is another reason
+            f = drawn.root / 'work' / kept.FILE; was_ = json.loads(f.read_text()); was_['places']['counts p1.s0']['at'] = {'p1.s0': dict(was_['shown']['p1.s0'], on_page=dict(was_['shown']['p1.s0']['on_page'], staves=[[900, 940], [960, 1000]]))}; was_['passed_over'] = was_['stopped'] = []; f.write_text(json.dumps(was_))          # given for other staves: that is another reason
             _, text = kept.check(str(drawn.root), '1-2', given, keep=False); text = text if isinstance(text, str) else '\n'.join(text); assert 'the systems they were given for are not the same' in text and 'The number of bars you gave' not in text
             (drawn.root / 'work' / kept.FILE).unlink()
             now_ = json.loads((drawn.root / 'work' / 'fused.json').read_text())['systems']; assert f'you said 7 bars, and {why}. It has 4 bars.' in bar_counts.reported(given['counts'], now_)[0]

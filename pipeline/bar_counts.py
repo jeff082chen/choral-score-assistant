@@ -47,6 +47,9 @@ def by_bar(out, slot, systems):
         if here:
             ns = sorted({at.index(p) + 1 for p in (re.sub('@.*', '', p) for p in here) if p in at})
             kind = name.partition(' ')[0]; told.append(('who sings from a bar on' if kind == 'systems' else places.WHAT[kind]) + (f' (bar{"s" * (len(ns) > 1)} {", ".join(map(str, ns))})' if ns else ''))
+    for about, text in places.ranges(out).items():          # those kept by number
+        if any(p and re.match(re.escape(slot) + r'\.b\d', p) for p in places.bars_at(text, at)):
+            told.append(f'{about}, bars {text}')
     return told
 
 
@@ -170,9 +173,11 @@ def how(systems):
 
 
 def wanted(answers, work, now):
-    """the numbers of bars the user gave for systems that are still those they were given for, by place"""
-    given = answers.get('counts') or {}; now = {k: dict(g, bars=given.get(k, g['bars'])) for k, g in now.items()}
-    return {k: n for k, n in given.items() if k in (places.in_force(dict(counts={k: n}), work, now)[0].get('counts') or {})}
+    """the numbers of bars the user gave for systems that are still those they were given for, by the places these have now"""
+    out = {}
+    for k, n in (answers.get('counts') or {}).items():
+        out.update(places.in_force(dict(counts={k: n}), work, {s: dict(g, bars=n) for s, g in now.items()})[0].get('counts') or {})
+    return out
 
 
 def of_page(counts, page):

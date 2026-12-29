@@ -19,7 +19,8 @@ WHO = dict(systems={'p1.s1': dict(staves=['T', 'B'])})
 
 def why(now, answers=WHO, at=PAGE):
     (value, where), = places.entries(answers).values()
-    return places.misfit(value, where, now, {s: at[s] for s in map(places.system_of, where) if s in at})
+    said = places.misfit(value, where, now, {s: at[s] for s in map(places.system_of, where) if s in at}); assert not said or (places.OLD in said) == bool(at)          # these records have no bar lines
+    return said and said.replace(places.OLD, '')
 
 
 # ---- whether the place is the same

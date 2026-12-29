@@ -124,6 +124,14 @@ register('count-answered',
          '11 development scores whose bars had been counted wrong: 74 bars of voices went from wrong to right and 4 from right to wrong; 4 of the 17 systems and 50 of the 74 are in one score. That a reading '
          'which has the number itself goes first was settled after a first measurement on the same bars had given 74 and 10, so this is the weaker evidence)',
          thresholds=[], reads=['audiveris', 'homr'], evidence=['answers', 'image:barlines'], makes='layout', follows=['bar-count'])
+register('answer-same-bar',
+         'an answer is for the bars it was given for: each of them is looked for where it stood on the page, all its staves and both its bar lines, and the answer goes with it, whatever its number is '
+         'now; where one is not found, or one stands between them that was not there, the run stops once and gives no number',
+         thresholds=[('near', 2, 'spaces between staff lines, for a bar line across the page and a staff up and down', 'measured on the development scores: in 25 folders whose pages were read twice (380 systems) '
+                      'no bar line stood more than 0.37 from where it had been and no staff more than 0.64; the narrowest bar is 7.5 wide. To be measured again if a page read twice ever differs by more than 1')],
+         reads=[], evidence=['answers', 'image:staves', 'image:barlines', 'extents'], makes='layout',
+         departs='a whole system is known by its staves alone. A record of an older version has no bar lines, and with the rule off none are looked at: then the names, the numbers and the staves are compared, '
+                 'and of a range only its first and its last bar')
 register('cut-answered',
          'a system the user says is two is cut at the staff they name; nothing is cut without an answer. (Measured by hand on the 2 systems of 2 development scores that were two read as one, 59 bars of '
          'voices: notes and lengths went from wrong to right in 15 bars and from right to wrong in none; with the name of the voice and one bar after the other 30 and 4, these 4 by a name written '

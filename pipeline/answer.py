@@ -1427,12 +1427,13 @@ def main():
     recounted = playing_order.rests_done(fused, out, bool(anew), bool(counted))          # the last thing done: every number above is one of the old count
     placed += [recounted] if recounted else []
     now = places.entries(out)
-    places.given_again(work, [k for k in now if k not in was or now[k][0] != was[k][0]])
+    moved = {k: v for k, (v, _) in was.items()} != {k: v for k, (v, _) in places.entries(held).items() if k not in lost}          # some are written down by other names now: then all are for the systems as they are
+    places.given_again(work, [k for k in now if moved or k not in was or now[k][0] != was[k][0]])
     # an answer that changes settings is shown back before the run goes on: only a bare "yes" confirms
     changed = state_of() != before
     out['confirmed'] = bool(ans['confirmed']) and not ans['unclear'] and not changed
     out['unclear'] = ans['unclear']
-    places.with_these(out, held, lost)
+    placed += [f'{lost[x]}. It is not kept any longer: what you said of another place has its name now' for x in places.with_these(out, held, lost)]
     dump_atomic(answer_form.put_back(out, unread), os.path.join(os.path.dirname(os.path.abspath(a.job)), 'answers.json'), ensure_ascii=False, indent=1)
     came = done_now(a.job, work, fused, voices, out, earlier, a.ahead, [x for k in ('lang', 'pages') if getattr(a, k) for x in ('--' + k, getattr(a, k))])
     placed += came; changes = bar_counts.not_used(changes, came)

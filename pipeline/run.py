@@ -717,7 +717,7 @@ def guide_missing(out):
 
 
 def report(out, text=None):
-    answers, unread = questions.read_answers(os.path.join(out, 'job.json')); answers, left_out = places.in_force(answers, os.path.join(out, 'work'))
+    answers, unread = questions.read_answers(os.path.join(out, 'job.json')); counted = places.told_of_numbers(places.counted_now(answers, os.path.join(out, 'work'))); answers, left_out = places.in_force(answers, os.path.join(out, 'work'))
     fused = playing_order.with_rests(BAR.fusion(os.path.join(out, 'work')), answers)
     left_out = {**left_out, **places.no_voice(answers, json.load(open(os.path.join(out, 'work', 'voices.json')))['voices']), **places.not_fitting(fused)}
     no = playing_order.numbers(fused['systems'])
@@ -742,7 +742,7 @@ def report(out, text=None):
     L = ['# Run report', ''] + (['## ENTRIES OF answers.json THAT WERE NOT USED', '', 'The program does not read them as they are written. Answer again where they still hold:', '']
                                 + [f'- {x}' for x in unread.values()] + [''] + ([] if left_out else ['## The run', '']) if unread else []) + (['## ANSWERS OF YOURS THAT WERE NOT USED', '', 'The systems they were given for are not the same now. Give them again if they still hold:', '']
                                 + [f'- {x}' for x in left_out.values()] + ['', '## The run', ''] if left_out else []) + [
-         f'- Voices: {", ".join(voices["voices"])}', f'- Bars: {exp["bars"]} written, {exp["bars_played"]} played with repeats',
+         *(f'- {x}' for x in counted), f'- Voices: {", ".join(voices["voices"])}', f'- Bars: {exp["bars"]} written, {exp["bars_played"]} played with repeats',
          f'- Tempo: {exp["tempo"]} ({exp["tempo_source"]}); marks at bars {exp["tempo_marks"]}',
          f'- Fermatas: {exp["fermatas"]}; repeat ends at bars {[i + 1 for i in exp["repeats"]]}',
          f'- Files: {exp["midi_files"]} MIDI, {exp["audio_files"]} mp3', f'- Audio: {audio}'] + ([f'- Text: {text}'] if text else []) + ['',

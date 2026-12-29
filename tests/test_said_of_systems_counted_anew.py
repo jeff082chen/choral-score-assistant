@@ -166,30 +166,38 @@ def written_before(drawn, monkeypatch, bars, *then):
     return look(drawn, go=True, answered=True)
 
 
-@pytest.mark.parametrize('act, now', [(JOIN, '5, 6'), (CUT, '13, 14')])
-def test_a_range_kept_before_stops_the_run_even_with_go(drawn, monkeypatch, act, now):  # noqa: F811
-    yes, said = written_before(drawn, monkeypatch, '9-10', act); assert not yes and f'- voice T: bars 9-10. The bars this was written for are counted {now} now' in said
-    assert not look(drawn)[0]          # and it goes on stopping
+@pytest.mark.parametrize('act, now', [(JOIN, '5-6'), (CUT, '13-14')])
+def test_a_range_kept_before_goes_with_its_bars_and_the_new_numbers_are_said(drawn, monkeypatch, act, now):  # noqa: F811
+    yes, said = written_before(drawn, monkeypatch, '9-10', act); line = f'unpitched T: your answer said bars 9-10. The same bars are counted {now} now, and the answer is used for them'
+    assert yes and line in [x.replace('voice T', 'unpitched T') for x in said]
+    assert questions.load_answers(drawn.job)['unpitched'] == 'T:9-10' and questions.answers_in_force(drawn.job, str(drawn.root / 'work'))['unpitched'] == f'T:{now}'
+    assert line in [x.replace('voice T', 'unpitched T') for x in look(drawn, go=True)[1]]          # the file still says the old numbers, so it is said again
 
 
-@pytest.mark.parametrize('act, now', [(JOIN, '7, 10'), (CUT, '15, 18')])
+@pytest.mark.parametrize('act, now', [(JOIN, '7-10'), (CUT, '15-18')])
 def test_with_rests_in_the_same_answer_the_numbers_are_the_right_ones(drawn, monkeypatch, act, now):  # noqa: F811
-    """bars 11 and 12 as they were; two bars of rest go in between them"""
-    yes, said = written_before(drawn, monkeypatch, '11-12', f'{act}\nbefore bar 12 rest 2 bars'); assert not yes and f'- voice T: bars 11-12. The bars this was written for are counted {now} now' in said
+    """bars 11 and 12 as they were; the two bars of rest the user puts in between them are the user's own, and no bars that were not there"""
+    yes, said = written_before(drawn, monkeypatch, '11-12', f'{act}\nbefore bar 12 rest 2 bars'); assert yes and any(f'said bars 11-12. The same bars are counted {now} now' in x for x in said)
 
 
 def test_a_system_that_only_has_the_name_of_another_is_another(drawn, monkeypatch):  # noqa: F811
-    """page 1 system 1 is cut: bars 5-8 have the names of its lower half now, and the numbers fit by chance. It passed without a word"""
-    yes, said = written_before(drawn, monkeypatch, '5-8', 'page 1 system 1 is two systems, the first has 1 staff'); line, = [x for x in said if x.startswith('- voice T')]
-    assert not yes and line == '- voice T: bars 5-8. The bars this was written for are not counted by these numbers any more. Please look at the new numbers of the bars and say it again with them'
+    """page 1 system 1 is cut: bars 5-8 have the names of its lower half now, and the numbers fit by chance. They are the bars of the system under it, 9-12 now"""
+    yes, said = written_before(drawn, monkeypatch, '5-8', 'page 1 system 1 is two systems, the first has 1 staff'); assert yes and any('said bars 5-8. The same bars are counted 9-12 now' in x for x in said)
+
+
+def test_bars_of_a_system_that_is_cut_are_not_there_any_more(drawn, monkeypatch):  # noqa: F811
+    yes, said = written_before(drawn, monkeypatch, '1-4', 'page 1 system 1 is two systems, the first has 1 staff'); line = next(x for x in said if ' T: bars 1-4. ' in x)
+    assert not yes and 'What was bar 1 (page 1 system 1 bar 1) is not found where it was on the page, nor are 3 more of them. Please look at the numbers' in line and 'counted' not in line
     assert line in look(drawn)[1] and line in look(drawn)[1]          # it is held against the systems of then, not those shown last
     for _ in range(2):          # seen, it is let stand; what sounds otherwise is told as long as the answer is there
-        yes, said = look(drawn, go=True); assert yes and not any('5-8' in x or 'by number' in x for x in said) and said[0].startswith('After your answer about the systems of page 1 this sounds otherwise')
+        yes, said = look(drawn, go=True); assert yes and not any('1-4' in x or 'by number' in x for x in said) and said[0].startswith('After your answer about the systems of page 1 this sounds otherwise')
 
 
-@pytest.mark.parametrize('rests, says', [('before bar 11 rest 2 bars\n', 'say it again'), ('', 'are counted 12, 13 now')])
-def test_no_number_where_the_answer_counted_the_range_anew_already(drawn, monkeypatch, rests, says):  # noqa: F811
+@pytest.mark.parametrize('rests, yes, says', [('before bar 11 rest 2 bars\n', False, 'say it again'), ('', True, 'said bars 13-14. The same bars are counted 12-13 now')])
+def test_no_number_where_the_answer_counted_the_range_anew_already(drawn, monkeypatch, rests, yes, says):  # noqa: F811
     """rests and another number of bars in one answer: the range is written by a count nobody has seen"""
-    counted = lambda f: [dict(s, ncol=3) if (s['page'], s['system']) == (1, 1) else s for s in f]; (drawn.root / 'answers.json').unlink(missing_ok=True); (drawn.root / 'work' / kept.FILE).unlink(missing_ok=True); drawn.read(); look(drawn, go=True)
-    spoken(monkeypatch, '13-14'); drawn.step(answer.main, rests + 'T bars 13-14 are spoken'); p = drawn.root / 'work' / 'fused.json'; f = json.loads(p.read_text()); f['systems'] = counted(f['systems']); _ = None
-    p.write_text(json.dumps(f)); said = look(drawn, go=True, answered=True)[1]; line, = [x for x in said if x.startswith('- voice T')]; assert says in line and ('are counted' in line) is not rests.startswith('before') and questions.load_answers(drawn.job)['unpitched'] == ('T:15-16' if rests else 'T:13-14')
+    (drawn.root / 'answers.json').unlink(missing_ok=True); (drawn.root / 'work' / kept.FILE).unlink(missing_ok=True); drawn.read(); look(drawn, go=True); work = drawn.root / 'work'
+    spoken(monkeypatch, '13-14'); drawn.step(answer.main, rests + 'T bars 13-14 are spoken'); f = json.loads((work / 'fused.json').read_text()); g = json.loads((work / places.FILE).read_text())
+    next(s for s in f['systems'] if places.slot(s) == 'p1.s1')['ncol'] = 3; g['p1.s1'].update(bars=3, on_page=dict(g['p1.s1']['on_page'], bars=g['p1.s1']['on_page']['bars'][:3]))
+    (work / 'fused.json').write_text(json.dumps(f)); (work / places.FILE).write_text(json.dumps(g)); on, said = look(drawn, go=True, answered=True); line = next(x for x in said if 'voice T: ' in x and 'bars' in x)
+    assert on is yes and says in line and ('are counted' in line) is yes and questions.load_answers(drawn.job)['unpitched'] == ('T:15-16' if rests else 'T:13-14')

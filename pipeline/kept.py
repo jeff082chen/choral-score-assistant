@@ -10,22 +10,17 @@ a voice, "unpitched": "T2:9-40") is kept by number: where the count changes, it 
   answers   a digest of answers.json without "confirmed": where the user changed an answer since, the reading may differ by it
   confirmed what answers.json said then; passed: whether the run went on
   slots     every bar by its place, in the order it was counted (playing_order.slots)
-  ranges    the ranges of bars kept by number, each with the places of the bars it was written for and the systems they were in then (of); stopped: those the run stopped for
+  ranges    the ranges of bars kept by number, each with the place of every bar it was written for and the systems they were in then (of); stopped: those the run stopped for
   shown     the systems as fuse.py found them (places.py): how many bars, where the staves are, how they were read
   places    every answer kept by its place, with the systems it was given for; passed_over: those not used that the user has let go,
             also the entries of answers.json in no form that is read (answer_form.py) and the systems that contradict themselves (questions.clashes)
 
 No record means it is not known what was confirmed, which is taken as not confirmed.
 
-Whether a range kept by number still means the bars it was written for is judged by its first and its last bar only: the numbers still count to
-the same names (page, system of the page, bar of the system), and those systems have as many staves as then, each where it was on the page. This
-is less than "every bar of the range is the bar it was then". Not seen, so the run goes on without a word:
-  - the system is read with another number of bars, and both ends still have their names and numbers: a barline more inside it shifts the bars after it
-  - as many bars, with the barlines at other places: where they are across the page is not kept
-  - systems between the two ends that changed, where the numbers after them come out the same
-  - a record of an older version, without the systems of the range (of): only the names and the numbers are compared
-An answer kept by its place is held against its system in the same way (places.misfit): it stops where its bar is not there any more, and not where
-the system only has another number of bars."""
+Whether an answer still means what it was given for is one rule for all of them, those kept by place and those kept by number (places.py): every bar it is about is looked
+for where it stood on the page. Found, the answer goes with them and nothing is asked, also where the numbers are others now; that is said. Else the run stops once. A
+record of an older version, which has no bar lines (ranges: no "every"), is compared as it was then: of a range the first and the last bar only, by their names and numbers
+and the staves of their systems, and it is said that the record is an older one."""
 import hashlib, json, os, re, sys, traceback
 import bars as BAR
 import answer_form, bar_counts, export, heard, places, playing_order, questions, rules, system_cuts
@@ -62,16 +57,6 @@ def reading(work, pages, answers, unpitched=None, log=True):
     return dict(pages=pages, voices=list(voices['voices']), systems=systems, open=left, files=made, heard=sounds, staves=heard.of_staves(fused['systems'])), playing_order.slots(fused['systems'])
 
 
-def ranges(answers):
-    """-> {what the answer is about: its bars}, of the answers that name bars by number"""
-    out = {f'voice {n}': str(v['bars']) for n, v in (answers.get('voices') or {}).items() if isinstance(v, dict) and v.get('bars')}
-    for x in (answers.get('unpitched') or '').split(','):
-        v, _, b = x.partition(':')
-        if b:
-            out[f'unpitched {v}'] = b
-    return out
-
-
 def digest(answers):
     return hashlib.sha256(json.dumps({k: v for k, v in answers.items() if k not in ('confirmed', 'unclear')}, sort_keys=True).encode()).hexdigest()
 
@@ -92,14 +77,9 @@ def unlike(was, now, only_pages=False):
     return out
 
 
-def bars_at(text, slots):
-    """the bars a range names, by their places; None for a number no bar has"""
-    return [slots[n - 1] if 1 <= n <= len(slots) else None for n in map(int, re.findall(r'\d+', text))]
-
-
 def moved(about, text, at, slots, sure=True):
-    """in words: the range no longer names the bars it was written for (at: their places; None: not known). sure: the systems at those places are the
-    ones they were, and the numbers are not already counted anew by the answer; else no number is given, for it could be a wrong one"""
+    """of a record of an older version, in words: the range no longer names the bars it was written for (at: the places of its first and last bar; None: not known). sure: the
+    systems at those places are the ones they were, and the numbers are not already counted anew by the answer; else no number is given, for it could be a wrong one"""
     if at is None:
         return f'{about}: bars {text}. It is not known by which count of the bars this was written'
     if not sure:
@@ -113,32 +93,42 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     """May the run go on? go: --go; answered: the user gave an answer in this run. -> (yes or no, what to tell the user where not)"""
     path = os.path.join(out_dir, 'work', FILE)
     was = json.load(open(path)) if os.path.exists(path) else None
-    now, slots = reading(os.path.join(out_dir, 'work'), pages, answers, unpitched, keep); mine = digest(answers)
+    work = os.path.join(out_dir, 'work'); now_there = places.found(work) or {}; there = was or {}
+    good = places.numbers_follow(places.follow(answers, there, now_there)[0], there, now_there)[0] if now_there else answers          # by the names and numbers the bars have now
+    now, slots = reading(work, pages, good, unpitched, keep); mine = digest(answers)
     # the ranges of bars. Where they no longer fit the run stops once, also with --go; the user has then seen it, and --go lets them stand
     # A range the user wrote anew goes by the list shown last. One that answer.py wrote in this run goes by the count as it is now, the
     # bars of rest of the same answer put in (playing_order.rests_done), as long as the bars read from the pages are the same
     read = lambda at: [x for x in at if not re.search('[<>]', x)]
     list_of = slots if was and answered and read(was['slots']) == read(slots) else was and was['slots']
-    named, stop = {}, {}; now_there = places.found(os.path.join(out_dir, 'work')) or {}
-    for about, text in ranges(answers).items():
-        old = (was or {}).get('ranges', {}).get(about)
-        mine_ = old and old['bars'] == text; at = None if was is None else old['at'] if mine_ else bars_at(text, list_of)
-        of = (old if mine_ and 'of' in old else dict(of=(was or {}).get('shown') or {}))['of']; of = {s: of[s] for s in dict.fromkeys(places.system_of(x) for x in at or [] if x) if s in of}
-        same_there = not of or not places.misfit({}, [x for x in at if x], now_there, of)          # the same name may be another system: one above it was cut, or two were put together
-        if at != bars_at(text, slots) or not same_there:
-            if go and was and about in was['stopped'] and was['slots'] == slots:
-                at = bars_at(text, slots); of = {s: now_there[s] for s in dict.fromkeys(places.system_of(x) for x in at if x) if s in now_there}
-            else:
-                put_in = lambda xs: [x for x in xs if re.search('[<>]', x)]
-                stop[about] = moved(about, text, at, slots, same_there and not (was and answered and not mine_ and put_in(was['slots']) != put_in(slots)))
-        named[about] = dict(bars=text, at=at, of=of)
+    named, stop, changed = {}, {}, {}
+    for about, text in places.ranges(answers).items():
+        old = there.get('ranges', {}).get(about); mine_ = old and old['bars'] == text
+        systems_at = lambda at, of: {s: of[s] for s in dict.fromkeys(places.system_of(x) for x in at if x) if s in of}
+        at = None if was is None else old['at'] if mine_ else places.bars_at(text, list_of); of = systems_at(at or [], old.get('of', there.get('shown')) or {} if mine_ else there.get('shown') or {})
+        put_in = lambda xs: [x for x in xs if re.search('[<>]', x)]
+        unseen = bool(was and answered and not mine_ and put_in(was['slots']) != put_in(slots) and list_of is not slots)          # answer.py counted it anew by a list nobody was shown
+        if at is not None and places.exact(of) and (old.get('every') if mine_ else not unseen):
+            new, why = places.recounted(text, dict(at=at, of=of), now_there, slots); every = True
+            why = why and f'{about}: bars {text}. {why[0].upper() + why[1:]}. Please look at the numbers of the bars and say it again with them'
+        else:
+            at = at if mine_ or at is None else places.bars_at(text, list_of, ends=True); new, every = text, False
+            same_there = not of or not places.by_name({}, [x for x in at if x], now_there, of)          # the same name may be another system: one above it was cut, or two were put together
+            why = None if at == places.bars_at(text, slots, ends=True) and same_there else moved(about, text, at, slots, same_there and not unseen) + (places.OLD if of else '')
+        if why and go and was and about in was['stopped'] and was['slots'] == slots or not why and not every:          # from here on it is for the bars these numbers have now
+            at = places.bars_at(text, slots); of = systems_at(at, now_there); new, why, every = text, None, places.exact(of); at = at if every else places.bars_at(text, slots, ends=True)
+        if why:
+            stop[about] = why
+        elif new != text:
+            changed[about] = (text, new)
+        named[about] = dict(bars=text, at=at, of=of, **(dict(every=True) if every else {}))
     # the answers kept by place. One whose place is not the same is not used, also with --go: the run stops once to say so, and --go goes on
     # without it. Where it is not known which systems it was given for it is used where it can be, and the user is asked to look
     at_place, lost, unknown, out = {}, {}, {}, []
     no_voice = places.no_voice(answers, now['voices'])
     for name, (value, where) in places.entries(answers).items() if now_there else ():
         at = places.given_for(was or {}, name, value, where)
-        why = places.misfit(value, where, now_there, at) or no_voice.get(name); seen = was and was.get('shown') == now_there and was['reading']['voices'] == now['voices']
+        why = places.misfit(value, where, now_there, at, name) or no_voice.get(name); seen = was and was.get('shown') == now_there and was['reading']['voices'] == now['voices']
         known = why or all(places.system_of(p) in at for p in where)
         if not known and go and seen and name in was['stopped']:
             known, at = True, {s: now_there[s] for s in map(places.system_of, where)}
@@ -146,6 +136,8 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
             lost[name] = no_voice.get(name) or places.told(name, value, where, why, at)
         elif not known:
             unknown[name] = places.told(name, value, where, 'it is not known which reading of the pages this was given for', now_there)
+        if not why and known and not places.exact(at):          # of an older version, and used: from here on for the systems as they are now
+            at = places.given_for(dict(shown=now_there), name, value, where)
         at_place[name] = dict(said=value, at=at)
         out += [name] if why and name not in lost else []
     # what the user said of the systems of a page and the staves found now do not fit: fuse.py left it out
@@ -166,7 +158,7 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     right = go or confirmed and since and not other
     # an answer that names some staves of a system and leaves others open, and the system contradicts itself with those as they were taken
     # (questions.clashes): the run stops for it once. Shown, it passes with whatever lets the reading pass
-    held = places.without(answers, {*lost, *out})
+    held = places.without(good, places.no_voice(good, now['voices']))
     clash = questions.clashes(held, json.load(open(os.path.join(out_dir, 'work', 'voices.json'))))
     let = [x for x in clash if was and (x in was.get('passed_over', ()) or right and x in was['stopped'])]
     out += let; clash = [x for x in clash if x not in let]
@@ -175,7 +167,8 @@ def check(out_dir, pages, answers, go=False, answered=False, keep=True, unread=(
     if keep:
         dump_atomic(dict(reading=now, answers=mine, confirmed=confirmed, passed=yes, slots=slots, ranges=named, stopped=sorted([*stop, *lost, *unknown, *odd, *clash]), shown=now_there, places=at_place, cuts=sorted(answers.get('cuts') or []), **(dict(joins=sorted(answers['joins'])) if answers.get('joins') else {}), **(dict(sounds=sounds) if sounds else {}),
                          passed_over=sorted(out)), path, ensure_ascii=False, indent=1)
-    said = []
+    said = places.told_of_numbers(changed)
+    said += [''] if said else []
     # systems cut in two or put together, or no longer, since the reading was last shown: the staves are named from the start, on other pages too
     said += system_cuts.told_of_names(was['reading'], now, counted) if counted else []
     said += system_cuts.told_of_apart(BAR.rules(os.path.join(out_dir, 'work'))['systems'], system_cuts.counted_anew(answers, was or {}))

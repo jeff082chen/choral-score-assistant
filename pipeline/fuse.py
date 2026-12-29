@@ -1170,8 +1170,8 @@ def run(job_path, pages=None, lang='eng', without=(), counts=None):
     info, _ = V.analyse(job_path, dict(systems=first))
     rows, names, flags = V.assign(dict(systems=first), info)
     import questions                # what the user answered about the staves counts here as it does in voices.py
-    here = {places.slot(s): places.shape(s, questions.layout_key(r)) for s, r in zip(first, rows)}
-    in_force = places.in_force(answers, work, here)[0]; questions.apply_answers(rows, first, in_force)
+    frame = places.frames(work); here = {places.slot(s): places.shape(s, questions.layout_key(r), frame) for s, r in zip(first, rows)}
+    in_force = places.in_force(answers, work, here, rough=True)[0]; questions.apply_answers(rows, first, in_force)
     names = list(dict.fromkeys(names + [v for r in rows for x in r for v in x['voices']]))
     # a system the user called no music (every staff "skip": an ossia set apart, a table of ranges) is not part of
     # the piece: it is left out here, so that no later step counts its bars
@@ -1299,7 +1299,7 @@ def mended(a, work, without=()):
     if not rules.on('second-reading'):
         have = alone
     readings.AUD_VARIANT = have[0]
-    res, here = run(a.job, a.pages, a.lang, **left)
+    res, here = run(a.job, a.pages, a.lang, **left); frame = places.frames(work)
     where = lambda: {p: readings.aud_dir(work, p) for p in res['pages']}
     first_from = where()
     # the decisions of each fusion and of each merge, written as they are made (pipeline/decisions.py)
@@ -1307,7 +1307,7 @@ def mended(a, work, without=()):
     fusions = [dict(reading='audiveris' + have[0], decisions=made_in(res))]
     merges = []
     pages_of = lambda f: {p: [s for s in f['systems'] if s['page'] == p] for p in {s['page'] for s in f['systems']}}
-    given = questions.load_answers(a.job).get('counts') if rules.on('count-answered') else None
+    given = bar_counts.wanted(questions.load_answers(a.job), work, here) if rules.on('count-answered') else None
     # the fusions with the numbers of bars the user gave, for the systems they were given for (bar_counts.py)
     steps = [({}, *run(a.job, a.pages, a.lang, counts=given, **left), None)] if given else []
     for v in have[1:]:
@@ -1319,12 +1319,12 @@ def mended(a, work, without=()):
             steps.append(({p: taken_whole(m.get(p, []), x.get(p, [])) for p in {*m, *x}}, *run(a.job, a.pages, a.lang, counts=given, **left), lambda x, y, how=how: merge(dict(systems=[x]), dict(systems=[y]), *how)['systems'][0]))
         res = merge(res, alt, v == '-heads', (have[0], v), read_twice(first_from, where(), v))
         # the systems of the page as it was taken, and those left out of the piece as the first fusion has them
-        here = {**there, **here}; here.update({places.slot(s): places.shape(s, (here.get(places.slot(s)) or {}).get('read', '')) for s in res['systems']})
+        here = {**there, **here}; here.update({places.slot(s): places.shape(s, (here.get(places.slot(s)) or {}).get('read', ''), frame) for s in res['systems']})
         merges.append(dict(reading='audiveris' + v, decisions=decisions.collect(res['systems'], to_json, mark=True)))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
     if given:
-        done = bar_counts.put_in(res['systems'], bar_counts.wanted(dict(counts=given), work, here), [(taken, f['systems'], one) for taken, f, _, one in steps])
-        here.update({places.slot(s): places.shape(s, next(h[places.slot(s)] for _, _, h, _ in steps if places.slot(s) in h)['read']) for s in res['systems'] if places.slot(s) in done})
+        done = bar_counts.put_in(res['systems'], given, [(taken, f['systems'], one) for taken, f, _, one in steps])
+        here.update({places.slot(s): places.shape(s, next(h[places.slot(s)] for _, _, h, _ in steps if places.slot(s) in h)['read'], frame) for s in res['systems'] if places.slot(s) in done})
         for s in res['systems']:
             if s.get('count_read'):
                 here[places.slot(s)]['count_read'] = s['count_read']
