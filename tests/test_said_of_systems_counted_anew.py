@@ -183,7 +183,8 @@ def test_a_system_that_only_has_the_name_of_another_is_another(drawn, monkeypatc
     yes, said = written_before(drawn, monkeypatch, '5-8', 'page 1 system 1 is two systems, the first has 1 staff'); line, = [x for x in said if x.startswith('- voice T')]
     assert not yes and line == '- voice T: bars 5-8. The bars this was written for are not counted by these numbers any more. Please look at the new numbers of the bars and say it again with them'
     assert line in look(drawn)[1] and line in look(drawn)[1]          # it is held against the systems of then, not those shown last
-    assert look(drawn, go=True) == (True, []) and look(drawn, go=True) == (True, [])          # seen, it is let stand
+    for _ in range(2):          # seen, it is let stand; what sounds otherwise is told as long as the answer is there
+        yes, said = look(drawn, go=True); assert yes and not any('5-8' in x or 'by number' in x for x in said) and said[0].startswith('After your answer about the systems of page 1 this sounds otherwise')
 
 
 @pytest.mark.parametrize('rests, says', [('before bar 11 rest 2 bars\n', 'say it again'), ('', 'are counted 12, 13 now')])
