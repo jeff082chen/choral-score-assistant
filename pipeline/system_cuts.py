@@ -32,8 +32,7 @@ def take(said, fused, out, tops, anew=None):
             bad.append(f'{what}: staff {n + 1} was not found in the picture by itself, so the place cannot be kept'); return ' '
         places.fits_no_more(out, page, fused); out['cuts'] = sorted({*(out.get('cuts') or []), f'p{page}.st{tops[page].index(sts[n]["top"])}'}); from_here(anew, page, nth)
         told.append(f'page {page}: system {nth} is two systems, the first with {places.staves(n)} and the second with {len(sts) - n}. {NAMES_LATER}'
-                    + ('. NOTE: this is between the two staves of a piano as it was read, please check it on the page' if all((x.get('kind') or x.get('role')) == 'keyboard' for x in sts[n - 1:n + 1]) else '')
-                    + places.stay(out, page))
+                    + ('. NOTE: this is between the two staves of a piano as it was read, please check it on the page' if all((x.get('kind') or x.get('role')) == 'keyboard' for x in sts[n - 1:n + 1]) else ''))
         return ' '
     for pat in _SAID:
         said = pat.sub(one, said)

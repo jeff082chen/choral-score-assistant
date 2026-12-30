@@ -137,12 +137,19 @@ def staves(n):
     return f'{n} staff' if n == 1 else f'{n} staves'
 
 
-def stay(answers, page):
-    """what the reply says of the answers about places on a page whose systems the user puts together or cuts: they go with their bars (follow); which ones
-    have none any more is known when the page is put together anew, and kept.check names them"""
-    n = sum(any(p.startswith(f'p{page}.s') for p in where) for _, where in entries(answers).values())
-    return f'; the {n} earlier answers about places on this page go with the staves and bars they were given for. Any whose bars are not there after this is listed when the run stops next, and is not used' if n > 1 else (
-        '; the earlier answer about a place on this page goes with the staves and bars it was given for. If they are not there after this, the run says so when it stops next, and it is not used' if n else '')
+def counted_anew(answers, earlier, was, pages):
+    """what the reply says of the earlier answers about places on pages whose systems the user puts together or cuts: they go with their bars (follow); which
+    ones have none any more is known when the page is put together anew, and kept.check names them. One of which it was never noted which systems it was given
+    for (was: record) can go with nothing, and the names of the systems are others now: it is taken out here, and named. -> the lines"""
+    lines = []
+    for page in sorted(pages):
+        mine = {k: (v, at) for k, (v, at) in entries(answers).items() if k in earlier and earlier[k][0] == v and any(x.startswith(f'p{page}.s') for x in at)}
+        none = [k for k, (v, at) in mine.items() if not {system_of(x) for x in at} <= {*given_for(was, k, v, at)}]; left = without(answers, none); n = len(mine) - len(none)
+        answers.update({k: left[k] for k in answers})
+        lines += [f'page {page}: the {n} earlier answers about places on this page go with the staves and bars they were given for. Any whose bars are not there after this is listed when the run stops next, and is not used'
+                  if n > 1 else f'page {page}: the earlier answer about a place on this page goes with the staves and bars it was given for. If they are not there after this, the run says so when it stops next, and it is not used'] if n else []
+        lines += [told(k, *mine[k], 'it was not noted which systems this was given for, and those of this page are counted anew. It is taken back, say it again if it still holds') for k in none]
+    return lines
 
 
 def in_order(shapes):

@@ -126,7 +126,7 @@ def test_two_systems_put_together_keep_what_was_said_of_the_octave_there():
         told, _, _ = answer.joined_systems('page 1 systems 1+2 are one system', f, out, tops)
     finally:
         Q.staves_joined = old
-    assert out['octaves'] == {'p1.s1': {'0': -1}, 'p2.s0': {'0': -1}} and 'the earlier answer about a place on this page' in told[0]
+    assert out['octaves'] == {'p1.s1': {'0': -1}, 'p2.s0': {'0': -1}}
 
 
 @pytest.mark.parametrize('staff, now, want', [

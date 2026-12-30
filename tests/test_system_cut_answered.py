@@ -2,7 +2,7 @@
 import copy, json, os, sys
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'pipeline'))
-import answer, answer_form, fuse, kept, questions, rules, system_cuts as Y, was_is  # noqa: E402
+import answer, answer_form, fuse, kept, places, questions, rules, system_cuts as Y, was_is  # noqa: E402
 from test_forms_take_effect import drawn  # noqa: E402,F401
 
 
@@ -50,7 +50,11 @@ def test_between_the_staves_of_a_piano_it_is_done_and_noted():
 def test_what_was_said_about_the_page_stays_and_is_counted():
     was = dict(systems={'p2.s0': 'x', 'p1.s0': 'y'}, lengths={'p2.s0.b1': 3}, counts={'p2.s0': 5}, order=dict(times=[{'from': 'p2.s0.b0', 'to': 'p2.s0.b1', 'times': 3}, {'from': 'p1.s0.b0', 'to': 'p1.s0.b1', 'times': 2}]))
     was['systems'] = {k: dict(staves=['S']) for k in was['systems']}; out, told, _, _ = say('page 2 system 1 is two systems, the first has 4 staves', json.loads(json.dumps(was)))
-    assert out.pop('cuts') and out == was and 'the 4 earlier answers about places on this page go with the staves and bars they were given for' in told[0]
+    assert out.pop('cuts') and out == was
+    shown = {k: dict(staves=[[0, 1]], bars=2) for k in ('p2.s0', 'p1.s0')}; at = places.entries(was); lines = places.counted_anew(out, at, dict(shown=shown), {2: 1}); assert out == was and len(lines) == 1 and 'the 4 earlier answers about places on this page go with the staves and bars they were given for' in lines[0]
+    # nothing was noted of what they were given for: they are taken out, and named one by one
+    lines = places.counted_anew(out, at, {}, {2: 1}); assert out['systems'] == {'p1.s0': dict(staves=['S'])} and not out['lengths'] and not out['counts'] and len(out['order']['times']) == 1
+    assert len(lines) == 4 and all('page 2 system 1' in x and 'It is taken back' in x for x in lines) and not places.counted_anew(out, at, {}, {2: 1})
 
 
 # ---- the cut itself (fuse.fuse_page)

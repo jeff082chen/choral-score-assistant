@@ -427,8 +427,7 @@ def joined_systems(said, fused, out, tops, anew=None):
         else:
             out['joins'] = sorted(set(out.get('joins') or []) | {joins}); more = put_in_with(here, a, b, tops.get(page, []))
         system_cuts.from_here(anew, page, a)
-        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer).{more}{system_cuts.uneven(a, b, here[a - 1]["ncol"], here[b - 1]["ncol"])} {system_cuts.NAMES_LATER}'
-                    + places.stay(out, page))
+        told.append(f'page {page}: systems {a} and {b} are one system (joined by your answer).{more}{system_cuts.uneven(a, b, here[a - 1]["ncol"], here[b - 1]["ncol"])} {system_cuts.NAMES_LATER}')
         return ' '
     num = r'(?:s(?:ystems?)?\.?\s*)?'
     rest = re.sub(r'(?i)p(?:ages?)?\.?\s*(?P<page>\d+)\s*[,:]?\s*s(?:ystems?)?\.?\s*(?P<a>\d+)\s*(?:\+|&|and)\s*' + num
@@ -1275,7 +1274,7 @@ def main():
     aside_told, aside_bad, said = set_aside(said, fused, out)
     anew = {}; join_told, join_bad, said = joined_systems(said, fused, out, questions.image_tops(work), anew)
     cut_told, cut_bad, said = system_cuts.take(said, fused, out, questions.image_tops(work), anew)
-    later, said = system_cuts.later(said, fused['systems'], anew); join_told, join_bad = join_told + cut_told + system_cuts.by_the_old(anew) + later, join_bad + cut_bad
+    later, said = system_cuts.later(said, fused['systems'], anew); join_told, join_bad = join_told + cut_told + places.counted_anew(out, was, places.record(work), anew) + system_cuts.by_the_old(anew) + later, join_bad + cut_bad
     counted, said = bar_counts.take(said)          # laid down last: all else is said by the bars as they are now
     octave_told, octave_bad, said = octaves(said, fused, out)
     rest_told, rest_bad, said = playing_order.take_rests(said, fused['systems'], out)

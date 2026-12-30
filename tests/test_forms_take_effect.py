@@ -105,7 +105,8 @@ class Drawn:
             for f in midi.glob('*') if midi.exists() else ():
                 f.unlink()
             self.step(export.main, '--no-audio', '--tempo', str(tempo or 96)); self.known[key] = {f.name: f.read_bytes() for f in midi.iterdir()}
-            assert places.in_force(questions.load_answers(self.job), str(self.root / 'work'))[1] == {}, said
+            lost = places.in_force(questions.load_answers(self.job), str(self.root / 'work'))[1]; others = {x.split('.')[0] for x in [*said.get('joins', ()), *said.get('cuts', ())]}
+            assert all(re.search(r'\bpage (\d+)', x) and 'p' + re.search(r'\bpage (\d+)', x)[1] in others for x in lost.values()), (said, lost)          # only of systems that are others since
         return self.known[key]
 
 

@@ -71,12 +71,12 @@ def test_the_answer_step_counts_anew_what_it_keeps_as_numbers_and_says_so(tmp_pa
     assert a['unpitched'] == 'S:2-9' and a['voices']['S']['bars'] == '2-9' and 'now has 10 bars (before: 7)' in capsys.readouterr().out
 
 
-def test_two_systems_said_to_be_one_leave_what_was_said_by_their_bars(tmp_path, monkeypatch, capsys):
+def test_two_systems_said_to_be_one_take_back_what_was_said_by_their_bars(tmp_path, monkeypatch, capsys):
     times = lambda page: {'from': f'p{page}.s0.b0', 'to': f'p{page}.s0.b1', 'times': 3}
     a = answered(tmp_path, monkeypatch, 'page 1 systems 1+2 are one system', rests={'p1.s1.b0': dict(before=2), 'p2.s0.b0': dict(before=1)},
                  order=dict(times=[times(1), times(2)]))
-    assert a['joins'] == ['p1.st0-1'] and a['rests'] == {'p1.s1.b0': dict(before=2), 'p2.s0.b0': dict(before=1)} and a['order']['times'] == [times(1), times(2)]
-    assert 'the 2 earlier answers' in capsys.readouterr().out
+    assert a['joins'] == ['p1.st0-1'] and a['rests'] == {'p2.s0.b0': dict(before=1)} and a['order']['times'] == [times(2)]          # nothing was noted of the systems they were given for
+    assert capsys.readouterr().out.count('it was not noted which systems this was given for') == 2
 
 
 def test_the_review_names_bars_by_the_count_with_the_rests(tmp_path, monkeypatch):

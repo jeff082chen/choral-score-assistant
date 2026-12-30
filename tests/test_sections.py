@@ -302,7 +302,7 @@ def test_an_answer_names_two_systems_that_are_one():
     out = dict(systems={'p5.s1': dict(staves=['piano']), 'p4.s0': dict(staves=[None, 'A'])}, swaps={'p5.s2.b0': ['voice:S']})
     told, bad, rest = answer.joined_systems('page 5 systems 1+2 are one system. tempo 72', dict(systems=_cut_systems()), out, TOPS)
     assert out['joins'] == ['p5.st0-5'] and not bad and rest.split() == ['.', 'tempo', '72']
-    assert out['systems'] == {'p4.s0': dict(staves=[None, 'A'])} and out['swaps'] == {} and 'taken back' in told[0]   # places on page 5 are counted anew
+    assert out['systems'] == {'p5.s1': dict(staves=['piano']), 'p4.s0': dict(staves=[None, 'A'])} and out['swaps'] == {'p5.s2.b0': ['voice:S']}          # they go with their bars (places.py)
     # after the first two are one, "systems 2+3" are the image's third and fourth: the answer is kept by their staves
     told, bad, _ = answer.joined_systems('第 5 頁第 2、3 系統是同一個系統', dict(systems=_cut_systems(joined=True)), out, TOPS)
     assert out['joins'] == ['p5.st0-5', 'p5.st6-11'] and not bad
