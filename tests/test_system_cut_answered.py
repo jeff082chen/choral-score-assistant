@@ -84,6 +84,11 @@ def test_with_a_length_in_the_same_answer_the_reply_does_not_work_out_the_notes(
 
 
 # ---- what is said about it
+def test_every_other_name_a_staff_has_inside_the_system_is_told_once():
+    who = lambda *more: ['voice', 'S', *([c, '0', 'voice', *v] for c, v in more)]
+    assert Y.called(who((1, ['A']), (2, ['T']), (3, ['S']), (4, ['A']))) == 'S (in some bars A, T)' and Y.called(who()) == Y.called(who((2, ['S']))) == 'S'
+
+
 def test_what_the_change_is_called():
     assert was_is.of_the_rest({}, dict(cuts=['p7.st4'])) == ['page 7, at staff 4 counted from 0: one system -> two systems'] and was_is.of_the_rest(dict(cuts=['p7.st4']), {}) == ['page 7, at staff 4 counted from 0: two systems -> one system']
 
