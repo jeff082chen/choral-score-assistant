@@ -3,6 +3,7 @@ staves themselves (a voice, a hand of the keyboard, an instrument, percussion), 
 
 kept.py comes to the same point of every run, also where the run stops there and has written no file yet. What sounds then is kept in work/kept.json, one short
 mark for each bar of each file (of_files), and the octave each staff is taken at (of_staves); the next time what is there is compared with it (compare).
+Told are the bars with other notes, and those with the same notes at another time (shifted).
 Not in it: the grace notes that the local model lets stand, which come after this point, and the lines of a voice that divides (system_cuts.files_changed)."""
 import hashlib, json, os, re
 
@@ -68,6 +69,45 @@ def sung_on(who, name):
     return ' and '.join(rows) or 'no staff'
 
 
+def beside(who, name):
+    """the staves of a system that are not of the file, for what sounds in the same bars: 'staff 1 (S), staff 2 (A)'; '' where there is none. who: as sung_on has it"""
+    kind = lambda role: 'piano' if role == 'keyboard' else role; rows = []
+    for k, (role, *more) in enumerate(who, 1):
+        of = [x for x in more if isinstance(x, str)] or [kind(role)]
+        if name not in of and not any(name in (x[3:] if x[2] == 'voice' else [kind(x[2])]) for x in more if not isinstance(x, str)):
+            rows.append(f'staff {k} ({"+".join(of)})')
+    return ', '.join(rows)
+
+
+def begins(slots_was, slots_now, back, on, touched):
+    """{a system that was put together or cut: (the place of its first bar, the same place before)}, of all the systems that hang together with it: from there on its bars are counted, so that what
+    another answer moved further up does not count"""
+    first = lambda slots: {s: k for k, s in reversed([(k, x.rsplit('.', 1)[0]) for k, x in enumerate(slots)])}; f, g = first(slots_was), first(slots_now); out = {}
+    for s in touched:
+        new, old = {s}, set()
+        while (more := ({r for x in new for r in back[x]}, {x for r in old for x in on[r]} | new)) != (old, new):
+            old, new = more
+        out[s] = (min((g[x] for x in new if x in g), default=0), min((f[x] for x in old if x in f), default=0))
+    return out
+
+
+def shifted(name, was, now, a, b, other, back, start):
+    """[a line for the bars of a file that have the notes they had, at another time], in the systems that were put together or cut (start: begins). a, b: the marks of its bars before and now (places_of);
+    other: the bars that sound otherwise, which are told of elsewhere. A bar that is at its old time in one of the systems it can come from has not moved"""
+    x, y = ({k: i for i, k in enumerate(z['slots'])} for z in (was, now)); out = []
+    for s, (at, before) in start.items():
+        by = {}
+        for bar, m in b.get(s, {}).items():
+            if m[0] == '.' or bar in other[s]:
+                continue
+            from_ = [(y[f'{s}.{bar}'] - at) - (x[f'{r}.{bar}'] - before) for r in back[s] if a.get(r, {}).get(bar, ('.', '.'))[0] == m[0]]
+            n = min(from_, key=abs); by[n] = by.get(n, 0) + 1
+        with_ = beside(now['systems'][named(s)][1], name)
+        out += [f'{name}: {bars_in(c)} of {named(s)} {"has" if c == 1 else "have"} the same notes, {bars_in(abs(n))} {"later" if n > 0 else "earlier"} than before (counted from the first bar of the systems that were put together or cut); '
+                + (f'in the same bars there now: {with_}' if with_ else 'no other staff is in the same bars there now') for n, c in by.items() if n]
+    return out
+
+
 def held_over(slots, marks, before, touched):
     """the bars of a file that sound otherwise by the length of a note alone that goes on over the end of the bar, up to a system that was put together or cut -> {bar: that system}.
     marks, before: {bar: (mark, mark inside the bar)} of the bar, and of the one it is held against"""
@@ -87,13 +127,13 @@ def compare(was, now):
     A bar is held against the bar with the same number in its system in each system its own comes from (or went to): one for a system the answer left as it was,
     whatever its number on the page is now. Each way: a bar whose notes the file had in none of them sounds otherwise, and where systems were put together or cut, notes that are in none of them now
     are no longer in the file. The systems that were put together or cut come first. In one that was not, it is said why where that is known: the file is made from other staves there,
-    or a note goes on into one that was"""
+    or a note goes on into one that was. In one that was, the bars that have the same notes at another time are told too, with the staves they are together with now (shifted)"""
     x, y = was['heard'], now['heard']; out = []; count = lambda k: f'{y[k]} now, {x[k]} before'
     if x['bars'] != y['bars'] or x['played'] != y['played']:
         out.append(f'the piece has {bars_in(y["bars"])} now, {x["bars"]} before' + (f'; played, with what is repeated and left out: {count("played")}' if (x['bars'], y['bars']) != (x['played'], y['played']) else ''))
     back, on = related(now['staves'], was['staves']), related(was['staves'], now['staves'])
     single = lambda s, there, here: len(there[s]) == 1 and len(here[there[s][0]]) == 1
-    touched = {s for s in back if not single(s, back, on)}; otherwise = lambda n: f'{bars_in(n)} sound{"s" * (n == 1)} otherwise'; listed = lambda c: ', '.join(f'{n} of {named(s)}' for s, n in c.items())
+    touched = [s for s in back if not single(s, back, on)]; start = begins(was['slots'], now['slots'], back, on, touched); otherwise = lambda n: f'{bars_in(n)} sound{"s" * (n == 1)} otherwise'; listed = lambda c: ', '.join(f'{n} of {named(s)}' for s, n in c.items())
     for name in [*y['files'], *(f for f in x['files'] if f not in y['files'])]:
         a, b = (places_of(z['slots'], z['heard']['files'].get(name), z['heard']['held'].get(name)) for z in (was, now)); none = ('.', '.')
         other = {s: [bar for bar, m in here.items() if all(a.get(r, {}).get(bar, none)[0] != m[0] for r in back[s] or [''])] for s, here in b.items()}
@@ -101,6 +141,7 @@ def compare(was, now):
         first = {s: len(bars) for s, bars in other.items() if bars and s in touched}; there = {s: n for s, n in gone.items() if n}
         out += [f'{name}: {otherwise(sum(first.values()))}: {listed(first)}'] if first else []
         out += [f'{name}: what it had in {bars_in(sum(there.values()))} is not there any more: {listed(there)}, as the systems were counted before'] if there else []
+        out += shifted(name, was, now, a, b, other, back, start)
         rest = {s: bars for s, bars in other.items() if bars and s not in touched}; moved, long, bare = {}, {}, {}
         now_at = [b[s][c] for s, c in (re.match(r'(p\d+\.s\d+)\.(.*)', k).groups() for k in now['slots'])]
         then = {k: a.get(back[s][0], {}).get(c, none) for k, (s, c) in enumerate(re.match(r'(p\d+\.s\d+)\.(.*)', z).groups() for z in now['slots']) if back[s]}
