@@ -76,7 +76,7 @@ def test_two_systems_said_to_be_one_take_back_what_was_said_by_their_bars(tmp_pa
     a = answered(tmp_path, monkeypatch, 'page 1 systems 1+2 are one system', rests={'p1.s1.b0': dict(before=2), 'p2.s0.b0': dict(before=1)},
                  order=dict(times=[times(1), times(2)]))
     assert a['joins'] == ['p1.st0-1'] and a['rests'] == {'p2.s0.b0': dict(before=1)} and a['order']['times'] == [times(2)]          # nothing was noted of the systems they were given for
-    assert capsys.readouterr().out.count('it was not noted which systems this was given for') == 2
+    assert capsys.readouterr().out.count('it was not noted which place on the page it is for') == 2
 
 
 def test_the_review_names_bars_by_the_count_with_the_rests(tmp_path, monkeypatch):

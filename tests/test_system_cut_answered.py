@@ -54,7 +54,7 @@ def test_what_was_said_about_the_page_stays_and_is_counted():
     shown = {k: dict(staves=[[0, 1]], bars=2) for k in ('p2.s0', 'p1.s0')}; at = places.entries(was); lines = places.counted_anew(out, at, dict(shown=shown), {2: 1}); assert out == was and len(lines) == 1 and 'the 4 earlier answers about places on this page go with the staves and bars they were given for' in lines[0]
     # nothing was noted of what they were given for: they are taken out, and named one by one
     lines = places.counted_anew(out, at, {}, {2: 1}); assert out['systems'] == {'p1.s0': dict(staves=['S'])} and not out['lengths'] and not out['counts'] and len(out['order']['times']) == 1
-    assert len(lines) == 4 and all('page 2 system 1' in x and 'It is taken back' in x for x in lines) and not places.counted_anew(out, at, {}, {2: 1})
+    assert len(lines) == 4 and all('page 2 system 1' in x and 'when this answer was given it was not noted which place on the page it is for' in x and 'its place is noted from then on' in x for x in lines) and not places.counted_anew(out, at, {}, {2: 1})
 
 
 # ---- the cut itself (fuse.fuse_page)

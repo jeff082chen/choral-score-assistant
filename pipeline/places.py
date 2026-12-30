@@ -148,7 +148,7 @@ def counted_anew(answers, earlier, was, pages):
         answers.update({k: left[k] for k in answers})
         lines += [f'page {page}: the {n} earlier answers about places on this page go with the staves and bars they were given for. Any whose bars are not there after this is listed when the run stops next, and is not used'
                   if n > 1 else f'page {page}: the earlier answer about a place on this page goes with the staves and bars it was given for. If they are not there after this, the run says so when it stops next, and it is not used'] if n else []
-        lines += [told(k, *mine[k], 'it was not noted which systems this was given for, and those of this page are counted anew. It is taken back, say it again if it still holds') for k in none]
+        lines += [told(k, *mine[k], 'when this answer was given it was not noted which place on the page it is for, and the systems of this page are counted anew now. It is taken back. If it still holds, say it again after the next run: its place is noted from then on, and this does not happen to it again') for k in none]
     return lines
 
 

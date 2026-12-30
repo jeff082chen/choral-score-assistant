@@ -290,3 +290,14 @@ def test_what_was_said_of_the_system_that_is_cut_is_listed_once_one_by_one(drawn
     assert all('the staves of what was page 2 system 1 are not where they were' in x for x in said[i + 1:i + 5]) and said[i + 5].startswith('Give them again')
     assert look_()[0] and not questions.answers_in_force(drawn.job, str(drawn.root / 'work')).get('lengths')
     drawn.step(answer.main, 'page 2 systems 1+2 are one system'); drawn.read(); assert look_()[0] and questions.answers_in_force(drawn.job, str(drawn.root / 'work'))['lengths'] == {'p2.s0.b0': 3}          # one again: they hold again
+
+
+def test_what_nothing_was_noted_for_is_taken_back_once_and_said_again_it_goes_along(drawn, capsys):  # noqa: F811
+    cut = 'page 2 system 1 is two systems, the first has 1 staves'; stored = lambda: questions.load_answers(drawn.job)
+    for x in ('answers.json', 'work/' + kept.FILE):
+        (drawn.root / x).unlink(missing_ok=True)
+    drawn.read(); drawn.step(answer.main, 'bar 13 is 3 beats long'); capsys.readouterr(); assert not (drawn.root / 'work' / kept.FILE).exists()          # no run has noted anything
+    assert go(drawn, cut)[0]; told = capsys.readouterr().out
+    assert not stored().get('lengths') and '- how long a bar is, page 2 system 2 bar 1 - when this answer was given' in told.replace('  how long', '- how long') and 'say it again after the next run' in told
+    assert go(drawn, 'bar 17 is 3 beats long')[0] and list(stored()['lengths']) == ['p2.s2.b0']; capsys.readouterr(); assert go(drawn, 'page 2 systems 1+2 are one system')[0]
+    assert list(questions.answers_in_force(drawn.job, str(drawn.root / 'work'))['lengths']) == ['p2.s1.b0'] and 'It is taken back' not in capsys.readouterr().out
