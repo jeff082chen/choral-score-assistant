@@ -126,11 +126,12 @@ def without(answers, names):
 
 
 def where_now(at, k, now, page):
-    """the staff of the page that lies most over what was staff k of a system then (at: its shape) -> (slot, staff), or None"""
+    """the staff of the page that lies most over what was staff k of a system then (at: its shape) -> (slot, staff), or None. Of two that lie over it alike, the one of a
+    system of the piece: a system can be written down a second time, left out of the piece, where the readings of the page counted its systems differently"""
     top, bottom = at['staves'][k]
-    over = [(min(bottom, b) - max(top, t), s, i) for s, g in now.items() if s.startswith(page + '.') for i, (t, b) in enumerate(g['staves'])]
+    over = [(min(bottom, b) - max(top, t), bool(g['number']), s, i) for s, g in now.items() if s.startswith(page + '.') for i, (t, b) in enumerate(g['staves'])]
     most = max(over, default=(0,))
-    return most[1:] if most[0] > 0 else None
+    return most[2:] if most[0] > 0 else None
 
 
 def staves(n):
@@ -204,9 +205,12 @@ def same_page(a, b):
 
 
 def system_now(s, at, now):
-    """the system that has every staff where system s had it (at: the systems then) -> its place now, or None"""
+    """the system that has every staff where system s had it (at: the systems then) -> its place now, or None. One of the piece goes before one that is left out of it
+    (where_now): what was said of the music is not kept for a system that is not played. More than one: it is not known which, so None"""
     g = at[s]['on_page']; page = s.split('.')[0] + '.'
-    return next((k for k, x in now.items() if k.startswith(page) and x.get('on_page') and same_page(g, x['on_page']) and alike(g['staves'], x['on_page']['staves'], near() * g['space'])), None)
+    there = [k for k, x in now.items() if k.startswith(page) and x.get('on_page') and same_page(g, x['on_page']) and alike(g['staves'], x['on_page']['staves'], near() * g['space'])]
+    there = [k for k in there if now[k]['number']] or there
+    return there[0] if len(there) == 1 else None
 
 
 def bar_now(place, at, now, rough=False):

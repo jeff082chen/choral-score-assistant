@@ -1,5 +1,5 @@
 """One rule for every answer (places.py): it goes with the bars it was given for, found where they stood on the page, and stops where one of them is not found."""
-import copy, json, os, sys
+import copy, json, os, subprocess, sys
 import cv2, numpy as np, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, '..', 'pipeline'), HERE]
 import bar_counts, kept, places, playing_order, run  # noqa: E402
@@ -110,6 +110,51 @@ def test_a_range_over_a_system_between_and_one_left_out_of_the_piece():
     three = laid([(0, X), (300, X), (600, X)]); said = dict(order=dict(times=[{'from': 'p1.s0.b2', 'to': 'p1.s2.b1', 'times': 3}])); assert follow(said, three, three) == (said, {})
     cut = laid([(0, X), (300, [100, 200, 250, 300, 400, 500]), (600, X)]); assert 'what was page 1 system 2 bar 2 has no bar' in list(follow(said, cut, three)[1].values())[0]
     out = copy.deepcopy(three); out['p1.s1']['number'] = None; assert follow(dict(order=dict(times=[{'from': 'p1.s0.b2', 'to': 'p1.s1.b1', 'times': 3}])), out, laid([(0, X), (600, X)])) == (said, {})          # a table found since, called no music
+
+
+def twice(shapes, left_out_first):
+    """the second system written down once more, left out of the piece, as fuse.py has it where one reading of the page found a system more"""
+    again = {'p1.s2': dict(copy.deepcopy(shapes['p1.s1']), number=None)}
+    return {**again, **shapes} if left_out_first else {**shapes, **again}
+
+
+@pytest.mark.parametrize('first', [True, False])
+def test_an_answer_goes_with_the_system_of_the_piece_where_it_is_written_down_twice(first):
+    two = twice(THEN, first); assert follow(ALL, two, two) == (ALL, {}) == follow(ALL, two) == follow(ALL, THEN, two)
+    old = {s: {k: v for k, v in g.items() if k != 'on_page'} for s, g in two.items()}; assert follow(ALL, two, old) == (ALL, {}) == follow(ALL, old, old)          # a record of an older version
+    left = {'p1.s0': THEN['p1.s0'], 'p1.s2': two['p1.s2']}; assert follow(dict(octaves={'p1.s2': {'0': -1}}), left, left) == (dict(octaves={'p1.s2': {'0': -1}}), {})          # said of one left out, as the question names it
+
+
+def test_a_staff_two_systems_were_read_with():
+    """the third staff of a page that is not straight, read as the last of one system and the first of the next: what is said of each goes with its own, and stops where they are read as one"""
+    def page(*systems):
+        return {f'p1.s{k}': dict(bars=4, staves=[[2 * v for v in s] for s in st], read='', number=k + 1, on_page=dict(THEN['p1.s0']['on_page'], staves=st)) for k, st in enumerate(systems)}
+    then = page([[0, 40], [100, 140], [200, 240]], [[225, 265], [300, 340], [400, 440]]); said = dict(octaves={'p1.s0': {'2': -1}, 'p1.s1': {'0': 0}}, lengths={'p1.s0.b1': '3', 'p1.s1.b1': '3'})
+    old = {s: {k: v for k, v in g.items() if k != 'on_page'} for s, g in then.items()}; assert follow(said, then, then) == (said, {}) == follow(said, old, old)
+    one = page([[0, 40], [100, 140], [210, 250], [300, 340], [400, 440]]); good, lost = follow(said, one, then); assert not good['octaves'] and not good['lengths'] and len(lost) == 4 and all('are not where they were' in x for x in lost.values())
+    near = page(then['p1.s0']['on_page']['staves'], [[x + 15 for x in t] for t in then['p1.s0']['on_page']['staves']]); good, lost = follow(dict(lengths={'p1.s0.b1': '3'}), near, page([[x + 7 for x in t] for t in then['p1.s0']['on_page']['staves']]))
+    assert good == dict(lengths={}) and len(lost) == 1          # two could be it: neither is taken
+
+
+@pytest.mark.parametrize('crop, turn, x, y', [([0, 0, 400, 600], 0, 100, 100), ([30, 40, 380, 560], 0, 70, 60), ([0, 0, 400, 600], 90, 200, 100), ([30, 40, 380, 560], 90, 160, 70), ([30, 40, 380, 560], 270, 160, 240)])
+def test_the_places_are_those_of_the_page_as_it_is_seen_cut_and_turned(tmp_path, crop, turn, x, y):
+    """five lines on a page of a PDF that shows a part of itself, or itself turned: the picture made of it (render.py) has them, and the place written down is counted, from the
+    upper left corner of what is seen (x, y: where the upper line begins there), at every size of the picture"""
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, DecodedStreamObject, FloatObject, NameObject, NumberObject
+    lines = [(100, 500 - 10 * k, 300, 500 - 10 * k) if turn == 0 else (100 + 10 * k, 200, 100 + 10 * k, 400) for k in range(5)]
+    w = PdfWriter(); page = w.add_blank_page(400, 600); ink = DecodedStreamObject(); ink.set_data(''.join(f'1 w {a} {b} m {c} {d} l S\n' for a, b, c, d in lines).encode())
+    page[NameObject('/Contents')] = w._add_object(ink); page[NameObject('/CropBox')] = ArrayObject(map(FloatObject, crop)); page[NameObject('/Rotate')] = NumberObject(turn); pdf = tmp_path / 'a.pdf'; w.write(str(pdf))
+
+    def read(dpi):
+        root = tmp_path / str(dpi); root.mkdir(); (root / 'job.json').write_text(json.dumps(dict(pdf=str(pdf), pages='1', dpi=dpi))); r = subprocess.run([sys.executable, os.path.join(HERE, '..', 'pipeline', 'render.py'), str(root / 'job.json')], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        ink = cv2.imread(str(root / 'work' / 'pages' / 'p-001.png'), 0) < 128; rows, cols = np.where(ink.any(1))[0], np.where(ink.any(0))[0]; a, b, half = cols[0], cols[-1], (cols[0] + cols[-1]) / 2
+        s = dict(page=1, system=0, ncol=2, extents=[(a, half), (half, b)], staves=[dict(top=rows[0], bottom=rows[-1], spacing=dpi / 7.2)]); return {'p1.s0': dict(places.shape(s, '', places.frames(str(root / 'work'))), number=1)}
+    one, two = read(150), read(300)
+    for g in (one['p1.s0']['on_page'], two['p1.s0']['on_page']):
+        assert g['staves'][0] == pytest.approx([y, y + 40], abs=1) and [g['bars'][0][0], g['bars'][1][1]] == pytest.approx([x, x + 200], abs=1) and g['rotate'] == turn
+    assert places.bar_now('p1.s0.b1', one, two) == 'p1.s0.b1' == places.bar_now('p1.s0.b1', two, one)
 
 
 def test_in_a_fusion_that_is_not_the_last_word_a_bar_is_also_the_one_of_its_number():
