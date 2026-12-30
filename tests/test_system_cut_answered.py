@@ -57,6 +57,20 @@ def test_what_was_said_about_the_page_stays_and_is_counted():
     assert len(lines) == 4 and all('page 2 system 1' in x and 'when this answer was given it was not noted which place on the page it is for' in x and 'its place is noted from then on' in x for x in lines) and not places.counted_anew(out, at, {}, {2: 1})
 
 
+
+def test_which_answers_the_reply_counts_when_a_page_is_counted_anew():
+    count = lambda out, earlier, pages, places_of={}: places.counted_anew(out, places.entries(earlier), dict(shown={k: dict(staves=[[0, 1]], bars=2) for k in places_of}), dict.fromkeys(pages, 1))
+    two = dict(lengths={'p1.s0.b0': 3, 'p1.s1.b0': 3})
+    assert 'the 2 earlier answers' in count(copy.deepcopy(two), two, [1], ('p1.s0', 'p1.s1'))[0]
+    # one given in this same reply, or given another way in it, is none of the earlier ones: it is read by the numbers of now, and stays
+    for out in (dict(lengths={'p1.s0.b0': 3}), dict(lengths={'p1.s0.b0': 4})):
+        now = copy.deepcopy(out); assert not count(now, {} if out['lengths']['p1.s0.b0'] == 3 else dict(lengths={'p1.s0.b0': 3}), [1]) and now == out
+    # page 12 is not page 1, and every page is told of
+    out = dict(lengths={'p12.s0.b0': 3}); assert not count(out, copy.deepcopy(out), [1]) and out['lengths']
+    out = dict(lengths={'p1.s0.b0': 3, 'p12.s0.b0': 3}); lines = count(out, copy.deepcopy(out), [12, 1]); assert ['page 1 ' in lines[0], 'page 12 ' in lines[1], len(lines), out['lengths']] == [True, True, 2, {}]
+    # bars from one system to another, of which only one was noted: it can go with nothing
+    out = dict(order=dict(times=[{'from': 'p1.s0.b0', 'to': 'p1.s1.b1', 'times': 3}])); lines = count(out, copy.deepcopy(out), [1], ('p1.s0',)); assert len(lines) == 1 and 'It is taken back' in lines[0] and out['order'] == dict(times=[])
+
 # ---- the cut itself (fuse.fuse_page)
 def test_the_groups_are_cut_where_it_was_said():
     st = [dict(n=k) for k in range(6)]
