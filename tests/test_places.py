@@ -70,6 +70,15 @@ def test_a_system_is_numbered_as_the_user_counts_without_those_left_out_of_the_p
     assert [places.said(f'p4.s{k}.b1', g) for k in range(3)] == ['page 4 system 1 bar 2', 'the system left out of page 4 (p4.s1) bar 2', 'page 4 system 2 bar 2']
 
 
+def test_the_systems_are_written_down_in_the_order_of_the_pages_and_down_the_page():
+    """page 2 was taken from another reading than page 1 and is put in first, and of it the system lower down before the one above; a tenth page comes after the second"""
+    s = {(p, k): dict(page=p, system=k, ncol=2, staves=[dict(top=300 * k, bottom=300 * k + 40)]) for p in (1, 2, 10) for k in (0, 1)}
+    mixed = [s[2, 1], s[10, 0], s[2, 0], s[10, 1], s[1, 0], s[1, 1]]; g = places.numbered({places.slot(x): places.shape(x) for x in mixed}, [s[k] for k in sorted(s) if k != (2, 0)])
+    assert list(g) == ['p1.s0', 'p1.s1', 'p2.s0', 'p2.s1', 'p10.s0', 'p10.s1'] and [x['number'] for x in g.values()] == [1, 2, None, 1, 1, 2]
+    at = lambda k, top: places.shape(dict(page=1, system=k, ncol=2, staves=[dict(top=top, bottom=top + 40)]))
+    assert list(places.numbered({'p1.s2': at(2, 300), 'p1.s0': at(0, 600), 'p1.s1': at(1, 300)}, [])) == ['p1.s1', 'p1.s2', 'p1.s0']          # by where they are; two at one place by their names
+
+
 # ---- the run stops for it once
 def systems(out, now):
     (out / 'work' / places.FILE).write_text(json.dumps(now))

@@ -125,6 +125,21 @@ def test_an_answer_goes_with_the_system_of_the_piece_where_it_is_written_down_tw
     left = {'p1.s0': THEN['p1.s0'], 'p1.s2': two['p1.s2']}; assert follow(dict(octaves={'p1.s2': {'0': -1}}), left, left) == (dict(octaves={'p1.s2': {'0': -1}}), {})          # said of one left out, as the question names it
 
 
+with open(os.path.join(HERE, 'data', 'systems_written_twice.json')) as f:          # one page each of two pieces, as a version before this one wrote them down: its second system is there twice
+    WRITTEN = json.load(f)
+
+
+@pytest.mark.parametrize('first', [False, True])
+@pytest.mark.parametrize('page', sorted(WRITTEN))
+def test_an_answer_goes_with_its_system_in_what_an_older_version_wrote_down_twice(page, first):
+    was = WRITTEN[page]; a, b, c = (f'{page}.s{k}' for k in range(3)); n = was[b]['bars']; assert was[b]['number'] == 2 and was[c]['number'] is None and was[b]['staves'] == was[c]['staves']
+    then = {c: was[c], a: was[a], b: was[b]} if first else was; one = {k: was[k] for k in (a, b)}
+    said = dict(json.loads(json.dumps({k: v for k, v in ALL.items() if k != 'systems'}).replace('p1.s', page + '.s')), counts={b: n}, systems={b: dict(staves=['S', 'A', 'T', 'B', 'piano', 'piano'], changes=[{'staff': 0, 'from': 'b0', 'to': 'b1', 'voices': 'S Solo'}])})
+    said['order']['times'][0]['from'] = f'{a}.b0'
+    for now in (one, then):          # this version writes it down once; a folder the older one left has it twice
+        assert follow(said, now, then) == (said, {})
+
+
 def test_a_staff_two_systems_were_read_with():
     """the third staff of a page that is not straight, read as the last of one system and the first of the next: what is said of each goes with its own, and stops where they are read as one"""
     def page(*systems):

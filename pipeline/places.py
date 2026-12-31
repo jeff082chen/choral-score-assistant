@@ -91,11 +91,13 @@ def frames(work):
 
 
 def numbered(shapes, systems):
-    """the systems of the piece get their number on their page, from 1; those left out of the piece keep None"""
+    """the systems of the piece get their number on their page, from 1; those left out of the piece keep None. In the order of the pages and down the page,
+    whatever readings they were taken from and when: what is written down does not hang on how it was put together"""
     seen = {}
     for s in systems:
         seen[s['page']] = shapes[slot(s)]['number'] = seen.get(s['page'], 0) + 1
-    return shapes
+    page_system = lambda k: tuple(map(int, re.findall(r'\d+', k)))
+    return dict(sorted(shapes.items(), key=lambda x: (page_system(x[0])[0], x[1]['staves'][0][0] if x[1]['staves'] else 0, page_system(x[0]))))
 
 
 def found(work):
