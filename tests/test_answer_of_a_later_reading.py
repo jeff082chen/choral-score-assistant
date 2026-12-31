@@ -25,7 +25,7 @@ def piece(tmp_path, monkeypatch):
     monkeypatch.setattr(fuse, 'read_audiveris', lambda *a: {}); monkeypatch.setattr(fuse, 'audiveris_staves', lambda *a: [staff(250)] if later() else [])
     monkeypatch.setattr(fuse, 'group_systems', lambda img, st: (piece.groups(len(st)), img)); monkeypatch.setattr(V, 'ocr_words', lambda *a, **k: []); monkeypatch.setattr(V, 'margin_name', lambda *a: 'S')
     monkeypatch.setattr(lyric_text, 'read', lambda *a, **k: {}); monkeypatch.setattr(sys, 'argv', ['fuse.py', str(tmp_path / 'job.json')])
-    real = fuse.taken_whole; monkeypatch.setattr(fuse, 'taken_whole', lambda m, a: 'alt' if [s['staves'][0]['top'] for s in m] != [s['staves'][0]['top'] for s in a] else real(m, a))
+    real = fuse.taken_whole; monkeypatch.setattr(fuse, 'taken_whole', lambda m, a: 'alt' if [[t['top'] for t in s['staves']] for s in m] != [[t['top'] for t in s['staves']] for s in a] else real(m, a))
 
     def piece(answers=None, old=False):
         """old: confirmed by a version that did not write down where the bars are"""
@@ -69,6 +69,22 @@ def test_a_system_said_to_be_none_of_the_piece_is_still_known(piece, monkeypatch
 def test_what_is_kept_by_the_numbers_of_the_bars_is_used(piece, monkeypatch):
     said = dict(voices={'S': dict(bars='3-5')}, unpitched='S:3-5'); _, there, _ = piece(); at = playing_order.slots(places.systems_of(there, {})); bars = places.bars_at('3-5', at); assert bars == ['p1.s1.b0', 'p1.s1.b1', 'p1.s1.b2']
     old = dict(at=bars, of={'p1.s1': there['p1.s1']}, bars='3-5', every=True); assert places.recounted('3-5', old, piece(said)[1], at)[0] == '3-5'
+
+
+@pytest.mark.parametrize('first', [True, False])
+@pytest.mark.parametrize('said', [dict(lengths={'p1.s1.b1': 3}), dict(counts={'p1.s1': 2}), dict(octaves={'p1.s1': {'0': -1}})])
+def test_a_record_of_before_that_holds_the_system_twice(piece, tmp_path, said, first):
+    """as fuse.py wrote it down before: once more under a number no longer used. The answer goes with the one of the piece, and it is not written down twice again"""
+    piece(); at = tmp_path / 'work' / places.KEPT; was = json.loads(at.read_text()); again = {'p1.s3': dict(was['shown']['p1.s1'], number=None)}
+    at.write_text(json.dumps(dict(was, shown={**again, **was['shown']} if first else {**was['shown'], **again}))); _, there, now = piece(said); assert {k: now[k] for k in said} == said and list(there) == ['p1.s0', 'p1.s1', 'p1.s2']
+
+
+@pytest.mark.parametrize('said, tops', [(dict(cuts=['p1.st1']), [[100], [250], [400]]), (dict(joins=['p1.st0-1']), [[100, 250, 400]])])
+def test_what_is_one_system_and_what_is_two_is_used(piece, said, tops):
+    """the second reading has the staves at 250 and 400 as one system, which the first one has not"""
+    piece.groups = lambda n: [[0], [1, 2]] if n == 3 else [[0], [1]]; at = lambda f: [[st['top'] for st in s['staves']] for s in f['systems']]
+    f, _, _ = piece(); assert at(f) == [[100], [250, 400]]
+    f, there, now = piece(said); assert at(f) == tops and [[a for a, _ in g['staves']] for g in there.values()] == tops and {k: now[k] for k in said} == said and not f.get('answers_not_fitting')
 
 
 @pytest.mark.parametrize('unfit', ['main', 'alt'])
