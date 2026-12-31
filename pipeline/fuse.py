@@ -220,10 +220,10 @@ def merge(main, alt, heads=False, variants=('', ''), twice=()):
     for k, f in enumerate((main, alt)):
         for s in f['systems']:
             by_page[s['page']][k].append(s)
-    out = []; note = collections.Counter()
+    out = []; note = collections.Counter(); whole_from = {}; page_of = lambda x: int(re.match(r'p(\d+)', x)[1])
     for page in sorted(by_page):
         m, a = by_page[page]
-        whole = taken_whole(m, a)
+        whole = whole_from[page] = taken_whole(m, a)
         if whole:
             agree = agreeing(m, a)
             out += a if whole == 'alt' else m
@@ -256,7 +256,10 @@ def merge(main, alt, heads=False, variants=('', ''), twice=()):
         for x in f.get('set_aside') or []:
             if (x['page'], x['system']) not in there:
                 aside.setdefault((x['page'], x['system']), x)
-    return dict(main, systems=out, merge=dict(note), set_aside=[aside[k] for k in sorted(aside)])
+    # the answers about what is one system that do not fit the staves are those that do not fit the ones the page was taken with
+    unfit = {x: tops for f in (main, alt) for x, tops in (f.get('answers_not_fitting') or {}).items() if (whole_from.get(page_of(x)) == 'alt') == (f is alt)}
+    rest = {k: v for k, v in main.items() if k != 'answers_not_fitting'}
+    return dict(rest, systems=out, merge=dict(note), set_aside=[aside[k] for k in sorted(aside)], **(dict(answers_not_fitting=unfit) if unfit else {}))
 
 
 def doubted_there(bx, by):
@@ -1307,22 +1310,26 @@ def mended(a, work, without=()):
     fusions = [dict(reading='audiveris' + have[0], decisions=made_in(res))]
     merges = []
     pages_of = lambda f: {p: [s for s in f['systems'] if s['page'] == p] for p in {s['page'] for s in f['systems']}}
-    given = bar_counts.wanted(questions.load_answers(a.job), work, here) if rules.on('count-answered') else None
-    # the fusions with the numbers of bars the user gave, for the systems they were given for (bar_counts.py)
-    steps = [({}, *run(a.job, a.pages, a.lang, counts=given, **left), None)] if given else []
+    how_taken = [({}, None)]          # of every reading: which pages were taken from it whole, and how it is merged
     for v in have[1:]:
         readings.AUD_VARIANT = v
         alt, there = run(a.job, a.pages, a.lang, **left)
         fusions.append(dict(reading='audiveris' + v, decisions=made_in(alt)))
-        if given:
-            m, x = pages_of(res), pages_of(alt); how = (v == '-heads', (have[0], v), read_twice(first_from, where(), v))
-            steps.append(({p: taken_whole(m.get(p, []), x.get(p, [])) for p in {*m, *x}}, *run(a.job, a.pages, a.lang, counts=given, **left), lambda x, y, how=how: merge(dict(systems=[x]), dict(systems=[y]), *how)['systems'][0]))
-        res = merge(res, alt, v == '-heads', (have[0], v), read_twice(first_from, where(), v))
-        # the systems of the page as it was taken, and those left out of the piece as the first fusion has them
-        here = {**there, **here}; here.update({places.slot(s): places.shape(s, (here.get(places.slot(s)) or {}).get('read', ''), frame) for s in res['systems']})
+        m, x = pages_of(res), pages_of(alt); how = (v == '-heads', (have[0], v), read_twice(first_from, where(), v))
+        how_taken.append(({p: taken_whole(m.get(p, []), x.get(p, [])) for p in {*m, *x}}, lambda x, y, how=how: merge(dict(systems=[x]), dict(systems=[y]), *how)['systems'][0]))
+        res = merge(res, alt, *how)
+        # the systems of the page as it was taken, with those left out of the piece: of a page taken whole, as the fusion has them that it was taken from
+        whole = lambda k: how_taken[-1][0].get(int(re.match(r'p(\d+)', k)[1])); here = {**{k: g for k, g in there.items() if whole(k) != 'main'}, **{k: g for k, g in here.items() if whole(k) != 'alt'}}
+        here.update({places.slot(s): places.shape(s, (here.get(places.slot(s)) or {}).get('read', ''), frame) for s in res['systems']})
         merges.append(dict(reading='audiveris' + v, decisions=decisions.collect(res['systems'], to_json, mark=True)))
         print(f'Audiveris reading "audiveris{v}" merged in:', res['merge'])
+    # The numbers of bars the user gave (bar_counts.py), for the systems they were given for: these are known now, when the systems of every page are; one can come from a later
+    # reading than the first. Then every reading is put together with these numbers
+    given = bar_counts.wanted(questions.load_answers(a.job), work, here) if rules.on('count-answered') else None
     if given:
+        steps = []
+        for v, (taken, one) in zip(have, how_taken):
+            readings.AUD_VARIANT = v; steps.append((taken, *run(a.job, a.pages, a.lang, counts=given, **left), one))
         done = bar_counts.put_in(res['systems'], given, [(taken, f['systems'], one) for taken, f, _, one in steps])
         here.update({places.slot(s): places.shape(s, next(h[places.slot(s)] for _, _, h, _ in steps if places.slot(s) in h)['read'], frame) for s in res['systems'] if places.slot(s) in done})
         for s in res['systems']:
