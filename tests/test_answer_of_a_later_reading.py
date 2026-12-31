@@ -56,6 +56,8 @@ def test_what_is_kept_by_its_place_is_used(piece, kind, old):
     s, t = was['systems'][1], f['systems'][1]
     if kind == 'lengths':
         assert (s['lengths'][2], t['lengths'][2], t['length_by'][2]) == (s['lengths'][2], '3', 'answer') and s['lengths'][2] != '3'
+    elif kind == 'fermatas':
+        assert t['staves'][0]['bars'][2]['events'][0].get('fermata') and not s['staves'][0]['bars'][2]['events'][0].get('fermata')
     elif kind == 'octaves':
         pitch = lambda x: x['staves'][0]['bars'][0]['events'][0]['pitches'][0][2]; assert pitch(t) == pitch(s) - 1
 
@@ -69,6 +71,13 @@ def test_a_system_said_to_be_none_of_the_piece_is_still_known(piece, monkeypatch
 def test_what_is_kept_by_the_numbers_of_the_bars_is_used(piece, monkeypatch):
     said = dict(voices={'S': dict(bars='3-5')}, unpitched='S:3-5'); _, there, _ = piece(); at = playing_order.slots(places.systems_of(there, {})); bars = places.bars_at('3-5', at); assert bars == ['p1.s1.b0', 'p1.s1.b1', 'p1.s1.b2']
     old = dict(at=bars, of={'p1.s1': there['p1.s1']}, bars='3-5', every=True); assert places.recounted('3-5', old, piece(said)[1], at)[0] == '3-5'
+
+
+def test_a_fermata_is_put_on_a_system_another_reading_has_under_another_number(piece, monkeypatch):
+    """the page is of the first reading, where the system at 400 is the second; in the other it is the third. It was found twice, before the systems had their
+    numbers, and a fermata the reply said was put there was left out without a word"""
+    monkeypatch.setattr(fuse, 'taken_whole', lambda m, a: 'main'); piece(); f, _, now = piece(said := dict(fermatas={'p1.s1.b0': [dict(has=True, onset='0', staves=[0])]}))
+    assert now['fermatas'] == said['fermatas'] and f['systems'][1]['staves'][0]['top'] == 400 and f['systems'][1]['staves'][0]['bars'][0]['events'][0].get('fermata')
 
 
 @pytest.mark.parametrize('first', [True, False])
